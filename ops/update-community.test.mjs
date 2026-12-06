@@ -12,3 +12,10 @@ live={...structuredClone(old),active:true};let once=true;
 await assert.rejects(update({...args,apply:true,api:async(m,u,b)=>{if(m==='POST'&&u.endsWith('/activate')&&once){once=false;throw Error('simulated failure');}return api(m,u,b);}}),/rollback confirmed/);
 assert.equal(live.nodes[0].parameters.value,1);assert.equal(live.active,true);
 console.log('Community update tests passed');
+
+// The REST API omits the default binaryMode field, not arbitrary settings.
+const binaryOld={...structuredClone(old),settings:{binaryMode:'separate'}};
+live={...structuredClone(old),active:true};
+assert.deepEqual(await update({...args,baseline:{example:binaryOld}}),['example']);
+live.settings.binaryMode='filesystem';
+await assert.rejects(update({...args,baseline:{example:binaryOld}}),/binaryMode/);
