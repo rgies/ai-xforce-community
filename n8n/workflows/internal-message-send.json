@@ -1,0 +1,282 @@
+{
+  "name": "💬 Internal Message - Send",
+  "description": "Delegiert Textaufträge zwischen registrierten Universal Agents ohne weitere Delegation.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "message"
+            },
+            {
+              "name": "to"
+            },
+            {
+              "name": "from"
+            },
+            {
+              "name": "teamId"
+            },
+            {
+              "name": "callerWorkflowId"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "userContext"
+            }
+          ]
+        }
+      },
+      "id": "3428e11e-7daa-492d-95d4-5de490fb8cc3",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        464
+      ],
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "id": "8c4c82ce-ea26-4faf-a8c8-7a1ed01eaffb",
+      "name": "Validate Delegation Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1164,
+        464
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function normalizePersonalContext(raw) {\n  if(raw===undefined)return undefined;\n  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Ungültiger persönlicher Kontext.');\n  const result={};\n  for(const [key,max] of Object.entries({addressName:50,profession:80,bio:500,preferences:300})){\n    const value=raw[key];\n    if(value===undefined&&key!=='addressName')continue;\n    if(typeof value!=='string'||value.length>max||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(value)||(['addressName','profession'].includes(key)&&/[\\r\\n\\t]/.test(value)))throw Error('Ungültiger persönlicher Kontext.');\n    if(value.trim())result[key]=value.trim();\n  }\n  if(!result.addressName)throw Error('Namensansprache fehlt.');\n  return result;\n}\nconst i=$input.first().json;const teamId=i.teamId==null||i.teamId===''?'global':i.teamId;if(typeof teamId!=='string'||!/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(teamId))throw Error('Ungültiger Teamkontext.');const source=String(i.sourceChannel||'').toLowerCase();if(source==='teamdelegation'||source==='portalchatrestricted')throw Error('Weitere oder eingeschränkte Delegation nicht freigegeben.');if(source!=='portalchat'||teamId!=='global')throw Error('Nur direkter globaler Admin-Chat darf delegieren.');if(typeof i.callerWorkflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(i.callerWorkflowId)||typeof i.message!=='string'||!i.message.trim()||i.message.length>8000||typeof i.to!=='string'||!i.to.trim()||i.to.length>120)throw Error('Ungültiger Delegationsauftrag.');let u;try{u=JSON.parse(i.userContext)}catch{}if(!u||!/^portal:[a-f0-9]{40}$/.test(u.personId)||u.role!=='admin'||u.type!=='human'||u.channel!=='PortalChat'||typeof u.displayName!=='string'||!u.displayName.trim()||u.displayName.length>120||/[\\u0000-\\u001f\\u007f]/.test(u.displayName))throw Error('Verifizierter operativer Benutzerkontext erforderlich.');const personalContext=normalizePersonalContext(u.personalContext);const m=String(i.sessionId||'').match(/(?:^|_)portal_chat_([a-f0-9]{40})$/);if(!m)throw Error('Ungültiger Ursprung der Delegation.');return [{json:{...i,teamId,userContext:JSON.stringify({personId:u.personId,displayName:u.displayName.trim(),role:u.role,type:u.type,channel:u.channel,...(personalContext?{personalContext}:{})}),originSession:m[1],portalDelegation:true}}];"
+      }
+    },
+    {
+      "id": "dddd258c-e739-4271-89ab-4661d4c97c13",
+      "name": "Read Team Members",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        940,
+        -200
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:team-member-list}}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "ec8b9930-b9cd-46de-9c70-e5c1e75d5f69",
+      "name": "Authorize Recipient",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        -200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const i=$('Validate Delegation Context').first().json,dir=$input.first().json;const members=Array.isArray(dir.teamMembers)?dir.teamMembers:[];const from=members.filter(m=>m.workflowId===i.callerWorkflowId&&m.name===i.from),to=members.filter(m=>typeof m.name==='string'&&m.name.toLowerCase()===i.to.trim().toLowerCase());const valid=id=>typeof id==='string'&&/^runtime-[1-9][0-9]{0,8}$/.test(id);if(from.length!==1||to.length!==1||!valid(from[0].workflowId)||!valid(to[0].workflowId)||from[0].workflowId===to[0].workflowId||/\\basset:/i.test(i.message))throw Error('Delegation nicht freigegeben: nur unterschiedliche Universal Agents und Text.');return [{json:{agentId:to[0].workflowId,agentName:to[0].name,chatInput:'Interner Auftrag von '+from[0].name+'. Keine weitere Delegation.\\n\\n'+i.message,dataInput:i.message,sourceChannel:'TeamDelegation',sessionId:'team_delegate_'+i.originSession+'_'+i.callerWorkflowId,teamId:'global',userContext:i.userContext}}];"
+      }
+    },
+    {
+      "id": "2c085b58-383c-4503-ad7c-777f4917ed71",
+      "name": "Call Team Agent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2840,
+        -200
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:agent-master-runtime}}"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ $json.agentName }}",
+            "chatInput": "={{ $json.chatInput }}",
+            "dataInput": "={{ $json.dataInput }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "sessionId": "={{ $json.sessionId }}",
+            "teamId": "={{ $json.teamId }}",
+            "userContext": "={{ $json.userContext }}"
+          },
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "userContext",
+              "displayName": "userContext",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "51097d13-f06c-475b-b496-232b2c825607",
+      "name": "Format Team Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3560,
+        -200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$('Call Team Agent').first().json;const reply=typeof r.output==='string'?r.output:typeof r.text==='string'?r.text:'';if(!reply.trim())throw Error('Keine Antwort des Teamagenten.');return [{json:{output:reply}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Interne Kommunikation\nNur direkter globaler Admin-Kontext. Unterschiedliche registrierte Agenten, keine Weiterdelegation oder Dateiübergabe.",
+        "width": 420,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Delegation Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Delegation Context": {
+      "main": [
+        [
+          {
+            "node": "Read Team Members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Team Members": {
+      "main": [
+        [
+          {
+            "node": "Authorize Recipient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorize Recipient": {
+      "main": [
+        [
+          {
+            "node": "Call Team Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Team Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Team Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}
