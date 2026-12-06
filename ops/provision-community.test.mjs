@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {provision} from './provision-community.mjs';
+import fs from 'node:fs';
+const read=p=>JSON.parse(fs.readFileSync(new URL('../n8n/'+p,import.meta.url)));
+const manifest=read('manifest.json'),schema=read('schema/data-tables.json'),seeds=read('schema/bootstrap.json');
+const bundle=Object.fromEntries(manifest.workflows.map(k=>[k,read('workflows/'+k+'.json')]));
+const config={credentials:Object.fromEntries(manifest.requiredCredentials.map(k=>[k,{id:'cred-'+k,name:k}]))};
+let posts=0;const db={};let count=0;
+const api=async(method,url,body)=>{if(method==='GET'&&url.includes('?'))return {data:[]};if(method==='POST'){posts++;const id='id-'+(++count);db[id]={...body,id,active:false};return db[id]}const id=url.split('/').pop();if(method==='PUT')db[id]={...body,id,active:false};return db[id]};
+const args={manifest,schema,seeds,bundle,config,api};
+assert.equal((await provision(args)).workflows,17);assert.equal(posts,0);
+await assert.rejects(provision({...args,api:async()=>({data:[{}]})}),/not demonstrably empty/);
+const result=await provision({...args,apply:true});assert.equal(result.tables,8);assert.equal(result.workflows,17);assert.equal(posts,27);
+console.log('Provisioning mock tests passed');

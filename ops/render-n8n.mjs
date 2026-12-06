@@ -41,7 +41,7 @@ export function render(bundle, manifest, bindings) {
   }
   return result;
 }
-if(process.argv[2]!==undefined){
+if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [,,mode,bindingPath,output]=process.argv;
   if(!['--dry-run','--render'].includes(mode)||!bindingPath||(mode==='--render'&&!output))throw Error('Usage: node ops/render-n8n.mjs --dry-run bindings.json | --render bindings.json NEW_DIRECTORY');
   const manifest=read(path.join(ROOT,'n8n/manifest.json')),bundle=Object.fromEntries(manifest.workflows.map(k=>[k,read(path.join(ROOT,'n8n/workflows',k+'.json'))]));

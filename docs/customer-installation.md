@@ -97,4 +97,18 @@ Abnahme mit einem eigenen Testkonto: Link empfangen, falsches Bestätigungspassw
 
 ## Neue isolierte Community-Infrastruktur (Entwicklung)
 
-`bash ops/install-community.sh xforce-example https://portal.example.org 5679 3181 --dry-run` zeigt eine neue Instanz an; ohne `--dry-run` fragt das Skript ausdrücklich nach Bestätigung. Es erstellt ausschließlich einen neuen Compose-Stack mit eigenen DB-, n8n- und Portal-Volumes, separaten Datenbankrollen, pgvector und Agent-Log-Schema. n8n und Portal sind nur auf Loopback veröffentlicht; n8n-Administration über SSH-Tunnel, Portal über HTTPS-Proxy. Existierende Installationskonfigurationen, Projekte und Volumes werden nicht übernommen. Zugangsdaten werden lokal zufällig erzeugt. Offline können die benötigten OCI-Images vorab geladen werden; externe LLM-/SMTP-Dienste erfordern weiterhin Netzwerkzugriff oder lokal konfigurierte Alternativen. Der Stack ist noch nicht als Gesamtinstallation freigegeben: Datentabellen, Workflow-Import, Credentials und Aktivierung fehlen. Die bestehende Portal-Installation bleibt unverändert.
+`bash ops/install-community.sh xforce-example https://portal.example.org 5679 3181 --dry-run` zeigt eine neue Instanz an; ohne `--dry-run` fragt das Skript ausdrücklich nach Bestätigung. Es erstellt ausschließlich einen neuen Compose-Stack mit eigenen DB-, n8n- und Portal-Volumes, separaten Datenbankrollen, pgvector und Agent-Log-Schema. n8n und Portal sind nur auf Loopback veröffentlicht; n8n-Administration über SSH-Tunnel, Portal über HTTPS-Proxy. Existierende Installationskonfigurationen, Projekte und Volumes werden nicht übernommen. Zugangsdaten werden lokal zufällig erzeugt. Offline können die benötigten OCI-Images vorab geladen werden; externe LLM-/SMTP-Dienste erfordern weiterhin Netzwerkzugriff oder lokal konfigurierte Alternativen. Der Stack ist noch nicht als Gesamtinstallation freigegeben: Die Provisionierung ist implementiert, aber noch nicht gegen die Zielversion von n8n integriert getestet. Credentials, Aktivierung und Ende-zu-Ende-Abnahme stehen aus. Die bestehende Portal-Installation bleibt unverändert.
+
+### n8n-Provisionierung (noch nicht freigegeben)
+
+Node.js >= 22 auf dem Installationshost verwenden. Im neuen n8n einen Owner und API-Key anlegen; die benötigten Credentials lokal erstellen. Eine private JSON-Datei mit `credentials` (je Schlüssel aus n8n/manifest.json ein Objekt mit `id` und `name`) erstellen; optional `smtp` plus `approvalRecipient` und/oder `googlePalmApi`. Die beiden internen HTTP-Credentials benötigen denselben internen Header; das Portal-Credential verwendet den separaten X-Internal-Token. Keine Secrets in der JSON-Datei speichern.
+
+```bash
+read -rs -p "n8n API key: " N8N_API_KEY; echo
+export N8N_API_KEY
+node ops/provision-community.mjs xforce-example bindings.json --check
+node ops/provision-community.mjs xforce-example bindings.json --apply
+unset N8N_API_KEY
+```
+
+Nur auf einer nachweislich leeren, isolierten Instanz ausführen. Das Skript erzeugt acht Tabellen, neutrale Seed-Daten und 17 beziehungsweise 18 inaktive Workflows; reale IDs werden dynamisch gebunden. Die lokale Provisionierungsquittung verhindert Wiederholungen nach Teilfehlern. Bei Fehlern nicht blind erneut starten: Zustand prüfen. Keine Aktivierung oder Löschung durch das Skript. API-Vertrag von n8n 2.49.9 muss vor produktiver Freigabe praktisch geprüft werden.
