@@ -45,6 +45,7 @@ jobs:
         run: npm test
       - name: Community provisioning tests
         run: |
+          node ops/community-directory.test.mjs
           node ops/community-credentials.test.mjs
           node ops/provision-community.test.mjs
           node ops/update-community.test.mjs
