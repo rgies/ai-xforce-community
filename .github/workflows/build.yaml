@@ -41,6 +41,7 @@ jobs:
         run: |
           node ops/community-credentials.test.mjs
           node ops/provision-community.test.mjs
+          bash -n ops/provision-community.sh
       - name: Compile web application
         env:
           DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
@@ -76,7 +77,7 @@ jobs:
       - name: Package approved customer installer
         run: |
           tar -czf ai-xforce-installer.tar.gz \
-            ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs ops/provision-community.mjs ops/community-credentials.mjs \
+            ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs ops/provision-community.mjs ops/provision-community.sh ops/community-credentials.mjs \
             compose.community.yaml n8n/manifest.json n8n/workflows n8n/schema n8n/README.md \
             compose.yaml compose.shared-network.yaml \
             compose.proxy-network.yaml compose.host-port.yaml \
