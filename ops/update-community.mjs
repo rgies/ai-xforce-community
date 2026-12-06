@@ -69,9 +69,12 @@ async function main(){
  const bindings={...read(privateFile(config)),n8nInternalUrl:'http://n8n:5678',workflows:ids('verified'),tables:ids('table')};
  const loadBundle=dir=>{const manifest=read(path.join(dir,'n8n/manifest.json'));return [Object.fromEntries(manifest.workflows.map(k=>[k,read(path.join(dir,'n8n/workflows',k+'.json'))])),manifest,bindings];};
  const oldRender=(await import(pathToFileURL(path.resolve('ops/render-n8n.mjs')).href)).render;
- const baseline=oldRender(...loadBundle(process.cwd())),target=render(...loadBundle(root));
+ const stateFile='community-'+project+'.workflow-baseline.json';
+ const baseline=fs.existsSync(stateFile)?read(privateFile(stateFile)):oldRender(...loadBundle(process.cwd())),target=render(...loadBundle(root));
  const api=async(method,endpoint,body)=>{const r=await fetch('http://127.0.0.1:'+port+'/api/v1'+endpoint,{method,redirect:'error',headers:{'X-N8N-API-KEY':key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)});if(!r.ok)fail(method+' '+endpoint+' HTTP '+r.status);return r.json();};
  const backup=async plan=>{const dir=fs.mkdtempSync(path.join(process.cwd(),'workflow-backup-'));fs.chmodSync(dir,0o700);for(const p of plan)fs.writeFileSync(path.join(dir,p.id+'.json'),JSON.stringify(p.live,null,2),{mode:0o600,flag:'wx'});console.log('Workflow backup saved:',path.basename(dir));};
- console.log(mode==='--check'?'Update preview:':'Updated:',await update({api,baseline,target,backup,apply:mode==='--apply'}));
+ const changed=await update({api,baseline,target,backup,apply:mode==='--apply'});
+ if(mode==='--apply'){const temp=stateFile+'.new';fs.writeFileSync(temp,JSON.stringify(target,null,2)+'\n',{mode:0o600,flag:'wx'});fs.renameSync(temp,stateFile);}
+ console.log(mode==='--check'?'Update preview:':'Updated:',changed);
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main().catch(e=>{console.error('Update stopped:',e.message);process.exitCode=1});
