@@ -10,6 +10,24 @@ const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v
 const payload=w=>({name:w.name,nodes:w.nodes,connections:w.connections,settings:w.settings||{}});
 const semantic=w=>({name:w.name,nodes:w.nodes.map(({id,webhookId,...n})=>n).sort((a,b)=>a.name.localeCompare(b.name)),connections:w.connections,settings:w.settings||{}});
 const equivalent=(a,b)=>stable(semantic(a))===stable(semantic(b));
+// Print structure only: never emit parameter values, credentials or secrets.
+export function differencePaths(a,b){
+ const out=[];
+ function walk(x,y,p){
+  if(stable(x)===stable(y)||out.length>=40)return;
+  if(x&&y&&typeof x==='object'&&typeof y==='object'&&Array.isArray(x)===Array.isArray(y)){
+   for(const k of new Set([...Object.keys(x),...Object.keys(y)])){
+    if(out.length>=40)break;
+    if(!Object.hasOwn(x,k)||!Object.hasOwn(y,k))out.push(p+'.'+k+' (missing '+(!Object.hasOwn(x,k)?'live':'baseline')+')');
+    else walk(x[k],y[k],p+'.'+k);
+   }
+  }else out.push(p+' (value differs)');
+ }
+ const left=semantic(a),right=semantic(b);
+ const index=w=>Object.fromEntries(w.nodes.map(n=>[n.name,n]));
+ walk({...left,nodes:index(left)},{...right,nodes:index(right)},'workflow');
+ return out;
+}
 const same=(a,b)=>stable(payload(a))===stable(payload(b));
 export async function update({api,baseline,target,backup,apply=false}){
  const names=Object.keys(target);
@@ -20,7 +38,8 @@ export async function update({api,baseline,target,backup,apply=false}){
    if(old.id!==next.id)fail('Binding mismatch: '+name);
    if(equivalent(old,next))continue;
    const live=await api('GET','/workflows/'+old.id);
-   if(live.id!==old.id||live.active!==true||!equivalent(live,old))fail('Live workflow differs from installation baseline: '+name);
+   if(live.id!==old.id||live.active!==true)fail('Live workflow identity or publication differs: '+name);
+   if(!equivalent(live,old))fail('Live workflow differs from installation baseline: '+name+'\n'+differencePaths(live,old).join('\n'));
    if(live.activeVersionId&&live.versionId&&live.activeVersionId!==live.versionId)fail('Unpublished changes: '+name);
    // Preserve server-assigned node and webhook identities for existing nodes.
    const byName=new Map(live.nodes.map(n=>[n.name,n]));
