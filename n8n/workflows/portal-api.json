@@ -458,7 +458,7 @@
         1300
       ],
       "parameters": {
-        "jsCode": "function decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\n\nconst q=$('GET Personnel').first().json.query||{};\nconst out=(status,body)=>[{json:{status,body}}];\nif(Object.keys(q).length)return out(404,{version:1,error:'Personnel view unavailable'});\ntry{\n const items=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);\n if(items.length>200)throw Error('Too many records');\n const seen=new Set(), names=new Set();\n const rows=items.map(r=>{const p=decodePersonnel(r);if(p.workflowId!=='runtime-'+p.memberId||seen.has(p.memberId)||names.has(p.profile.name.toLowerCase()))throw Error('Invalid identity');seen.add(p.memberId);names.add(p.profile.name.toLowerCase());return {memberId:r.memberId,profile:JSON.stringify({...p,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:'',specialTools:'',signature:''})}});\n return out(200,{version:1,rows,writeEnabled:true,runtimeComposition:'structured',createEnabled:true});\n}catch{return out(409,{version:1,error:'Invalid personnel records'})}\n"
+        "jsCode": "function modelCatalog(rows, settings) {\n const supportedProviders=['openai']; // COMMUNITY_PROVIDER_BINDING\n if(settings.length!==1||settings[0].id===undefined)throw Error('Invalid model catalog');\n const {defaultModelId}=settings[0],allowedModelIds=JSON.parse(settings[0].allowedModelIds),modelDescriptions=JSON.parse(settings[0].modelDescriptions||'{}');\n if(!Array.isArray(allowedModelIds)||!allowedModelIds.length||allowedModelIds.length>100||new Set(allowedModelIds).size!==allowedModelIds.length||!allowedModelIds.every(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x)&&(!x.startsWith('gemini-')||supportedProviders.includes('google')))||!allowedModelIds.includes(defaultModelId)||!modelDescriptions||typeof modelDescriptions!=='object'||Array.isArray(modelDescriptions)||Object.entries(modelDescriptions).some(([k,v])=>!allowedModelIds.includes(k)||typeof v!=='string'||v.length>400))throw Error('Invalid model catalog');\n const usedModelIds=[...new Set(rows.filter(r=>typeof r.workflowId==='string'&&r.workflowId.startsWith('runtime-')).map(r=>r.modelId).filter(x=>x!=null&&x!==''))].sort();\n if(usedModelIds.some(x=>!allowedModelIds.includes(x)))throw Error('Invalid model assignment');\n return {defaultModelId,allowedModelIds,modelDescriptions,usedModelIds,supportedProviders};\n}\nfunction decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\n\nconst q=$('GET Personnel').first().json.query||{};\nconst out=(status,body)=>[{json:{status,body}}];\nif(Object.keys(q).length && !(Object.keys(q).length===1 && ['model-settings','model-settings-v2'].includes(q.view)))return out(404,{version:1,error:'Personnel view unavailable'});\ntry{\n const items=$('Read Personnel Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);\n const catalog=modelCatalog(items,$input.all().map(i=>i.json));\n const {defaultModelId,allowedModelIds,usedModelIds}=catalog;\n if(q.view==='model-settings-v2')return out(200,{version:2,...catalog});\n if(q.view==='model-settings')return out(200,{version:1,provider:'openai',defaultModelId,allowedModelIds,usedModelIds});\n if(items.length>200)throw Error('Too many records');\n const seen=new Set(), names=new Set();\n const rows=items.map(r=>{const p=decodePersonnel(r);if(p.workflowId!=='runtime-'+p.memberId||seen.has(p.memberId)||names.has(p.profile.name.toLowerCase()))throw Error('Invalid identity');seen.add(p.memberId);names.add(p.profile.name.toLowerCase());return {memberId:r.memberId,profile:JSON.stringify({...p,modelConfiguration:{provider:'openai',selectedModelId:r.modelId||null,defaultModelId,allowedModelIds},modelDescriptions:catalog.modelDescriptions,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:'',specialTools:'',signature:''})}});\n return out(200,{version:1,rows,writeEnabled:true,runtimeComposition:'structured',createEnabled:true});\n}catch{return out(409,{version:1,error:'Invalid personnel records'})}\n"
       }
     },
     {
@@ -582,6 +582,26 @@
           }
         }
       }
+    },
+    {
+      "name": "Read Personnel Model Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        600,
+        1300
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Model Settings}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -721,7 +741,7 @@
       "main": [
         [
           {
-            "node": "Format Personnel",
+            "node": "Read Personnel Model Settings",
             "type": "main",
             "index": 0
           }
@@ -777,6 +797,17 @@
         [
           {
             "node": "Respond Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel Model Settings": {
+      "main": [
+        [
+          {
+            "node": "Format Personnel",
             "type": "main",
             "index": 0
           }
