@@ -10,6 +10,11 @@ project="$1"; url="$2"; np="$3"; pp="$4"; mode="${5:-}"
 for p in "$np" "$pp"; do [[ "$p" =~ ^[0-9]{4,5}$ ]] && ((10#$p>=1024 && 10#$p<=65535)) || fail 'Invalid port'; done
 [[ "$np" != "$pp" ]] || fail 'Ports must be different.'
 [[ -z "$mode" || "$mode" == "--dry-run" ]] || fail 'Invalid option.'
+release_tag=latest
+if [[ -f RELEASE_VERSION ]]; then
+  release_tag=$(cat RELEASE_VERSION)
+  [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] || fail "Invalid release version."
+fi
 envfile="community-${project}.env"
 [[ ! -e "$envfile" && ! -e .env ]] || fail 'Existing configuration detected; use a fresh installation directory.'
 printf 'Project: %s\nPortal: %s (127.0.0.1:%s)\nn8n: 127.0.0.1:%s\n' "$project" "$url" "$pp" "$np"
@@ -26,7 +31,7 @@ printf 'Create isolated PostgreSQL, n8n and portal stack? [y/N] '; read -r confi
 tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
 {
  printf 'XFORCE_PROJECT=%s\nBETTER_AUTH_URL=%s\nN8N_HOST_PORT=%s\nPORTAL_HOST_PORT=%s\n' "$project" "$url" "$np" "$pp"
- printf 'IMAGE_TAG=%s\n' "${IMAGE_TAG:-latest}"
+ printf 'IMAGE_TAG=%s\n' "${IMAGE_TAG:-$release_tag}"
  for k in BOOTSTRAP_DB_PASSWORD N8N_DB_PASSWORD PORTAL_DB_PASSWORD N8N_ENCRYPTION_KEY; do printf '%s=%s\n' "$k" "$(openssl rand -hex 32)"; done
 } > "$tmp"
 cp --no-clobber "$tmp" "$envfile"; cmp -s "$tmp" "$envfile" || fail 'Configuration conflict.'
