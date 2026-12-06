@@ -26,11 +26,17 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan reachable Git history for secrets
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact=100 --log-opts='--all' /repo
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Type check
         run: npm run lint
       - name: Unit tests
@@ -76,13 +82,26 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
       - name: Package approved customer installer
         run: |
+          release_files=()
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            printf '%s\n' "$GITHUB_REF_NAME" > RELEASE_VERSION
+            release_files+=(RELEASE_VERSION)
+          fi
           tar -czf ai-xforce-installer.tar.gz \
-            ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs ops/provision-community.mjs ops/provision-community.sh ops/community-credentials.mjs \
+            "${release_files[@]}" ops/download-community.sh ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs ops/provision-community.mjs ops/provision-community.sh ops/community-credentials.mjs \
             compose.community.yaml n8n/manifest.json n8n/workflows n8n/schema n8n/README.md \
             LICENSE compose.yaml compose.shared-network.yaml \
             compose.proxy-network.yaml compose.host-port.yaml \
             .env.example README.md docs/customer-installation.md
           sha256sum ai-xforce-installer.tar.gz > ai-xforce-installer.tar.gz.sha256
+          zip -q ai-xforce-installer.zip ai-xforce-installer.tar.gz ai-xforce-installer.tar.gz.sha256
+          sha256sum ai-xforce-installer.zip > ai-xforce-installer.zip.sha256
+          cp ops/download-community.sh download-community.sh
+          bash -n download-community.sh
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            bash download-community.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/xforce-installer-test" ai-xforce-installer.zip ai-xforce-installer.zip.sha256
+            bash "$RUNNER_TEMP/xforce-installer-test/ops/install-community.sh" xforce-test https://portal.example.org 5679 3181 --dry-run
+          fi
       - name: Upload customer installation bundle
         uses: actions/upload-artifact@v4
         with:
@@ -90,6 +109,9 @@ jobs:
           path: |
             ai-xforce-installer.tar.gz
             ai-xforce-installer.tar.gz.sha256
+            ai-xforce-installer.zip
+            ai-xforce-installer.zip.sha256
+            download-community.sh
           if-no-files-found: error
           retention-days: 30
 
@@ -109,8 +131,10 @@ jobs:
         with:
           name: ai-xforce-installer
       - name: Verify installer
-        run: sha256sum -c ai-xforce-installer.tar.gz.sha256
+        run: |
+          sha256sum -c ai-xforce-installer.tar.gz.sha256
+          sha256sum -c ai-xforce-installer.zip.sha256
       - name: Prepare release for manual approval
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" --verify-tag --draft --title "AI-XForce Community ${GITHUB_REF_NAME}" --generate-notes ai-xforce-installer.tar.gz ai-xforce-installer.tar.gz.sha256
+        run: gh release create "${GITHUB_REF_NAME}" --verify-tag --draft --title "AI-XForce Community ${GITHUB_REF_NAME}" --generate-notes ai-xforce-installer.zip ai-xforce-installer.zip.sha256 download-community.sh ai-xforce-installer.tar.gz ai-xforce-installer.tar.gz.sha256
