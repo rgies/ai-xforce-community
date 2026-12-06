@@ -1,0 +1,3 @@
+# AI-XForce Community – Produktgrenze
+
+Community ist die führende Quelle für neutralen Portalcode, n8n-Core-Workflows, Datenbankschemata und Installations-/Releaseverfahren. Keine FFW-Daten, Secrets, Produktions-Backups, individuellen Agenten oder kundenspezifischen Konfigurationen. Releases werden aus einer geprüften Allowlist erzeugt und auf einer leeren Instanz validiert. Bis zur Sicherheits- und Lizenzfreigabe bleibt das Repository privat. n8n bleibt ohne Portal eigenständig funktionsfähig. Workshop und Kunden verwenden dasselbe Produkt und denselben Installer. Das bestehende ai-xforce-web bleibt bis zur verifizierten Migration unverändert.
