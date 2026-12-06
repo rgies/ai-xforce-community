@@ -296,7 +296,7 @@
         240
       ],
       "parameters": {
-        "jsCode": "const a=$input.all();const q=$('Resolve Agent Identity').first().json;if(a.length!==1||a[0].json.agentName!==q.agentName||typeof a[0].json.systemPrompt!=='string'||!a[0].json.systemPrompt.trim())throw Error('Kontext oder Agentenidentität ungültig.');const j=a[0].json,p=j.capabilityPolicy,keys=[\"Tools\",\"Skills\",\"Stakeholder\",\"Experts\"],reserved=[\"Agent_History_Search\",\"Internal_Message_Send\",\"Company_Brain_Knowledge_Push\"];if(p?.version!==1||!p.groups||Object.keys(p.groups).length!==4||!keys.every(k=>Array.isArray(p.groups[k])&&p.groups[k].length<=1000&&new Set(p.groups[k]).size===p.groups[k].length&&p.groups[k].every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=='Capability_Status'&&(k!=='Tools'||!reserved.includes(t)))))throw Error('Ungültige Runtime-Fähigkeiten.');if(j.personId!==q.personId||j.teamId!=='global'||j.agentWorkflowId!==q.agentWorkflowId||j.sourceChannel!==q.sourceChannel||j.portalUser?.role!=='admin')throw Error('Runtime-Kontext nicht eindeutig bestätigt.');const mailIdentityConfigured=false;const scope='Du arbeitest in der gemeinsamen Runtime. Nutze Company Brain Ask, Company Brain Knowledge Push, Agent History Search, Internal Message Send und Calculator als gemeinsame Kernfähigkeiten sowie die tatsächlich bereitgestellten, individuell freigegebenen MCP-Fähigkeiten gemäß den globalen Freigaberegeln. Capability_Status ist ein technischer Platzhalter für leere Kategorien. Bei TeamDelegation keine interne Delegation. Interne Textaufträge sind an registrierte andere KI-Mitarbeiter möglich; die logische Mitarbeiter-ID wird beim Aufruf aufgelöst. Aufgabenwerkzeuge nur im direkten PortalChat und mit aktueller individueller Freigabe. Smart Files und direkte Dateiübergabe nutzen ausschließlich verifizierte Dateireferenzen und native Anhänge. '+' Eigener E-Mail-Versand ist bis zur bestätigten SMTP-Bindung nicht verfügbar. Erfinde keine Tool-Ergebnisse oder nicht vorhandene Funktionen.';if(j.sessionId!==q.agentName+'_'+q.sessionId)throw Error('Runtime-Sitzung nicht eindeutig bestätigt.');const original=$('Resolve Agent Identity').first().binary||{},binary=a[0].binary||{};if(Object.keys(original).some(k=>!binary[k]||binary[k].mimeType!==original[k].mimeType))throw Error('Native Dateianhänge nicht vollständig im globalen Kontext.');if(Object.entries(binary).some(([k,b])=>!(/^(attachment_[0-9]|smartfile_[a-f0-9]{32})$/.test(k))||!['image/png','image/jpeg','application/pdf'].includes(b?.mimeType)))throw Error('Ungültiger Datei-Kontext.');return [{json:{...j,agentName:q.agentName,memberId:q.memberId,agentWorkflowId:q.agentWorkflowId,sessionKey:q.sessionKey,sessionId:q.sessionId,chatInput:q.chatInput,systemPrompt:j.systemPrompt+'\\n\\n<runtime_scope>'+scope+'</runtime_scope>',promptVersion:j.promptVersion,configuredCapabilities:p.groups,mailIdentityConfigured},...(Object.keys(binary).length?{binary}:{})}];"
+        "jsCode": "const a=$input.all();const q=$('Resolve Agent Identity').first().json;if(a.length!==1||a[0].json.agentName!==q.agentName||typeof a[0].json.systemPrompt!=='string'||!a[0].json.systemPrompt.trim())throw Error('Kontext oder Agentenidentität ungültig.');const j=a[0].json,p=j.capabilityPolicy,keys=[\"Tools\",\"Skills\",\"Stakeholder\",\"Experts\"],reserved=[\"Agent_History_Search\",\"Internal_Message_Send\",\"Company_Brain_Knowledge_Push\"];if(p?.version!==1||!p.groups||Object.keys(p.groups).length!==4||!keys.every(k=>Array.isArray(p.groups[k])&&p.groups[k].length<=1000&&new Set(p.groups[k]).size===p.groups[k].length&&p.groups[k].every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=='Capability_Status'&&(k!=='Tools'||!reserved.includes(t)))))throw Error('Ungültige Runtime-Fähigkeiten.');if(j.personId!==q.personId||j.teamId!=='global'||j.agentWorkflowId!==q.agentWorkflowId||j.sourceChannel!==q.sourceChannel||j.portalUser?.role!=='admin')throw Error('Runtime-Kontext nicht eindeutig bestätigt.');const mailIdentityConfigured=q.sourceChannel==='PortalChat'&&j.portalUser?.personId+':admin'===q.personId&&typeof q.agentEmail==='string'&&q.agentEmail.length<=254&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(q.agentEmail);const scope='Du arbeitest in der gemeinsamen Runtime. Nutze Company Brain Ask, Company Brain Knowledge Push, Agent History Search, Internal Message Send und Calculator als gemeinsame Kernfähigkeiten sowie die tatsächlich bereitgestellten, individuell freigegebenen MCP-Fähigkeiten gemäß den globalen Freigaberegeln. Capability_Status ist ein technischer Platzhalter für leere Kategorien. Bei TeamDelegation keine interne Delegation. Interne Textaufträge sind an registrierte andere KI-Mitarbeiter möglich; die logische Mitarbeiter-ID wird beim Aufruf aufgelöst. Aufgabenwerkzeuge nur im direkten PortalChat und mit aktueller individueller Freigabe. Smart Files und direkte Dateiübergabe nutzen ausschließlich verifizierte Dateireferenzen und native Anhänge. '+' Send email nur bei ausdrücklichem Auftrag im direkten Admin-Chat und ausschließlich an den lokal konfigurierten Freigabeempfänger. Externe Entwürfe mit Entwurf: kennzeichnen. Keine Anhänge. Bei fehlender Konfiguration oder SMTP-Fehler keinen Erfolg behaupten und nicht automatisch wiederholen. Erfinde keine Tool-Ergebnisse oder nicht vorhandene Funktionen.';if(j.sessionId!==q.agentName+'_'+q.sessionId)throw Error('Runtime-Sitzung nicht eindeutig bestätigt.');const original=$('Resolve Agent Identity').first().binary||{},binary=a[0].binary||{};if(Object.keys(original).some(k=>!binary[k]||binary[k].mimeType!==original[k].mimeType))throw Error('Native Dateianhänge nicht vollständig im globalen Kontext.');if(Object.entries(binary).some(([k,b])=>!(/^(attachment_[0-9]|smartfile_[a-f0-9]{32})$/.test(k))||!['image/png','image/jpeg','application/pdf'].includes(b?.mimeType)))throw Error('Ungültiger Datei-Kontext.');return [{json:{...j,agentName:q.agentName,memberId:q.memberId,agentWorkflowId:q.agentWorkflowId,sessionKey:q.sessionKey,sessionId:q.sessionId,chatInput:q.chatInput,systemPrompt:j.systemPrompt+'\\n\\n<runtime_scope>'+scope+'</runtime_scope>',promptVersion:j.promptVersion,configuredCapabilities:p.groups,mailIdentityConfigured},...(Object.keys(binary).length?{binary}:{})}];"
       }
     },
     {
@@ -1095,6 +1095,89 @@
           "name": "{{CREDENTIAL_NAME:googlePalmApi}}"
         }
       }
+    },
+    {
+      "parameters": {
+        "description": "Sendet nur bei ausdrücklichem Auftrag im direkten Admin-Chat eine E-Mail an den installationsbezogenen Freigabeempfänger. Externe Entwürfe mit Entwurf: kennzeichnen. Keine externen Empfänger oder Anhänge. Nur bei accepted Erfolg melden, kein automatischer Retry.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:email-send}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "callerWorkflowId": "={{ $('Resolve Agent Identity').first().json.agentWorkflowId }}",
+            "toEmail": "",
+            "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', `Betreff. Bei externen Entwürfen zwingend mit \"Entwurf: \" beginnen`, 'string') }}",
+            "html": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('HTML', `Vollständiger E-Mail-Body als HTML, kein Markdown`, 'string') }}",
+            "runtimeMailContext": "={{ JSON.stringify({sourceChannel: $('Resolve Agent Identity').first().json.sourceChannel,teamId: $('Resolve Agent Identity').first().json.teamId,role: $('Set System Context').first().json.portalUser?.role,personId: $('Set System Context').first().json.portalUser?.personId,sessionId: $('Resolve Agent Identity').first().json.sessionId,memberId: $('Resolve Agent Identity').first().json.memberId,agentName: $('Resolve Agent Identity').first().json.agentName,email: $('Resolve Agent Identity').first().json.agentEmail,workflowId: $('Resolve Agent Identity').first().json.agentWorkflowId}) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "callerWorkflowId",
+              "displayName": "callerWorkflowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "toEmail",
+              "displayName": "toEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "html",
+              "displayName": "html",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "runtimeMailContext",
+              "displayName": "runtimeMailContext",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "e5135c08-ea1b-4300-8ebb-2c4adf317694",
+      "name": "Send email",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        496
+      ]
     }
   ],
   "connections": {
@@ -1357,6 +1440,17 @@
           {
             "node": "AI Agent",
             "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
             "index": 0
           }
         ]
