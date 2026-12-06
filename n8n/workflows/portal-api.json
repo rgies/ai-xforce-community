@@ -1861,7 +1861,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const b=$('Validate Task Request').first().json,p=$('Plan Task Operation').first().json,r=p.next,u=b.userContext;const message='Auftrag: '+r.title+'\\n'+r.description+'\\nErwartetes Ergebnis: '+r.expectedOutcome;return [{json:{chatInput:message,dataInput:message,agentName:p.agentName,sourceChannel:'PortalChat',sessionId:'portal_task_'+b.runId,userContext:JSON.stringify({personId:u.personId,displayName:u.displayName,role:'admin',type:'human',channel:'PortalChat',...(u.personalContext?{personalContext:u.personalContext}:{})}),teamId:'global'}}];"
+        "jsCode": "const b=$('Validate Task Request').first().json,p=$('Plan Task Operation').first().json,r=p.next,u=b.userContext;const message='Auftrag: '+r.title+'\\n'+r.description+'\\nErwartetes Ergebnis: '+r.expectedOutcome;return [{json:{chatInput:message,dataInput:message,agentName:p.agentName,sourceChannel:'PortalChat',sessionId:'portal_chat_00000002'+b.runId.replace(/-/g,''),userContext:JSON.stringify({personId:u.personId,displayName:u.displayName,role:'admin',type:'human',channel:'PortalChat',...(u.personalContext?{personalContext:u.personalContext}:{})}),teamId:'global'}}];"
       },
       "id": "dd92a3d1-2c8a-4eab-9e71-000000000013",
       "position": [
@@ -2116,7 +2116,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const b=$json.body||{},k=b.promptKey??'master';const version=v=>typeof v==='string'&&/^\\d{1,8}\\.\\d{1,8}$/.test(v);const content=v=>typeof v==='string'&&v.trim()&&v.length<=100000;if(!['master','brain.ingestion'].includes(k)||!['read','publish'].includes(b.action))throw Error('Unsupported prompt');if(b.action==='publish'&&(!version(b.version)||!version(b.expectedVersion)||!content(b.content)||!content(b.expectedContent)||b.version===b.expectedVersion))throw Error('Invalid prompt revision');return [{json:{...b,promptKey:k}}];"
+        "jsCode": "const b=$json.body||{},k=b.promptKey??'master';const version=v=>typeof v==='string'&&/^\\d{1,8}\\.\\d{1,8}$/.test(v);const content=v=>typeof v==='string'&&v.trim()&&v.length<=100000;if(!['master','brain.ingestion'].includes(k)||!['read','publish'].includes(b.action))throw Error('Unsupported prompt');if(b.action==='publish'&&(!version(b.version)||!version(b.expectedVersion)||!content(b.content)||!content(b.expectedContent)||b.version===b.expectedVersion))throw Error('Invalid prompt revision');if(b.action==='publish'&&k==='master'){const tags=b.content.match(/<master_prompt_version>[\\s\\S]*?<\\/master_prompt_version>/gi)||[];if(tags.length!==1||tags[0]!=='<master_prompt_version>'+b.version+'</master_prompt_version>')throw Error('Master prompt version mismatch');}return [{json:{...b,promptKey:k}}];"
       },
       "id": "de92a3d1-2c8a-4eab-9e71-000000000002",
       "position": [
