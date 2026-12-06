@@ -1,6 +1,6 @@
 {
   "name": "🔌 AI-XForce - Portal API",
-  "description": "Authentifizierte Portal-Schnittstelle für Verzeichnis, direkten Agentenchat und Systemversion.",
+  "description": "Geschützte Portal-Schnittstellen für Verzeichnis, Agentenchat, Aktivität, Wissen und manuelle Aufgaben.",
   "active": false,
   "nodes": [
     {
@@ -402,7 +402,7 @@
         -300
       ],
       "parameters": {
-        "content": "## Portal API\nNur authentifizierter globaler Admin-Chat an registrierte Universal Agents. Nicht installierte Funktionen werden nicht beworben.\nGET Teams und Personnel: lesend, Schreibfunktionen nicht freigegeben.",
+        "content": "## Portal API\nNur authentifizierter globaler Admin-Chat an registrierte Universal Agents. Nicht installierte Funktionen werden nicht beworben.\nGET Teams und Personnel: lesend, Schreibfunktionen nicht freigegeben.\n\n## Aufgaben\nManuelle Einzelagenten-Aufträge im globalen Admin-Kontext. Eigentümer- und Revisionsprüfung in der vorhandenen Tasks-Datentabelle; Startbestätigung vor Ausführung, Ergebnis zur menschlichen Abnahme.",
         "width": 420,
         "height": 200
       }
@@ -1039,6 +1039,1054 @@
           }
         }
       }
+    },
+    {
+      "name": "POST Tasks",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/tasks",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000001",
+      "position": [
+        240,
+        4400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "name": "Validate Task Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const b=$json.body||{},u=b.userContext||{},a=b.action;const id=x=>Number.isSafeInteger(x)&&x>0&&x<=2147483647;const txt=(x,m,r=false)=>typeof x==='string'&&x.length<=m&&(!r||!!x.trim());if(!['list','detail','create','edit','start','complete','cancel','reopen'].includes(a)||u.role!=='admin'||u.type!=='human'||u.channel!=='PortalChat'||!/^portal:[a-f0-9]{40}$/.test(u.personId||'')||!txt(u.displayName,120,true))throw Error('Unsupported task context');if(!['list','create'].includes(a)&&(!id(b.id)||(a!=='detail'&&!id(b.revision)))||b.cursor!=null&&!id(b.cursor)||a==='start'&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.runId||''))throw Error('Invalid identity');if(['create','edit'].includes(a)){const t=b.task;if(!t||t.assigneeType!=='agent'||!/^runtime-[1-9][0-9]{0,8}$/.test(t.assigneeId||'')||t.teamContextId||t.triggerType!=='manual'||t.completionMode!=='review'||t.schedule||!['normal','high'].includes(t.priority)||!txt(t.title,150,true)||!txt(t.description,4000)||!txt(t.expectedOutcome,2000)||!Array.isArray(t.tags)||t.tags.length>12||!t.tags.every(x=>txt(x,40,true))||t.dueAt!=null&&!Number.isFinite(Date.parse(t.dueAt)))throw Error('Unsupported task fields');}return [{json:b}];"
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000002",
+      "position": [
+        480,
+        4400
+      ]
+    },
+    {
+      "name": "Read Task Agent Directory",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:workforce-capabilities-get}}"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000003",
+      "position": [
+        720,
+        4400
+      ]
+    },
+    {
+      "name": "Read Owned Tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate Task Request').first().json.userContext.personId }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000004",
+      "position": [
+        960,
+        4400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan Task Operation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const b=$('Validate Task Request').first().json,u=b.userContext,a=b.action,dir=$('Read Task Agent Directory').first().json.teamMembers||[];const rows=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.id)&&r.createdBy===u.personId);const reply=(body,code=200)=>[{json:{kind:'reply',body,code}}];const err=(code,error)=>reply({error},code);if(a==='list'){const rr=rows.filter(r=>!b.cursor||r.id<b.cursor).sort((x,y)=>y.id-x.id);return reply({version:1,tasks:rr.slice(0,100),nextCursor:rr.length>100?rr[99].id:null,automationAvailable:false,permanentDeleteAvailable:false,workflowTasksAvailable:false});}const r=rows.find(x=>x.id===b.id);if(a!=='create'&&!r)return err(404,'Task not found');if(a==='detail')return reply({version:1,task:r});if(a!=='create'&&r.revision!==b.revision)return err(409,'Task revision changed');const select=id=>dir.find(x=>x.workflowId===id&&typeof x.name==='string'&&x.name.trim());const draft=t=>({title:t.title,description:t.description,expectedOutcome:t.expectedOutcome,tags:JSON.stringify(t.tags),assigneeType:'agent',assigneeId:t.assigneeId,teamContextId:'',priority:t.priority,dueAt:t.dueAt||null,triggerType:'manual',completionMode:'review',reviewerId:'',scheduleRule:'',nextRunAt:null});if(['create','edit'].includes(a)&&!select(b.task.assigneeId))return err(400,'Agent unavailable');if(a==='create')return [{json:{kind:'create',next:{...draft(b.task),status:'open',revision:1,createdBy:u.personId,ownerName:u.displayName,sourceRef:'',taskAuthorization:'',runHistory:'[]',reviewNote:'',result:'',executionId:'',runId:'',lastRunAt:null,completedAt:null}}}];const next={...r,revision:r.revision+1};if(a==='edit'){if(!['open','waiting'].includes(r.status))return err(409,'Task cannot edit');Object.assign(next,draft(b.task));}else if(a==='start'){if(!['open','waiting'].includes(r.status)||!select(r.assigneeId))return err(409,'Task cannot start');Object.assign(next,{status:'running',runId:b.runId,lastRunAt:new Date().toISOString(),result:'',executionId:'',reviewNote:''});}else if(a==='complete'||a==='cancel'){if(!['open','waiting','review'].includes(r.status))return err(409,'Task cannot close');Object.assign(next,{status:a==='complete'?'done':'cancelled',completedAt:new Date().toISOString()});}else if(a==='reopen'){if(!['done','cancelled','review'].includes(r.status))return err(409,'Task cannot reopen');Object.assign(next,{status:'open',completedAt:null});}return [{json:{kind:'update',next,previous:r,agentName:select(r.assigneeId)?.name||''}}];"
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000005",
+      "position": [
+        1200,
+        4400
+      ]
+    },
+    {
+      "name": "Task Is Read Or Rejected",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $json.kind === 'reply' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000006",
+      "position": [
+        1440,
+        4400
+      ]
+    },
+    {
+      "name": "Task Is New",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $json.kind === 'create' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000007",
+      "position": [
+        1680,
+        4400
+      ]
+    },
+    {
+      "name": "Insert Task",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "runHistory": "={{ $json.next.runHistory }}",
+            "taskAuthorization": "={{ $json.next.taskAuthorization }}",
+            "reviewerId": "={{ $json.next.reviewerId }}",
+            "reviewNote": "={{ $json.next.reviewNote }}",
+            "ownerName": "={{ $json.next.ownerName }}",
+            "sourceRef": "={{ $json.next.sourceRef }}",
+            "title": "={{ $json.next.title }}",
+            "description": "={{ $json.next.description }}",
+            "expectedOutcome": "={{ $json.next.expectedOutcome }}",
+            "tags": "={{ $json.next.tags }}",
+            "assigneeType": "={{ $json.next.assigneeType }}",
+            "assigneeId": "={{ $json.next.assigneeId }}",
+            "teamContextId": "={{ $json.next.teamContextId }}",
+            "status": "={{ $json.next.status }}",
+            "priority": "={{ $json.next.priority }}",
+            "triggerType": "={{ $json.next.triggerType }}",
+            "createdBy": "={{ $json.next.createdBy }}",
+            "result": "={{ $json.next.result }}",
+            "executionId": "={{ $json.next.executionId }}",
+            "completionMode": "={{ $json.next.completionMode }}",
+            "runId": "={{ $json.next.runId }}",
+            "revision": "={{ $json.next.revision }}",
+            "dueAt": "={{ $json.next.dueAt }}",
+            "lastRunAt": "={{ $json.next.lastRunAt }}",
+            "completedAt": "={{ $json.next.completedAt }}",
+            "scheduleRule": "={{ $json.next.scheduleRule }}",
+            "nextRunAt": "={{ $json.next.nextRunAt }}"
+          },
+          "schema": [
+            {
+              "id": "runHistory",
+              "displayName": "runHistory",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "taskAuthorization",
+              "displayName": "taskAuthorization",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewerId",
+              "displayName": "reviewerId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewNote",
+              "displayName": "reviewNote",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerName",
+              "displayName": "ownerName",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sourceRef",
+              "displayName": "sourceRef",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedOutcome",
+              "displayName": "expectedOutcome",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "displayName": "tags",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeType",
+              "displayName": "assigneeType",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeId",
+              "displayName": "assigneeId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamContextId",
+              "displayName": "teamContextId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triggerType",
+              "displayName": "triggerType",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "createdBy",
+              "displayName": "createdBy",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executionId",
+              "displayName": "executionId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completionMode",
+              "displayName": "completionMode",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "displayName": "runId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "displayName": "dueAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastRunAt",
+              "displayName": "lastRunAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "displayName": "completedAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduleRule",
+              "displayName": "scheduleRule",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "displayName": "nextRunAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000008",
+      "position": [
+        1920,
+        4400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Change Task With Revision",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.previous.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.previous.revision }}"
+            },
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $json.previous.createdBy }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "runHistory": "={{ $json.next.runHistory }}",
+            "reviewerId": "={{ $json.next.reviewerId }}",
+            "reviewNote": "={{ $json.next.reviewNote }}",
+            "title": "={{ $json.next.title }}",
+            "description": "={{ $json.next.description }}",
+            "expectedOutcome": "={{ $json.next.expectedOutcome }}",
+            "tags": "={{ $json.next.tags }}",
+            "assigneeType": "={{ $json.next.assigneeType }}",
+            "assigneeId": "={{ $json.next.assigneeId }}",
+            "teamContextId": "={{ $json.next.teamContextId }}",
+            "status": "={{ $json.next.status }}",
+            "priority": "={{ $json.next.priority }}",
+            "triggerType": "={{ $json.next.triggerType }}",
+            "result": "={{ $json.next.result }}",
+            "executionId": "={{ $json.next.executionId }}",
+            "completionMode": "={{ $json.next.completionMode }}",
+            "runId": "={{ $json.next.runId }}",
+            "revision": "={{ $json.next.revision }}",
+            "dueAt": "={{ $json.next.dueAt }}",
+            "lastRunAt": "={{ $json.next.lastRunAt }}",
+            "completedAt": "={{ $json.next.completedAt }}",
+            "scheduleRule": "={{ $json.next.scheduleRule }}",
+            "nextRunAt": "={{ $json.next.nextRunAt }}"
+          },
+          "schema": [
+            {
+              "id": "runHistory",
+              "displayName": "runHistory",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewerId",
+              "displayName": "reviewerId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewNote",
+              "displayName": "reviewNote",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedOutcome",
+              "displayName": "expectedOutcome",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "displayName": "tags",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeType",
+              "displayName": "assigneeType",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeId",
+              "displayName": "assigneeId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamContextId",
+              "displayName": "teamContextId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triggerType",
+              "displayName": "triggerType",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executionId",
+              "displayName": "executionId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completionMode",
+              "displayName": "completionMode",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "displayName": "runId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "displayName": "dueAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastRunAt",
+              "displayName": "lastRunAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "displayName": "completedAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduleRule",
+              "displayName": "scheduleRule",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "displayName": "nextRunAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000009",
+      "position": [
+        2160,
+        4400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Confirm Task Mutation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const p=$('Plan Task Operation').first().json,b=$('Validate Task Request').first().json;const r=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.id)&&r.revision===p.next.revision&&r.createdBy===b.userContext.personId&&(p.kind==='create'||r.id===p.previous.id));if(r.length!==1)return [{json:{body:{error:'Task write conflict'},code:409,start:false}}];return [{json:{body:{version:1,task:r[0]},code:200,start:b.action==='start'&&r[0].status==='running'&&r[0].runId===b.runId}}];"
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000010",
+      "position": [
+        2400,
+        4400
+      ]
+    },
+    {
+      "name": "Respond Task JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.code }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000011",
+      "position": [
+        2640,
+        4400
+      ]
+    },
+    {
+      "name": "Task Start Confirmed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $json.start === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000012",
+      "position": [
+        2880,
+        4400
+      ]
+    },
+    {
+      "name": "Prepare Task Agent Execution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const b=$('Validate Task Request').first().json,p=$('Plan Task Operation').first().json,r=p.next,u=b.userContext;const message='Auftrag: '+r.title+'\\n'+r.description+'\\nErwartetes Ergebnis: '+r.expectedOutcome;return [{json:{chatInput:message,dataInput:message,agentName:p.agentName,sourceChannel:'PortalChat',sessionId:'portal_task_'+b.runId,userContext:JSON.stringify({personId:u.personId,displayName:u.displayName,role:'admin',type:'human',channel:'PortalChat',...(u.personalContext?{personalContext:u.personalContext}:{})}),teamId:'global'}}];"
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000013",
+      "position": [
+        3120,
+        4400
+      ]
+    },
+    {
+      "name": "Execute Task Agent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:agent-master-runtime}}"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $json.chatInput }}",
+            "agentName": "={{ $json.agentName }}",
+            "dataInput": "={{ $json.dataInput }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "sessionId": "={{ $json.sessionId }}",
+            "userContext": "={{ $json.userContext }}",
+            "teamId": "={{ $json.teamId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "userContext",
+              "displayName": "userContext",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000014",
+      "position": [
+        3360,
+        4400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Task Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const p=$('Plan Task Operation').first().json,b=$('Validate Task Request').first().json,r=p.next,x=$json;const answer=typeof x.output==='string'?x.output:typeof x.text==='string'?x.text:typeof x.response==='string'?x.response:'';const ok=!!answer.trim()&&!x.error;return [{json:{id:r.id,oldRevision:r.revision,owner:r.createdBy,runId:b.runId,status:ok?'review':'uncertain',result:ok?answer.slice(0,60000):'',reviewNote:ok?'':'Ausführung nicht bestätigt; vor erneutem Start prüfen.',revision:r.revision+1}}];"
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000015",
+      "position": [
+        3600,
+        4400
+      ]
+    },
+    {
+      "name": "Save Task Result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.oldRevision }}"
+            },
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $json.owner }}"
+            },
+            {
+              "keyName": "runId",
+              "condition": "eq",
+              "keyValue": "={{ $json.runId }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "running"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.status }}",
+            "result": "={{ $json.result }}",
+            "reviewNote": "={{ $json.reviewNote }}",
+            "revision": "={{ $json.revision }}"
+          },
+          "schema": [
+            {
+              "id": "reviewNote",
+              "displayName": "reviewNote",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000016",
+      "position": [
+        3840,
+        4400
+      ]
     }
   ],
   "connections": {
@@ -1428,6 +2476,185 @@
         [
           {
             "node": "Respond Knowledge Management",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Tasks": {
+      "main": [
+        [
+          {
+            "node": "Validate Task Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Task Request": {
+      "main": [
+        [
+          {
+            "node": "Read Task Agent Directory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Task Agent Directory": {
+      "main": [
+        [
+          {
+            "node": "Read Owned Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Owned Tasks": {
+      "main": [
+        [
+          {
+            "node": "Plan Task Operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Task Operation": {
+      "main": [
+        [
+          {
+            "node": "Task Is Read Or Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Is Read Or Rejected": {
+      "main": [
+        [
+          {
+            "node": "Respond Task JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Task Is New",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Is New": {
+      "main": [
+        [
+          {
+            "node": "Insert Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Change Task With Revision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Task": {
+      "main": [
+        [
+          {
+            "node": "Confirm Task Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Change Task With Revision": {
+      "main": [
+        [
+          {
+            "node": "Confirm Task Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Task Mutation": {
+      "main": [
+        [
+          {
+            "node": "Respond Task JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Task JSON": {
+      "main": [
+        [
+          {
+            "node": "Task Start Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Start Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Prepare Task Agent Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Task Agent Execution": {
+      "main": [
+        [
+          {
+            "node": "Execute Task Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Task Agent": {
+      "main": [
+        [
+          {
+            "node": "Prepare Task Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Task Result": {
+      "main": [
+        [
+          {
+            "node": "Save Task Result",
             "type": "main",
             "index": 0
           }
