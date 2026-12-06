@@ -1,0 +1,85 @@
+{
+  "name": "Team Member List",
+  "active": false,
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -432,
+        48
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Get Team Members",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -192,
+        48
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "name",
+              "condition": "isNotEmpty"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Format Team Member List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        48
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json ?? {});\n\nconst teamMembers = rows\n  .filter(row => String(row.name ?? '').trim() !== '')\n  .map(row => ({\n    name: String(row.name ?? '').trim(),\n    workflowId: row.workflowId === null || row.workflowId === undefined || String(row.workflowId).trim() === ''\n      ? null\n      : String(row.workflowId).trim(),\n    email: row.email === null || row.email === undefined\n      ? ''\n      : String(row.email).trim()\n  }));\n\nreturn [{\n  json: {\n    teamMemberCount: teamMembers.length,\n    teamMembers\n  }\n}];"
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Get Team Members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Team Members": {
+      "main": [
+        [
+          {
+            "node": "Format Team Member List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
