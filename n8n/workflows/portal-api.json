@@ -813,6 +813,73 @@
           }
         }
       }
+    },
+    {
+      "id": "be82a3d1-2c8a-4eab-9e71-000000000001",
+      "name": "GET Knowledge Graph",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        3400
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/knowledge-graph",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "id": "be82a3d1-2c8a-4eab-9e71-000000000002",
+      "name": "Read Local Knowledge Graph",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        512,
+        3400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH active AS MATERIALIZED (SELECT id,text,metadata,embedding FROM wiki_entries WHERE metadata->>'status'='active' AND text IS NOT NULL AND btrim(text)<>''), selected AS MATERIALIZED (SELECT * FROM active ORDER BY metadata->>'update_date' DESC NULLS LAST,id LIMIT 250), links AS (SELECT a.id source,b.id target,1-(a.embedding <=> b.embedding) similarity FROM selected a CROSS JOIN LATERAL (SELECT s.id,s.embedding FROM selected s WHERE s.id<>a.id AND s.embedding IS NOT NULL AND a.embedding IS NOT NULL AND 1-(a.embedding <=> s.embedding)>=0.45 ORDER BY a.embedding <=> s.embedding,s.id LIMIT 5) b), pairs AS (SELECT least(source,target) source,greatest(source,target) target,max(similarity) similarity FROM links GROUP BY 1,2)\nSELECT 1 version,(SELECT count(*)::int FROM active) total,coalesce((SELECT jsonb_agg(jsonb_build_object('id',id::text,'label',left(text,120),'source',left(coalesce(metadata->>'source',''),160),'updated',coalesce(metadata->>'update_date',metadata->>'create_date',''))) FROM selected),'[]'::jsonb) nodes,coalesce((SELECT jsonb_agg(jsonb_build_object('source',source::text,'target',target::text,'similarity',similarity)) FROM pairs),'[]'::jsonb) edges",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:postgres}}",
+          "name": "{{CREDENTIAL_NAME:postgres}}"
+        }
+      }
+    },
+    {
+      "id": "be82a3d1-2c8a-4eab-9e71-000000000003",
+      "name": "Respond Knowledge Graph",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        784,
+        3400
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -1107,6 +1174,28 @@
         [
           {
             "node": "Respond Knowledge JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Knowledge Graph": {
+      "main": [
+        [
+          {
+            "node": "Read Local Knowledge Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Local Knowledge Graph": {
+      "main": [
+        [
+          {
+            "node": "Respond Knowledge Graph",
             "type": "main",
             "index": 0
           }
