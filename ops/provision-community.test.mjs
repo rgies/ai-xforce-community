@@ -8,7 +8,7 @@ const config={credentials:Object.fromEntries(manifest.requiredCredentials.map(k=
 let posts=0;const db={};let count=0;
 const api=async(method,url,body)=>{if(method==='GET'&&url.includes('?'))return {data:[]};if(method==='POST'){posts++;const id='id-'+(++count);db[id]={...body,id,active:false};return db[id]}const id=url.split('/').pop();if(method==='PUT')db[id]={...body,id,active:false};return db[id]};
 const args={manifest,schema,seeds,bundle,config,api};
-assert.equal((await provision(args)).workflows,18);assert.equal(posts,0);
+assert.equal((await provision(args)).workflows,20);assert.equal(posts,0);
 await assert.rejects(provision({...args,api:async()=>({data:[{}]})}),/not demonstrably empty/);
-const result=await provision({...args,apply:true});assert.equal(result.tables,8);assert.equal(result.workflows,18);assert.equal(posts,29);
+const result=await provision({...args,apply:true});assert.equal(result.tables,8);assert.equal(result.workflows,20);assert.equal(posts,31);
 console.log('Provisioning mock tests passed');

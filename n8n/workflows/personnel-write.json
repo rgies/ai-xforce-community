@@ -1,0 +1,428 @@
+{
+  "name": "AI-XForce - Personnel Write",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Publish Personnel API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/personnel",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "name": "Read Personnel For Change",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Plan Personnel Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\nfunction wirePersonnel(r){const p=decodePersonnel(r);if(p.workflowId!=='runtime-'+p.memberId)throw Error('Invalid runtime identity');return {...p,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:''};}\nfunction expectedColumns(r){return Object.fromEntries([\"name\",\"workflowId\",\"email\",\"emailAliases\",\"emailSignature\",\"modelId\",\"profile\",\"responsibility\",\"behavior\",\"belbin\",\"teamIds\",\"tools\",\"skills\",\"stakeholders\",\"experts\",\"version\"].map(k=>[k,r[k]]));}\nfunction plan(rows,input) {\n  const fail=(status,error)=>({write:false,status,body:{version:1,error}});\n  const obj=v=>v&&typeof v===\"object\"&&!Array.isArray(v);\n  const own=(v,ks)=>obj(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.prototype.hasOwnProperty.call(v,k));\n  const keys=[\"jobTitle\",\"summary\",\"image\",\"color\",\"symbol\",\"contactPerson\",\"language\",\"timezone\"];\n  const roles=[\"Beobachter\",\"Spezialist\",\"Erfinder\",\"Teamarbeiter\",\"Wegbereiter\",\"Koordinator\",\"Umsetzer\",\"Macher\",\"Perfektionist\"];\n  const version=v=>typeof v===\"string\"&&/^\\d{1,8}\\.\\d{1,8}$/.test(v);\n  const projection=(p,mail=false,model=false)=>({profile:Object.fromEntries(keys.map(k=>[k,p.profile[k]])),belbin:Object.fromEntries(roles.map(k=>[k,p.belbin[k]])),responsibility:p.responsibility,behavior:p.behavior,...(mail?{mail:p.mail??{email:p.profile.email,signature:p.mailConfiguration?.signature??\"\"}}:{}),...(model?{modelId:Object.hasOwn(p,\"modelId\")?p.modelId:p.modelConfiguration?.selectedModelId??null}:{})});\n  const canonical=(x,mail=false,model=false)=>JSON.stringify(projection(x,mail,model));\n  const shape=x=>obj(x)&&own(x,[\"profile\",\"belbin\",\"responsibility\",\"behavior\",...(Object.hasOwn(x,\"mail\")?[\"mail\"]:[]),...(Object.hasOwn(x,\"modelId\")?[\"modelId\"]:[])])&&(!Object.hasOwn(x,\"mail\")||own(x.mail,[\"email\",\"signature\"])&&typeof x.mail.email===\"string\"&&typeof x.mail.signature===\"string\")&&(!Object.hasOwn(x,\"modelId\")||x.modelId===null||typeof x.modelId===\"string\"&&/^[A-Za-z0-9._-]{1,128}$/.test(x.modelId))&&own(x.profile,keys)&&own(x.belbin,roles)&&keys.every(k=>typeof x.profile[k]===\"string\")&&roles.every(k=>Number.isInteger(x.belbin[k])&&x.belbin[k]>=0&&x.belbin[k]<=5)&&typeof x.responsibility===\"string\"&&typeof x.behavior===\"string\";\n  const limits={jobTitle:120,summary:1000,image:1400000,color:40,symbol:16,contactPerson:120,language:50,timezone:80};\n  const textOk=(s,max,multiline=false)=>s.length<=max&&!(multiline?/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/:/[\\u0000-\\u001f\\u007f]/).test(s);\n  function valid(x,ai) {\n    if(!shape(x)||keys.some(k=>!textOk(x.profile[k],limits[k],k===\"summary\"))||!x.profile.jobTitle.trim()||!x.profile.language.trim()||!x.profile.timezone.trim())return false;\n    const image=x.profile.image;\n    if(image&&!/^data:image\\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(image)&&!(image.length<=2048&&/^https:\\/\\/[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:[/?#][^\\s\\\\]*)?$/i.test(image)))return false;\n    try{new Intl.DateTimeFormat(\"de-DE\",{timeZone:x.profile.timezone});}catch{return false;}\n    if(!textOk(x.responsibility,20000,true)||!textOk(x.behavior,20000,true)||ai&&(!x.responsibility.trim()||!x.behavior.trim()))return false;\n    return true;\n  }\n  try{\n    if(!own(input,[\"action\",\"memberId\",\"expectedVersion\",\"expected\",\"changes\"])||![\"validate\",\"publish\"].includes(input.action)||!Number.isSafeInteger(input.memberId)||!version(input.expectedVersion)||!shape(input.expected)||!shape(input.changes))return fail(400,\"Ungültige Änderungsanfrage.\");\n    const found=rows.filter(r=>r.memberId===input.memberId);\n    if(found.length!==1)return fail(409,\"Personalakte nicht eindeutig.\");\n    const r=found[0],p=wirePersonnel(r);\n    if(p.memberId!==r.memberId||p.version!==r.version||!version(p.version)||!obj(p.profile)||![\"AI\",\"Human\"].includes(p.profile.employeeType))return fail(409,\"Personalakte inkonsistent.\");\n    const withMail=Object.hasOwn(input.expected,'mail');if(withMail!==Object.hasOwn(input.changes,'mail')||withMail&&!p.mailConfiguration)return fail(400,\"E-Mail-Konfiguration nicht unterstützt.\");\n    const withModel=Object.hasOwn(input.expected,\"modelId\");if(withModel!==Object.hasOwn(input.changes,\"modelId\")||withModel&&(!p.modelConfiguration||input.changes.modelId!==null&&!p.modelConfiguration.allowedModelIds.includes(input.changes.modelId)))return fail(400,\"Modell nicht freigegeben oder nicht bearbeitbar.\");\n    if(p.version!==input.expectedVersion||canonical(p,withMail,withModel)!==canonical(input.expected,withMail,withModel))return fail(409,\"Personalakte wurde geändert. Bitte neu laden und vergleichen.\");\n    if(!valid(input.changes,p.profile.employeeType===\"AI\"))return fail(400,\"Ungültige Profil-, Rollen- oder Persönlichkeitswerte.\");\n    const result=(record,changed)=>({write:false,status:200,body:{version:1,ok:true,changed,record:{memberId:r.memberId,profile:JSON.stringify(record)}}});\n    if(withMail){const m=input.changes.mail;if(!textOk(m.signature,2000,true)||m.email.length>254||m.email!==m.email.trim().toLowerCase()||(m.email&&!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/.test(m.email))||(!p.mailConfiguration.addressEditable&&m.email!==r.email))return fail(400,\"Ungültige E-Mail-Konfiguration oder Bestandsadresse schreibgeschützt.\");\n      if(m.email!==r.email&&m.email&&(rows.some(x=>x.memberId!==r.memberId&&(String(x.email||'').trim().toLowerCase()===m.email||JSON.parse(x.emailAliases??'[]').some(a=>String(a).trim().toLowerCase()===m.email)))||JSON.parse(r.emailAliases??'[]').some(a=>String(a).trim().toLowerCase()===m.email)))return fail(400,\"E-Mail-Adresse bereits zugeordnet.\");\n    }\n    if(canonical(p,withMail,withModel)===canonical(input.changes,withMail,withModel))return result(p,false);\n    const [major,minor]=p.version.split(\".\").map(Number);if(minor>=99999999)return fail(409,\"Versionsgrenze erreicht.\");\n    const nextVersion=major+\".\"+(minor+1);\n    const next={...p,profile:{...p.profile,...input.changes.profile,...(withMail?{email:input.changes.mail.email}:{})},belbin:{...input.changes.belbin},responsibility:input.changes.responsibility,behavior:input.changes.behavior,version:nextVersion,...(withModel?{modelConfiguration:{...p.modelConfiguration,selectedModelId:input.changes.modelId}}:{}),...(withMail?{mailConfiguration:{...p.mailConfiguration,signature:input.changes.mail.signature}}:{})};\n    if(input.action===\"validate\")return result(next,true);\n    return {write:true,rowId:r.id,memberId:r.memberId,expectedProfile:JSON.stringify(p),expectedRow:expectedColumns(r),expectedVersion:r.version,nextProfile:JSON.stringify(next),nextVersion};\n  }catch{return fail(409,\"Personalakte konnte nicht eindeutig validiert werden.\");}\n}\nconst input=$('Publish Personnel API').first().json.body??{};return [{json:plan($input.all().map(i=>i.json).filter(r=>r.id!==undefined),input)}];"
+      }
+    },
+    {
+      "name": "Write Required",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "write",
+              "leftValue": "={{ $json.write }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Write Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.rowId }}"
+            },
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $json.memberId }}"
+            },
+            {
+              "keyName": "name",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.name ?? '' }}"
+            },
+            {
+              "keyName": "workflowId",
+              "condition": "={{ $json.expectedRow.workflowId === null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.workflowId ?? '' }}"
+            },
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.email ?? '' }}"
+            },
+            {
+              "keyName": "emailAliases",
+              "condition": "={{ $json.expectedRow.emailAliases === null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.emailAliases ?? '' }}"
+            },
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.profile ?? '' }}"
+            },
+            {
+              "keyName": "responsibility",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.responsibility ?? '' }}"
+            },
+            {
+              "keyName": "behavior",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.behavior ?? '' }}"
+            },
+            {
+              "keyName": "belbin",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.belbin ?? '' }}"
+            },
+            {
+              "keyName": "teamIds",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.teamIds ?? '' }}"
+            },
+            {
+              "keyName": "tools",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.tools ?? '' }}"
+            },
+            {
+              "keyName": "skills",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.skills ?? '' }}"
+            },
+            {
+              "keyName": "stakeholders",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.stakeholders ?? '' }}"
+            },
+            {
+              "keyName": "experts",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.experts ?? '' }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.version ?? '' }}"
+            },
+            {
+              "keyName": "emailSignature",
+              "condition": "={{ $json.expectedRow.emailSignature == null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.emailSignature ?? '' }}"
+            },
+            {
+              "keyName": "modelId",
+              "condition": "={{ $json.expectedRow.modelId == null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.modelId ?? '' }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "profile": "={{ JSON.stringify(Object.fromEntries(Object.entries(JSON.parse($json.nextProfile).profile).filter(([k])=>!['name','email'].includes(k)))) }}",
+            "responsibility": "={{ JSON.parse($json.nextProfile).responsibility }}",
+            "behavior": "={{ JSON.parse($json.nextProfile).behavior }}",
+            "belbin": "={{ JSON.stringify(JSON.parse($json.nextProfile).belbin) }}",
+            "version": "={{ $json.nextVersion }}"
+          },
+          "schema": [
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "responsibility",
+              "displayName": "responsibility",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "behavior",
+              "displayName": "behavior",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "belbin",
+              "displayName": "belbin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Read Published Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Personnel Change').first().json.rowId }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Confirm Personnel Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\nfunction wirePersonnel(r){const p=decodePersonnel(r);if(p.workflowId!=='runtime-'+p.memberId)throw Error('Invalid runtime identity');return {...p,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:''};}\ntry{const p=$('Plan Personnel Change').first().json;const written=$('Write Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const ok=written.length===1&&written[0].id===p.rowId&&rows.length===1&&rows[0].id===p.rowId&&rows[0].memberId===p.memberId&&rows[0].version===p.nextVersion&&JSON.stringify(wirePersonnel(rows[0]))===p.nextProfile&&JSON.stringify(wirePersonnel(written[0]))===p.nextProfile&&rows[0].emailAliases===p.expectedRow.emailAliases;return [{json:{status:ok?200:409,body:ok?{version:1,ok:true,changed:true,record:{memberId:p.memberId,profile:p.nextProfile}}:{version:1,error:'Änderung nicht eindeutig bestätigt. Bitte neu laden, nicht automatisch erneut speichern.'}}}];}catch{return [{json:{status:409,body:{version:1,error:'Änderung nicht eindeutig bestätigt. Bitte neu laden, nicht automatisch erneut speichern.'}}}];}"
+      }
+    }
+  ],
+  "connections": {
+    "Publish Personnel API": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel For Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel For Change": {
+      "main": [
+        [
+          {
+            "node": "Plan Personnel Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Personnel Change": {
+      "main": [
+        [
+          {
+            "node": "Write Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Required": {
+      "main": [
+        [
+          {
+            "node": "Write Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Published Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Published Personnel": {
+      "main": [
+        [
+          {
+            "node": "Confirm Personnel Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Personnel Change": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -19,7 +19,9 @@
     "company-brain-rag",
     "portal-api",
     "internal-message-send",
-    "personnel-create"
+    "personnel-create",
+    "teams-write",
+    "personnel-write"
   ],
   "optional": [
     "email-send"

@@ -1,0 +1,1270 @@
+{
+  "name": "AI-XForce - Teams Write",
+  "active": false,
+  "nodes": [
+    {
+      "name": "POST Teams",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        368
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/teams",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        464
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const raw=$input.first()?.json||{};return [{json:{request:raw.body??raw}}];"
+      }
+    },
+    {
+      "name": "Read Teams",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        464
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        464
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        464
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Normalisierte Personnel-Zeile; Legacy-Prompts werden nicht gelesen.\nfunction decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\nconst input=$('Configuration').first().json.request;const fail=(message)=>[{json:{valid:false,status:409,body:{version:1,error:message}}}];const okId=id=>typeof id==='string'&&(id==='default'||/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id));const okName=x=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=80&&!/[\\u0000-\\u001f\\u007f]/.test(x);const agentId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{3,80}$/.test(x);\nconst parseMission=x=>typeof x==='string'&&x.length<=2000&&!/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(x)?x.trim():null;\ntry{\n const action=input.action,id=input.id; if(!['create','update','delete'].includes(action)||!okId(id))return fail('Invalid team action');\n const raw=$('Read Teams').all().map(i=>i.json).filter(r=>r.id!==undefined), rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);\n if(!raw.length||raw.length>200||rows.length>200)return fail('Team directory unavailable');\n const map=new Map(),names=new Set();\n for(const r of raw){if(!okId(r.teamId)||!okName(r.name)||!Number.isSafeInteger(r.version)||r.version<1||r.version>=Number.MAX_SAFE_INTEGER-1||map.has(r.teamId)||names.has(r.name.trim().toLowerCase()))return fail('Team directory locked or invalid');if(parseMission(r.mission??'')!==(r.mission??''))return fail('Invalid team mission');map.set(r.teamId,r);names.add(r.name.trim().toLowerCase());}\n const lock=map.get('default');if(!lock)return fail('Standard team missing');\n const target=map.get(id);if(action==='create'){if(id==='default'||target||input.version!==0)return fail('Team already exists or invalid creation');}else if(!target||target.version!==input.version||!Number.isSafeInteger(input.version))return fail('Team version conflict');\n if(action==='delete'&&id==='default')return fail('Standard team cannot be deleted');\n const name=action==='delete'?target.name:typeof input.name==='string'?input.name.trim():'';\n if(action!=='delete'&&(!okName(name)||raw.some(r=>r.teamId!==id&&r.name.trim().toLowerCase()===name.toLowerCase())))return fail('Invalid or duplicate team name');\n const mission=action==='delete'||input.mission===undefined?(target?.mission??''):parseMission(input.mission);if(mission===null)return fail('Invalid team mission');\n const desired=action==='delete'?[]:input.agentIds;if(!Array.isArray(desired)||desired.length>200||desired.some(x=>!agentId(x))||new Set(desired).size!==desired.length)return fail('Invalid agent selection');\n if(desired.some(x=>!/^runtime-[1-9][0-9]{0,8}$/.test(x)))return fail('Only universal agents supported');\n const seen=new Set(),agents=new Set(),changes=[];\n for(const row of rows){const p=decodePersonnel(row);if(p.memberId!==row.memberId||p.version!==row.version||seen.has(row.memberId)||!['AI','Human'].includes(p.profile?.employeeType)||!Array.isArray(p.teamIds)||p.teamIds.some(t=>!okId(t)||!map.has(t))||new Set(p.teamIds).size!==p.teamIds.length)return fail('Invalid personnel data');seen.add(row.memberId);const ai=p.profile.employeeType==='AI';if(ai){if(!agentId(p.workflowId)||agents.has(p.workflowId))return fail('Invalid agent identity');agents.add(p.workflowId);}\n const was=p.teamIds.includes(id),want=action==='delete'?false:ai?desired.includes(p.workflowId):was;\n if(was!==want){const next=want?[...p.teamIds,id]:p.teamIds.filter(x=>x!==id);changes.push({rowId:row.id,memberId:row.memberId,expectedRow:Object.fromEntries([\"name\",\"workflowId\",\"email\",\"emailAliases\",\"profile\",\"responsibility\",\"behavior\",\"belbin\",\"teamIds\",\"tools\",\"skills\",\"stakeholders\",\"experts\",\"version\"].map(k=>[k,row[k]])),teamIds:JSON.stringify(next)});}}\n if(desired.some(x=>!agents.has(x)))return fail('Unknown agent');\n return [{json:{valid:true,action,id,name,mission,changes,lockId:lock.id,lockVersion:lock.version,lockName:lock.name,targetRowId:target?.id??null,targetVersion:target?.version??0,finalName:id==='default'?name:lock.name,finalMission:id==='default'?mission:(lock.mission??'')}}];\n}catch{return fail('Invalid team or personnel data');}"
+      }
+    },
+    {
+      "name": "Valid Request",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        464
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Claim Directory Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.lockId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "default"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.lockVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "version": "={{ -$json.lockVersion }}"
+          },
+          "schema": [
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        5376,
+        624
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Verify Lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p=$('Plan Change').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);const valid=r.length===1&&r[0].id===p.lockId&&r[0].teamId==='default'&&r[0].version===-p.lockVersion;return [{json:{valid,status:valid?200:409,body:{version:1,error:valid?'':'Concurrent team change; reload'}}}];"
+      }
+    },
+    {
+      "name": "Lock Acquired",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        384
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Prepare Personnel Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p=$('Plan Change').first().json;return p.changes.length?p.changes.map(x=>({json:{...x,hasChanges:true}})):[{json:{hasChanges:false}}];"
+      }
+    },
+    {
+      "name": "Has Personnel Updates",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasChanges }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Write Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.rowId }}"
+            },
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $json.memberId }}"
+            },
+            {
+              "keyName": "name",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.name ?? '' }}"
+            },
+            {
+              "keyName": "workflowId",
+              "condition": "={{ $json.expectedRow.workflowId === null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.workflowId ?? '' }}"
+            },
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.email ?? '' }}"
+            },
+            {
+              "keyName": "emailAliases",
+              "condition": "={{ $json.expectedRow.emailAliases === null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.emailAliases ?? '' }}"
+            },
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.profile ?? '' }}"
+            },
+            {
+              "keyName": "responsibility",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.responsibility ?? '' }}"
+            },
+            {
+              "keyName": "behavior",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.behavior ?? '' }}"
+            },
+            {
+              "keyName": "belbin",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.belbin ?? '' }}"
+            },
+            {
+              "keyName": "teamIds",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.teamIds ?? '' }}"
+            },
+            {
+              "keyName": "tools",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.tools ?? '' }}"
+            },
+            {
+              "keyName": "skills",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.skills ?? '' }}"
+            },
+            {
+              "keyName": "stakeholders",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.stakeholders ?? '' }}"
+            },
+            {
+              "keyName": "experts",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.experts ?? '' }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.version ?? '' }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "teamIds": "={{ $json.teamIds }}"
+          },
+          "schema": [
+            {
+              "id": "teamIds",
+              "displayName": "teamIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Verify Personnel Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p=$('Plan Change').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);const valid=r.length===p.changes.length&&p.changes.every(c=>r.some(x=>x.id===c.rowId&&x.memberId===c.memberId&&x.teamIds===c.teamIds&&[\"name\",\"workflowId\",\"email\",\"emailAliases\",\"profile\",\"responsibility\",\"behavior\",\"belbin\",\"tools\",\"skills\",\"stakeholders\",\"experts\",\"version\"].every(k=>x[k]===c.expectedRow[k])));return [{json:{valid,status:valid?200:409,body:{version:1,error:valid?'':'Personnel update incomplete; directory remains locked'}}}];"
+      }
+    },
+    {
+      "name": "Personnel Updates Confirmed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2912,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Choose Team Mutation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p=$('Plan Change').first().json;return [{json:{...p,kind:p.id==='default'?'default':p.action}}];"
+      }
+    },
+    {
+      "name": "Create Team",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "create",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Insert Team",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4032,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "teamId": "={{ $json.id }}",
+            "name": "={{ $json.name }}",
+            "version": 1,
+            "mission": "={{ $json.mission }}"
+          },
+          "schema": [
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mission",
+              "displayName": "mission",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read Team Mutation",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4256,
+        272
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Delete Team",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3584,
+        336
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "delete",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Remove Team",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4032,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.targetRowId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.targetVersion }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Standard Team",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3808,
+        416
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "default",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Update Team",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4032,
+        480
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.targetRowId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.targetVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "version": "={{ $json.targetVersion + 1 }}",
+            "mission": "={{ $json.mission }}"
+          },
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mission",
+              "displayName": "mission",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Verify Team Mutation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4480,
+        272
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p=$('Plan Change').first().json;const rows=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);const lock=rows.filter(x=>x.teamId==='default'&&x.id===p.lockId&&x.version===-p.lockVersion);const target=rows.filter(x=>x.teamId===p.id);let valid=lock.length===1;if(p.id!=='default'){if(p.action==='delete')valid=valid&&target.length===0;else valid=valid&&target.length===1&&target[0].name===p.name&&(target[0].mission??'')===p.mission&&target[0].version===p.targetVersion+1;}const ids=new Set(),names=new Set();for(const r of rows){const n=(r.teamId==='default'?p.finalName:r.name).trim().toLowerCase();if(ids.has(r.teamId)||names.has(n))valid=false;ids.add(r.teamId);names.add(n);}return [{json:{valid,status:valid?200:409,body:{version:1,error:valid?'':'Team mutation incomplete; directory remains locked'}}}];"
+      }
+    },
+    {
+      "name": "Team Mutation Confirmed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4704,
+        272
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Release Directory Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4928,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Change').first().json.lockId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "default"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ -$('Plan Change').first().json.lockVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $('Plan Change').first().json.finalName }}",
+            "version": "={{ $('Plan Change').first().json.lockVersion + 1 }}",
+            "mission": "={{ $('Plan Change').first().json.finalMission }}"
+          },
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mission",
+              "displayName": "mission",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Confirm Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5152,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p=$('Plan Change').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);const valid=r.length===1&&r[0].id===p.lockId&&r[0].version===p.lockVersion+1&&r[0].name===p.finalName&&(r[0].mission??'')===p.finalMission;return [{json:{status:valid?200:409,body:valid?{version:1,ok:true,id:p.id,...(p.action==='delete'?{}:{mission:p.mission})}:{version:1,error:'Directory lock release unconfirmed'}}}];"
+      }
+    },
+    {
+      "name": "Sticky Note 56792dfe",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        368
+      ],
+      "parameters": {
+        "content": "## Teamverwaltung – Schreibschnittstelle\nGeschützte Anlage, Änderung und Löschung. Die Version des Standardteams dient als globale Schreibsperre. Die Lese-API lehnt während der Sperre inkonsistente Daten ab. Personalakten werden mit Vergleich des vollständigen Ausgangsprofils aktualisiert. Nach einer Teiländerung bleibt das Verzeichnis bewusst gesperrt: in n8n Daten prüfen und korrigieren, erst danach Version des Standardteams wieder positiv setzen und erhöhen. Keine automatische Wiederholung; Benutzerfreigaben bleiben im Portal.\nTeam-Mission: optionaler fachlicher Kontext (max. 2.000 Zeichen); bestehende Nullwerte gelten als leer. Schreiben mit Versionsprüfung; bei älteren Clients bleibt eine nicht übergebene Mission unverändert.\n\nTeammitgliedschaften werden in der getrennten Spalte teamIds der konsolidierten Personnel-Tabelle gespeichert. Vollständiger Vergleich des vorherigen Zeilenstands; nur teamIds wird geändert.",
+        "color": 4,
+        "width": 832,
+        "height": 224
+      }
+    }
+  ],
+  "connections": {
+    "POST Teams": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Teams": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Plan Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Change": {
+      "main": [
+        [
+          {
+            "node": "Valid Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Request": {
+      "main": [
+        [
+          {
+            "node": "Claim Directory Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Directory Lock": {
+      "main": [
+        [
+          {
+            "node": "Verify Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Lock": {
+      "main": [
+        [
+          {
+            "node": "Lock Acquired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock Acquired": {
+      "main": [
+        [
+          {
+            "node": "Prepare Personnel Updates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Personnel Updates": {
+      "main": [
+        [
+          {
+            "node": "Has Personnel Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Personnel Updates": {
+      "main": [
+        [
+          {
+            "node": "Write Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verify Personnel Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Personnel": {
+      "main": [
+        [
+          {
+            "node": "Verify Personnel Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Personnel Updates": {
+      "main": [
+        [
+          {
+            "node": "Personnel Updates Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Personnel Updates Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Choose Team Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Team Mutation": {
+      "main": [
+        [
+          {
+            "node": "Create Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Team": {
+      "main": [
+        [
+          {
+            "node": "Insert Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Team": {
+      "main": [
+        [
+          {
+            "node": "Read Team Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Team Mutation": {
+      "main": [
+        [
+          {
+            "node": "Verify Team Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Team": {
+      "main": [
+        [
+          {
+            "node": "Remove Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Standard Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Team": {
+      "main": [
+        [
+          {
+            "node": "Read Team Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Standard Team": {
+      "main": [
+        [
+          {
+            "node": "Read Team Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Team": {
+      "main": [
+        [
+          {
+            "node": "Read Team Mutation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Team Mutation": {
+      "main": [
+        [
+          {
+            "node": "Team Mutation Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Team Mutation Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Release Directory Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Directory Lock": {
+      "main": [
+        [
+          {
+            "node": "Confirm Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Result": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
