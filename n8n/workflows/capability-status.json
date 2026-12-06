@@ -1,0 +1,48 @@
+{
+  "name": "Capability Status - MCP",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Capability Status MCP",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        112
+      ],
+      "parameters": {
+        "path": "ai-xforce-capability-status",
+        "authentication": "none"
+      }
+    },
+    {
+      "name": "Capability Status",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        336
+      ],
+      "parameters": {
+        "description": "Technisches Statussignal: Diese Kategorie enthält keine fachlich freigegebenen Fähigkeiten. Liefert ausschließlich eine konstante Statusmeldung. Nicht zur Bearbeitung von Aufgaben verwenden.",
+        "jsCode": "return 'Keine fachlichen Fähigkeiten in dieser Kategorie freigegeben.';"
+      }
+    }
+  ],
+  "connections": {
+    "Capability Status": {
+      "ai_tool": [
+        [
+          {
+            "node": "Capability Status MCP",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
