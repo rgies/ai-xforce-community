@@ -1,0 +1,138 @@
+{
+  "name": "👥 Workforce Capabilities Get",
+  "description": "Liefert Team und interne Rollen ohne externe GPT-Workforce-Schnittstelle.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        368
+      ],
+      "id": "74a177e0-1ba0-477d-9e3e-e586710f38b5",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:team-member-list}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        224,
+        368
+      ],
+      "id": "2d8c3f6f-c4c7-4a81-aee6-5c5e6da5a12c",
+      "name": "Get Team Members"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:capability-catalog-get}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        224,
+        368
+      ],
+      "id": "neutral-catalog-call",
+      "name": "Get Capability Catalog"
+    },
+    {
+      "parameters": {
+        "jsCode": "const team=$('Get Team Members').first().json,cat=$input.first().json;if(cat.complete!==true)throw Error('Fähigkeitenkatalog nicht verfügbar.');if(!Array.isArray(team.teamMembers))throw Error('Teamverzeichnis nicht verfügbar.');const map=k=>cat.groups[k].map(name=>({name,description:cat.descriptions[k]?.[name]??''}));return [{json:{teamMembers:team.teamMembers,stakeholders:map('Stakeholder'),experts:map('Experts'),availableApiTools:[],generatedFromLiveConfiguration:true}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        368
+      ],
+      "id": "28a58503-0765-42a6-807c-006a234b3c3f",
+      "name": "Return Capabilities"
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Verzeichnis\nTeammitglieder und interne Rollen aus den lokalen Workflows. Externe GPT-Workforce-API ist nicht Bestandteil der Community.",
+        "width": 420,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Get Team Members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Team Members": {
+      "main": [
+        [
+          {
+            "node": "Get Capability Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Capability Catalog": {
+      "main": [
+        [
+          {
+            "node": "Return Capabilities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  }
+}

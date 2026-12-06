@@ -1,0 +1,71 @@
+{
+  "name": "🧠 Agent Experts",
+  "description": "Leere Kategorie für installationsbezogene Rollen.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "path": "ai-xforce-experts",
+        "authentication": "headerAuth"
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2,
+      "position": [
+        224,
+        16
+      ],
+      "id": "dd833465-07e2-488a-9f05-46c916b9affb",
+      "name": "Expert Agents",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:httpHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:httpHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "name": "Capability Status",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        336
+      ],
+      "parameters": {
+        "description": "Technisches Statussignal: Diese Kategorie enthält keine fachlich freigegebenen Fähigkeiten. Liefert ausschließlich eine konstante Statusmeldung. Nicht zur Bearbeitung von Aufgaben verwenden.",
+        "jsCode": "return 'Keine fachlichen Fähigkeiten in dieser Kategorie freigegeben.';"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Leere Kategorie\nKeine vorgegebenen Personen. Statussignal wird nicht als fachliche Fähigkeit angezeigt.",
+        "width": 420,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Capability Status": {
+      "ai_tool": [
+        [
+          {
+            "node": "Expert Agents",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  }
+}

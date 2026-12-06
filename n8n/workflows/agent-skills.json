@@ -1,0 +1,172 @@
+{
+  "name": "🎓 Agent Skills",
+  "description": "Bietet drei neutrale, individuell auswählbare Arbeitsmethoden.",
+  "active": false,
+  "nodes": [
+    {
+      "id": "ca83ec34-b5b2-40e9-826b-4d784c780d94",
+      "name": "Agent Skills",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2,
+      "position": [
+        -2832,
+        1280
+      ],
+      "parameters": {
+        "path": "ai-xforce-skills",
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:httpHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:httpHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "name": "Business Communication",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "description": "Formuliere klare, adressatengerechte Nachrichten.",
+        "jsCode": "return \"Kläre Zweck, Zielgruppe und gewünschten nächsten Schritt. Formuliere präzise und respektvoll; trenne Entwurf und Versand. Prüfe Datenschutz und Berechtigungen. Externe E-Mail-Entwürfe nur an den konfigurierten Freigabeempfänger, niemals direkt extern senden.\";"
+      }
+    },
+    {
+      "name": "Research and Analysis",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        250,
+        320
+      ],
+      "parameters": {
+        "description": "Analysiere Informationen nachvollziehbar und quellenkritisch.",
+        "jsCode": "return \"Definiere Fragestellung und Erfolgskriterium. Unterscheide belegte Fakten, Annahmen, Hypothesen und Unsicherheit. Prüfe relevante Quellen, kennzeichne Grenzen, widersprechende Evidenz und Handlungsoptionen. Erfinde keine Quellen.\";"
+      }
+    },
+    {
+      "name": "Task Planning",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        500,
+        320
+      ],
+      "parameters": {
+        "description": "Plane Aufgaben mit klaren Ergebnissen und Zuständigkeiten.",
+        "jsCode": "return \"Definiere Ziel, Ergebnis, Verantwortlichkeit, Abhängigkeiten und Abnahmekriterien. Teile komplexe Arbeit sinnvoll auf, identifiziere Risiken und offene Entscheidungen. Lege Aufgaben oder Zeitsteuerungen nur bei ausdrücklichem Auftrag und Freigabe an.\";"
+      }
+    },
+    {
+      "id": "c0c89b0c-e818-45e8-a6aa-28aecaa09244",
+      "name": "Resolve Context Skills",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1600,
+        1120
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "agentName"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "chatInput"
+            },
+            {
+              "name": "dataInput"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "736f675f-7517-4ea4-a2a7-e3d14ff30f65",
+      "name": "Select Context Skills",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1376,
+        1120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "if($input.all().length!==1)throw Error('Genau ein Kontext-Aufruf erwartet.');return [{json:{version:1,insidePersona:'',afterPersona:'',skillKeys:[]}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Skills\nDrei neutrale Methoden. Keine personenbezogenen oder automatischen Kontextinjektionen. Skills werden nur nach Freigabe im individuellen Fähigkeitsprofil verwendet.",
+        "width": 420,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Business Communication": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Skills",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research and Analysis": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Skills",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Planning": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Skills",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Context Skills": {
+      "main": [
+        [
+          {
+            "node": "Select Context Skills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  }
+}

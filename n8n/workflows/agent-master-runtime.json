@@ -432,7 +432,14 @@
         "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Skills.length ? \"{{MCP_URL:skills}}\" : \"{{MCP_URL:capability-status}}\" }}",
         "include": "selected",
         "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Skills.length ? $('Set System Context').first().json.capabilityPolicy.groups.Skills : ['Capability_Status'] }}",
-        "options": {}
+        "options": {},
+        "authentication": "multipleHeadersAuth"
+      },
+      "credentials": {
+        "httpMultipleHeadersAuth": {
+          "id": "{{CREDENTIAL:httpMultipleHeadersAuth}}",
+          "name": "{{CREDENTIAL_NAME:httpMultipleHeadersAuth}}"
+        }
       }
     },
     {
@@ -448,7 +455,14 @@
         "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder.length ? \"{{MCP_URL:stakeholder}}\" : \"{{MCP_URL:capability-status}}\" }}",
         "include": "selected",
         "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder.length ? $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder : ['Capability_Status'] }}",
-        "options": {}
+        "options": {},
+        "authentication": "multipleHeadersAuth"
+      },
+      "credentials": {
+        "httpMultipleHeadersAuth": {
+          "id": "{{CREDENTIAL:httpMultipleHeadersAuth}}",
+          "name": "{{CREDENTIAL_NAME:httpMultipleHeadersAuth}}"
+        }
       }
     },
     {
@@ -464,7 +478,14 @@
         "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Experts.length ? \"{{MCP_URL:experts}}\" : \"{{MCP_URL:capability-status}}\" }}",
         "include": "selected",
         "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Experts.length ? $('Set System Context').first().json.capabilityPolicy.groups.Experts : ['Capability_Status'] }}",
-        "options": {}
+        "options": {},
+        "authentication": "multipleHeadersAuth"
+      },
+      "credentials": {
+        "httpMultipleHeadersAuth": {
+          "id": "{{CREDENTIAL:httpMultipleHeadersAuth}}",
+          "name": "{{CREDENTIAL_NAME:httpMultipleHeadersAuth}}"
+        }
       }
     },
     {
