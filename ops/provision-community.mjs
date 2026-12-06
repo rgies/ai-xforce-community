@@ -52,12 +52,16 @@ async function main(){
   const value=k=>env.match(new RegExp('^'+k+'=([^\\r\\n]+)$','m'))?.[1];
   const port=value('N8N_HOST_PORT');
   if(value('XFORCE_PROJECT')!==project||!/^\d{4,5}$/.test(port||'')||Number(port)<1024||Number(port)>65535)fail('Invalid installation marker');
-  const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8'}).trim();
-  const containers=docker('ps','-q','--filter','label=com.docker.compose.project='+project,'--filter','label=com.docker.compose.service=n8n').split(/\s+/).filter(Boolean);
-  if(containers.length!==1)fail('Dedicated running n8n container required');
-  const c=JSON.parse(docker('inspect',containers[0]))[0];
-  const p=c.NetworkSettings.Ports['5678/tcp'];
-  if(p?.length!==1||p[0].HostIp!=='127.0.0.1'||p[0].HostPort!==port||!c.Config.Env.includes('DB_POSTGRESDB_USER=xforce_n8n')||!c.Config.Env.includes('DB_POSTGRESDB_DATABASE=n8n'))fail('Container isolation check failed');
+  if(process.env.XFORCE_HOST_VERIFIED_PORT){
+    if(process.env.XFORCE_HOST_VERIFIED_PORT!==port)fail('Host-verified port mismatch');
+  }else{
+    const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8'}).trim();
+    const containers=docker('ps','-q','--filter','label=com.docker.compose.project='+project,'--filter','label=com.docker.compose.service=n8n').split(/\s+/).filter(Boolean);
+    if(containers.length!==1)fail('Dedicated running n8n container required');
+    const c=JSON.parse(docker('inspect',containers[0]))[0];
+    const p=c.NetworkSettings.Ports['5678/tcp'];
+    if(p?.length!==1||p[0].HostIp!=='127.0.0.1'||p[0].HostPort!==port||!c.Config.Env.includes('DB_POSTGRESDB_USER=xforce_n8n')||!c.Config.Env.includes('DB_POSTGRESDB_DATABASE=n8n'))fail('Container isolation check failed');
+  }
   const key=process.env.N8N_API_KEY;if(!key)fail('Set local N8N_API_KEY');
   const api=async(method,endpoint,body)=>{
     const r=await fetch('http://127.0.0.1:'+port+'/api/v1'+endpoint,{method,redirect:'error',headers:{'X-N8N-API-KEY':key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
