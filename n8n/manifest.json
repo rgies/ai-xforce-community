@@ -18,7 +18,8 @@
     "set-system-context",
     "company-brain-rag",
     "portal-api",
-    "internal-message-send"
+    "internal-message-send",
+    "personnel-create"
   ],
   "optional": [
     "email-send"
