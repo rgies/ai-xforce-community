@@ -39,6 +39,7 @@ if [[ -z "${N8N_API_KEY:-}" ]]; then
   echo "  ssh -N -L 127.0.0.1:$port:127.0.0.1:$port BENUTZER@SERVER"
   echo "Im Browser http://127.0.0.1:$port oeffnen und n8n-Owner anlegen/anmelden."
   echo "Settings > n8n API > Create an API key; Name: AI-XForce Provisioning Key."
+  echo "Volle API-Rechte (alle Scopes, falls auswaehlbar), Laufzeit 30 Tage waehlen."
   echo "Nur den Key dieser neuen Instanz verwenden. Nach Abnahme widerrufen."
 fi
 secret_input N8N_API_KEY 'AI-XForce Provisioning Key'
