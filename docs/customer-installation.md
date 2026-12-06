@@ -137,7 +137,7 @@ bash ops/provision-community.sh xforce-example bindings.json --apply
 unset N8N_API_KEY
 ```
 
-Nur auf einer nachweislich leeren, isolierten Instanz ausführen. Das Skript erzeugt acht Tabellen, neutrale Seed-Daten und 20 beziehungsweise 21 inaktive Workflows; reale IDs werden dynamisch gebunden. Die lokale Provisionierungsquittung verhindert Wiederholungen nach Teilfehlern. Bei Fehlern nicht blind erneut starten: Zustand prüfen. Keine Aktivierung oder Löschung durch das Skript. API-Vertrag von n8n 2.49.9 muss vor produktiver Freigabe praktisch geprüft werden.
+Nur auf einer nachweislich leeren, isolierten Instanz ausführen. Das Skript erzeugt acht Tabellen, neutrale Seed-Daten und 20 beziehungsweise 21 inaktive Workflows; reale IDs werden dynamisch gebunden. Die lokale Provisionierungsquittung verhindert Wiederholungen nach Teilfehlern. Bei Fehlern nicht blind erneut starten: Zustand prüfen. Das aktuelle Skript publiziert die importierten Workflows nach Abhängigkeitsprüfung; es löscht keine Ressourcen. API-Vertrag von n8n 2.49.9 muss vor produktiver Freigabe praktisch geprüft werden.
 
 ### Automatische Credentials (Erstinstallation)
 
@@ -145,4 +145,18 @@ Nur auf einer nachweislich leeren, isolierten Instanz ausführen. Das Skript erz
 2. OpenAI API-Key: auf https://platform.openai.com/api-keys im eigenen Projekt einen Secret Key erstellen; Abrechnung und Modellzugriff sicherstellen. Dieser Key bleibt für Agenten im n8n-Credential erforderlich.
 3. Optional Gemini: in Google AI Studio unter https://aistudio.google.com/apikey einen API-Key erzeugen. Optional E-Mail: SMTP-Host, Port (465 oder 587), Benutzer, Passwort beim Mailanbieter ermitteln und eine Freigabe-E-Mail-Adresse wählen. Diese optionalen Werte vor dem Aufruf lokal setzen (`XFORCE_GEMINI_API_KEY`, `XFORCE_APPROVAL_RECIPIENT`, `XFORCE_SMTP_HOST`, `XFORCE_SMTP_USER`, `XFORCE_SMTP_PASSWORD`, `XFORCE_SMTP_PORT`); Secrets mit `read -rs` eingeben und exportieren, nie in die Shell-Historie schreiben. Ohne SMTP bleibt die E-Mail-Funktion deaktiviert.
 4. `bash ops/provision-community.sh xforce-example bindings.json --auto-check` ausführen. Fehlende Pflicht-Keys werden verdeckt abgefragt; keine Secrets im Chat oder GitHub teilen. Erst nach erfolgreicher Prüfung `bash ops/provision-community.sh xforce-example bindings.json --auto-apply` ausführen.
-5. Das Skript erzeugt interne Tokens und Credentials, nutzt das lokale DB-Passwort und prüft die Live-Schemas. Der Portal-Token liegt in `community-PROJECT.portal-token` (0600); zur Verbindung des Portals mit dem Directory-Endpunkt verwenden. Die Quittung verhindert erneute Ausführung nach Teilfehlern. Workflows bleiben inaktiv; Aktivierung und Abnahme separat durchführen. Keine bestehenden Instanzen provisionieren. Live-Integration noch nicht freigegeben.
+5. Das Skript erzeugt interne Tokens und Credentials, nutzt das lokale DB-Passwort und prüft die Live-Schemas. Der Portal-Token liegt in `community-PROJECT.portal-token` (0600); zur Verbindung des Portals mit dem Directory-Endpunkt verwenden. Die Quittung verhindert erneute Ausführung nach Teilfehlern. Das Skript publiziert die Workflows in mehreren Durchläufen und verbindet das Portal mit dem geschützten Verzeichnis; die fachliche Abnahme erfolgt anschließend. Keine bestehenden Instanzen provisionieren. Live-Integration noch nicht freigegeben.
+
+### Bestehende Community-Workflows aktualisieren
+
+Neue geprüfte Release-Dateien separat entpacken; das bisherige Installationsverzeichnis und seine Vorlagen nicht überschreiben. Der Updater verwendet die lokale vollständige Provisionierungsquittung, vorhandene Bindings und den dedizierten n8n-Container. Keine neuen Tabellen, Credentials oder Workflows; keine Portal- oder Datenbankmigration. Erweiterungen mit neuen Ressourcen benötigen einen eigenen Migrationsschritt.
+
+```bash
+export XFORCE_INSTALL_DIR=/opt/ai-xforce-example
+bash /pfad/zum/neuen-release/ops/update-community.sh xforce-example bindings.json --check
+# Wartungsfenster: keine parallele n8n-Bearbeitung oder laufende Agentenaufträge.
+bash /pfad/zum/neuen-release/ops/update-community.sh xforce-example bindings.json --apply
+unset XFORCE_INSTALL_DIR
+```
+
+Die Vorschau vergleicht geänderte Vorlagen mit dem Live-Stand und bricht bei Abweichungen ab. Vor Apply vollständiges Datenbank- und Volume-Backup erstellen. Der Updater sichert zusätzlich die betroffenen Workflow-JSONs privat, behält bestehende IDs bei, publiziert die Änderungen und versucht bei einem Fehler die vorherige Konfiguration wiederherzustellen. Bei nicht bestätigtem Rollback oder unterbrochener Ausführung nicht automatisch erneut starten. Nach Erfolg wird die lokale Workflow-Baseline fortgeschrieben. Der Update-Pfad ist bis zur realen Abnahme als Entwicklungsversion zu behandeln.
