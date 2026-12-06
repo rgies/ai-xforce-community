@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "workflows": [
+    "agent-master-runtime",
+    "email-send",
+    "agent-tools",
+    "agent-skills",
+    "agent-experts",
+    "agent-stakeholder",
+    "capability-status",
+    "capability-catalog-get",
+    "workforce-capabilities-get",
+    "team-member-list",
+    "smart-chat-memory",
+    "agent-log-write",
+    "company-brain-ask",
+    "agent-history-search",
+    "set-system-context",
+    "company-brain-rag",
+    "portal-api",
+    "internal-message-send"
+  ],
+  "optional": [
+    "email-send"
+  ],
+  "disabledTools": [
+    "Task_Create",
+    "Task_Search",
+    "Task_Update",
+    "Webpage Read"
+  ],
+  "mcpPaths": {
+    "tools": "ai-xforce-tools",
+    "skills": "ai-xforce-skills",
+    "experts": "ai-xforce-experts",
+    "stakeholder": "ai-xforce-stakeholder",
+    "capability-status": "ai-xforce-capability-status"
+  },
+  "requiredCredentials": [
+    "openAiApi",
+    "postgres",
+    "httpHeaderAuth",
+    "httpMultipleHeadersAuth",
+    "portalHeaderAuth"
+  ]
+}
