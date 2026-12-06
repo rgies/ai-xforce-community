@@ -15,9 +15,9 @@
     ],
     "Agent Model Settings": [
       {
-        "allowedModelIds": "[\"gpt-6.2-sol\"]",
-        "modelDescriptions": "{}",
-        "defaultModelId": "gpt-6.2-sol"
+        "allowedModelIds": "[\"gpt-6.2-sol\",\"gpt-6.1-terra\"]",
+        "modelDescriptions": "{\"gpt-6.2-sol\":\"Stärkstes Modell, für Planung, Orchestrierung und komplexes Reasoning.\",\"gpt-6.1-terra\":\"Ausgewogen, für Agenten/Tool-Use.\"}",
+        "defaultModelId": "gpt-6.1-terra"
       }
     ],
     "Teams": [
