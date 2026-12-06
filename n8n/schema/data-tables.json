@@ -1,0 +1,373 @@
+{
+  "formatVersion": 1,
+  "tables": [
+    {
+      "name": "Teams",
+      "columns": [
+        {
+          "name": "teamId",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "number"
+        },
+        {
+          "name": "mission",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Agent Model Settings",
+      "columns": [
+        {
+          "name": "allowedModelIds",
+          "type": "string"
+        },
+        {
+          "name": "modelDescriptions",
+          "type": "string"
+        },
+        {
+          "name": "defaultModelId",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Personnel",
+      "columns": [
+        {
+          "name": "behavior",
+          "type": "string"
+        },
+        {
+          "name": "responsibility",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "type": "string"
+        },
+        {
+          "name": "memberId",
+          "type": "number"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "emailAliases",
+          "type": "string"
+        },
+        {
+          "name": "experts",
+          "type": "string"
+        },
+        {
+          "name": "emailSignature",
+          "type": "string"
+        },
+        {
+          "name": "modelId",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "stakeholders",
+          "type": "string"
+        },
+        {
+          "name": "skills",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "string"
+        },
+        {
+          "name": "teamIds",
+          "type": "string"
+        },
+        {
+          "name": "belbin",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "ModelPricing",
+      "columns": [
+        {
+          "name": "long_cached_usd",
+          "type": "number"
+        },
+        {
+          "name": "price_key",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "service_tier",
+          "type": "string"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "source_url",
+          "type": "string"
+        },
+        {
+          "name": "checked_at",
+          "type": "string"
+        },
+        {
+          "name": "source_excerpt",
+          "type": "string"
+        },
+        {
+          "name": "unit_tokens",
+          "type": "number"
+        },
+        {
+          "name": "input_usd",
+          "type": "number"
+        },
+        {
+          "name": "cached_usd",
+          "type": "number"
+        },
+        {
+          "name": "cache_write_usd",
+          "type": "number"
+        },
+        {
+          "name": "output_usd",
+          "type": "number"
+        },
+        {
+          "name": "long_input_usd",
+          "type": "number"
+        },
+        {
+          "name": "long_cache_write_usd",
+          "type": "number"
+        },
+        {
+          "name": "long_output_usd",
+          "type": "number"
+        },
+        {
+          "name": "context_threshold",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "columns": [
+        {
+          "name": "runHistory",
+          "type": "string"
+        },
+        {
+          "name": "taskAuthorization",
+          "type": "string"
+        },
+        {
+          "name": "reviewerId",
+          "type": "string"
+        },
+        {
+          "name": "reviewNote",
+          "type": "string"
+        },
+        {
+          "name": "ownerName",
+          "type": "string"
+        },
+        {
+          "name": "sourceRef",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "expectedOutcome",
+          "type": "string"
+        },
+        {
+          "name": "tags",
+          "type": "string"
+        },
+        {
+          "name": "assigneeType",
+          "type": "string"
+        },
+        {
+          "name": "assigneeId",
+          "type": "string"
+        },
+        {
+          "name": "teamContextId",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "priority",
+          "type": "string"
+        },
+        {
+          "name": "triggerType",
+          "type": "string"
+        },
+        {
+          "name": "createdBy",
+          "type": "string"
+        },
+        {
+          "name": "result",
+          "type": "string"
+        },
+        {
+          "name": "executionId",
+          "type": "string"
+        },
+        {
+          "name": "completionMode",
+          "type": "string"
+        },
+        {
+          "name": "runId",
+          "type": "string"
+        },
+        {
+          "name": "revision",
+          "type": "number"
+        },
+        {
+          "name": "dueAt",
+          "type": "date"
+        },
+        {
+          "name": "lastRunAt",
+          "type": "date"
+        },
+        {
+          "name": "completedAt",
+          "type": "date"
+        },
+        {
+          "name": "scheduleRule",
+          "type": "string"
+        },
+        {
+          "name": "nextRunAt",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "name": "Universal Mail Settings",
+      "columns": [
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "settings",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "type": "string"
+        },
+        {
+          "name": "mailboxBindings",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Prompts",
+      "columns": [
+        {
+          "name": "promptKey",
+          "type": "string"
+        },
+        {
+          "name": "content",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Personnel - Departures",
+      "columns": [
+        {
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "name": "snapshot",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "dismissedAt",
+          "type": "date"
+        },
+        {
+          "name": "memberId",
+          "type": "number"
+        }
+      ]
+    }
+  ]
+}
