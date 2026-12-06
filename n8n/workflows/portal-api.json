@@ -402,7 +402,7 @@
         -300
       ],
       "parameters": {
-        "content": "## Portal API\nNur authentifizierter globaler Admin-Chat an registrierte Universal Agents. Nicht installierte Funktionen werden nicht beworben.\nGET Teams und Personnel: lesend, Schreibfunktionen nicht freigegeben.\n\n## Aufgaben\nManuelle Einzelagenten-Aufträge im globalen Admin-Kontext. Eigentümer- und Revisionsprüfung in der vorhandenen Tasks-Datentabelle; Startbestätigung vor Ausführung, Ergebnis zur menschlichen Abnahme.",
+        "content": "## Portal API\nNur authentifizierter globaler Admin-Chat an registrierte Universal Agents. Nicht installierte Funktionen werden nicht beworben.\nGET Teams und Personnel: lesend, Schreibfunktionen nicht freigegeben.\n\n## Aufgaben\nManuelle Einzelagenten-Aufträge im globalen Admin-Kontext. Eigentümer- und Revisionsprüfung in der vorhandenen Tasks-Datentabelle; Startbestätigung vor Ausführung, Ergebnis zur menschlichen Abnahme.\n\n## Systemprompts\nMaster und Brain-Ingestion aus der vorhandenen Prompts-Tabelle lesen; Veröffentlichung nur bei unveränderter Ausgangsversion und Inhalt.",
         "width": 420,
         "height": 200
       }
@@ -2087,6 +2087,221 @@
         3840,
         4400
       ]
+    },
+    {
+      "name": "POST Prompts",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/prompts",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000001",
+      "position": [
+        240,
+        4850
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "name": "Validate Prompt Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const b=$json.body||{},k=b.promptKey??'master';const version=v=>typeof v==='string'&&/^\\d{1,8}\\.\\d{1,8}$/.test(v);const content=v=>typeof v==='string'&&v.trim()&&v.length<=100000;if(!['master','brain.ingestion'].includes(k)||!['read','publish'].includes(b.action))throw Error('Unsupported prompt');if(b.action==='publish'&&(!version(b.version)||!version(b.expectedVersion)||!content(b.content)||!content(b.expectedContent)||b.version===b.expectedVersion))throw Error('Invalid prompt revision');return [{json:{...b,promptKey:k}}];"
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000002",
+      "position": [
+        500,
+        4850
+      ]
+    },
+    {
+      "name": "Read Prompt Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}"
+        },
+        "returnAll": true
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000003",
+      "position": [
+        760,
+        4850
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan Prompt Publication",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const b=$('Validate Prompt Request').first().json,rows=$input.all().map(i=>i.json),keys=['master','brain.ingestion'].filter(k=>rows.filter(r=>r.promptKey===k).length===1),matches=rows.filter(r=>r.promptKey===b.promptKey);const err=()=>[{json:{write:false,code:409,body:{error:'Prompt missing or changed'}}}];if(matches.length!==1)return err();const r=matches[0];if(b.action==='read')return [{json:{write:false,code:200,body:{promptKey:r.promptKey,version:r.version,content:r.content,supportedKeys:keys}}}];if(r.version!==b.expectedVersion||r.content!==b.expectedContent)return err();return [{json:{write:true,id:r.id,promptKey:b.promptKey,expectedVersion:r.version,expectedContent:r.content,version:b.version,content:b.content,supportedKeys:keys}}];"
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000004",
+      "position": [
+        1020,
+        4850
+      ]
+    },
+    {
+      "name": "Prompt Publication Requested",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $json.write }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000005",
+      "position": [
+        1280,
+        4850
+      ]
+    },
+    {
+      "name": "Publish Prompt With Revision",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "={{ $json.promptKey }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedVersion }}"
+            },
+            {
+              "keyName": "content",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedContent }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "version": "={{ $json.version }}",
+            "content": "={{ $json.content }}"
+          },
+          "schema": [
+            {
+              "id": "version",
+              "displayName": "version",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "content",
+              "displayName": "content",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000006",
+      "position": [
+        1540,
+        4850
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Confirm Prompt Publication",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const p=$('Plan Prompt Publication').first().json;const rows=$input.all().map(i=>i.json).filter(r=>r.id===p.id&&r.promptKey===p.promptKey&&r.version===p.version&&r.content===p.content);if(rows.length!==1)return [{json:{code:409,body:{error:'Publication not confirmed'}}}];return [{json:{code:200,body:{promptKey:p.promptKey,version:p.version,content:p.content,supportedKeys:p.supportedKeys}}}];"
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000007",
+      "position": [
+        1800,
+        4850
+      ]
+    },
+    {
+      "name": "Respond Prompt JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.code }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "de92a3d1-2c8a-4eab-9e71-000000000008",
+      "position": [
+        2060,
+        4850
+      ]
     }
   ],
   "connections": {
@@ -2655,6 +2870,90 @@
         [
           {
             "node": "Save Task Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Prompts": {
+      "main": [
+        [
+          {
+            "node": "Validate Prompt Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Prompt Request": {
+      "main": [
+        [
+          {
+            "node": "Read Prompt Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Prompt Rows": {
+      "main": [
+        [
+          {
+            "node": "Plan Prompt Publication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Prompt Publication": {
+      "main": [
+        [
+          {
+            "node": "Prompt Publication Requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt Publication Requested": {
+      "main": [
+        [
+          {
+            "node": "Publish Prompt With Revision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Prompt JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Prompt With Revision": {
+      "main": [
+        [
+          {
+            "node": "Confirm Prompt Publication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Prompt Publication": {
+      "main": [
+        [
+          {
+            "node": "Respond Prompt JSON",
             "type": "main",
             "index": 0
           }
