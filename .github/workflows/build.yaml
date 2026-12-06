@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan reachable Git history for secrets
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact=100 --log-opts='--all' /repo
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact=100 --log-opts='--all' /repo
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -100,8 +100,21 @@ jobs:
           bash -n download-community.sh
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             bash download-community.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/xforce-installer-test" ai-xforce-installer.zip ai-xforce-installer.zip.sha256
-            bash "$RUNNER_TEMP/xforce-installer-test/ops/install-community.sh" xforce-test https://portal.example.org 5679 3181 --dry-run
+          else
+            mkdir "$RUNNER_TEMP/xforce-fixture"
+            tar -xzf ai-xforce-installer.tar.gz -C "$RUNNER_TEMP/xforce-fixture"
+            (
+              cd "$RUNNER_TEMP/xforce-fixture"
+              printf 'v0.0.0-test\n' > RELEASE_VERSION
+              tar -czf "$RUNNER_TEMP/ai-xforce-installer.tar.gz" RELEASE_VERSION ops compose.community.yaml n8n
+              cd "$RUNNER_TEMP"
+              sha256sum ai-xforce-installer.tar.gz > ai-xforce-installer.tar.gz.sha256
+              zip -q ai-xforce-installer.zip ai-xforce-installer.tar.gz ai-xforce-installer.tar.gz.sha256
+              sha256sum ai-xforce-installer.zip > ai-xforce-installer.zip.sha256
+            )
+            bash download-community.sh v0.0.0-test "$RUNNER_TEMP/xforce-installer-test" "$RUNNER_TEMP/ai-xforce-installer.zip" "$RUNNER_TEMP/ai-xforce-installer.zip.sha256"
           fi
+          bash "$RUNNER_TEMP/xforce-installer-test/ops/install-community.sh" xforce-test https://portal.example.org 5679 3181 --dry-run
       - name: Upload customer installation bundle
         uses: actions/upload-artifact@v4
         with:
