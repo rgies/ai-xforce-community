@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan reachable Git history for secrets
-        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact=100 --log-opts='--all' /repo
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --verbose --redact=100 --log-opts='--all' /repo
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
