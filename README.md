@@ -1,5 +1,8 @@
 # AI-XForce Web – installationsneutrales Add-on
 
+> **Development preview / Entwicklungsstand:** AI-XForce Community is under active development. Installation, provisioning and security validation are ongoing. Not yet recommended for production use.
+
+
 AI-XForce Web ist ein eigenständig deploybares Webportal mit Login und Benutzerverwaltung.
 **Ein Docker-Image für verschiedene Installationen**: keine festen Domains, Kundendaten,
 Docker-Container-Namen, Postgres-Hostnamen oder Workflow-IDs im Produkt.
