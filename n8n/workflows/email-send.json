@@ -1,0 +1,239 @@
+{
+  "name": "✉️ Email - Send",
+  "description": "Sendet beauftragte E-Mails ausschließlich an den lokal konfigurierten Freigabeempfänger.",
+  "active": false,
+  "nodes": [
+    {
+      "id": "5550c2bf-b6b0-4a81-8ff6-eae318100aa4",
+      "name": "Email Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "callerWorkflowId",
+              "type": "string"
+            },
+            {
+              "name": "toEmail",
+              "type": "string"
+            },
+            {
+              "name": "subject",
+              "type": "string"
+            },
+            {
+              "name": "html",
+              "type": "string"
+            },
+            {
+              "name": "runtimeMailContext",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e05d3efa-98f7-4d2e-a48e-0388c48f61c2",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        192
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "approval-recipient",
+              "name": "approvalRecipient",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "personnel-table",
+              "name": "personnelTableId",
+              "type": "string",
+              "value": "{{TABLE:Personnel}}"
+            },
+            {
+              "id": "runtime-id",
+              "name": "masterRuntimeId",
+              "type": "string",
+              "value": "{{WORKFLOW:agent-master-runtime}}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6b1750b2-79cc-4565-810c-69bbdb5815cd",
+      "name": "Read Runtime Directory",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.personnelTableId }}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "1c80f5ca-e19f-4b1f-ac40-496792a4b30b",
+      "name": "Resolve Sender",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        192
+      ],
+      "parameters": {
+        "jsCode": "const cfg=$('Configuration').first().json;\nconst emailOk=e=>typeof e==='string'&&e.length<=254&&e===e.trim().toLowerCase()&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(e);\nconst recipient=cfg.approvalRecipient;\nif(!emailOk(recipient))throw Error('Freigabeempfänger nicht eingerichtet.');\nif(cfg.toEmail!==undefined&&cfg.toEmail!==null&&cfg.toEmail!==''&&cfg.toEmail!==recipient)throw Error('Nur der konfigurierte Freigabeempfänger ist zulässig.');\nlet u;try{u=JSON.parse(cfg.runtimeMailContext||'null')}catch{throw Error('Ungültiger Versandkontext.');}\nconst fail=()=>{throw Error('Keine eindeutig bestätigte Versandidentität.');};\nif(!u||u.sourceChannel!=='PortalChat'||u.teamId!=='global'||u.role!=='admin'||!/^portal:[a-f0-9]{40}$/.test(u.personId||'')||!/^portal_chat_[a-f0-9]{40}$/.test(u.sessionId||'')||!Number.isSafeInteger(u.memberId)||u.memberId<1||u.workflowId!==cfg.callerWorkflowId||![cfg.masterRuntimeId,'runtime-'+u.memberId].includes(u.workflowId)||!emailOk(u.email)||u.email===recipient)fail();\nconst rows=$input.all().map(i=>i.json), matches=rows.filter(r=>r.workflowId===u.workflowId&&r.memberId===u.memberId);\nif(matches.length!==1)fail();const r=matches[0];let p;try{p=JSON.parse(r.profile)}catch{fail();}\nif(p?.employeeType!=='AI'||r.name!==u.agentName||r.email!==u.email||rows.filter(x=>x.memberId===r.memberId).length!==1||rows.filter(x=>String(x.email||'').trim().toLowerCase()===r.email).length!==1)fail();\nif(typeof cfg.subject!=='string'||!cfg.subject.trim()||cfg.subject.length>998||/[\\r\\n]/.test(cfg.subject)||typeof cfg.html!=='string'||!cfg.html.trim())throw Error('Betreff oder HTML fehlt.');\nconst sig=r.emailSignature??'';if(typeof sig!=='string'||sig.length>2000||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(sig))throw Error('Ungültige Signatur.');\nconst esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');\nreturn [{json:{memberId:r.memberId,fromEmail:r.email,toEmail:recipient,subject:cfg.subject,html:cfg.html+(sig.trim()?'<div style=\"white-space:pre-wrap;margin-top:16px\">'+esc(sig)+'</div>':'')}}];"
+      }
+    },
+    {
+      "id": "4fd2ad8f-d650-431d-9c5e-a2905189d215",
+      "name": "Send Dynamic SMTP",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2480,
+        320
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "={{ $json.fromEmail }}",
+        "toEmail": "={{ $json.toEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": false,
+      "credentials": {
+        "smtp": {
+          "id": "{{CREDENTIAL:smtp}}",
+          "name": "{{CREDENTIAL_NAME:smtp}}"
+        }
+      }
+    },
+    {
+      "id": "2da1733a-57fd-4904-8135-84c1fecc9924",
+      "name": "Send Receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        768
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const r=$input.first().json,prepared=$('Resolve Sender').first().json;if(!Array.isArray(r.accepted)||r.accepted.length!==1||String(r.accepted[0]).toLowerCase()!==prepared.toEmail||r.rejected?.length)throw Error('SMTP-Versand nicht vollständig bestätigt. Kein automatischer Retry.');return [{json:{status:'accepted',messageId:r.messageId||null,accepted:r.accepted}}];"
+      }
+    },
+    {
+      "id": "a3c0e301-8edc-412a-af82-8f078c131c00",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        672,
+        1264
+      ],
+      "parameters": {
+        "content": "## E-Mail-Freigabe\nNur direkter globaler Admin-Chat. Freigabeempfänger im Configuration-Node lokal setzen; leer sperrt Versand. Absender aus eindeutiger KI-Personalakte. SMTP-Credential lokal anbinden. Keine Anhänge, CC/BCC, IMAP oder externen Empfänger; kein automatischer Retry.",
+        "height": 220,
+        "width": 440
+      }
+    }
+  ],
+  "connections": {
+    "Email Input": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Runtime Directory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Runtime Directory": {
+      "main": [
+        [
+          {
+            "node": "Resolve Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Sender": {
+      "main": [
+        [
+          {
+            "node": "Send Dynamic SMTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Dynamic SMTP": {
+      "main": [
+        [
+          {
+            "node": "Send Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:agent-master-runtime}}",
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none"
+  }
+}
