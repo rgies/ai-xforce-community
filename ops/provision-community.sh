@@ -24,7 +24,33 @@ portal="$(docker ps -q --filter "label=com.docker.compose.project=$project" --fi
 [[ "$portal" =~ ^[a-f0-9]+$ ]] || fail 'Exactly one running community portal required'
 image="$(docker inspect --format '{{.Image}}' "$portal")"
 [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]] || fail 'Invalid local portal image'
-[[ -n "${N8N_API_KEY:-}" ]] || fail 'Set local N8N_API_KEY'
+secret_input(){
+  local var="$1" label="$2"
+  [[ -n "${!var:-}" ]] || {
+    [[ -t 0 ]] || fail "Missing $label ($var)"
+    read -rs -p "$label: " "$var"; echo
+  }
+  [[ -n "${!var:-}" ]] || fail "$label required"
+  export "$var"
+}
+if [[ -z "${N8N_API_KEY:-}" ]]; then
+  echo "AI-XForce Provisioning Key (nur fuer die Installation):"
+  echo "Auf deinem Arbeitsplatz: SSH-Tunnel zum Zielserver oeffnen:"
+  echo "  ssh -N -L 127.0.0.1:$port:127.0.0.1:$port BENUTZER@SERVER"
+  echo "Im Browser http://127.0.0.1:$port oeffnen und n8n-Owner anlegen/anmelden."
+  echo "Settings > n8n API > Create an API key; Name: AI-XForce Provisioning Key."
+  echo "Nur den Key dieser neuen Instanz verwenden. Nach Abnahme widerrufen."
+fi
+secret_input N8N_API_KEY 'AI-XForce Provisioning Key'
+if [[ "$mode" == --auto-* ]]; then
+  if [[ -z "${XFORCE_OPENAI_API_KEY:-}" ]]; then
+    echo "OpenAI API-Key: https://platform.openai.com/api-keys"
+    echo "Im gewuenschten OpenAI-Projekt einen neuen Secret Key erstellen."
+  fi
+  secret_input XFORCE_OPENAI_API_KEY 'OpenAI API-Key'
+  echo "Optional: Gemini API-Key (Google AI Studio), SMTP-Daten vom Mailanbieter und Freigabe-E-Mail."
+  echo "Optionale Eingaben vor Aufruf als Umgebungsvariablen setzen (siehe docs/customer-installation.md)."
+fi
 export XFORCE_HOST_VERIFIED_PORT="$port"
 exec docker run --rm --pull never --network host --read-only --cap-drop ALL \
   --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
