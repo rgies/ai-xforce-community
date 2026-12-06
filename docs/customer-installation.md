@@ -65,10 +65,7 @@ AI-XForce ist ein eigenständig deploybarer Zusatzcontainer zu einer vorhandenen
 
 - **Kein direktes Curl|Bash mit unbekannten Installationsskripten:** Ein
   versioniertes, geprüftes Installationspaket verwenden.
-- Das GitHub-Repository ist privat; Kunden benötigen nicht automatisch
-  Zugriff darauf. Ein eigenes Distributionspaket/Registry-Berechtigung
-  wird pro Kundeninstallation bereitgestellt. Das konkrete
-  Distribution-/Lizenzmodell wird separat entschieden.
+- Freigegebene Community-Versionen werden über GitHub Releases verteilt. Solange Repository oder Registry privat sind, ist ein autorisierter Download beziehungsweise Registry-Zugang nötig.
 - Registry-Tokens nicht in die `.env` oder in GitHub-Commits schreiben.
   Docker-Login speichert Authentifizierungsdaten typischerweise in der lokalen
   Docker-Konfiguration; Zugriff auf den Server entsprechend beschränken.
@@ -95,7 +92,36 @@ Auf dem Zielserver in der geschützten lokalen `.env` (`chmod 600 .env`) die Var
 
 Abnahme mit einem eigenen Testkonto: Link empfangen, falsches Bestätigungspasswort ablehnen, Passwort ändern, alte Sessions und altes Passwort ablehnen, neues Passwort akzeptieren, denselben Link erneut ablehnen. Unbekannte Adresse muss dieselbe Bestätigung erhalten. Kein Schema-Update für diese Funktion erforderlich; normale Auth-Tabellen müssen bereits eingerichtet sein.
 
-## Neue isolierte Community-Infrastruktur (Entwicklung)
+## Download einer freigegebenen Community-Version
+
+Voraussetzungen: Bash, curl, unzip, tar, sha256sum, Docker Engine und Compose V2. Ein neues Zielverzeichnis wählen (vorhandene Installationen werden nicht überschrieben).
+
+```bash
+curl -fL https://github.com/rgies/ai-xforce-community/releases/latest/download/download-community.sh -o download-community.sh
+# Skript vor Ausführung prüfen.
+bash download-community.sh latest /opt/ai-xforce-example
+cd /opt/ai-xforce-example
+bash ops/install-community.sh xforce-example https://portal.example.org 5679 3181 --dry-run
+bash ops/install-community.sh xforce-example https://portal.example.org 5679 3181
+```
+
+Statt latest kann eine konkrete veröffentlichte Version (z.B. v0.1.0) angegeben werden. ZIP und enthaltenes TAR werden jeweils per SHA256 verifiziert; das Portal-Image nutzt standardmäßig die passende Release-Version. Die Prüfsummen dienen der Integritätsprüfung, nicht als unabhängige Signatur. Nur vertrauenswürdige Release-Assets verwenden.
+
+Offline: download-community.sh, ai-xforce-installer.zip und ai-xforce-installer.zip.sha256 auf den Server übertragen, benötigte OCI-Images vorher exportieren und dort mit docker load laden. Dann:
+
+```bash
+bash download-community.sh v0.1.0 /opt/ai-xforce-example ai-xforce-installer.zip ai-xforce-installer.zip.sha256
+```
+
+Die Versionsnummer durch die tatsächlich gelieferte Version ersetzen. Externe Modell- und Maildienste benötigen weiterhin entsprechende Erreichbarkeit.
+
+### Reverse-Proxy-Sicherheit
+
+Portal nur über den vertrauenswürdigen HTTPS-Proxy zugänglich machen. Der Proxy muss den für die Login-Ratenbegrenzung verwendeten IP-Header überschreiben, nicht ungeprüft vom Client übernehmen. Für direkt erreichbares Caddy beispielsweise im reverse_proxy-Block: `header_up X-XForce-Client-IP {remote_host}`. In der lokalen Community-Env-Datei `XFORCE_CLIENT_IP_HEADER=x-xforce-client-ip` setzen. Bei mehreren Proxy-Stufen stattdessen die tatsächliche vertrauenswürdige IP-Kette anhand der Infrastruktur konfigurieren; `XFORCE_TRUSTED_PROXIES` akzeptiert kommagetrennte vertrauenswürdige Proxy-Adressen bzw. CIDRs, niemals das gesamte Internet. Direkten Zugriff auf den Portal-Port verhindern. Nach Änderungen nur den eigenen Portal-Dienst neu erstellen. Ratenbegrenzung mit zwei Clients und gefälschten Forwarding-Headern testen.
+
+Globale Header verhindern Framing, MIME-Sniffing und unsichere Einbettung; HSTS gilt über HTTPS ohne Subdomain-Preload. Die CSP ist bewusst eine kompatible Basispolicy und keine umfassende Script-/XSS-Policy; eine strengere Nonce-Policy erfordert gesonderte Rendering- und Funktionstests.
+
+## Neue isolierte Community-Infrastruktur
 
 `bash ops/install-community.sh xforce-example https://portal.example.org 5679 3181 --dry-run` zeigt eine neue Instanz an; ohne `--dry-run` fragt das Skript ausdrücklich nach Bestätigung. Es erstellt ausschließlich einen neuen Compose-Stack mit eigenen DB-, n8n- und Portal-Volumes, separaten Datenbankrollen, pgvector und Agent-Log-Schema. n8n und Portal sind nur auf Loopback veröffentlicht; n8n-Administration über SSH-Tunnel, Portal über HTTPS-Proxy. Existierende Installationskonfigurationen, Projekte und Volumes werden nicht übernommen. Zugangsdaten werden lokal zufällig erzeugt. Offline können die benötigten OCI-Images vorab geladen werden; externe LLM-/SMTP-Dienste erfordern weiterhin Netzwerkzugriff oder lokal konfigurierte Alternativen. Der Stack ist noch nicht als Gesamtinstallation freigegeben: Die Provisionierung ist implementiert, aber noch nicht gegen die Zielversion von n8n integriert getestet. Credentials, Aktivierung und Ende-zu-Ende-Abnahme stehen aus. Die bestehende Portal-Installation bleibt unverändert.
 
