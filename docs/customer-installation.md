@@ -101,17 +101,17 @@ Abnahme mit einem eigenen Testkonto: Link empfangen, falsches Bestätigungspassw
 
 ### n8n-Provisionierung (noch nicht freigegeben)
 
-Node.js >= 22 auf dem Installationshost verwenden. Im neuen n8n einen Owner und API-Key anlegen; die benötigten Credentials lokal erstellen. Eine private JSON-Datei mit `credentials` (je Schlüssel aus n8n/manifest.json ein Objekt mit `id` und `name`) erstellen; optional `smtp` plus `approvalRecipient` und/oder `googlePalmApi`. Die beiden internen HTTP-Credentials benötigen denselben internen Header; das Portal-Credential verwendet den separaten X-Internal-Token. Keine Secrets in der JSON-Datei speichern.
+Keine native Node.js-Installation erforderlich: `bash ops/provision-community.sh` verwendet das bereits lokal vorhandene Image des dedizierten Portal-Containers per Image-ID. Der Host prüft Projekt, Loopback-Port und Datenbankrolle; der kurzlebige Container nutzt das Host-Netz ausschließlich für den lokalen API-Aufruf, ohne Docker-Socket, ohne zusätzliche Linux-Capabilities und mit schreibgeschütztem Root-Dateisystem. Das eigene Installationsverzeichnis wird für lokale Quittungen und Bindings eingebunden. Im neuen n8n einen Owner und API-Key anlegen; die benötigten Credentials lokal erstellen. Eine private JSON-Datei mit `credentials` (je Schlüssel aus n8n/manifest.json ein Objekt mit `id` und `name`) erstellen; optional `smtp` plus `approvalRecipient` und/oder `googlePalmApi`. Die beiden internen HTTP-Credentials benötigen denselben internen Header; das Portal-Credential verwendet den separaten X-Internal-Token. Keine Secrets in der JSON-Datei speichern.
 
 ```bash
 read -rs -p "n8n API key: " N8N_API_KEY; echo
 export N8N_API_KEY
-node ops/provision-community.mjs xforce-example bindings.json --check
-node ops/provision-community.mjs xforce-example bindings.json --apply
+bash ops/provision-community.sh xforce-example bindings.json --check
+bash ops/provision-community.sh xforce-example bindings.json --apply
 unset N8N_API_KEY
 ```
 
-Nur auf einer nachweislich leeren, isolierten Instanz ausführen. Das Skript erzeugt acht Tabellen, neutrale Seed-Daten und 17 beziehungsweise 18 inaktive Workflows; reale IDs werden dynamisch gebunden. Die lokale Provisionierungsquittung verhindert Wiederholungen nach Teilfehlern. Bei Fehlern nicht blind erneut starten: Zustand prüfen. Keine Aktivierung oder Löschung durch das Skript. API-Vertrag von n8n 2.49.9 muss vor produktiver Freigabe praktisch geprüft werden.
+Nur auf einer nachweislich leeren, isolierten Instanz ausführen. Das Skript erzeugt acht Tabellen, neutrale Seed-Daten und 20 beziehungsweise 21 inaktive Workflows; reale IDs werden dynamisch gebunden. Die lokale Provisionierungsquittung verhindert Wiederholungen nach Teilfehlern. Bei Fehlern nicht blind erneut starten: Zustand prüfen. Keine Aktivierung oder Löschung durch das Skript. API-Vertrag von n8n 2.49.9 muss vor produktiver Freigabe praktisch geprüft werden.
 
 ### Automated credentials (first installation only)
 
