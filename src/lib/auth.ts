@@ -38,6 +38,12 @@ export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = fa
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,
     },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: [process.env.XFORCE_CLIENT_IP_HEADER || "x-forwarded-for"],
+        trustedProxies: (process.env.XFORCE_TRUSTED_PROXIES || "").split(",").map(value => value.trim()).filter(Boolean),
+      },
+    },
     rateLimit: {
       enabled: true,
       window: 60,
