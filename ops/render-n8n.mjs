@@ -27,8 +27,9 @@ export function render(bundle, manifest, bindings) {
       w.nodes.push({name:'Capability Status',type:'@n8n/n8n-nodes-langchain.toolCode',typeVersion:1.3,position:[0,300],parameters:{description:'Technischer Status; keine fachlichen Werkzeuge freigegeben.',jsCode:"return 'Keine fachlichen Werkzeuge freigegeben.';"}});
       w.connections['Capability Status']={ai_tool:[[{node:'Agent Tools',type:'ai_tool',index:0}]]};
     }
+    if(gemini&&['portal-api','personnel-write'].includes(k))for(const n of w.nodes)if(n.parameters?.jsCode)n.parameters.jsCode=n.parameters.jsCode.replace("const supportedProviders=['openai']; // COMMUNITY_PROVIDER_BINDING","const supportedProviders=['openai','google'];");
     if(k==='agent-master-runtime'){
-      if(!gemini){remove('Google Gemini Chat Model');remove('Model Selector');w.connections['OpenAI Chat Model']={ai_languageModel:[[{node:'AI Agent',type:'ai_languageModel',index:0}]]};}
+      if(!gemini){const identity=w.nodes.find(n=>n.name==='Resolve Agent Identity');identity.parameters.jsCode=identity.parameters.jsCode.replace("const modelProvider=modelId.startsWith('gemini-')?'google':'openai';","if(modelId.startsWith('gemini-'))throw Error('Gemini nicht konfiguriert.');const modelProvider='openai';");remove('Google Gemini Chat Model');remove('Model Selector');w.connections['OpenAI Chat Model']={ai_languageModel:[[{node:'AI Agent',type:'ai_languageModel',index:0}]]};}
       if(!mail){remove('Send email');const n=w.nodes.find(n=>n.name==='Prepare Agent');n.parameters.jsCode=n.parameters.jsCode.replace(/const mailIdentityConfigured=[^;]*;/,'const mailIdentityConfigured=false;');}
     }
     if(k==='email-send')w.nodes.find(n=>n.name==='Configuration').parameters.assignments.assignments.find(a=>a.name==='approvalRecipient').value=bindings.approvalRecipient;
