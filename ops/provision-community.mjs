@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// First installation only. No activation, deletion, remote destination or existing workflow update.
+// First installation only. No deletion, remote destination or existing workflow update.
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -43,6 +43,31 @@ export async function provision({manifest,bundle,schema,seeds,config,api,record=
   }
   return {workflows:selected.length,tables:schema.tables.length};
 }
+export async function publishWorkflows({api,workflows,record=()=>{}}){
+  const pending=new Map(Object.entries(workflows));
+  const errors=new Map();
+  while(pending.size){
+    let progress=false;
+    for(const [name,id] of pending){
+      const current=await api('GET','/workflows/'+id);
+      if(current.id!==id)fail('Workflow identity mismatch: '+name);
+      if(current.active!==true){
+        try{
+          await api('POST','/workflows/'+id+'/activate');
+        }catch(e){
+          if(![400,409].includes(e.status))throw e;
+          errors.set(name,e.message);continue;
+        }
+      }
+      const verified=await api('GET','/workflows/'+id);
+      if(verified.id!==id||verified.active!==true)fail('Publication readback failed: '+name);
+      record('published',name,id);
+      pending.delete(name);errors.delete(name);progress=true;
+    }
+    if(!progress)fail('Publication blocked: '+[...pending.keys()].map(k=>k+': '+errors.get(k)).join('; '));
+  }
+  return Object.keys(workflows).length;
+}
 async function main(){
   const [project,configFile,mode]=process.argv.slice(2);
   if(!/^xforce-[a-z0-9][a-z0-9-]{0,40}$/.test(project||'')||!configFile||!['--check','--apply','--auto-check','--auto-apply'].includes(mode))fail('Usage: node ops/provision-community.mjs PROJECT bindings.json --check|--apply|--auto-check|--auto-apply');
@@ -65,7 +90,7 @@ async function main(){
   const key=process.env.N8N_API_KEY;if(!key)fail('Set local N8N_API_KEY');
   const api=async(method,endpoint,body)=>{
     const r=await fetch('http://127.0.0.1:'+port+'/api/v1'+endpoint,{method,redirect:'error',headers:{'X-N8N-API-KEY':key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
-    if(!r.ok)fail(method+' '+endpoint+' HTTP '+r.status);
+    if(!r.ok){const e=new Error(method+' '+endpoint+' HTTP '+r.status);e.status=r.status;throw e;}
     return r.json();
   };
   const manifest=read(path.join(root,'n8n/manifest.json'));
@@ -95,8 +120,11 @@ async function main(){
       config.credentials=await createCredentials(api,plan.list,record);
       fs.writeFileSync(configFile,JSON.stringify(config,null,2)+'\n',{mode:0o600,flag:'wx'});
     }
-    const result=await provision({...args,apply:true,record});
-    record('complete',project,'');console.log('Inactive resources provisioned:',result);
+    const workflows={};
+    const result=await provision({...args,apply:true,record:(kind,name,id)=>{record(kind,name,id);if(kind==='verified')workflows[name]=id;}});
+    record('imported',project,'');
+    const published=await publishWorkflows({api,workflows,record});
+    record('complete',project,'');console.log('Resources provisioned and published:',{...result,published});
   }finally{fs.closeSync(fd)}
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main().catch(e=>{console.error('Provisioning stopped:',e.message);process.exitCode=1});
