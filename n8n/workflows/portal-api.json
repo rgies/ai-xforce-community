@@ -880,6 +880,165 @@
           }
         }
       }
+    },
+    {
+      "id": "cc92a3d1-2c8a-4eab-9e71-000000000001",
+      "name": "POST Knowledge Management",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        3800
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/knowledge-manage",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "id": "cc92a3d1-2c8a-4eab-9e71-000000000002",
+      "name": "Validate Knowledge Management",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        512,
+        3800
+      ],
+      "parameters": {
+        "jsCode": "const b=$json.body||{};const a=b.action;const t=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;const id=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);if(!['search','plan','get','capture','revise','archive','restore'].includes(a))throw Error('Invalid action');if(['search','plan'].includes(a)&&!t(b.query,8000)||['get','revise','archive','restore'].includes(a)&&!id(b.record_id)||['revise','archive','restore'].includes(a)&&(!Number.isSafeInteger(b.expected_version)||b.expected_version<1||!t(b.reason,2000))||a==='revise'&&!t(b.new_text,12000)||a==='capture'&&(!t(b.text,12000)||!t(b.source,200)||!(/^[a-f0-9]{64}$/).test(b.client_key||'')))throw Error('Invalid request');return [{json:{action:a,query:b.query||'',record_id:b.record_id||'',expected_version:b.expected_version||0,reason:b.reason||'',text:b.text||b.new_text||'',source:b.source||'',client_key:b.client_key||''}}];"
+      }
+    },
+    {
+      "id": "cc92a3d1-2c8a-4eab-9e71-000000000003",
+      "name": "Knowledge Needs Embedding",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        784,
+        3800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "embed",
+              "leftValue": "={{ ['capture','revise'].includes($json.action) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cc92a3d1-2c8a-4eab-9e71-000000000004",
+      "name": "Embed Knowledge Text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1056,
+        3800
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({model:'text-embedding-3-small',input:$json.text,dimensions:1536}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:openAiApi}}",
+          "name": "{{CREDENTIAL_NAME:openAiApi}}"
+        }
+      }
+    },
+    {
+      "id": "cc92a3d1-2c8a-4eab-9e71-000000000005",
+      "name": "Prepare Knowledge SQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        3800
+      ],
+      "parameters": {
+        "jsCode": "const q=$('Validate Knowledge Management').first().json;let vec='';if(['capture','revise'].includes(q.action)){const e=$json.data?.[0]?.embedding;if(!Array.isArray(e)||e.length!==1536||!e.every(Number.isFinite))throw Error('Invalid embedding');vec=JSON.stringify(e);}return [{json:{request:JSON.stringify(q),vec}}];"
+      }
+    },
+    {
+      "id": "cc92a3d1-2c8a-4eab-9e71-000000000006",
+      "name": "Execute Knowledge Management",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1600,
+        3800
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH p AS (SELECT $1::jsonb b,$2::text vec), q AS (SELECT b->>'action' a,b->>'query' query,NULLIF(b->>'record_id','')::uuid id,(b->>'expected_version')::int ver,b->>'reason' reason,b->>'text' txt,b->>'source' source,b->>'client_key' ck, NULLIF(vec,'')::vector embedding FROM p),\n hits AS (SELECT w.id,w.text,w.metadata FROM wiki_entries w,q WHERE q.a IN ('search','plan') AND w.metadata->>'status'='active' AND (position(lower(q.query) in lower(w.text))>0 OR position(lower(w.text) in lower(q.query))>0) ORDER BY (lower(btrim(w.text))=lower(btrim(q.query))) DESC,w.id LIMIT 10),\n ins AS (INSERT INTO wiki_entries(id,text,metadata,embedding) SELECT md5('community-knowledge:'||ck)::uuid,txt,jsonb_build_object('status','active','version',1,'source',source,'create_date',now(),'update_date',now(),'client_key',ck,'versions',jsonb_build_array(jsonb_build_object('version',1,'text',txt,'reason','Initial capture','change','capture','date',now()))),embedding FROM q WHERE a='capture' AND embedding IS NOT NULL ON CONFLICT(id) DO NOTHING RETURNING id,text,metadata),\n upd AS (UPDATE wiki_entries w SET text=CASE WHEN q.a='revise' THEN q.txt ELSE w.text END,embedding=CASE WHEN q.a='revise' THEN q.embedding ELSE w.embedding END,metadata=coalesce(w.metadata,'{}'::jsonb)||jsonb_build_object('status',CASE WHEN q.a='archive' THEN 'archived' ELSE 'active' END,'version',q.ver+1,'update_date',now(),'versions',coalesce(w.metadata->'versions',jsonb_build_array(jsonb_build_object('version',q.ver,'text',w.text,'reason','Existing entry','change','capture','date',coalesce(w.metadata->>'create_date',now()::text))))||jsonb_build_array(jsonb_build_object('version',q.ver+1,'text',CASE WHEN q.a='revise' THEN q.txt ELSE w.text END,'reason',q.reason,'change',q.a,'date',now()))) FROM q WHERE w.id=q.id AND q.a IN ('revise','archive','restore') AND coalesce((w.metadata->>'version')::int,1)=q.ver AND ((q.a='restore' AND w.metadata->>'status'='archived') OR (q.a IN ('revise','archive') AND w.metadata->>'status'='active')) AND (q.a<>'revise' OR q.embedding IS NOT NULL) RETURNING w.id,w.text,w.metadata),\n result AS (SELECT id,text,metadata,true created FROM ins UNION ALL SELECT id,text,metadata,false FROM upd UNION ALL SELECT w.id,w.text,w.metadata,false FROM wiki_entries w,q WHERE q.a='capture' AND w.id=md5('community-knowledge:'||q.ck)::uuid AND w.metadata->>'client_key'=q.ck AND w.text=q.txt AND NOT EXISTS(SELECT 1 FROM ins))\n SELECT q.a action,CASE WHEN q.a='search' THEN jsonb_build_object('results',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id::text,'text',left(text,12000),'source',metadata->>'source')) FROM hits),'[]'::jsonb)) WHEN q.a='plan' THEN jsonb_build_object('decision',CASE WHEN EXISTS(SELECT 1 FROM hits WHERE lower(btrim(text))=lower(btrim(q.query))) THEN 'nochange' WHEN EXISTS(SELECT 1 FROM hits) THEN 'clarify' ELSE 'capture' END,'message',CASE WHEN EXISTS(SELECT 1 FROM hits) THEN 'Ein ähnlicher oder identischer Eintrag ist vorhanden. Bitte vorhandenes Wissen prüfen.' ELSE 'Neuen Wissenseintrag zur Bestätigung vorgeschlagen; keine semantische Dublettenprüfung.' END,'text',CASE WHEN EXISTS(SELECT 1 FROM hits) THEN '' ELSE q.query END,'record_id','','previous_text','') WHEN q.a='get' THEN coalesce((SELECT jsonb_build_object('found',true,'id',w.id::text,'text',w.text,'version',coalesce((w.metadata->>'version')::int,1),'status',w.metadata->>'status','versions',coalesce((SELECT jsonb_agg(v ORDER BY ord) FROM (SELECT v,ord FROM jsonb_array_elements(coalesce(w.metadata->'versions','[]'::jsonb)) WITH ORDINALITY z(v,ord) ORDER BY ord DESC LIMIT 50) recent),'[]'::jsonb)) FROM wiki_entries w WHERE w.id=q.id AND w.metadata->>'status' IN ('active','archived')),jsonb_build_object('found',false)) ELSE (SELECT jsonb_build_object('stored',true,'id',id::text,'version',(metadata->>'version')::int,'status',metadata->>'status','indexed',true,'created',created,'warning',null) FROM result LIMIT 1) END data FROM q",
+        "options": {
+          "queryReplacement": "={{ [$json.request,$json.vec] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:postgres}}",
+          "name": "{{CREDENTIAL_NAME:postgres}}"
+        }
+      }
+    },
+    {
+      "id": "cc92a3d1-2c8a-4eab-9e71-000000000007",
+      "name": "Respond Knowledge Management",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1872,
+        3800
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.data ? {version:1,action:$json.action,data:$json.data} : {error:'Knowledge update conflict'} }}",
+        "options": {
+          "responseCode": "={{ $json.data ? 200 : 409 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -1196,6 +1355,79 @@
         [
           {
             "node": "Respond Knowledge Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Knowledge Management": {
+      "main": [
+        [
+          {
+            "node": "Validate Knowledge Management",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Knowledge Management": {
+      "main": [
+        [
+          {
+            "node": "Knowledge Needs Embedding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knowledge Needs Embedding": {
+      "main": [
+        [
+          {
+            "node": "Embed Knowledge Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Knowledge SQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Knowledge Text": {
+      "main": [
+        [
+          {
+            "node": "Prepare Knowledge SQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Knowledge SQL": {
+      "main": [
+        [
+          {
+            "node": "Execute Knowledge Management",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Knowledge Management": {
+      "main": [
+        [
+          {
+            "node": "Respond Knowledge Management",
             "type": "main",
             "index": 0
           }
