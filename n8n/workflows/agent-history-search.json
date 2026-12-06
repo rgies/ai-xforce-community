@@ -1,0 +1,137 @@
+{
+  "name": "🔎 Agent History - Search",
+  "description": "Sucht Agentenaktivitäten mit geprüfter Personen- und Teamabgrenzung.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "agentName"
+            },
+            {
+              "name": "startDate"
+            },
+            {
+              "name": "endDate"
+            },
+            {
+              "name": "searchText"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "limit",
+              "type": "number"
+            },
+            {
+              "name": "offset",
+              "type": "number"
+            },
+            {
+              "name": "logId"
+            },
+            {
+              "name": "detailLevel"
+            },
+            {
+              "name": "teamId"
+            },
+            {
+              "name": "personId"
+            }
+          ]
+        }
+      },
+      "id": "3d2fb94d-5be2-457b-ba68-8bec1baa4313",
+      "typeVersion": 1.1,
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        -224,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json ?? {};\n\nconst clean = (value) =>\n  value === null || value === undefined ? '' : String(value).trim();\n\nconst teamId = input.teamId == null || input.teamId === '' ? 'global' : input.teamId;\nif(typeof teamId !== 'string' || !/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(teamId)) throw Error('Ungültiger Teamkontext.');\nconst suppliedPersonId = clean(input.personId);\nconst portalIdentity = /^portal:[a-f0-9]{40}:(admin|user)$/.test(suppliedPersonId);\nif ((teamId !== 'global' || suppliedPersonId.toLowerCase().startsWith('portal:')) && !portalIdentity) throw Error('Verifizierter operativer Personenkontext erforderlich.');\nconst personId = portalIdentity ? suppliedPersonId : '';\nlet agentName = clean(input.agentName);\nlet startDate = clean(input.startDate);\nlet endDate = clean(input.endDate);\nlet searchText = clean(input.searchText);\nlet sourceChannel = clean(input.sourceChannel);\n\nconst logIdRaw = clean(input.logId);\nif (logIdRaw && !/^\\d+$/.test(logIdRaw)) {\n  throw new Error('logId muss eine numerische Agent-Log-ID sein.');\n}\nconst logId = logIdRaw;\n\nlet parsedLimit = Number(input.limit ?? 20);\nlet limit = Number.isFinite(parsedLimit)\n  ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 50)\n  : 20;\n\nlet parsedOffset = Number(input.offset ?? 0);\nlet offset = Number.isFinite(parsedOffset)\n  ? Math.max(Math.trunc(parsedOffset), 0)\n  : 0;\n\nlet requestedDetailLevel = clean(input.detailLevel).toLowerCase();\nif (requestedDetailLevel && !['compact', 'full'].includes(requestedDetailLevel)) {\n  throw new Error(\"detailLevel muss 'compact' oder 'full' sein.\");\n}\n\n// Exact lookup: logId is authoritative and should not accidentally be\n// narrowed away by filters generated from a previous search step.\nif (logId) {\n  agentName = '';\n  startDate = '';\n  endDate = '';\n  searchText = '';\n  sourceChannel = '';\n  limit = 1;\n  offset = 0;\n}\n\n// Backward-compatible progressive retrieval:\n// - exact log => full\n// - very small result set => full\n// - targeted search with <= 10 results => full\n// - larger/broad result set => compact\n// Explicit detailLevel always wins.\nconst targetedSmallSearch =\n  Boolean(logId) ||\n  limit <= 5 ||\n  ((Boolean(searchText) || Boolean(sourceChannel)) && limit <= 10);\n\nconst detailLevel =\n  requestedDetailLevel ||\n  (targetedSmallSearch ? 'full' : 'compact');\n\nfunction validateDate(value, fieldName) {\n  if (!value) return null;\n\n  const normalized = /^\\d{4}-\\d{2}-\\d{2}$/.test(value)\n    ? `${value}T00:00:00`\n    : value.replace(' ', 'T');\n\n  const parsed = new Date(normalized);\n\n  if (Number.isNaN(parsed.getTime())) {\n    throw new Error(\n      `${fieldName} ist ungültig. Verwende YYYY-MM-DD, YYYY-MM-DD HH:mm:ss oder ISO-8601.`\n    );\n  }\n\n  return parsed;\n}\n\nif (!logId) {\n  if (!startDate || !endDate) {\n    throw new Error(\n      'startDate und endDate sind Pflichtfelder, außer bei exaktem Lookup über logId.'\n    );\n  }\n\n  const start = validateDate(startDate, 'startDate');\n  const end = validateDate(endDate, 'endDate');\n\n  if (start.getTime() >= end.getTime()) {\n    throw new Error('startDate muss zeitlich vor endDate liegen.');\n  }\n}\n\nreturn [{\n  json: {\n    agentName,\n    teamId,\n    personId,\n    startDate,\n    endDate,\n    searchText,\n    sourceChannel,\n    limit,\n    offset,\n    logId,\n    detailLevel,\n  },\n}];"
+      },
+      "id": "646f8fe0-89df-439e-9781-d0129462009d",
+      "typeVersion": 2,
+      "name": "Validate Search Parameters",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        32,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH source AS (\n    SELECT\n        id,\n        timestamp,\n        agent_name,\n        prompt_version,\n        source_channel,\n        session_id,\n        team_id,\n        person_id,\n        COALESCE(user_input, '') AS user_input,\n        COALESCE(agent_output, '') AS agent_output,\n        CASE\n            WHEN $5::text <> ''\n            THEN POSITION(LOWER($5::text) IN LOWER(COALESCE(user_input, '')))\n            ELSE 0\n        END AS user_match_pos,\n        CASE\n            WHEN $5::text <> ''\n            THEN POSITION(LOWER($5::text) IN LOWER(COALESCE(agent_output, '')))\n            ELSE 0\n        END AS output_match_pos\n    FROM agent_logs\n),\nfiltered AS (\n    SELECT *\n    FROM source\n    WHERE\n        team_id = $10::text\n        AND (\n            ($11::text <> '' AND person_id = $11::text)\n            OR (\n                $10::text = 'global'\n                AND ($11::text = '' OR RIGHT($11::text, 6) = ':admin')\n                AND LOWER(COALESCE(person_id, '')) NOT LIKE 'portal:%'\n                AND LOWER(COALESCE(source_channel, '')) NOT IN ('portalchat', 'portalchatrestricted', 'teamdelegation')\n            )\n        )\n        AND ($7::text = '' OR id = NULLIF($7::text, '')::bigint)\n        AND ($1::text = '' OR LOWER(agent_name) = LOWER($1::text))\n        AND ($2::text = '' OR timestamp >= NULLIF($2::text, '')::timestamp)\n        AND ($3::text = '' OR timestamp < NULLIF($3::text, '')::timestamp)\n        AND ($4::text = '' OR LOWER(source_channel) = LOWER($4::text))\n        AND (\n            $5::text = ''\n            OR CONCAT_WS(\n                ' ',\n                user_input,\n                agent_output,\n                COALESCE(source_channel, ''),\n                COALESCE(session_id, '')\n            ) ILIKE '%' || $5::text || '%'\n        )\n),\ncandidate AS (\n    SELECT *\n    FROM filtered\n    ORDER BY timestamp DESC, id DESC\n    LIMIT ($6::int + 1)\n    OFFSET $8::int\n),\npaged AS (\n    SELECT *\n    FROM candidate\n    ORDER BY timestamp DESC, id DESC\n    LIMIT $6::int\n)\nSELECT\n    (COUNT(p.id) > 0) AS found,\n    COUNT(p.id)::int AS count,\n    COUNT(p.id)::int AS returned_count,\n    ((SELECT COUNT(*) FROM candidate) > $6::int) AS has_more,\n    CASE\n        WHEN (SELECT COUNT(*) FROM candidate) > $6::int\n        THEN $8::int + COUNT(p.id)::int\n        ELSE NULL\n    END AS next_offset,\n    json_build_object(\n        'agentName', $1::text,\n        'startDate', $2::text,\n        'endDate', $3::text,\n        'sourceChannel', $4::text,\n        'searchText', $5::text,\n        'limit', $6::int,\n        'offset', $8::int,\n        'logId', NULLIF($7::text, ''),\n        'teamId', $10::text,\n        'detailLevel', $9::text\n    ) AS search_parameters,\n    COALESCE(\n        json_agg(\n            CASE\n                WHEN $9::text = 'compact' THEN\n                    json_build_object(\n                        'id', p.id,\n                        'timestamp', p.timestamp,\n                        'agentName', p.agent_name,\n                        'promptVersion', p.prompt_version,\n                        'sourceChannel', p.source_channel,\n                        'sessionId', p.session_id,\n                        'teamId', p.team_id,\n                        'userInput',\n                        CASE\n                            WHEN p.user_match_pos > 0 THEN\n                                CASE\n                                    WHEN CHAR_LENGTH(p.user_input) <= 1200 THEN p.user_input\n                                    ELSE\n                                        (CASE WHEN GREATEST(p.user_match_pos - 350, 1) > 1 THEN '…[Kontext gekürzt]… ' ELSE '' END)\n                                        || SUBSTRING(\n                                            p.user_input\n                                            FROM GREATEST(p.user_match_pos - 350, 1)\n                                            FOR 1200\n                                        )\n                                        || (CASE\n                                                WHEN GREATEST(p.user_match_pos - 350, 1) + 1200 <= CHAR_LENGTH(p.user_input)\n                                                THEN ' …[Kontext gekürzt]…'\n                                                ELSE ''\n                                            END)\n                                END\n                            WHEN CHAR_LENGTH(p.user_input) <= 800 THEN p.user_input\n                            ELSE\n                                LEFT(p.user_input, 550)\n                                || E'\\n…[Mitte gekürzt]…\\n'\n                                || RIGHT(p.user_input, 250)\n                        END,\n                        'userInputLength', CHAR_LENGTH(p.user_input),\n                        'userInputTruncated',\n                            CASE\n                                WHEN p.user_match_pos > 0 THEN CHAR_LENGTH(p.user_input) > 1200\n                                ELSE CHAR_LENGTH(p.user_input) > 800\n                            END,\n                        'agentOutput',\n                        CASE\n                            WHEN p.output_match_pos > 0 THEN\n                                CASE\n                                    WHEN CHAR_LENGTH(p.agent_output) <= 1800 THEN p.agent_output\n                                    ELSE\n                                        (CASE WHEN GREATEST(p.output_match_pos - 500, 1) > 1 THEN '…[Kontext gekürzt]… ' ELSE '' END)\n                                        || SUBSTRING(\n                                            p.agent_output\n                                            FROM GREATEST(p.output_match_pos - 500, 1)\n                                            FOR 1800\n                                        )\n                                        || (CASE\n                                                WHEN GREATEST(p.output_match_pos - 500, 1) + 1800 <= CHAR_LENGTH(p.agent_output)\n                                                THEN ' …[Kontext gekürzt]…'\n                                                ELSE ''\n                                            END)\n                                END\n                            WHEN CHAR_LENGTH(p.agent_output) <= 1400 THEN p.agent_output\n                            ELSE\n                                LEFT(p.agent_output, 900)\n                                || E'\\n…[Mitte gekürzt]…\\n'\n                                || RIGHT(p.agent_output, 500)\n                        END,\n                        'agentOutputLength', CHAR_LENGTH(p.agent_output),\n                        'agentOutputTruncated',\n                            CASE\n                                WHEN p.output_match_pos > 0 THEN CHAR_LENGTH(p.agent_output) > 1800\n                                ELSE CHAR_LENGTH(p.agent_output) > 1400\n                            END,\n                        'searchMatchInUserInput', p.user_match_pos > 0,\n                        'searchMatchInAgentOutput', p.output_match_pos > 0\n                    )\n                ELSE\n                    json_build_object(\n                        'id', p.id,\n                        'timestamp', p.timestamp,\n                        'agentName', p.agent_name,\n                        'promptVersion', p.prompt_version,\n                        'sourceChannel', p.source_channel,\n                        'sessionId', p.session_id,\n                        'teamId', p.team_id,\n                        'userInput', LEFT(p.user_input, 6000),\n                        'userInputLength', CHAR_LENGTH(p.user_input),\n                        'userInputTruncated', CHAR_LENGTH(p.user_input) > 6000,\n                        'agentOutput', LEFT(p.agent_output, 12000),\n                        'agentOutputLength', CHAR_LENGTH(p.agent_output),\n                        'agentOutputTruncated', CHAR_LENGTH(p.agent_output) > 12000\n                    )\n            END\n            ORDER BY p.timestamp DESC, p.id DESC\n        ) FILTER (WHERE p.id IS NOT NULL),\n        '[]'::json\n    ) AS results\nFROM paged p;",
+        "options": {
+          "queryReplacement": "={{ [ $json.agentName, $json.startDate, $json.endDate, $json.sourceChannel, $json.searchText, $json.limit, $json.logId, $json.offset, $json.detailLevel, $json.teamId, $json.personId ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        288,
+        -96
+      ],
+      "id": "5cb5c6e2-4f58-442f-8f91-a6ea1f5f41ab",
+      "name": "Search Agent Logs",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:postgres}}",
+          "name": "{{CREDENTIAL_NAME:postgres}}"
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Sucht Agentenaktivitäten mit geprüfter Personen- und Teamabgrenzung.\nNur installationsbezogene Daten und lokal gebundene Credentials. Keine vorgegebenen Kundendaten.",
+        "width": 440,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Search Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Search Parameters": {
+      "main": [
+        [
+          {
+            "node": "Search Agent Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

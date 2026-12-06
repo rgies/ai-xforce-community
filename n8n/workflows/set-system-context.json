@@ -1,0 +1,409 @@
+{
+  "name": "🌎 Set Global Context",
+  "description": "Erzeugt den neutralen Systemkontext aus lokalem Master-Prompt, Personalakte und verifiziertem Portalbenutzer.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chatInput"
+            },
+            {
+              "name": "agentName"
+            },
+            {
+              "name": "dataInput"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "userContext"
+            },
+            {
+              "name": "teamId"
+            },
+            {
+              "name": "agentWorkflowId"
+            }
+          ]
+        }
+      },
+      "id": "a97c50e1-2e01-4ecb-bf0b-3db1491675cc",
+      "typeVersion": 1.1,
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        -3632,
+        288
+      ]
+    },
+    {
+      "id": "ca1dac03-88eb-4691-9483-bc089bfa8aac",
+      "name": "Read Operational Master",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -3600,
+        -120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "master"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "1733c43b-2e99-4a4d-ab6f-8869e137cc76",
+      "name": "Validate Master Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3390,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);\nif(rows.length!==1) throw new Error('Expected exactly one master prompt row');\nconst r=rows[0];\nif(r.promptKey!=='master'||typeof r.version!=='string'||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||typeof r.content!=='string'||!r.content.trim())throw new Error('Invalid operational master prompt');\nconst tags=r.content.match(/<master_prompt_version>[\\s\\S]*?<\\/master_prompt_version>/gi)||[];\nif(tags.length!==1||tags[0]!=='<master_prompt_version>'+r.version+'</master_prompt_version>')throw new Error('Master prompt version mismatch');\nconst source=$('When Executed by Another Workflow').first().json;\nif (source.teamId && source.teamId !== 'global' && !String(source.agentName||'').trim()) throw Error('Teamkontext benötigt einen Agenten.');\nreturn [{json:{...source,masterContent:r.content,masterVersion:r.version},pairedItem:{item:0}}];"
+      }
+    },
+    {
+      "id": "46742037-1f5a-491f-b232-d72b6525a777",
+      "name": "Read Context Skills",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        -3168,
+        144
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:agent-skills}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ $('When Executed by Another Workflow').first().json.agentName }}",
+            "sourceChannel": "={{ $('When Executed by Another Workflow').first().json.sourceChannel || '' }}",
+            "chatInput": "",
+            "dataInput": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "c015edf2-641e-49d7-be46-fc91ec34e815",
+      "name": "Read Agent Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2944,
+        144
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2d6ce35c-3aaf-48e9-98e3-b76f652e2f80",
+      "name": "Compose Agent Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2760,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Normalisierte Personnel-Zeile; Legacy-Prompts werden nicht gelesen.\nfunction decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\nfunction compose(rows, master, request, skills) {\n  const roles=[\"Beobachter\",\"Spezialist\",\"Erfinder\",\"Teamarbeiter\",\"Wegbereiter\",\"Koordinator\",\"Umsetzer\",\"Macher\",\"Perfektionist\"];\n  const xml=v=>String(v??\"\").replace(/&/g,\"&amp;\").replace(/</g,\"&lt;\").replace(/>/g,\"&gt;\").replace(/\"/g,\"&quot;\").replace(/'/g,\"&apos;\");\n  const require=(ok,msg)=>{if(!ok)throw Error(msg)};\n  const scalar=(v,max=500)=>typeof v===\"string\"&&v.length<=max&&!/[\\u0000-\\u001f\\u007f]/.test(v);\n  const version=v=>typeof v===\"string\"&&/^\\d{1,8}\\.\\d{1,8}$/.test(v);\n  require(rows.length>0&&rows.length<=200,\"Ungültiges Personalaktenverzeichnis.\");\n  const members=rows.map(r=>{\n    const p=decodePersonnel(r); const f=p.profile;\n    require(p.memberId===r.memberId&&p.version===r.version&&version(p.version)&&f&&scalar(f.name)&&f.name.trim()&&[\"AI\",\"Human\"].includes(f.employeeType),\"Inkonsistente Personalakte.\");\n    for(const k of [\"jobTitle\",\"email\",\"whatsapp\",\"symbol\",\"contactPerson\",\"language\",\"timezone\"])require(scalar(f[k]),\"Ungültiges Profilfeld: \"+k);\n    require(Array.isArray(p.teamIds)&&p.teamIds.every(x=>typeof x===\"string\")&&new Set(p.teamIds).size===p.teamIds.length,\"Ungültige Teammitgliedschaften.\");\n    require(f.employeeType===\"AI\"?typeof p.workflowId===\"string\"&&p.workflowId.length>0:p.workflowId===null,\"Ungültige Workflow-Zuordnung.\");\n    return p;\n  });\n  require(new Set(members.map(p=>p.memberId)).size===members.length&&new Set(members.map(p=>p.profile.name.toLowerCase())).size===members.length,\"Doppelte Personalakten.\");\n  const ai=members.filter(p=>p.workflowId);\n  require(new Set(ai.map(p=>p.workflowId)).size===ai.length,\"Doppelte Agenten-Workflow-ID.\");\n  const agent=ai.filter(p=>p.profile.name===request.agentName);\n  require(agent.length===1,\"Agenten-Personalakte nicht eindeutig.\");\n  const p=agent[0], f=p.profile;\n  const capabilityPolicy=p.capabilityPolicy;\n  const capabilityKeys=[\"Tools\",\"Skills\",\"Stakeholder\",\"Experts\"];\n  require(capabilityPolicy&&capabilityPolicy.version===1&&Object.keys(capabilityPolicy).length===2&&capabilityPolicy.groups&&Object.keys(capabilityPolicy.groups).length===capabilityKeys.length&&capabilityKeys.every(k=>Object.prototype.hasOwnProperty.call(capabilityPolicy.groups,k)&&Array.isArray(capabilityPolicy.groups[k])&&capabilityPolicy.groups[k].length<=1000&&capabilityPolicy.groups[k].every(t=>typeof t===\"string\"&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!==\"Capability_Status\"&&(k!==\"Tools\"||![\"Agent_History_Search\",\"Internal_Message_Send\",\"Company_Brain_Knowledge_Push\"].includes(t)))&&new Set(capabilityPolicy.groups[k]).size===capabilityPolicy.groups[k].length),\"Ungültige oder fehlende Fähigkeitenkonfiguration.\");\n  const validatedCapabilityPolicy={version:1,groups:Object.fromEntries(capabilityKeys.map(k=>[k,capabilityPolicy.groups[k].slice().sort()]))};\n  require(!request.agentWorkflowId||request.agentWorkflowId===p.workflowId,\"Agentenidentität stimmt nicht überein.\");\n  const team=request.teamId||\"global\";\n  require(team===\"global\"||p.teamIds.includes(team),\"Agent nicht im angeforderten Team.\");\n  const visible=(team===\"global\"?ai:ai.filter(x=>x.teamIds.includes(team))).slice().sort((a,b)=>a.memberId-b.memberId);\n  const roster=\"<team_structure>\\nDu arbeitest in einem hybriden Team. Die folgenden Teammitglieder und Kontaktinformationen sind aus den Personalakten generiert. Im Portal wird der menschliche Auftraggeber separat aus dem verifizierten Benutzerprofil bestimmt. Im Teammodus gelten zusätzlich die verifizierten Teamgrenzen.\\n\"+visible.map(x=>{const y=x.profile;return \"- \"+xml(y.name)+\" (\"+xml(y.employeeType===\"Human\"?\"Mensch\":y.employeeType)+\", \"+xml(y.jobTitle)+\") | \"+xml(y.email)+(y.whatsapp?\" | WA: \"+xml(y.whatsapp):\"\");}).join(\"\\n\")+\"\\n</team_structure>\";\n  require(p.belbin&&roles.every(k=>Number.isInteger(p.belbin[k])&&p.belbin[k]>=0&&p.belbin[k]<=5)&&Object.keys(p.belbin).length===9,\"Ungültiges Belbin-Profil.\");\n  require(typeof p.responsibility===\"string\"&&p.responsibility.trim()&&typeof p.behavior===\"string\"&&p.behavior.trim(),\"Unvollständige Agenten-DNA.\");\n  require(skills&&skills.version===1&&typeof skills.insidePersona===\"string\"&&typeof skills.afterPersona===\"string\"&&Array.isArray(skills.skillKeys),\"Kontext-Skills nicht verfügbar.\");\n  const extraInner=skills.insidePersona,extraOuter=skills.afterPersona;\n  const identity=\"<identity>\\nName: \"+xml(f.name)+\" | Jobtitel: \"+xml(f.jobTitle)+\" | Typ: \"+xml(f.employeeType)+(f.contactPerson?\" | Bezugsperson: \"+xml(f.contactPerson):\"\")+\"\\nEmail: \"+xml(f.email)+(f.whatsapp?\" | WA: \"+xml(f.whatsapp):\"\")+(f.symbol?\" | Symbol: \"+xml(f.symbol):\"\")+\"\\nSprache: \"+xml(f.language)+\" | Zeitzone: \"+xml(f.timezone)+\"\\n</identity>\";\n  const persona=\"<agent_persona version=\\\"\"+p.version+\"\\\">\\n\"+identity+\"\\n\\n<responsibilities>\\n\"+p.responsibility+\"\\n</responsibilities>\\n\\n<psychological_profile>\\n- Belbin-Rollen: Unabhängige Ausprägungsstufen von 0 (nicht gezielt ausgeprägt) bis 5 (sehr stark ausgeprägt), keine feste Gesamtsumme: \"+roles.map(k=>k+\" (\"+p.belbin[k]+\"/5)\").join(\", \")+\".\\n- Verhaltensregeln & Tonalität:\\n\"+p.behavior+\"\\n</psychological_profile>\"+(extraInner?\"\\n\\n\"+extraInner:\"\")+\"\\n</agent_persona>\";\n  return {col_1:master.masterContent+\"\\n\\n\"+roster+\"\\n\\n\"+persona+(extraOuter?\"\\n\\n\"+extraOuter:\"\"),masterVersion:master.masterVersion,promptVersion:p.version,extraInner,extraOuter,capabilityPolicy:validatedCapabilityPolicy};\n}\nconst result=compose($input.all().map(i=>i.json).filter(r=>r.id!==undefined),$('Validate Master Prompt').first().json,$('When Executed by Another Workflow').first().json,$('Read Context Skills').first().json);\nreturn [{json:{col_1:result.col_1,masterVersion:result.masterVersion,promptVersion:result.promptVersion,capabilityPolicy:result.capabilityPolicy}}];"
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8a1e2752-f40a-4af1-8d58-b36256d60550",
+              "name": "systemPrompt",
+              "value": "={{ $json.col_1 }}",
+              "type": "string"
+            },
+            {
+              "id": "d6454b97-d88e-45b9-9d7f-25ee4c0db7d1",
+              "name": "chatInput",
+              "value": "={{ $('When Executed by Another Workflow').first().json.chatInput }}",
+              "type": "string"
+            },
+            {
+              "id": "ca933e80-25d0-493d-8b7c-5741ac9e385f",
+              "name": "agentName",
+              "value": "={{ $('When Executed by Another Workflow').first().json.agentName }}",
+              "type": "string"
+            },
+            {
+              "id": "f3a2fcb9-4777-4fc7-ad24-2f5583694998",
+              "name": "dataInput",
+              "value": "={{ $('When Executed by Another Workflow').first().json.dataInput }}",
+              "type": "string"
+            },
+            {
+              "id": "6e4a4f2b-2e2e-40b9-b44a-d409d663afd5",
+              "name": "sourceChannel",
+              "value": "={{ $('When Executed by Another Workflow').first().json.sourceChannel }}",
+              "type": "string"
+            },
+            {
+              "id": "b3b3056f-10d0-49da-9699-a9d58ce36d61",
+              "name": "sessionId",
+              "value": "={{ $('When Executed by Another Workflow').first().json.sessionId }}",
+              "type": "string"
+            },
+            {
+              "id": "ed63f902-a98c-4a85-ae49-483c45fca94d",
+              "name": "promptVersion",
+              "value": "={{ $json.promptVersion }}",
+              "type": "string"
+            },
+            {
+              "id": "7d9e8b37-0c4c-4ec7-9a32-2d8ed4ca425d",
+              "name": "systemPromptVersion",
+              "value": "={{ $json.masterVersion }}",
+              "type": "string"
+            },
+            {
+              "id": "c568202e-1121-4fe9-8c26-d406587e02fe",
+              "name": "capabilityPolicy",
+              "value": "={{ $json.capabilityPolicy }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "31a2df69-f168-4d71-b7a9-bc5897eda64d",
+      "typeVersion": 3.4,
+      "name": "Set System Prompt",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        -2624,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function normalizePersonalContext(raw) {\n  if(raw===undefined)return undefined;\n  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Ungültiger persönlicher Kontext.');\n  const result={};\n  for(const [key,max] of Object.entries({addressName:50,profession:80,bio:500,preferences:300})){\n    const value=raw[key];\n    if(value===undefined&&key!=='addressName')continue;\n    if(typeof value!=='string'||value.length>max||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(value)||(['addressName','profession'].includes(key)&&/[\\r\\n\\t]/.test(value)))throw Error('Ungültiger persönlicher Kontext.');\n    if(value.trim())result[key]=value.trim();\n  }\n  if(!result.addressName)throw Error('Namensansprache fehlt.');\n  return result;\n}\nconst input = $json ?? {};\n\nconst agentName = String(input.agentName || '').trim();\nconst sourceChannel = String(input.sourceChannel || '').trim();\nconst rawSessionId = String(input.sessionId || '').trim();\n\nconst source = sourceChannel.toLowerCase();\nconst request = $('When Executed by Another Workflow').first().json;\nconst teamId = request.teamId == null || request.teamId === '' ? 'global' : request.teamId;\nif(typeof teamId !== 'string' || !/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(teamId)) throw Error('Ungültiger Teamkontext.');\nconst agentWorkflowId = String(request.agentWorkflowId || '');\nif(teamId !== 'global' && (!['portalchat','portalchatrestricted','teamdelegation'].includes(source) || !/^[A-Za-z0-9_-]{3,80}$/.test(agentWorkflowId) || !rawSessionId)) throw Error('Ungültiger oder nicht freigegebener Teamaufruf.');\nif(source==='teamdelegation' && !/(?:^|_)team_delegate_[a-f0-9]{40}_[A-Za-z0-9_-]{3,80}$/.test(rawSessionId)) throw Error('Ungültiger delegierter Teamkontext.');\nconst memorySessionId = teamId === 'global' ? rawSessionId : 'team:' + teamId + ':' + rawSessionId;\nlet portalUser = null;\nif (source === 'portalchat' || source === 'portalchatrestricted' || source === 'teamdelegation') {\n  const raw = $('When Executed by Another Workflow').first().json.userContext;\n  let user;\n  try { user = typeof raw === 'string' ? JSON.parse(raw) : null; } catch { user = null; }\n  const allowedRoles = source === 'portalchatrestricted' ? ['user'] : ['admin','user'];\n  if (!user || typeof user.personId !== 'string' || !/^portal:[a-f0-9]{40}$/.test(user.personId) ||\n      typeof user.displayName !== 'string' || !user.displayName.trim() || user.displayName.length > 120 ||\n      /[\\u0000-\\u001f\\u007f]/.test(user.displayName) ||\n      !allowedRoles.includes(user.role) || user.type !== 'human' || user.channel !== 'PortalChat') {\n    throw new Error('Ungültiger oder fehlender verifizierter Portal-Benutzerkontext.');\n  }\n  const taskTeamIds=user.taskTeamIds;\nif(taskTeamIds!==undefined&&(!Array.isArray(taskTeamIds)||taskTeamIds.length>200||new Set(taskTeamIds).size!==taskTeamIds.length||!taskTeamIds.every(x=>typeof x==='string'&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(x))))throw Error('Ungültige verifizierte Aufgaben-Teamfreigaben.');\nif(user.role==='user'&&teamId!=='global'&&taskTeamIds!==undefined&&!taskTeamIds.includes(teamId))throw Error('Team nicht für den Aufgaben-Laufzeitkontext freigegeben.');\n  const personalContext=normalizePersonalContext(user.personalContext);\n  portalUser = { personId: user.personId, displayName: user.displayName.trim(), role: user.role, type: 'human', channel: 'PortalChat', ...(personalContext?{personalContext}:{}), ...(taskTeamIds!==undefined?{taskTeamIds}:{}) };\n}\n\n\nconst escapeRegex = (s) => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nconst agentPrefix = agentName\n  ? new RegExp('^' + escapeRegex(agentName) + '_', 'i')\n  : null;\n\nconst sessionId = agentPrefix\n  ? rawSessionId.replace(agentPrefix, '')\n  : rawSessionId;\n\nif(!portalUser||portalUser.role!=='admin'||teamId!=='global'||!['portalchat','teamdelegation'].includes(source))throw Error('Nur verifizierter globaler Admin-Kontext zulässig.');\nconst personId=portalUser.personId+':'+portalUser.role;\nconst clean=v=>String(v||'').trim();const lower=v=>clean(v).toLowerCase();\nconst rawQuery = clean(input.dataInput) || clean(input.chatInput);\nconst memoryQuery = rawQuery.slice(0, 2500);\nconst q = lower(rawQuery);\n\n// Memory-Intent: explizite Rückschau statt Schlüsselwortsuche. Operative Erinnerungsaufgaben bleiben semantisch.\nfunction classifyMemoryIntent(q) {\n  // German word boundaries for ordinary words; distinguish recalling from reminders.\n  const text = String(q ?? '').toLowerCase().replace(/\\s+/g,' ').trim();\n  const explicitRecallIntent =\n    /\\bwas\\s+habe\\s+ich\\s+dir\\s+gesagt\\b[^.!?]{0,100}\\b(?:merken|behalten|speichern)\\s+soll(?:en|st|test)\\b/u.test(text) ||\n    /\\b(?:was|welche(?:r|s|n)?)\\s+(?:(?:genau|alles|davon)\\s+)?(?:hast\\s+du|haben\\s+wir|soll(?:test|ten|st)?\\s+(?:du|wir)|muss(?:test|ten|t)?\\s+(?:du|wir))\\b[^.!?]{0,100}\\b(?:gemerkt|merken|gespeichert|festgehalten|behalten)\\b/u.test(text) ||\n    /\\bwas\\s+habe\\s+ich\\s+dir\\b[^.!?]{0,100}\\b(?:zu\\s+merken|merken\\s+soll(?:st|test)|gemerkt|speichern\\s+soll(?:st|test))\\b/u.test(text) ||\n    /\\b(?:welche|was\\s+für)\\s+(?:expliziten|gespeicherten|gemerkten)\\s+(?:erinnerungen|informationen|notizen)\\b/u.test(text) ||\n    /\\bwhat\\s+(?:did|have)\\s+(?:i\\s+(?:ask|tell|asked|told)\\s+you\\s+to|you)\\s+(?:remember|remembered|save|saved)\\b/u.test(text);\n  const memoryIntent = explicitRecallIntent ||\n    /\\b(?:erinnerst\\s+du\\s+dich|erinnern\\s+wir\\s+uns|erinnere\\s+dich)\\b/u.test(text) ||\n    /\\b(?:kannst|könntest|magst)\\s+du\\s+dich\\b[^.!?]{0,100}\\berinnern\\b/u.test(text) ||\n    /\\b(?:was|wie\\s+viel)\\s+(?:wei(?:ß|ss)t|kennst)\\s+du\\s+(?:noch\\s+)?(?:über|von)\\b/u.test(text) ||\n    /\\bwas\\s+(?:haben\\s+wir|hatte\\s+ich|habe\\s+ich\\s+dir)\\b[^.!?]{0,100}\\b(?:besprochen|vereinbart|entschieden|erzählt|gesagt)\\b/u.test(text) ||\n    /\\b(?:was|welche(?:r|s|n)?)\\b[^.!?]{0,100}\\b(?:in\\s+deinem\\s+gedächtnis|in\\s+deiner\\s+erinnerung|aus\\s+deinem\\s+gedächtnis)\\b/u.test(text) ||\n    /\\b(?:do\\s+you\\s+remember|what\\s+do\\s+you\\s+(?:remember|know)\\s+about\\s+me|what\\s+did\\s+we\\s+(?:discuss|agree))\\b/u.test(text);\n  return {memoryIntent,explicitRecallIntent};\n}\nconst { memoryIntent, explicitRecallIntent } = classifyMemoryIntent(q);\n\nreturn [{\n  json: {\n    ...input,\n    personId,\n    teamId,\n    agentWorkflowId,\n    memorySessionId,\n    portalUser,\n    memoryQuery,\n    memoryIntent,\n    explicitRecallIntent,\n    memoryEnabled: Boolean(agentName && personId && memoryQuery)\n  }\n}];"
+      },
+      "id": "abd618dc-f839-4c8d-bdfa-6ad05ec5036f",
+      "typeVersion": 2,
+      "name": "Resolve Agent Memory Identity",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        -2368,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const src=$('When Executed by Another Workflow').first(),item=$input.first(),j={...item.json,mcpContextHeader:'none'};if(j.capabilityPolicy.groups.Tools.some(t=>!['Webpage_Read'].includes(t)))throw Error('Optionale Werkzeuge noch nicht installationsseitig freigegeben.');return [{json:j,...(src.binary?{binary:src.binary}:{})}];"
+      },
+      "id": "98f44d7c-36ac-4c47-b274-88d95ba1f083",
+      "typeVersion": 2,
+      "name": "Restore Optional Binary",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        -1136,
+        448
+      ]
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Erzeugt den neutralen Systemkontext aus lokalem Master-Prompt, Personalakte und verifiziertem Portalbenutzer.\nNur installationsbezogene Daten und lokal gebundene Credentials. Keine vorgegebenen Kundendaten.",
+        "width": 440,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Read Operational Master",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Operational Master": {
+      "main": [
+        [
+          {
+            "node": "Validate Master Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Master Prompt": {
+      "main": [
+        [
+          {
+            "node": "Read Context Skills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Context Skills": {
+      "main": [
+        [
+          {
+            "node": "Read Agent Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Agent Personnel": {
+      "main": [
+        [
+          {
+            "node": "Compose Agent Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Agent Prompt": {
+      "main": [
+        [
+          {
+            "node": "Set System Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set System Prompt": {
+      "main": [
+        [
+          {
+            "node": "Resolve Agent Memory Identity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Agent Memory Identity": {
+      "main": [
+        [
+          {
+            "node": "Restore Optional Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

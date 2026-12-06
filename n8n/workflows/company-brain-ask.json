@@ -1,0 +1,212 @@
+{
+  "name": "🧠 Company Brain - Ask",
+  "description": "Beantwortet Fragen aus dem lokalen Company Brain.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question"
+            }
+          ]
+        }
+      },
+      "id": "f4e3164d-2555-45ea-978d-d6458cf1f034",
+      "typeVersion": 1.1,
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        0,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "tableName": "wiki_entries",
+        "prompt": "={{ $json.question }}",
+        "topK": 30,
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "status",
+                "value": "active"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        208,
+        816
+      ],
+      "id": "2550c66d-621c-4994-ac17-58ab70adcd06",
+      "name": "Postgres PGVector Check",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:postgres}}",
+          "name": "{{CREDENTIAL_NAME:postgres}}"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        1040
+      ],
+      "id": "39d3c446-b9ef-48e1-b07f-652ccb96d330",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:openAiApi}}",
+          "name": "{{CREDENTIAL_NAME:openAiApi}}"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const question = String($('When Executed by Another Workflow').item.json.question || '').trim();\nconst items = $input.all();\n\nconst seen = new Set();\nconst facts = [];\n\nfor (const item of items) {\n  const doc = item.json.document || {};\n  const text = String(doc.pageContent || item.json.pageContent || '').trim();\n  if (!text) continue;\n\n  // Exakte Duplikate entfernen, Metadaten bewusst NICHT weitergeben.\n  const key = text.replace(/\\s+/g, ' ').toLowerCase();\n  if (seen.has(key)) continue;\n  seen.add(key);\n\n  facts.push(text);\n}\n\nreturn [{\n  json: {\n    question,\n    context: facts.map((text, i) => `[${i + 1}] ${text}`).join('\\n'),\n    retrievedCount: items.length,\n    uniqueFactCount: facts.length\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        816
+      ],
+      "id": "7cdde2d6-0254-404d-b68f-55808356966e",
+      "name": "Compact Brain Context"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "list"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Du beantwortest eine interne Frage ausschließlich anhand des COMPANY-BRAIN-KONTEXTS.\n\nFRAGE:\n{{ $json.question }}\n\nCOMPANY-BRAIN-KONTEXT:\n{{ $json.context }}\n\nREGELN:\n- Nutze ausschließlich Informationen aus dem Kontext.\n- Keine Ergänzungen aus Allgemeinwissen.\n- Verdichte redundante Fakten.\n- Antworte so knapp wie möglich, aber vollständig zur Frage.\n- Bei Listen alle im Kontext belegten relevanten Einträge nennen.\n- Wenn der Kontext die Frage nicht ausreichend beantwortet, sage klar: \"Keine ausreichende Information im Company Brain.\"\n- Keine Scores, Metadaten, Quellenobjekte oder JSON ausgeben.\n- Gib nur die eigentliche Antwort zurück."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        784,
+        816
+      ],
+      "id": "55b57a0f-e209-4c41-9564-aa4de600cfbc",
+      "name": "Answer from Brain",
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:openAiApi}}",
+          "name": "{{CREDENTIAL_NAME:openAiApi}}"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const answer = String($json.output?.[0]?.content?.[0]?.text || '').trim();\n\nreturn [{\n  json: {\n    answer: answer || 'Keine ausreichende Information im Company Brain.'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        816
+      ],
+      "id": "dd9ef264-35b8-419b-8315-15ccad96f7ce",
+      "name": "Return Brain Answer"
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Beantwortet Fragen aus dem lokalen Company Brain.\nNur installationsbezogene Daten und lokal gebundene Credentials. Keine vorgegebenen Kundendaten.",
+        "width": 440,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Postgres PGVector Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Postgres PGVector Check",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres PGVector Check": {
+      "main": [
+        [
+          {
+            "node": "Compact Brain Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compact Brain Context": {
+      "main": [
+        [
+          {
+            "node": "Answer from Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer from Brain": {
+      "main": [
+        [
+          {
+            "node": "Return Brain Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "binaryMode": "separate"
+  }
+}

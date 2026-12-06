@@ -1,0 +1,543 @@
+{
+  "name": "🧠 Company Brain - RAG",
+  "description": "Speichert ausdrücklich freigegebenes dauerhaftes Wissen im lokalen Company Brain.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "knowledge"
+            },
+            {
+              "name": "agentName"
+            },
+            {
+              "name": "teamId"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        16592,
+        3248
+      ],
+      "id": "dd6b2ef7-0a89-4546-9569-927b4934aa39",
+      "name": "UrgentAgentKnowledge"
+    },
+    {
+      "id": "894a3dff-a585-49a2-8ab5-001a3853aa98",
+      "name": "Validate Knowledge Scope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16704,
+        3136
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const i=$input.first();const teamId=i.json.teamId??'global';if(teamId!=='global')throw Error('Das gemeinsame Company Brain ist aus benannten Teamkontexten nur lesbar. Für bewusst freigegebenes Unternehmenswissen die vorgesehene globale Wissenspflege verwenden.');return [i];"
+      }
+    },
+    {
+      "id": "d0348f04-2dd3-4e7b-899d-7c2f66a1769f",
+      "name": "Get Brain Prompt2",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        16816,
+        3248
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "brain.ingestion"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "19453eeb-74f6-48bd-a662-78296a33fd69",
+              "name": "chatInput",
+              "value": "=## Dringendes Agenten-Update\nAgent: {{ $('UrgentAgentKnowledge').item.json.agentName }}\nWissen: {{ $('UrgentAgentKnowledge').item.json.knowledge }}\nNur dauerhaft relevantes, freigegebenes Unternehmenswissen aufnehmen. Keine Secrets oder vertraulichen personenbezogenen Daten.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        17040,
+        3248
+      ],
+      "id": "6ca301d5-8edc-41f0-9747-8778bd24e138",
+      "name": "Set Prompt1"
+    },
+    {
+      "parameters": {
+        "messages": {
+          "messageValues": [
+            {
+              "message": "={{ ((() => {const rows=$input.all().map(i=>i.json);if(rows.length!==1||rows[0].promptKey!=='brain.ingestion'||typeof rows[0].content!=='string'||!rows[0].content.trim())throw new Error('Invalid Company Brain data: brain.ingestion');return rows[0].content;})()).replace(/\\{\\{\\s*\\$json\\.chatInput\\s*\\}\\}/g, '') + '\\n\\n' + ($json.chatInput || '') }}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        17264,
+        3152
+      ],
+      "id": "c1275b59-a7f2-411b-a3c5-07043093d54a",
+      "name": "Unstructured Data LLM"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-6.1-sol",
+          "mode": "list",
+          "cachedResultName": "GPT-6.1 Sol"
+        },
+        "builtInTools": {},
+        "options": {
+          "textFormat": {
+            "textOptions": {
+              "type": "text",
+              "verbosity": "low"
+            }
+          },
+          "extraBody": "{\"reasoning\":{\"effort\":\"low\"}}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        17344,
+        3376
+      ],
+      "id": "f4c21229-911d-4cd6-b936-c1914ab9bb07",
+      "name": "OpenAI Chat Model3",
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:openAiApi}}",
+          "name": "{{CREDENTIAL_NAME:openAiApi}}"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize JSON from the Basic LLM Chain; empty arrays are valid.\nconst out = [];\nfor (const item of $input.all()) {\n  let raw = item.json.text ?? item.json.output ?? item.json.response;\n  if (raw === undefined || raw === null) throw new Error('Knowledge LLM returned no response');\n  if (typeof raw === 'string') {\n    let clean = raw.trim();\n    const fence = String.fromCharCode(96, 96, 96);\n    if (clean.startsWith(fence)) clean = clean.slice(3).replace(/^json\\s*/i, '').trim();\n    if (clean.endsWith(fence)) clean = clean.slice(0, -3).trim();\n    try { raw = JSON.parse(clean); }\n    catch (e) { throw new Error('Knowledge LLM returned invalid JSON: ' + e.message); }\n  }\n  const entries = raw?.output?.entries ?? raw?.entries;\n  if (!Array.isArray(entries)) throw new Error('Knowledge LLM JSON must contain entries array');\n  for (const entry of entries) {\n    if (!entry || typeof entry.fact !== 'string' || !entry.fact.trim() ||\n        typeof entry.source !== 'string' || !entry.source.trim() ||\n        typeof entry.expires_at !== 'string') {\n      throw new Error('Invalid Company Brain entry: fact, source, expires_at must be strings');\n    }\n  }\n  out.push({ json: { output: { entries }, knowledgeStatus: entries.length ? 'candidates' : 'skipped' } });\n}\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        17616,
+        3152
+      ],
+      "id": "285d5be9-df60-46e7-8b72-fcdaf30163e4",
+      "name": "Parse Unstructured Knowledge"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "037f1316-56b1-4947-b25f-1f30d42dbb74",
+              "leftValue": "={{ $json.output.entries.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        17904,
+        3152
+      ],
+      "id": "05f03349-1f47-402c-be04-77d11afbb27f",
+      "name": "Knowledge Entries Present"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "output.entries",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        18192,
+        2912
+      ],
+      "id": "51d87966-9979-4464-bfc7-bfeaf3d8d262",
+      "name": "Split Out1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7f10a678-1722-4f61-bad5-23fe76854625",
+              "name": "data_content",
+              "value": "={{ $('Split Out1').item.json.fact }}",
+              "type": "string"
+            },
+            {
+              "id": "1337d536-c2b9-4cd7-8e4f-213abd5b2a70",
+              "name": "data_expires",
+              "value": "={{ $('Split Out1').item.json.expires_at }}",
+              "type": "string"
+            },
+            {
+              "id": "ec24f1b3-684e-4e4b-885d-d023a7ce80cc",
+              "name": "data_source",
+              "value": "={{ $('Split Out1').item.json.source }}",
+              "type": "string"
+            },
+            {
+              "id": "0ef7de1b-77ec-4a7d-8854-cc6e58c667d2",
+              "name": "data_create_date",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "a1b67a93-1c1f-482d-b47e-dac9fab8bae8",
+              "name": "data_update_date",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "5c7e0acf-0ec3-4098-a996-1f91703594a7",
+              "name": "data_status",
+              "value": "active",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        19568,
+        3056
+      ],
+      "id": "f4eb5573-27ed-4068-adb4-7526bcb04e6a",
+      "name": "Format New Data"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5b92a445-13f2-4589-847c-0f750a1a672d",
+              "name": "status",
+              "value": "skipped",
+              "type": "string"
+            },
+            {
+              "id": "7a5e0121-3fcd-4b15-bbe4-9e57ce47c41b",
+              "name": "stored",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "ebbd58c3-7fa8-443e-a636-69362af95318",
+              "name": "reason",
+              "value": "No knowledge entries passed the Company Brain gate",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        18192,
+        3200
+      ],
+      "id": "67c8c17a-7941-4dda-84ee-370f5d22376b",
+      "name": "No Brain Knowledge To Store"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": "wiki_entries",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        19792,
+        3008
+      ],
+      "id": "d5b59d1d-d225-40d3-8ddb-f34f32efdd95",
+      "name": "Postgres PGVector Store",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:postgres}}",
+          "name": "{{CREDENTIAL_NAME:postgres}}"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.data_content }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "expires_at",
+                "value": "={{ $json.data_expires }}"
+              },
+              {
+                "name": "source",
+                "value": "={{ $json.data_source }}"
+              },
+              {
+                "name": "create_date",
+                "value": "={{ $json.data_create_date }}"
+              },
+              {
+                "name": "update_date",
+                "value": "={{ $json.data_update_date }}"
+              },
+              {
+                "name": "status",
+                "value": "={{ $json.data_status }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        19936,
+        3232
+      ],
+      "id": "5798de46-bc48-413d-849c-492dae4938fe",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        19808,
+        3232
+      ],
+      "id": "a5f67070-aa17-4535-b459-31834679ef55",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:openAiApi}}",
+          "name": "{{CREDENTIAL_NAME:openAiApi}}"
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -300
+      ],
+      "parameters": {
+        "content": "## Company Brain\nWissensprüfung über lokal gepflegten Prompt brain.ingestion. Nur akzeptierte Einträge werden gespeichert. Keine automatischen E-Mail-Eingänge, Löschungen oder Zeittrigger.",
+        "width": 420,
+        "height": 180
+      }
+    }
+  ],
+  "connections": {
+    "Split Out1": {
+      "main": [
+        [
+          {
+            "node": "Format New Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format New Data": {
+      "main": [
+        [
+          {
+            "node": "Postgres PGVector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Unstructured Data LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unstructured Data LLM": {
+      "main": [
+        [
+          {
+            "node": "Parse Unstructured Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Postgres PGVector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Postgres PGVector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Prompt1": {
+      "main": [
+        [
+          {
+            "node": "Unstructured Data LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Unstructured Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Knowledge Entries Present",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knowledge Entries Present": {
+      "main": [
+        [
+          {
+            "node": "Split Out1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Brain Knowledge To Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "UrgentAgentKnowledge": {
+      "main": [
+        [
+          {
+            "node": "Validate Knowledge Scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Brain Prompt2": {
+      "main": [
+        [
+          {
+            "node": "Set Prompt1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Knowledge Scope": {
+      "main": [
+        [
+          {
+            "node": "Get Brain Prompt2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}
