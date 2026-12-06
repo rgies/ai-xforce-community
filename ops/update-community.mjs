@@ -8,7 +8,10 @@ const fail=m=>{throw Error(m)};
 const privateFile=p=>{const s=fs.lstatSync(p);if(!s.isFile()||s.mode&0o077)fail('Private regular file required: '+p);return p};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const payload=w=>({name:w.name,nodes:w.nodes,connections:w.connections,settings:w.settings||{}});
-const semantic=w=>({name:w.name,nodes:w.nodes.map(({id,webhookId,...n})=>n).sort((a,b)=>a.name.localeCompare(b.name)),connections:w.connections,settings:w.settings||{}});
+// n8n 2.49.9 omits the default separate binary mode in its REST readback.
+// Explicit non-default values remain part of the drift check.
+const normalizeSettings=settings=>{const s={...settings};if(s.binaryMode==='separate')delete s.binaryMode;return s;};
+const semantic=w=>({name:w.name,nodes:w.nodes.map(({id,webhookId,...n})=>n).sort((a,b)=>a.name.localeCompare(b.name)),connections:w.connections,settings:normalizeSettings(w.settings||{})});
 const equivalent=(a,b)=>stable(semantic(a))===stable(semantic(b));
 // Print structure only: never emit parameter values, credentials or secrets.
 export function differencePaths(a,b){
