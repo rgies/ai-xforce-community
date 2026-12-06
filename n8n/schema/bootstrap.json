@@ -19,6 +19,14 @@
         "modelDescriptions": "{}",
         "defaultModelId": "gpt-6.2-sol"
       }
+    ],
+    "Teams": [
+      {
+        "teamId": "default",
+        "name": "Standardteam",
+        "version": 1,
+        "mission": ""
+      }
     ]
   }
 }

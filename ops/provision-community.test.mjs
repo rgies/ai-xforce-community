@@ -10,5 +10,5 @@ const api=async(method,url,body)=>{if(method==='GET'&&url.includes('?'))return {
 const args={manifest,schema,seeds,bundle,config,api};
 assert.equal((await provision(args)).workflows,17);assert.equal(posts,0);
 await assert.rejects(provision({...args,api:async()=>({data:[{}]})}),/not demonstrably empty/);
-const result=await provision({...args,apply:true});assert.equal(result.tables,8);assert.equal(result.workflows,17);assert.equal(posts,27);
+const result=await provision({...args,apply:true});assert.equal(result.tables,8);assert.equal(result.workflows,17);assert.equal(posts,28);
 console.log('Provisioning mock tests passed');
