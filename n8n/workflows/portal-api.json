@@ -602,6 +602,103 @@
       },
       "alwaysOutputData": true,
       "executeOnce": true
+    },
+    {
+      "id": "ab174fab-8dd8-4ce2-8c60-000000000001",
+      "name": "GET Activity",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        2600
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/activity",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      }
+    },
+    {
+      "id": "ab174fab-8dd8-4ce2-8c60-000000000002",
+      "name": "Validate Activity Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        512,
+        2600
+      ],
+      "parameters": {
+        "jsCode": "const q=$json.query||{};const v=q.view||'live';const allowed=['live','history','summary','catalog','workLog','workMetadata'];const s=k=>{const x=q[k]??'';if(typeof x!=='string'||x.length>2000)throw Error('Invalid query');return x;};const since=s('since'),until=s('until'),wid=s('workflowId'),status=s('status'),cursor=s('cursor'),ids=s('executionIds');if((since||until)&&(!Number.isFinite(Date.parse(since))||!Number.isFinite(Date.parse(until))||Date.parse(until)<=Date.parse(since)||Date.parse(until)-Date.parse(since)>32*86400000))throw Error('Invalid date range');if(wid&&!/^[A-Za-z0-9_-]{1,80}$/.test(wid)||cursor&&!/^\\d{1,18}$/.test(cursor)||ids&&!/^\\d{1,18}(,\\d{1,18}){0,11}$/.test(ids))throw Error('Invalid filter');return [{json:{v:allowed.includes(v)?v:'unsupported',since,until,wid,status,cursor,ids:ids.replace(/,/g,'|')}}];"
+      }
+    },
+    {
+      "id": "ab174fab-8dd8-4ce2-8c60-000000000003",
+      "name": "Read Activity Metadata",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        784,
+        2600
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH p AS (SELECT $1::text v,NULLIF($2,'')::timestamptz a,NULLIF($3,'')::timestamptz b,$4::text wid,$5::text st,NULLIF($6,'')::bigint cur,string_to_array($7,'|') ids),\n l AS (SELECT workflow_execution_id AS \"executionId\",workflow_id AS \"workflowId\",agent_name AS \"agentName\",source_channel AS \"sourceChannel\",person_id AS \"personId\",to_char(timestamp,'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"loggedAt\" FROM agent_logs,p WHERE v='workLog' AND timestamp>=a AT TIME ZONE 'UTC' AND timestamp<b AT TIME ZONE 'UTC' ORDER BY timestamp DESC,id DESC LIMIT 1251),\n e AS (SELECT x.id::text AS \"executionId\",coalesce(y.wid,x.\"workflowId\") AS \"workflowId\",x.status,x.mode,x.\"startedAt\",x.\"stoppedAt\",x.\"waitTill\",x.\"workflowId\"<>'{{WORKFLOW:agent-master-runtime}}' AS diagnostic FROM execution_entity x CROSS JOIN p LEFT JOIN LATERAL (SELECT CASE WHEN count(DISTINCT workflow_id)=1 THEN min(workflow_id) END wid FROM agent_logs WHERE workflow_execution_id=x.id::text AND workflow_id ~ '^runtime-[1-9][0-9]{0,8}$' AND x.\"workflowId\"='{{WORKFLOW:agent-master-runtime}}') y ON true WHERE v IN ('history','summary','workMetadata','live') AND x.\"deletedAt\" IS NULL AND (v<>'workMetadata' OR x.id::text=ANY(p.ids)) AND (v<>'live' OR x.status IN ('running','waiting')) AND (v NOT IN ('history','summary') OR ((a IS NULL OR x.\"startedAt\">=a) AND (b IS NULL OR x.\"startedAt\"<b))) AND (cur IS NULL OR x.id<cur) AND (st='' OR x.status=st) AND (p.wid='' OR coalesce(y.wid,x.\"workflowId\")=p.wid) ORDER BY x.id DESC LIMIT (SELECT CASE v WHEN 'history' THEN 51 WHEN 'live' THEN 201 WHEN 'workMetadata' THEN 12 ELSE 1251 END FROM p)),\n c AS (SELECT id,left(name,250) name,true system FROM workflow_entity,p WHERE v='catalog' ORDER BY id LIMIT 1251)\n SELECT v,coalesce((SELECT jsonb_agg(to_jsonb(e) ORDER BY \"executionId\"::bigint DESC) FROM e),'[]'::jsonb) rows,coalesce((SELECT jsonb_agg(to_jsonb(l)) FROM l),'[]'::jsonb) logs,coalesce((SELECT jsonb_agg(to_jsonb(c)) FROM c),'[]'::jsonb) workflows FROM p",
+        "options": {
+          "queryReplacement": "={{ [$json.v,$json.since,$json.until,$json.wid,$json.status,$json.cursor,$json.ids] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:postgres}}",
+          "name": "{{CREDENTIAL_NAME:postgres}}"
+        }
+      }
+    },
+    {
+      "id": "ab174fab-8dd8-4ce2-8c60-000000000004",
+      "name": "Format Activity Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        2600
+      ],
+      "parameters": {
+        "jsCode": "const d=$json;const a=v=>Array.isArray(v)?v:JSON.parse(v||'[]');const rows=a(d.rows).map(r=>({...r,status:['success','error','canceled','crashed','new','running','unknown','waiting'].includes(r.status)?r.status:'unknown'}));const base={version:1,asOf:new Date().toISOString()};let body;switch(d.v){case 'history':body={...base,rows:rows.slice(0,50),nextCursor:rows.length>50?rows[49].executionId:null};break;case 'summary':body={...base,rows:rows.slice(0,1250),complete:rows.length<=1250};break;case 'catalog':{const c=a(d.workflows);body={...base,workflows:c.slice(0,1250),complete:c.length<=1250};break;}case 'workLog':{const l=a(d.logs);const valid=l.filter(r=>/^\\d{1,30}$/.test(r.executionId||'')&&/^[A-Za-z0-9_-]{1,80}$/.test(r.workflowId||''));body={...base,rows:valid.slice(0,1250),complete:l.length<=1250,unlinked:l.length-valid.length};break;}case 'workMetadata':body={...base,rows,complete:true};break;case 'live':body={...base,entries:rows.filter(r=>/^runtime-[1-9][0-9]{0,8}$/.test(r.workflowId)).map(r=>({agentId:r.workflowId,status:r.status})),activeExecutions:rows.filter(r=>!r.diagnostic).slice(0,200),activeCount:rows.filter(r=>!r.diagnostic).length,activeTruncated:rows.length>200,complete:rows.length<=200&&!rows.some(r=>!r.diagnostic&&!/^runtime-[1-9][0-9]{0,8}$/.test(r.workflowId))};break;default:return [{json:{code:503,body:{error:'Activity view unavailable'}}}];}return [{json:{code:200,body}}];"
+      }
+    },
+    {
+      "id": "ab174fab-8dd8-4ce2-8c60-000000000005",
+      "name": "Respond Activity JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        2600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.code }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -808,6 +905,50 @@
         [
           {
             "node": "Format Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Activity": {
+      "main": [
+        [
+          {
+            "node": "Validate Activity Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Activity Query": {
+      "main": [
+        [
+          {
+            "node": "Read Activity Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Activity Metadata": {
+      "main": [
+        [
+          {
+            "node": "Format Activity Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Activity Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Activity JSON",
             "type": "main",
             "index": 0
           }
