@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "defaultGrants": [],
+  "personnel": [],
+  "teams": [],
+  "experts": [],
+  "stakeholders": [],
+  "knowledgeSeed": [],
+  "coreTools": [
+    "Calculator",
+    "Company Brain Ask",
+    "Company Brain Knowledge Push",
+    "Agent History Search",
+    "Internal Message Send"
+  ],
+  "optionalTools": [
+    "Task_Create",
+    "Task_Search",
+    "Task_Update",
+    "Webpage Read",
+    "Send email"
+  ],
+  "skills": [
+    {
+      "name": "Business Communication",
+      "description": "Draft clear messages, separate drafts from authorized sends, verify recipients and avoid sensitive disclosures."
+    },
+    {
+      "name": "Research and Analysis",
+      "description": "Distinguish facts, assumptions and uncertainty; check relevant sources and summarize evidence."
+    },
+    {
+      "name": "Task Planning",
+      "description": "Define outcomes, responsibilities, dependencies and acceptance criteria; respect authorization."
+    }
+  ],
+  "scope": "Target allowlist, not proof of installed capabilities; enable only after bindings and tests. External GPT Workforce MCP excluded. SMTP only."
+}
