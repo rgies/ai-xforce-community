@@ -1,0 +1,194 @@
+import type { WorkforceConfig } from "@/lib/workforce-config";
+import type { ChatAttachmentInput } from "@/lib/chat-attachment-policy";
+
+export const EMAIL_DRAFT_GUIDANCE = '\n\n[Portal-Ausgabeformat: Nur wenn du einen E-Mail-Entwurf im Chat lieferst, gib den vollständigen Entwurf einmal als Markdown-Codeblock mit Sprache email-draft aus. Inhalt: gültiges JSON mit to (bekannte E-Mail-Adresse oder leer), subject und body (Klartext mit \\n). Keine Adresse erfinden. Bestehende Versand- und Freigaberegeln bleiben unverändert. Kein Codeblock bei anderen Aufgaben. Wenn du eine Smart-Files-Datei als Arbeitsergebnis bereitstellst, nenne ihre tatsächliche asset:UUID-Referenz aus dem Tool-Ergebnis einmal in der Antwort.]';
+
+export function portalChatMessage(message: string): string {
+  const clean = message.trim();
+  return clean.length + EMAIL_DRAFT_GUIDANCE.length <= 8000
+    ? clean + EMAIL_DRAFT_GUIDANCE : clean;
+}
+
+export function workforceAttachmentBody(payload:Record<string,unknown>,attachments:readonly ChatAttachmentInput[]=[],stableRequests=false):string|FormData {
+  let body: string | FormData = JSON.stringify(payload);
+  if(attachments.length){
+    const form=new FormData();
+    form.set("payload",JSON.stringify({...payload,attachmentManifest:attachments.map((file,index)=>({
+      name:file.name,mimeType:file.mimeType,size:file.size,...(file.text===undefined?{binaryField:"attachment_"+index,...(stableRequests?{requestId:file.id}:{})}:{text:file.text}),
+    }))}));
+    attachments.forEach((file,index)=>{
+      if(file.text===undefined)form.set("attachment_"+index,new Blob([new Uint8Array(file.data)],{type:file.mimeType}),file.name);
+    });
+    body=form;
+  }
+  return body;
+}
+
+export type WorkforceAgent = { id: string; name: string; email: string };
+export type WorkforceExpert = { name: string; description: string };
+export type WorkforceDirectory = {
+  version: 1;
+  agents: WorkforceAgent[];
+  experts: WorkforceExpert[];
+  teamContext?: boolean;
+  personalContext?: boolean;
+  taskAccessVersion?: 1;
+  chatAttachmentsVersion?: 1;
+  smartFilesVersion?: 1;
+  smartFilesFormatsVersion?: 1;
+};
+
+export type WorkforceChatResult = {
+  version: 2;
+  mode: "operational" | "conversation";
+  agentId: string;
+  agentName: string;
+  reply: string;
+  teamId?: string;
+};
+
+export type WorkforceUserContext = {
+  personId: string;
+  displayName: string;
+  role: "admin" | "user";
+  type: "human";
+  channel: "PortalChat";
+  personalContext?: import("./personal-context").PersonalContext;
+  taskTeamIds?: string[];
+};
+
+export interface WorkforceGateway {
+  getDirectory(): Promise<WorkforceDirectory>;
+  getN8nVersion(): Promise<string | null>;
+  sendMessage(request: { agentId: string; message: string; sessionId: string; teamId?: string; userContext: WorkforceUserContext; attachments?: readonly ChatAttachmentInput[]; stableFileRequests?: boolean }): Promise<WorkforceChatResult>;
+}
+
+export function createWorkforceGateway(config: WorkforceConfig): WorkforceGateway {
+  return {
+    async getDirectory() {
+      let response: Response;
+      try {
+        response = await fetch(config.directoryUrl, {
+          method: "GET",
+          headers: { "X-Internal-Token": config.headerToken, Accept: "application/json" },
+          signal: AbortSignal.timeout(12000),
+          cache: "no-store",
+          redirect: "error",
+        });
+      } catch {
+        throw new Error("Die AI-Workforce-Fassade ist nicht erreichbar.");
+      }
+      if (!response.ok) {
+        throw new Error("Die AI-Workforce-Fassade meldet HTTP " + response.status +
+          ". Bitte Webhook-Adresse und Header-Authentifizierung prüfen.");
+      }
+      let data: unknown;
+      try { data = await response.json(); }
+      catch { throw new Error("Die AI-Workforce-Fassade hat kein gültiges JSON geliefert."); }
+      if (!data || typeof data !== "object") throw new Error("Ungültiges Verzeichnisformat.");
+      const directory = data as Partial<WorkforceDirectory>;
+      if (directory.version !== 1 || !Array.isArray(directory.agents) ||
+          !Array.isArray(directory.experts) ||
+          directory.agents.length > 200 || directory.experts.length > 200 ||
+          !directory.agents.every(a => a && typeof a.id === "string" &&
+            typeof a.name === "string" && typeof a.email === "string") ||
+          !directory.experts.every(e => e && typeof e.name === "string" &&
+            typeof e.description === "string")) {
+        throw new Error("Ungültiges Verzeichnisformat der AI-Workforce-Fassade.");
+      }
+      return {
+        version: 1,
+        ...(directory.teamContext===true?{teamContext:true}:{}),
+        ...(directory.personalContext===true?{personalContext:true}:{}),
+        ...(directory.taskAccessVersion===1?{taskAccessVersion:1 as const}:{}),
+        ...(directory.chatAttachmentsVersion===1?{chatAttachmentsVersion:1 as const}:{}),
+        ...(directory.smartFilesVersion===1?{smartFilesVersion:1 as const}:{}),
+        ...(directory.smartFilesVersion===1&&directory.smartFilesFormatsVersion===1?{smartFilesFormatsVersion:1 as const}:{}),
+        agents: directory.agents.map(a => ({ id: a.id, name: a.name, email: a.email })),
+        experts: directory.experts.map(e => ({ name: e.name, description: e.description })),
+      };
+    },
+    async getN8nVersion() {
+      try {
+        const url = new URL(config.directoryUrl);
+        if (!url.pathname.endsWith("/directory")) return null;
+        url.pathname = url.pathname.slice(0, -"/directory".length) + "/system-version";
+        const response = await fetch(url, {
+          method: "GET",
+          headers: { "X-Internal-Token": config.headerToken, Accept: "application/json" },
+          signal: AbortSignal.timeout(4000),
+          cache: "no-store",
+          redirect: "error",
+        });
+        if (!response.ok) return null;
+        const data = await response.json();
+        const value = data?.n8nVersion;
+        return data?.version === 1 && typeof value === "string" && value.length <= 80 &&
+          /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value) ? value : null;
+      } catch {
+        // Optional capability: an older facade or missing metrics must not fail the connection test.
+        return null;
+      }
+    },
+    async sendMessage(request) {
+      const { agentId, message, sessionId, userContext, teamId="global", attachments=[], stableFileRequests=false } = request;
+      if (!/^[A-Za-z0-9_-]{3,80}$/.test(agentId) ||
+          typeof teamId!=="string"||!/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(teamId)||
+          !message.trim() || message.length > 8000 ||
+          !/^[a-f0-9]{40}$/.test(sessionId) ||
+          !userContext || !/^portal:[a-f0-9]{40}$/.test(userContext.personId) ||
+          typeof userContext.displayName !== "string" || !userContext.displayName.trim() ||
+          userContext.displayName.length > 120 || /[\u0000-\u001f\u007f]/.test(userContext.displayName) ||
+          !["admin", "user"].includes(userContext.role) || userContext.type !== "human" || userContext.channel !== "PortalChat") {
+        throw new Error("Ungültige Chat-Eingabe.");
+      }
+      const url = new URL(config.directoryUrl);
+      if (!url.pathname.endsWith("/directory")) {
+        throw new Error("Die Verzeichnis-URL muss auf /directory enden.");
+      }
+      // REST-Fassade: dieselbe Basis und derselbe Header-Token, kein zweiter Zugang.
+      url.pathname = url.pathname.slice(0, -"/directory".length) + "/chat-v2";
+      const payload = { agentId, message: portalChatMessage(message), sessionId, userContext, ...(teamId==="global"?{}:{teamId}) };
+      const body=workforceAttachmentBody(payload,attachments,stableFileRequests);
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "X-Internal-Token": config.headerToken,
+            ...(typeof body==="string"?{"Content-Type":"application/json"}:{}),
+            Accept: "application/json",
+          },
+          body,
+          signal: AbortSignal.timeout(180000),
+          cache: "no-store",
+          redirect: "error",
+        });
+      } catch {
+        throw new Error(
+          "Die Chat-Anfrage konnte nicht bestätigt werden. Bei Zeitüberschreitung kann der Auftrag trotzdem laufen; bitte nicht blind erneut senden."
+        );
+      }
+      if (!response.ok) {
+        throw new Error(
+          "Die AI-Workforce-Fassade meldet HTTP " + response.status +
+          ". Der Auftrag wurde möglicherweise nicht ausgeführt."
+        );
+      }
+      let data: unknown;
+      try { data = await response.json(); }
+      catch { throw new Error("Die Chat-Fassade hat kein gültiges JSON geliefert."); }
+      if (!data || typeof data !== "object") throw new Error("Ungültige Chat-Antwort.");
+      const result = data as Partial<WorkforceChatResult>;
+      // Both human roles use the same contract. Older facades may still return conversation mode.
+      // Authorization is enforced before dispatch, never inferred from a response mode.
+      if (result.version !== 2 || (result.mode !== "operational" && result.mode !== "conversation") || result.agentId !== agentId ||
+          (result.teamId??"global")!==teamId ||
+          typeof result.agentName !== "string" || typeof result.reply !== "string" ||
+          !result.reply.trim()) throw new Error("Ungültige Chat-Antwort.");
+      return {
+        version: 2, mode: result.mode, agentId, agentName: result.agentName, reply: result.reply, teamId,
+      };
+    },
+  };
+}

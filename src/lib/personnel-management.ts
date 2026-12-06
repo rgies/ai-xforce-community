@@ -1,0 +1,133 @@
+import {roles,validModelId,type Personnel,type ProfileField,type Category} from "@/lib/personnel-preview";
+export const editableFields=["jobTitle","summary","image","color","symbol","contactPerson","language","timezone"] as const satisfies readonly ProfileField[];
+export type EditableField=typeof editableFields[number];
+export type EditableMail={email:string;signature:string};
+export type PersonnelEditable={profile:Record<EditableField,string>;belbin:Personnel["belbin"];responsibility:string;behavior:string;mail?:EditableMail;modelId?:string|null};
+export type PersonnelHistory={version:string;revision:string;editable:PersonnelEditable;recordedAt:string;changedBy:string;status:"observed"|"published"};
+export const capabilityKeys=["Tools","Skills","Stakeholder","Experts"] as const;
+export type CapabilityGroup=typeof capabilityKeys[number];
+export type CapabilityGroups=Record<CapabilityGroup,string[]>;
+export type CapabilityDescriptions=Partial<Record<CapabilityGroup,Record<string,string>>>;
+export type CapabilityPolicy={version:1;groups:CapabilityGroups};
+type LiveCapabilitiesBase={version:1;memberId:number;workflowVersion:string;capabilities:Category[];integratedTools:Personnel["integratedTools"];editable:false;stakeholderLabels?:Record<string,string>;descriptions?:CapabilityDescriptions};
+export type LiveCapabilities=LiveCapabilitiesBase&({policyEditable:true;personnelVersion:string;catalog:CapabilityGroups;policy:CapabilityPolicy}|{policyEditable:false;catalogError?:string});
+/** Only expose display names for stakeholder identities already visible in this response. */
+export function stakeholderDisplayLabels(live:LiveCapabilities,stakeholders:readonly {toolName:string;name:string}[]):Record<string,string>{
+ const visible=new Set(live.policyEditable?[...live.catalog.Stakeholder,...live.policy.groups.Stakeholder]:live.capabilities.filter(c=>c.name==="Stakeholder").flatMap(c=>[...c.selected,...c.excluded]));
+ return Object.fromEntries(stakeholders.filter(s=>visible.has(s.toolName)).map(s=>[s.toolName,s.name]));
+}
+export function capabilityDisplayLabel(name:string,group:string,labels?:Record<string,string>):string{
+ return group==="Stakeholder"&&labels&&Object.hasOwn(labels,name)?labels[name]:name.replaceAll("_"," ");
+}
+export function capabilityMatchesQuery(name:string,group:string,query:string,labels?:Record<string,string>):boolean{
+ const fold=(s:string)=>s.normalize("NFC").toLocaleLowerCase("de");
+ return fold(capabilityDisplayLabel(name,group,labels)).includes(fold(query.trim()))||fold(name.replaceAll("_"," ")).includes(fold(query.trim()));
+}
+const protectedMcpTools=new Set(["Agent_History_Search","Internal_Message_Send","Company_Brain_Knowledge_Push"]);
+const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
+const exact=(x:unknown,keys:readonly string[]):x is Record<string,unknown>=>object(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+const limits:Record<EditableField,number>={jobTitle:120,summary:1000,image:1400000,color:40,symbol:16,contactPerson:120,language:50,timezone:80};
+export function validEditableMail(value:unknown):value is EditableMail{
+ return exact(value,["email","signature"])&&typeof value.email==="string"&&value.email.length<=254&&value.email===value.email.trim().toLowerCase()&&(!value.email||/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(value.email))&&typeof value.signature==="string"&&value.signature.length<=2000&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.signature);
+}
+export function normalizeEditable(x:unknown):PersonnelEditable {
+  if(!object(x)||!exact(x,["profile","belbin","responsibility","behavior",...(Object.hasOwn(x,"mail")?["mail"]:[]),...(Object.hasOwn(x,"modelId")?["modelId"]:[])])||(Object.hasOwn(x,"mail")&&!validEditableMail(x.mail))||(Object.hasOwn(x,"modelId")&&x.modelId!==null&&!validModelId(x.modelId))||!exact(x.profile,editableFields)||!exact(x.belbin,roles))throw Error("Ungültige Personalaktenfelder.");
+  const profile=x.profile,belbin=x.belbin;
+  if(!editableFields.every(k=>typeof profile[k]==="string"&&String(profile[k]).length<=limits[k])||!roles.every(k=>Number.isInteger(belbin[k])&&Number(belbin[k])>=0&&Number(belbin[k])<=5)||typeof x.responsibility!=="string"||x.responsibility.length>20000||typeof x.behavior!=="string"||x.behavior.length>20000)throw Error("Ungültige Personalaktenwerte.");
+  return {profile:Object.fromEntries(editableFields.map(k=>[k,profile[k]])) as PersonnelEditable["profile"],belbin:Object.fromEntries(roles.map(k=>[k,belbin[k]])) as PersonnelEditable["belbin"],responsibility:x.responsibility,behavior:x.behavior,...(validEditableMail(x.mail)?{mail:{email:x.mail.email,signature:x.mail.signature}}:{}),...(x.modelId===null||validModelId(x.modelId)?{modelId:x.modelId}:{})};
+}
+export function editablePersonnel(p:Personnel,includeMail=true,includeModel=true):PersonnelEditable{return normalizeEditable({profile:Object.fromEntries(editableFields.map(k=>[k,p.profile[k]])),belbin:p.belbin,responsibility:p.responsibility,behavior:p.behavior,...(includeMail&&p.mailConfiguration?{mail:{email:p.profile.email,signature:p.mailConfiguration.signature}}:{}),...(includeModel&&p.modelConfiguration?{modelId:p.modelConfiguration.selectedModelId}:{})});}
+export function applyEditable(p:Personnel,e:PersonnelEditable):Personnel{return {...p,profile:{...p.profile,...e.profile,...(p.mailConfiguration?.addressEditable&&e.mail?{email:e.mail.email}:{})},belbin:e.belbin,responsibility:e.responsibility,behavior:e.behavior,...(p.mailConfiguration&&e.mail?{mailConfiguration:{...p.mailConfiguration,signature:e.mail.signature}}:{}),...(p.modelConfiguration&&e.modelId!==undefined&&(e.modelId===null||p.modelConfiguration.allowedModelIds.includes(e.modelId))?{modelConfiguration:{...p.modelConfiguration,selectedModelId:e.modelId}}:{})};}
+export function publicPersonnel(p:Personnel):Personnel{return {...p,promptSuffix:"",capabilities:[],integratedTools:[]};}
+export function sameEditable(a:PersonnelEditable,b:PersonnelEditable){return JSON.stringify(normalizeEditable(a))===JSON.stringify(normalizeEditable(b));}
+export function validMemberId(v:unknown):v is number{return typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=999999999;}
+export function validPersonnelVersion(v:unknown):v is string{return typeof v==="string"&&/^\d{1,8}\.\d{1,8}$/.test(v);}
+export function nextPersonnelVersion(v:string){if(!validPersonnelVersion(v))throw Error("Ungültige Version.");const [major,minor]=v.split(".").map(Number);if(minor>=99999999)throw Error("Versionsgrenze.");return major+"."+(minor+1);}
+const str=(v:unknown,max=256):v is string=>typeof v==="string"&&v.length>0&&v.length<=max;
+const strs=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=1000&&v.every(s=>str(s));
+export function normalizeCapabilityGroups(x:unknown):CapabilityGroups{
+ if(!exact(x,capabilityKeys))throw Error("Ungültige Fähigkeitskategorien.");
+ const groups=Object.fromEntries(capabilityKeys.map(k=>{
+  const names=x[k];
+  if(!Array.isArray(names)||names.length>1000||!names.every(t=>typeof t==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=="Capability_Status"&&(k!=="Tools"||!protectedMcpTools.has(t)))||new Set(names).size!==names.length)throw Error("Ungültige Fähigkeitenfreigaben.");
+  return [k,names.slice().sort()];
+ })) as CapabilityGroups;
+ return groups;
+}
+export function normalizeCapabilityPolicy(x:unknown):CapabilityPolicy{
+ if(!exact(x,["version","groups"])||x.version!==1)throw Error("Ungültige Fähigkeitenkonfiguration.");
+ return {version:1,groups:normalizeCapabilityGroups(x.groups)};
+}
+export function sameCapabilityPolicy(a:CapabilityPolicy,b:CapabilityPolicy){return JSON.stringify(normalizeCapabilityPolicy(a))===JSON.stringify(normalizeCapabilityPolicy(b));}
+export function capabilityPolicyWithinCatalog(p:CapabilityPolicy,catalog:CapabilityGroups){return capabilityKeys.every(k=>p.groups[k].every(t=>catalog[k].includes(t)));}
+export function capabilityDiff(a:CapabilityPolicy,b:CapabilityPolicy){
+ return capabilityKeys.flatMap(group=>[
+  ...b.groups[group].filter(name=>!a.groups[group].includes(name)).map(name=>({group,name,kind:"add" as const})),
+  ...a.groups[group].filter(name=>!b.groups[group].includes(name)).map(name=>({group,name,kind:"remove" as const})),
+ ]);
+}
+/** Project only descriptions for identities in the corresponding visible category. */
+export function visibleCapabilityDescriptions(value:unknown,groups:Partial<CapabilityGroups>):CapabilityDescriptions{
+ if(!object(value))return {};
+ return Object.fromEntries(capabilityKeys.flatMap(k=>{
+  const entries=value[k],names=groups[k];if(!object(entries)||!names)return [];
+  const visible=Object.fromEntries(names.flatMap(name=>{
+   const d=Object.hasOwn(entries,name)?entries[name]:null;
+   return typeof d==="string"&&d.trim()&&d.length<=4000?[[name,d.trim()]]:[];
+  }));
+  return Object.keys(visible).length?[[k,visible]]:[];
+ }));
+}
+export function parseLiveCapabilities(v:unknown,id:number):LiveCapabilities{
+ if(!object(v)||v.version!==1||v.memberId!==id||!str(v.workflowVersion)||v.editable!==false||!Array.isArray(v.capabilities)||v.capabilities.length>100||!Array.isArray(v.integratedTools)||v.integratedTools.length>1000)throw Error("Ungültige Live-Fähigkeiten.");
+ const capabilities=v.capabilities.map(c=>{if(!object(c)||!str(c.id)||!str(c.name)||!["all","except","selected"].includes(String(c.mode))||!strs(c.selected)||!strs(c.excluded))throw Error("Ungültige MCP-Konfiguration.");return {id:c.id,name:c.name,mode:String(c.mode),selected:c.selected,excluded:c.excluded,catalogStatus:"live-config"};});
+ const integratedTools=v.integratedTools.map(t=>{if(!object(t)||!str(t.id)||!str(t.name))throw Error("Ungültiges integriertes Tool.");return {id:t.id,name:t.name};});
+ const base:LiveCapabilitiesBase={version:1,memberId:id,workflowVersion:v.workflowVersion,capabilities,integratedTools,editable:false};
+ if(v.policyEditable===true){
+  if(!validPersonnelVersion(v.personnelVersion)||capabilities.length!==4||new Set(capabilities.map(c=>c.id)).size!==4||new Set(capabilities.map(c=>c.name)).size!==4||!capabilityKeys.every(k=>capabilities.some(c=>c.name===k&&c.mode==="selected"&&c.excluded.length===0)))throw Error("Dynamische Fähigkeiten nicht eindeutig bestätigt.");
+  const policy=normalizeCapabilityPolicy({version:1,groups:Object.fromEntries(capabilities.map(c=>[c.name,c.selected]))});
+  const catalog=normalizeCapabilityGroups(v.catalog),descriptions=visibleCapabilityDescriptions(v.descriptions,catalog);
+  return {...base,policyEditable:true,personnelVersion:v.personnelVersion,catalog,policy,...(Object.keys(descriptions).length?{descriptions}:{})};
+ }
+ if(v.policyEditable!==undefined&&v.policyEditable!==false)throw Error("Ungültige Fähigkeiten-Schreibfreigabe.");
+ const descriptions=visibleCapabilityDescriptions(v.descriptions,Object.fromEntries(capabilities.map(c=>[c.name,[...c.selected,...c.excluded]])));
+ return {...base,policyEditable:false,...(Object.keys(descriptions).length?{descriptions}:{}),...(typeof v.catalogError==="string"?{catalogError:v.catalogError.slice(0,250)}:{})};
+}
+
+/** Transitional public identity for agents executing on the shared runtime. */
+export function isRuntimeAgentId(id:unknown):id is string{return typeof id==="string"&&/^runtime-[1-9][0-9]{0,8}$/.test(id);}
+const runtimeCreateKeys=["name","jobTitle","summary","responsibility","behavior"] as const;
+export type RuntimeAgentCreate=Record<typeof runtimeCreateKeys[number],string>;
+export function normalizeRuntimeAgentCreate(value:unknown):RuntimeAgentCreate{
+ if(!exact(value,runtimeCreateKeys)||!runtimeCreateKeys.every(k=>typeof value[k]==="string"))throw Error("Ungültige Angaben.");
+ const v=Object.fromEntries(runtimeCreateKeys.map(k=>[k,String(value[k]).trim()])) as RuntimeAgentCreate;
+ const single=(s:string)=>!/[\u0000-\u001f\u007f<>]/.test(s);
+ const multi=(s:string)=>!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s);
+ if(!v.name||v.name.length>100||!single(v.name)||!v.jobTitle||v.jobTitle.length>120||!single(v.jobTitle)||v.summary.length>1000||!multi(v.summary)||!v.responsibility||v.responsibility.length>20000||!multi(v.responsibility)||!v.behavior||v.behavior.length>20000||!multi(v.behavior))throw Error("Name, Jobtitel, Verantwortung und Verhalten sind erforderlich. Bitte Feldlängen prüfen.");
+ return v;
+}
+export function confirmedRuntimeAgent(p:Personnel,draft:RuntimeAgentCreate):boolean{
+ return validMemberId(p.memberId)&&p.workflowId==="runtime-"+p.memberId&&p.version==="1.0"&&p.profile.employeeType==="AI"&&p.profile.name===draft.name&&p.profile.jobTitle===draft.jobTitle&&p.profile.summary===draft.summary&&p.responsibility===draft.responsibility&&p.behavior===draft.behavior&&p.profile.email===""&&p.profile.whatsapp===""&&(p.teamIds??[]).length===0;
+}
+
+/** A dismissal must be explicitly advertised by the authoritative Workforce facade. */
+export function personnelDismissalAvailability(enabled:unknown,ids:unknown,rows:readonly Personnel[]):{enabled:boolean;memberIds:number[]}{
+ if(enabled!==true||!Array.isArray(ids)||ids.length>200||!ids.every(validMemberId)||new Set(ids).size!==ids.length||!ids.every(id=>rows.some(p=>p.memberId===id&&p.profile.employeeType==="AI"&&!!p.workflowId)))return {enabled:false,memberIds:[]};
+ return {enabled:true,memberIds:ids.slice()};
+}
+export type PersonnelDismissal={action:"dismissRuntimeAgent";memberId:number;expectedVersion:string};
+export function normalizePersonnelDismissal(value:unknown):PersonnelDismissal{
+ if(!exact(value,["action","memberId","expectedVersion"])||value.action!=="dismissRuntimeAgent"||!validMemberId(value.memberId)||!validPersonnelVersion(value.expectedVersion))throw Error("Ungültige Entlassungsanfrage.");
+ return {action:"dismissRuntimeAgent",memberId:value.memberId,expectedVersion:value.expectedVersion};
+}
+export function confirmedPersonnelDismissal(value:unknown,member:Personnel):boolean{
+ return exact(value,["version","ok","memberId","workflowId"])&&value.version===1&&value.ok===true&&value.memberId===member.memberId&&value.workflowId===member.workflowId;
+}
+
+export type ReadOnlyModel={status:"static"|"dynamic"|"ambiguous"|"unavailable";provider:string|null;modelId:string|null};
+export function parseReadOnlyModel(value:unknown,memberId:number):ReadOnlyModel{
+ if(!object(value)||value.version!==1||value.memberId!==memberId||!exact(value.model,["status","provider","modelId"]))throw Error("Ungültige Modellansicht.");
+ const m=value.model;
+ if(!["static","dynamic","ambiguous","unavailable"].includes(String(m.status))||!(m.provider===null||typeof m.provider==="string"&&/^[A-Za-z0-9 ._-]{1,60}$/.test(m.provider))||(m.status==="static"?typeof m.modelId!=="string"||!/^[A-Za-z0-9._:/-]{1,128}$/.test(m.modelId):m.modelId!==null))throw Error("Ungültige Modellansicht.");
+ return {status:m.status as ReadOnlyModel["status"],provider:m.provider as string|null,modelId:m.modelId as string|null};
+}

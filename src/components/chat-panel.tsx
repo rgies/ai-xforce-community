@@ -1,0 +1,692 @@
+"use client";
+
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { findMention, insertMention, leadingAgentMention } from "@/lib/chat-mentions";
+import { ChatMarkdown } from "@/components/chat-markdown";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ImageLightbox } from "@/components/image-lightbox";
+import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImage, chatAttachmentRetentionHint, type ChatAttachmentMeta } from "@/lib/chat-attachment-policy";
+import { UserAvatar } from "@/components/user-avatar";
+import { agentsForTeam, teamChatEntry, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
+import { TeamPlanCard } from "@/components/team-plan-card";
+import { TEAM_RECIPIENT_ID, canApproveTeam, canReviseTeam, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, teamPlanAnchor, teamStatusContext, checkedTeamStatus, type TeamRun } from "@/lib/team-contract";
+
+type Agent = { id: string; name: string; jobTitle?: string; image?: string; scopeId?:string };
+type Conversation = { id: string; title: string; createdAt: string; updatedAt: string };
+type Message = {
+  id: string;
+  role: "user" | "agent";
+  agentId: string;
+  agentName: string;
+  teamId?:string;
+  content: string;
+  status: "pending" | "completed" | "uncertain";
+  createdAt: string;
+  attachments?: ChatAttachmentMeta[];
+};
+
+// All timestamps are stored as instants; grouping and display use the browser's local day.
+const chatDate = new Intl.DateTimeFormat("de-DE", { dateStyle: "long" });
+const chatTime = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
+const chatFullDate = new Intl.DateTimeFormat("de-DE", { dateStyle: "full", timeStyle: "medium" });
+function chatDay(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : chatDate.format(date);
+}
+
+// The existing directory returns only authorized, validated portraits.
+function LocalChatImage({file}:{file:File}){
+  const [url,setUrl]=useState("");
+  const [open,setOpen]=useState(false);
+  useEffect(()=>{
+    setOpen(false);
+    setUrl("");
+    if(!isChatImage(chatFileType(file.name)??""))return;
+    const local=URL.createObjectURL(file);setUrl(local);return()=>URL.revokeObjectURL(local);
+  },[file]);
+  return url?<><button type="button" className="xf-image-thumbnail" aria-label={file.name+" groß anzeigen"} onClick={()=>setOpen(true)}><img src={url} alt={file.name} style={{width:56,height:44,objectFit:"cover",borderRadius:5,display:"block"}}/></button>
+    {open&&<ImageLightbox images={[{src:url,name:file.name,downloadUrl:url}]} initialIndex={0} onClose={()=>setOpen(false)}/>}</>:null;
+}
+function ChatAttachments({files}:{files:ChatAttachmentMeta[]}){
+  const [selection,setSelection]=useState<{images:{src:string;name:string;downloadUrl:string}[];index:number}|null>(null);
+  const images=files.filter(file=>file.id&&isChatImage(file.mimeType)).map(file=>{
+    const downloadUrl="/api/chat/attachments/"+encodeURIComponent(file.id);
+    return {src:downloadUrl+"?preview=1",name:file.name,downloadUrl};
+  });
+  return <>
+    <div style={{display:"flex",gap:".4rem",flexWrap:"wrap",marginTop:".6rem"}}>{files.map((file,index)=>{
+      const downloadUrl="/api/chat/attachments/"+encodeURIComponent(file.id);
+      const imageIndex=images.findIndex(image=>image.downloadUrl===downloadUrl);
+      return <span key={file.id||index} style={{padding:".3rem .5rem",border:"1px solid #d6e0ea",borderRadius:8,fontSize:".8rem"}}>
+        {imageIndex>=0&&<button type="button" className="xf-image-thumbnail" aria-label={file.name+" groß anzeigen"} onClick={()=>setSelection({images,index:imageIndex})}><img loading="lazy" src={images[imageIndex].src} alt={file.name} style={{display:"block",maxWidth:180,maxHeight:120,objectFit:"contain",borderRadius:6}}/></button>}
+        {file.id?<a href={downloadUrl} download={file.name}>📎 {file.name}</a>:<>📎 {file.name}</>} <small title={chatAttachmentRetentionHint(file)}>{chatFileSize(file.size)}</small>
+      </span>;
+    })}</div>
+    {selection&&<ImageLightbox images={selection.images} initialIndex={selection.index} onClose={()=>setSelection(null)}/>}
+  </>;
+}
+function ChatPortrait({ image, thinking = false }: { image?: string; thinking?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (!thinking && (!image || failed)) return null;
+  return <span className={thinking ? "chat-thinking-orb" : "chat-sender-portrait"} aria-hidden="true">
+    {image && !failed
+      ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      : <span>✦</span>}
+  </span>;
+}
+
+class ChatApiError extends Error{constructor(message:string,readonly status:number){super(message);}}
+async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, { cache: "no-store", ...options });
+  const data = await response.json();
+  if (!response.ok) throw new ChatApiError(data.error || "Anfrage fehlgeschlagen.",response.status);
+  return data as T;
+}
+
+function chatRequest(body:Record<string,unknown>,files:readonly File[]=[]):RequestInit{
+  if(!files.length)return {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};
+  const form=new FormData();form.set("payload",JSON.stringify(body));files.forEach(file=>form.append("files",file,file.name));
+  return {method:"POST",body:form};
+}
+function teamApi<T>(body:Record<string,unknown>,signal?:AbortSignal,files:readonly File[]=[]):Promise<T>{
+  return api<T>("/api/workforce/team",{...chatRequest(body,files),signal});
+}
+
+export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: string;initialTeamId?:string } = {}) {
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [teams,setTeams]=useState<PortalTeam[]>([]);
+  const [teamFilter,setTeamFilter]=useState("");
+  const [teamAvailable,setTeamAvailable]=useState(false);
+  const [globalTeamAvailable,setGlobalTeamAvailable]=useState(false);
+  const [scopedTeams,setScopedTeams]=useState(false);
+  const [teamContext,setTeamContext]=useState(false);
+  const [teamSnapshot,setTeamSnapshot]=useState<{conversationId:string;teamId:string;run:TeamRun|null;known:boolean;error:string}|null>(null);
+  const [teamRefresh,setTeamRefresh]=useState(0);
+  const [selectedAgentId, setSelectedAgentId] = useState("");
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [loadingConversations, setLoadingConversations] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [files,setFiles]=useState<File[]>([]);
+  const [uploadsAvailable,setUploadsAvailable]=useState(false);
+  const [teamUploadsAvailable,setTeamUploadsAvailable]=useState(false);
+  const fileInputRef=useRef<HTMLInputElement>(null);
+  const [caret, setCaret] = useState(0);
+  const [activeOption, setActiveOption] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
+  const [approveTarget,setApproveTarget]=useState<{conversationId:string;planId:string;revision:number;teamId:string;title:string;steps:number}|null>(null);
+  const [waitingAgent, setWaitingAgent] = useState<Agent | null>(null);
+  const [error, setError] = useState("");
+  const [syncError, setSyncError] = useState("");
+  const retryHistoryRef = useRef<(() => void) | null>(null);
+  const stickToBottom = useRef(true);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const sendingRef = useRef(false);
+  const activeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        // Chat history stays available even when the external AI-Workforce is offline.
+        const [directoryResult, historyResult, teamResult] = await Promise.allSettled([
+          api<{ configured: boolean; agents: Agent[]; teams?: PortalTeam[]; teamContext?:boolean; chatAttachmentsVersion?:1 }>("/api/workforce/directory?include=jobTitle,portrait"),
+          api<{ conversations: Conversation[] }>("/api/chat/conversations"),
+          teamApi<{version:number;available:boolean;globalAvailable?:boolean;scopedTeams?:boolean;teamAttachmentsVersion?:1}>({action:"capabilities"}),
+        ]);
+        if (cancelled) return;
+        if (directoryResult.status === "fulfilled") {
+          const realAgents = directoryResult.value.agents ?? [];
+          setTeams(directoryResult.value.teams??[]);
+          const hasTeam=teamResult.status==="fulfilled"&&teamResult.value.version===1&&teamResult.value.available===true&&Boolean(directoryResult.value.configured);
+          const hasGlobal=hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.globalAvailable===true;
+          setTeamAvailable(hasTeam);
+          setGlobalTeamAvailable(hasGlobal);
+          setTeamUploadsAvailable(hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.teamAttachmentsVersion===1);
+          setTeamContext(directoryResult.value.teamContext===true);
+          setUploadsAvailable(directoryResult.value.chatAttachmentsVersion===1);
+          setScopedTeams(hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.scopedTeams===true&&directoryResult.value.teamContext===true);
+          setAgents(realAgents);
+          if(initialTeamId===GLOBAL_TEAM_ID&&!initialAgentId){
+            setTeamFilter("");
+            setSelectedAgentId(hasGlobal?TEAM_RECIPIENT_ID:"");
+            if(!hasGlobal)setError("Der globale Team-Chat ist derzeit nicht verfügbar.");
+          }else if(initialTeamId&&initialAgentId){
+            const recipient=scopedAgentChatEntry(realAgents,directoryResult.value.teams??[],initialTeamId,initialAgentId,directoryResult.value.teamContext===true);
+            setTeamFilter(initialTeamId);
+            setSelectedAgentId(recipient);
+            if(!recipient)setError("Agent oder Teamkontext nicht freigegeben oder nicht verfügbar. Bitte einen gültigen Empfänger wählen.");
+          }else if(initialTeamId){
+            const entry=teamChatEntry(realAgents,directoryResult.value.teams??[],initialTeamId,directoryResult.value.teamContext===true,hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.scopedTeams===true);
+            setTeamFilter(initialTeamId);
+            setSelectedAgentId(entry==="ready"?TEAM_RECIPIENT_ID:"");
+            if(entry!=="ready")setError(entry==="unknown"?"Dieses Team ist nicht freigegeben oder nicht mehr verfügbar.":entry==="context-unavailable"?"Der Teamkontext ist derzeit nicht verfügbar.":"Team-Aufträge sind aktuell nicht verfügbar. Du kannst einen freigegebenen KI-Mitarbeiter im Team auswählen.");
+          }else setSelectedAgentId(initialAgentId ? (realAgents.find(a => a.id === initialAgentId)?.id || "") : (realAgents[0]?.id || ""));
+          setConfigured(Boolean(directoryResult.value.configured));
+        } else {
+          setConfigured(false);
+          setUploadsAvailable(false);
+          setError("AI-Workforce derzeit nicht erreichbar. Gespeicherte Gespräche bleiben lesbar.");
+        }
+        if (historyResult.status === "fulfilled") {
+          setConversations(historyResult.value.conversations);
+          const first = initialAgentId ? null : initialTeamId ? null : historyResult.value.conversations[0]?.id || null;
+          activeRef.current = first;
+          setActiveConversationId(first);
+        } else {
+          setError(historyResult.reason instanceof Error
+            ? historyResult.reason.message : "Chat-Historie konnte nicht geladen werden.");
+        }
+      } catch (cause) {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "Chat konnte nicht geladen werden.");
+      } finally {
+        if (!cancelled) setLoadingConversations(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [initialAgentId,initialTeamId]);
+
+  useEffect(() => {
+    if (!activeConversationId) {
+      setMessages([]);
+      return;
+    }
+    setSyncError("");
+    // When sending the very first message, avoid overwriting the optimistic entry.
+    if (sendingRef.current) return;
+    let cancelled = false;
+    setLoadingMessages(true);
+    void api<{ conversation: Conversation; messages: Message[] }>(
+      "/api/chat/conversations/" + encodeURIComponent(activeConversationId),
+    ).then(data => {
+      if (cancelled) return;
+      setMessages(data.messages);
+      const lastUserMessage = [...data.messages].reverse().find(m => m.role === "user");
+      if (lastUserMessage && (agents.some(a => a.id === lastUserMessage.agentId)||lastUserMessage.agentId===TEAM_RECIPIENT_ID)) {
+        const scope=lastUserMessage.teamId??GLOBAL_TEAM_ID;
+        setTeamFilter(scope===GLOBAL_TEAM_ID?"":scope);
+        setSelectedAgentId(lastUserMessage.agentId);
+      }
+    }).catch(cause => {
+      if (!cancelled) setSyncError(cause instanceof Error ? cause.message : "Verlauf konnte nicht geladen werden.");
+    }).finally(() => {
+      if (!cancelled) setLoadingMessages(false);
+    });
+    return () => { cancelled = true; };
+  // Agents are initialized before the initial conversation ID is set.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (threadRef.current && stickToBottom.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
+  }, [messages, sending, loadingMessages]);
+
+  // Only fresh pending messages need periodic history reads. Old/uncertain requests
+  // remain visible and are checked on tab return, never resubmitted.
+  const pendingUntil = messages.reduce((until, item) => item.role === "user" && item.status === "pending"
+    ? Math.max(until, Date.parse(item.createdAt) + 180_000 || 0) : until, 0);
+  useEffect(() => {
+    if (!activeConversationId || sending || mutating || loadingMessages) return;
+    const id = activeConversationId;
+    let cancelled = false, inFlight = false, lastAttempt = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    function eligible() {
+      return !cancelled && !sendingRef.current && activeRef.current === id && document.visibilityState === "visible";
+    }
+    function schedule() {
+      if (timer) clearTimeout(timer);
+      if (eligible() && Date.now() + 5000 <= pendingUntil) timer = setTimeout(() => void refresh(), 5000);
+    }
+    async function refresh() {
+      if (!eligible() || inFlight) return;
+      if (timer) clearTimeout(timer);
+      inFlight = true;
+      lastAttempt = Date.now();
+      try {
+        const data = await api<{ conversation: Conversation; messages: Message[] }>(
+          "/api/chat/conversations/" + encodeURIComponent(id), { signal: controller.signal });
+        if (cancelled || sendingRef.current || activeRef.current !== id) return;
+        // Do not touch the composer or recipient; skip identical snapshots.
+        setMessages(previous => JSON.stringify(previous) === JSON.stringify(data.messages) ? previous : data.messages);
+        setConversations(previous => previous.map(item => item.id === id ? data.conversation : item));
+        setSyncError("");
+      } catch {
+        if (!cancelled && !sendingRef.current && activeRef.current === id) setSyncError("Chatverlauf konnte nicht synchronisiert werden.");
+      } finally { inFlight = false; schedule(); }
+    }
+    function onReturn() {
+      if (timer) clearTimeout(timer);
+      if (!eligible()) return;
+      if (Date.now() - lastAttempt >= 30_000 || Date.now() < pendingUntil) void refresh();
+      else schedule();
+    }
+    retryHistoryRef.current = () => { void refresh(); };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    window.addEventListener("online", onReturn);
+    schedule();
+    return () => {
+      cancelled = true; controller.abort(); if (timer) clearTimeout(timer);
+      retryHistoryRef.current = null;
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+      window.removeEventListener("online", onReturn);
+    };
+  }, [activeConversationId, sending, mutating, loadingMessages, pendingUntil]);
+
+  const scopedAgents=useMemo(()=>agentsForTeam(agents,teams,teamFilter),[agents,teams,teamFilter]);
+  const visibleAgents=useMemo<Agent[]>(()=>[...scopedAgents,...(teamAvailable&&(teamFilter?scopedTeams&&scopedAgents.length>=2:globalTeamAvailable)?[{id:TEAM_RECIPIENT_ID,name:teamFilter?"Gesamtes Team":"alle",jobTitle:teamFilter?"Aktuelles Team · Execution Plan":"Gesamte Workforce · Execution Plan"}]:[])],[scopedAgents,teamAvailable,globalTeamAvailable,scopedTeams,teamFilter]);
+  const selectedScope=teamFilter||GLOBAL_TEAM_ID;
+  const mention = useMemo(() => findMention(input, caret), [input, caret]);
+  const suggestions = useMemo(() => {
+    if (!mention) return [];
+    const term = mention.query.toLocaleLowerCase("de");
+    const collective:Agent[]=globalTeamAvailable?[{id:"mention:global",name:"alle",scopeId:GLOBAL_TEAM_ID,jobTitle:"Gesamte Workforce · Execution Plan"}]:[];
+    if(scopedTeams){
+      if(teamFilter&&scopedAgents.length>=2)collective.unshift({id:"mention:current",name:"Team",scopeId:teamFilter,jobTitle:"Aktuell ausgewähltes Team"});
+      collective.push(...teams.filter(t=>t.agentIds.length>=2&&!["team","alle"].includes(t.name.toLocaleLowerCase("de"))).map(t=>({id:"mention:"+t.id,name:t.name,scopeId:t.id,jobTitle:"Team · Execution Plan"})));
+    }
+    return [...collective,...scopedAgents].filter(a=>a.name.toLocaleLowerCase("de").includes(term)).slice(0,8);
+  }, [mention,globalTeamAvailable,scopedTeams,teamFilter,scopedAgents,teams]);
+  const visibleOption = Math.min(activeOption, suggestions.length - 1);
+  const statusContext=teamStatusContext(messages);
+  const statusTeamId=statusContext?.teamId;
+  const hasTeamMessages=!!statusContext;
+  const snapshot=teamSnapshot?.conversationId===activeConversationId&&teamSnapshot?.teamId===statusTeamId?teamSnapshot:null;
+  const teamRun=snapshot?.run??null;
+  const expectsTeamRun=!!teamRun||statusContext?.confirmed===true;
+  const planAnchor=teamRun?teamPlanAnchor(messages,teamRun.planId):null;
+  const teamStatusKnown=!hasTeamMessages||snapshot?.known===true;
+  const explicitTeam=resolveTeamMention(input,teamFilter,teams);
+  const explicitAgent=explicitTeam?null:leadingAgentMention(input,agents);
+  const teamTarget=explicitTeam!==null||(!explicitAgent&&selectedAgentId===TEAM_RECIPIENT_ID);
+  const targetScope=explicitTeam?explicitTeam.teamId:selectedScope;
+  const teamSendBlocked=teamTarget&&(!teamAvailable||!targetScope||(targetScope===GLOBAL_TEAM_ID?!globalTeamAvailable:!scopedTeams)||!teamStatusKnown||!!teamRun&&(!canReviseTeam(teamRun)||teamRun.teamId!==targetScope));
+
+  // Read only: one visible-tab status poll per conversation while a plan is active.
+  useEffect(()=>{
+    if(!activeConversationId||!teamAvailable||!statusTeamId||sending||mutating||loadingMessages)return;
+    const id: string=activeConversationId,scope:string=statusTeamId;
+    let cancelled=false,inFlight=false;let timer:ReturnType<typeof setTimeout>|undefined;
+    const controller=new AbortController();
+    function schedule(delay:number){if(!cancelled&&document.visibilityState==="visible")timer=setTimeout(()=>void poll(),delay);}
+    async function poll(){
+      if(cancelled||inFlight||document.visibilityState!=="visible")return;
+      if(timer)clearTimeout(timer);inFlight=true;
+      try{
+        const data=await teamApi<unknown>({action:"status",conversationId:id,teamId:scope},controller.signal);
+        if(cancelled||activeRef.current!==id)return;
+        const run=checkedTeamStatus(data,scope,expectsTeamRun);
+        setTeamSnapshot({conversationId:id,teamId:scope,run,known:true,error:""});
+        if(isTeamBusy(run))schedule(5000);
+      }catch{
+        if(cancelled||activeRef.current!==id)return;
+        setTeamSnapshot(prev=>({conversationId:id,teamId:scope,run:prev?.conversationId===id&&prev.teamId===scope?prev.run:null,known:false,error:"Team-Status derzeit nicht bestätigt."}));
+        schedule(10000);
+      }finally{inFlight=false;}
+    }
+    function visible(){if(timer)clearTimeout(timer);if(document.visibilityState==="visible")void poll();}
+    document.addEventListener("visibilitychange",visible);void poll();
+    return()=>{cancelled=true;controller.abort();if(timer)clearTimeout(timer);document.removeEventListener("visibilitychange",visible);};
+  },[activeConversationId,teamAvailable,statusTeamId,expectsTeamRun,sending,mutating,loadingMessages,teamRefresh]);
+
+  function requestTeamApproval(){
+    const id=activeRef.current,run=teamRun;
+    if(!id||!run||!canApproveTeam(run)||!teamStatusKnown||sending||mutating||approveTarget)return;
+    setApproveTarget({conversationId:id,planId:run.planId,revision:run.revision,teamId:run.teamId,title:run.plan?.title||"Team-Auftrag",steps:run.plan?.steps.length??0});
+  }
+  async function approveTeamPlan(){
+    const target=approveTarget,id=activeRef.current,run=teamRun;
+    setApproveTarget(null);
+    if(!target||!id||!run||!canApproveTeam(run)||!teamStatusKnown||sending||mutating||id!==target.conversationId||run.planId!==target.planId||run.revision!==target.revision||run.teamId!==target.teamId){
+      setError("Der Plan oder sein Status hat sich geändert. Bitte prüfe ihn erneut.");return;
+    }
+    setMutating(true);setError("");
+    try{
+      const data=await teamApi<{version:number;run:TeamRun}>({action:"approve",conversationId:id,planId:run.planId,revision:run.revision,teamId:run.teamId});
+      if(activeRef.current===id)setTeamSnapshot({conversationId:id,teamId:run.teamId,run:data.run,known:true,error:""});
+    }catch(cause){setError(cause instanceof Error?cause.message:"Freigabe nicht bestätigt.");}
+    finally{setMutating(false);setTeamRefresh(v=>v+1);}
+  }
+
+  async function reloadConversations() {
+    const data = await api<{ conversations: Conversation[] }>("/api/chat/conversations");
+    setConversations(data.conversations);
+  }
+
+  async function reloadMessages(id: string) {
+    const data = await api<{ conversation: Conversation; messages: Message[] }>(
+      "/api/chat/conversations/" + encodeURIComponent(id),
+    );
+    if (activeRef.current === id) setMessages(data.messages);
+  }
+
+  async function createConversation() {
+    const data = await api<{ conversation: Conversation }>("/api/chat/conversations", {
+      method: "POST",
+    });
+    setConversations(previous => [data.conversation, ...previous]);
+    stickToBottom.current = true;
+    activeRef.current = data.conversation.id;
+    setActiveConversationId(data.conversation.id);
+    setMessages([]);
+    setInput(""); setCaret(0); setFiles([]);
+    return data.conversation;
+  }
+
+  async function newChat() {
+    if (sending || mutating) return;
+    setMutating(true); setError("");
+    try {
+      await createConversation();
+      inputRef.current?.focus();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Neuer Chat konnte nicht erstellt werden.");
+    } finally { setMutating(false); }
+  }
+
+  function selectConversation(id: string) {
+    if (sending || mutating || id === activeRef.current) return;
+    stickToBottom.current = true;
+    setError(""); setSyncError(""); setMessages([]); setInput(""); setCaret(0); setFiles([]);
+    activeRef.current = id;
+    setActiveConversationId(id);
+  }
+
+  async function removeConversation(id: string) {
+    if (sending || mutating) return;
+    setDeleteTarget(null);
+    setMutating(true); setError("");
+    try {
+      await api<{ deleted: boolean }>("/api/chat/conversations/" + encodeURIComponent(id), {
+        method: "DELETE",
+      });
+      const remaining = conversations.filter(c => c.id !== id);
+      setConversations(remaining);
+      if (activeRef.current === id) {
+        const next = remaining[0]?.id || null;
+        stickToBottom.current = true;
+        activeRef.current = next;
+        setActiveConversationId(next);
+        setMessages([]); setFiles([]);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Chat konnte nicht gelöscht werden.");
+    } finally { setMutating(false); }
+  }
+
+  function updateInput(value: string, position: number) {
+    setInput(value); setCaret(position); setActiveOption(0);
+  }
+
+  function chooseMention(agent: Agent) {
+    if (!mention) return;
+    const result = insertMention(input, mention, agent.name);
+    setInput(result.text);
+    setCaret(result.caret);
+    if(agent.scopeId){setTeamFilter(agent.scopeId===GLOBAL_TEAM_ID?"":agent.scopeId);setSelectedAgentId(TEAM_RECIPIENT_ID);}
+    else setSelectedAgentId(agent.id);
+    setActiveOption(0);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(result.caret, result.caret);
+    });
+  }
+
+  function addFiles(incoming:File[]) {
+    if(!(teamTarget?teamUploadsAvailable:uploadsAvailable)||sending||mutating||loadingMessages){if(incoming.length)setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar.");return;}
+    const next=[...files,...incoming];const invalid=chatFileError(next);
+    if(invalid){setError(invalid);return;}
+    setFiles(next);setError("");
+  }
+
+  async function sendMessage() {
+    const text = input.trim();
+    const mention=resolveTeamMention(text,teamFilter,teams);
+    const scope=mention?mention.teamId:selectedScope;
+    const direct=mention?null:leadingAgentMention(text,agents);
+    if(text.startsWith("@")&&!mention&&!direct){setError("Unbekannter oder mehrdeutiger @Empfänger. Bitte Agent oder Team aus der Auswahl wählen.");return;}
+    const isTeam=mention!==null||(!direct&&selectedAgentId===TEAM_RECIPIENT_ID);
+    if(!scope){setError("Bitte zuerst ein konkretes Team auswählen.");return;}
+    const scopeTeam=teams.find(t=>t.id===scope);
+    const agent:Agent|undefined=isTeam?{id:TEAM_RECIPIENT_ID,name:scope===GLOBAL_TEAM_ID?"alle":scopeTeam?.name??"Team"}:scopedAgents.find(a=>a.id===(direct?.id??selectedAgentId));
+    if(direct&&!agent){setError("Dieser Agent gehört nicht zum ausgewählten Team.");return;}
+    if (!agent || !text || sending || mutating || loadingConversations || loadingMessages) return;
+    if(files.length&&!(isTeam?teamUploadsAvailable:uploadsAvailable)){setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar. Bitte Empfänger ändern oder Anhänge entfernen.");return;}
+    const selectedFiles=files;
+    const invalidFiles=chatFileError(selectedFiles);if(invalidFiles){setError(invalidFiles);return;}
+    if(scope!==GLOBAL_TEAM_ID&&(!teamContext||!scopeTeam)){setError("Teamkontext nicht verfügbar. Bitte Team neu auswählen oder die Browserseite neu laden.");return;}
+    if(isTeam&&(teamSendBlocked||scope!==GLOBAL_TEAM_ID&&(!scopeTeam||scopeTeam.agentIds.length<2))){setError("Team-Auftrag nicht verfügbar, Teamkontext geändert oder Plan bereits abgeschlossen. Für ein neues Ziel einen neuen Chat öffnen.");return;}
+    const teamText=isTeam?(mention?.text??text):"";
+    if(isTeam&&(!teamText||teamText.length>(teamRun?4000:8000))){setError("Bitte ein Ziel oder eine konkrete Plananpassung eingeben.");return;}
+    if(isTeam){setTeamFilter(scope===GLOBAL_TEAM_ID?"":scope);setSelectedAgentId(TEAM_RECIPIENT_ID);}
+    else if(direct)setSelectedAgentId(direct.id);
+    stickToBottom.current = true;
+    setError(""); setSyncError(""); setSending(true); setWaitingAgent(agent); sendingRef.current = true;
+    let id = activeRef.current;
+    const requestId = crypto.randomUUID();
+    try {
+      if (!id) id = (await createConversation()).id;
+      const conversationId = id;
+      const optimistic: Message = {
+        id: requestId, role: "user", agentId: agent.id, agentName: agent.name, teamId:scope,
+        content: text, status: "pending", createdAt: new Date().toISOString(),
+        attachments:selectedFiles.map(file=>({id:"",name:file.name,mimeType:chatFileType(file.name)!,size:file.size})),
+      };
+      setMessages(previous => [...previous, optimistic]);
+      setInput(""); setCaret(0); setFiles([]);
+
+      if(isTeam){
+        const data=await teamApi<{version:number;run:TeamRun}>(teamRun?{action:"revise",conversationId,requestId,planId:teamRun.planId,revision:teamRun.revision,teamId:scope,feedback:teamText}:{action:"plan",conversationId,requestId,teamId:scope,goal:teamText},undefined,selectedFiles);
+        if(activeRef.current===conversationId)setTeamSnapshot({conversationId,teamId:scope,run:data.run,known:true,error:""});
+        setMessages(previous=>previous.map(m=>m.id===requestId?{...m,status:"completed" as const}:m));
+        return;
+      }
+      const payload={agentId:agent.id,agentName:agent.name,message:text,conversationId, requestId,teamId:scope};
+      const result = await api<{ agentName: string; reply: string }>("/api/workforce/chat",chatRequest(payload,selectedFiles));
+      // Show the answer immediately, even if reloading the saved history fails.
+      setMessages(previous => [...previous.map(m =>
+        m.id === requestId ? { ...m, status: "completed" as const, agentName: result.agentName } : m
+      ), {
+        id: crypto.randomUUID(), role: "agent", agentId: agent.id,
+        agentName: result.agentName, teamId:scope, content: result.reply,
+        status: "completed", createdAt: new Date().toISOString(),
+      }]);
+    } catch (cause) {
+      // Restore only definitely rejected drafts, never ambiguous/duplicate executions.
+      if(cause instanceof ChatApiError&&[400,413,429].includes(cause.status)){setInput(text);setCaret(text.length);setFiles(selectedFiles);}
+      // Never retry automatically: the agent may already have acted.
+      setError(cause instanceof Error ? cause.message : "Senden fehlgeschlagen.");
+    } finally {
+      if (id) {
+        try { await reloadMessages(id); setSyncError(""); } catch { setSyncError("Chatverlauf konnte nicht synchronisiert werden."); }
+      }
+      try { await reloadConversations(); } catch { /* keep existing list */ }
+      sendingRef.current = false;
+      setSending(false);
+      if(isTeam)setTeamRefresh(v=>v+1);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (mention && suggestions.length > 0) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault(); setActiveOption(index => (index + 1) % suggestions.length);
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault(); setActiveOption(index => (index - 1 + suggestions.length) % suggestions.length);
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault(); chooseMention(suggestions[Math.max(0, visibleOption)]);
+        return;
+      }
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault(); void sendMessage();
+    }
+  }
+
+  const planCard=teamRun?<TeamPlanCard key={teamRun.planId} run={teamRun} teamName={teamRun.teamId===GLOBAL_TEAM_ID?"alle":teams.find(t=>t.id===teamRun.teamId)?.name??"Nicht mehr verfügbares Team"} disabled={sending||mutating||!teamStatusKnown||teamRun.teamId!==GLOBAL_TEAM_ID&&!scopedTeams} onApprove={requestTeamApproval} onRevise={()=>{setTeamFilter(teamRun.teamId===GLOBAL_TEAM_ID?"":teamRun.teamId);setSelectedAgentId(TEAM_RECIPIENT_ID);inputRef.current?.focus();}}/>:null;
+
+  if (loadingConversations) return <p className="muted">Gespräche und Agenten werden geladen …</p>;
+  // Do not hide saved conversations when agents are unavailable.
+  // Sending stays disabled until a valid agent list has loaded.
+
+  return <div className="chat-workspace">
+    {approveTarget&&<ConfirmDialog title={"Plan V"+approveTarget.revision+" freigeben?"} confirmLabel="Freigeben & starten" onCancel={()=>setApproveTarget(null)} onConfirm={()=>void approveTeamPlan()}>
+      <p>Die aufgeführten operativen Aufgaben werden nach deiner Freigabe gestartet.</p>
+      <p className="xf-confirm-subject">{approveTarget.title}<br/><small>{approveTarget.steps} {approveTarget.steps===1?"Aufgabe":"Aufgaben"}</small></p>
+      <p className="xf-confirm-note">Die Ausführung erfolgt durch die KI-Mitarbeiter des Plans.</p>
+    </ConfirmDialog>}
+    {deleteTarget && <ConfirmDialog title="Gespräch löschen?" confirmLabel="Gespräch löschen" danger
+      icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>}
+      onCancel={() => setDeleteTarget(null)} onConfirm={() => void removeConversation(deleteTarget.id)}>
+      <p>Möchtest du dieses Gespräch dauerhaft löschen?</p>
+      <p className="xf-confirm-subject" title={deleteTarget.title}><span className="xf-confirm-subject-title">{deleteTarget.title}</span></p>
+      <p className="xf-confirm-note">Laufende Team-Aufträge werden dadurch nicht abgebrochen.</p>
+    </ConfirmDialog>}
+    <aside className="chat-sidebar" aria-label="Gespeicherte Gespräche">
+      <button type="button" className="chat-new-button" onClick={() => void newChat()}
+        disabled={sending || mutating}>+ Neuer Chat</button>
+      <div className="chat-sidebar-heading">Deine Gespräche</div>
+      <div className="chat-conversation-list">
+        {conversations.length === 0 && <p className="chat-sidebar-empty">Noch keine Gespräche gespeichert.</p>}
+        {conversations.map(conversation => <div key={conversation.id}
+          className={"chat-conversation-row" + (conversation.id === activeConversationId ? " selected" : "")}>
+          <button type="button" className="chat-conversation-choice"
+            title={conversation.title} disabled={sending || mutating}
+            aria-current={conversation.id === activeConversationId ? "page" : undefined}
+            onClick={() => selectConversation(conversation.id)}>
+            {conversation.title}
+          </button>
+          <button type="button" className="chat-conversation-delete"
+            title="Gespräch löschen" aria-label={'Gespräch "' + conversation.title + '" löschen'}
+            disabled={sending || mutating}
+            onClick={() => setDeleteTarget(conversation)}>
+            ×
+          </button>
+        </div>)}
+      </div>
+    </aside>
+
+    <div className="chat-panel">
+      <div className="chat-thread" ref={threadRef} onScroll={event => {
+        const el = event.currentTarget;
+        stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
+      }} role="log" aria-label="Chatverlauf" aria-live="polite">
+        {loadingMessages && <p className="muted">Gespräch wird geladen …</p>}
+        {!loadingMessages && messages.length === 0 && <div className="chat-empty">
+          <h2>Was möchtest du erledigen?</h2>
+          <p>Wähle einen Agenten aus oder tippe <strong>@</strong>, um ihn direkt auszuwählen.</p>
+        </div>}
+        {!loadingMessages&&planCard&&!planAnchor&&<><p className="team-plan-note">Der ursprüngliche Team-Auftrag ist im geladenen Verlauf nicht vorhanden.</p>{planCard}</>}
+        {messages.map((item, index) => <Fragment key={item.id}>
+          {chatDay(item.createdAt) && (index === 0 || chatDay(item.createdAt) !== chatDay(messages[index - 1].createdAt)) &&
+            <div className="muted" style={{ display: "flex", alignItems: "center", gap: ".75rem", fontSize: ".75rem", textAlign: "center" }}>
+              <span aria-hidden="true" style={{ flex: 1, height: 1, background: "currentColor", opacity: .2 }} />
+              <span>{chatDay(item.createdAt) === chatDay(new Date().toISOString()) ? "Heute, " : ""}{chatDay(item.createdAt)}</span>
+              <span aria-hidden="true" style={{ flex: 1, height: 1, background: "currentColor", opacity: .2 }} />
+            </div>}
+          <div
+          className={"chat-bubble " + (item.role === "user" ? "user" : "agent")}>
+          <div className="chat-sender">
+            {item.role === "user" && <UserAvatar/>}
+            {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} />}
+            <span>{item.role === "user"
+              ? "Du → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName)
+              : item.agentName}
+            {item.teamId&&item.teamId!==GLOBAL_TEAM_ID&&item.agentId!==TEAM_RECIPIENT_ID&&<small> · {teams.find(t=>t.id===item.teamId)?.name??"Team"}</small>}</span>
+            {chatDay(item.createdAt) && <time dateTime={item.createdAt} title={chatFullDate.format(new Date(item.createdAt))} style={{ marginLeft: "auto", fontWeight: 400, letterSpacing: 0, whiteSpace: "nowrap" }}>{chatTime.format(new Date(item.createdAt))}</time>}
+          </div>
+          {item.role === "agent"
+            ? <ChatMarkdown text={item.content} />
+            : <span className="chat-plain-text">{item.content}</span>}
+          {Boolean(item.attachments?.length)&&<ChatAttachments files={item.attachments!}/>}
+          {item.role === "user" && item.status === "pending" &&
+            <div className="chat-message-status">Bearbeitung angefragt · Status wird automatisch geprüft</div>}
+          {item.role === "user" && item.status === "uncertain" &&
+            <div className="chat-message-status">Antwortstatus unklar · bitte nicht blind erneut senden</div>}
+        </div>
+          {item.id===planAnchor&&planCard}
+        </Fragment>)}
+        {hasTeamMessages&&snapshot?.error&&<p className="team-plan-note" role="status">{snapshot.error} Bitte nicht erneut freigeben.</p>}
+        {hasTeamMessages&&!teamAvailable&&<p className="team-plan-note">Team-Status nicht verfügbar. Gespeicherte Nachrichten bleiben lesbar.</p>}
+        {sending && <div className="chat-thinking" role="status" aria-live="polite" aria-atomic="true">
+          <ChatPortrait key={waitingAgent?.image ?? ""} image={waitingAgent?.image} thinking />
+          <span className="chat-thinking-copy">
+            <span className="chat-thinking-title">{waitingAgent?.name} arbeitet an deiner Antwort</span>
+            <span className="chat-thinking-subtitle">Die AI-Workforce bearbeitet deine Nachricht.</span>
+          </span>
+          <span className="chat-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
+        </div>}
+      </div>
+      {configured === false && <p className="muted" role="status">
+        Die AI-Workforce ist nicht verbunden oder vorübergehend nicht erreichbar. Gespeicherte Gespräche bleiben lesbar.
+      </p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {syncError && activeConversationId && <p className="muted" role="status">{syncError} {<button type="button" className="secondary" disabled={sending || mutating || loadingMessages} onClick={() => retryHistoryRef.current?.()}>Erneut versuchen</button>}</p>}
+      <div className="chat-composer" onDragOver={event=>{if(event.dataTransfer.types.includes("Files"))event.preventDefault();}} onDrop={event=>{if(event.dataTransfer.files.length){event.preventDefault();addFiles(Array.from(event.dataTransfer.files));}}}>
+        <div className="chat-recipient">
+          {(teams.length>0&&teamContext||!!teamFilter)&&<><label htmlFor="chat-team-filter">Teamkontext</label><select id="chat-team-filter" value={teamFilter} disabled={sending||mutating||loadingMessages} onChange={e=>{
+            const next=e.target.value;setTeamFilter(next);const list=agentsForTeam(agents,teams,next);
+            if(selectedAgentId===TEAM_RECIPIENT_ID&&teamAvailable&&(next?scopedTeams&&list.length>=2:globalTeamAvailable))return;
+            if(!list.some(a=>a.id===selectedAgentId))setSelectedAgentId(list[0]?.id??"");
+          }}><option value="">Global · alle freigegebenen Agenten</option>{teamFilter&&!teams.some(t=>t.id===teamFilter)&&<option value={teamFilter}>Nicht verfügbares Team</option>}{teams.map(t=><option key={t.id} value={t.id} disabled={!teamContext}>{t.name}</option>)}</select></>}
+          <label htmlFor="chat-agent">Nachricht an</label>
+          <select id="chat-agent" aria-label="Agent auswählen" value={selectedAgentId}
+            disabled={sending || visibleAgents.length === 0}
+            onChange={event => setSelectedAgentId(event.target.value)}>
+            {(!selectedAgentId||visibleAgents.length===0)&&<option value="">{visibleAgents.length?"Empfänger auswählen":"Keine Agenten verfügbar"}</option>}
+            {visibleAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
+        </div>
+        <div className="chat-entry">
+          {mention && suggestions.length > 0 && <div className="chat-suggestions"
+            role="listbox" aria-label="Agenten-Schnellauswahl">
+            {suggestions.map((agent, index) => <button type="button" role="option"
+              aria-selected={index === visibleOption} key={agent.id}
+              className={"chat-suggestion" + (index === visibleOption ? " active" : "")}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => chooseMention(agent)}>
+              <span>@{agent.name}</span>{agent.jobTitle && <small>{agent.jobTitle}</small>}
+            </button>)}
+          </div>}
+          <textarea ref={inputRef} aria-label="Chat-Nachricht" aria-describedby="chat-ai-notice" value={input}
+            placeholder={teamTarget?(teamRun&&canReviseTeam(teamRun)?"Was soll am Plan geändert werden?":"Beschreibe dein Ziel für das Team …"):"Nachricht schreiben … @ für Agentenwahl"} maxLength={teamTarget&&teamRun?4000:8000}
+            disabled={sending || mutating || loadingMessages || visibleAgents.length === 0}
+            onChange={event => updateInput(event.target.value, event.target.selectionStart)}
+            onClick={event => setCaret(event.currentTarget.selectionStart)}
+            onKeyUp={event => {
+              if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
+                setCaret(event.currentTarget.selectionStart);
+              }
+            }}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
+        {explicitTeam&&explicitTeam.teamId===null&&<p className="muted" role="status">@Team benötigt einen ausgewählten Teamkontext. Für die gesamte Workforce nutze @alle.</p>}
+        {files.length>0&&<div aria-label="Ausgewählte Anhänge" style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>{files.map((file,index)=><span key={index} style={{display:"inline-flex",alignItems:"center",gap:".4rem",border:"1px solid #d6e0ea",borderRadius:8,padding:".35rem .5rem",fontSize:".8rem"}}><LocalChatImage file={file}/>📎 {file.name} <small>{chatFileSize(file.size)}</small><button className="secondary" type="button" aria-label={file.name+" entfernen"} disabled={sending} onClick={()=>setFiles(previous=>previous.filter((_,i)=>i!==index))}>×</button></span>)}</div>}
+        <div className="chat-composer-footer">
+          {(teamTarget?teamUploadsAvailable:uploadsAvailable)&&<><input ref={fileInputRef} type="file" accept={CHAT_FILE_ACCEPT} multiple hidden onChange={event=>{addFiles(Array.from(event.currentTarget.files??[]));event.currentTarget.value="";}}/><button type="button" className="secondary" disabled={sending||mutating||loadingMessages} title="PDF, Word, Excel, JPG, PNG, TXT, MD, CSV hinzufügen" onClick={()=>fileInputRef.current?.click()}>📎 Datei</button></>}
+          <span className="chat-hint">@Name wählt Agent oder Team · Enter senden · Shift+Enter Zeilenumbruch</span>
+          <button type="button" disabled={sending || mutating || loadingMessages || (!selectedAgentId&&!explicitTeam&&!explicitAgent) || !input.trim() || teamSendBlocked || (files.length>0&&!(teamTarget?teamUploadsAvailable:uploadsAvailable))}
+            onClick={() => void sendMessage()}>
+            {sending ? "Wird ausgeführt …" : teamTarget ? (teamRun?"Plan anpassen":"Plan erstellen") : "Senden"}
+          </button>
+        </div>
+      </div>
+      <p id="chat-ai-notice" className="muted" style={{ fontSize: ".78rem", textAlign: "center", margin: 0 }}>
+        KI-generierte Inhalte können fehlerhaft sein. Prüfe wichtige Informationen und Ergebnisse vor ihrer Verwendung.
+      </p>
+    </div>
+  </div>;
+}

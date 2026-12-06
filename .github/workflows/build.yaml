@@ -1,0 +1,88 @@
+name: Build and publish image
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: xforce_test
+          POSTGRES_PASSWORD: xforce-ci-only
+          POSTGRES_DB: xforce_team_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U xforce_test -d xforce_team_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type check
+        run: npm run lint
+      - name: Unit tests
+        env:
+          TEST_DATABASE_URL: postgresql://xforce_test:xforce-ci-only@localhost:${{ job.services.postgres.ports[5432] }}/xforce_team_test
+        run: npm test
+      - name: Compile web application
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+          BETTER_AUTH_SECRET: build-only-placeholder-secret-never-use-in-production-12345
+          BETTER_AUTH_URL: https://portal.example.com
+        run: npm run build
+      - uses: docker/setup-buildx-action@v3
+      - name: Authenticate to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
+          tags: |
+            type=ref,event=tag
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      - name: Build and optionally publish
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - name: Package approved customer installer
+        run: |
+          tar -czf ai-xforce-installer.tar.gz \
+            ops/install.sh ops/deploy.sh \
+            compose.yaml compose.shared-network.yaml \
+            compose.proxy-network.yaml compose.host-port.yaml \
+            .env.example README.md docs/customer-installation.md
+          sha256sum ai-xforce-installer.tar.gz > ai-xforce-installer.tar.gz.sha256
+      - name: Upload customer installation bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-xforce-installer
+          path: |
+            ai-xforce-installer.tar.gz
+            ai-xforce-installer.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,93 @@
+/**
+ * Target policy for human task access. Call only with authenticated, server-resolved
+ * identity and current directory grants. Not an agent tool policy.
+ * Do not enable the route until the Tasks facade supports the same contract.
+ */
+export type TaskAccessActor = Readonly<{
+  personId: string;
+  role: "admin" | "user";
+  teamIds: readonly string[];
+}>;
+export type TaskAccessRow = Readonly<{
+  createdBy: string;
+  assigneeType: "agent" | "team" | "workflow";
+  assigneeId: string;
+  teamContextId: string;
+  status: string;
+}>;
+export type TaskAccessTeam = Readonly<{id: string; agentIds: readonly string[]}>;
+export type TaskAssignment = Pick<TaskAccessRow, "assigneeType" | "assigneeId" | "teamContextId"> & {
+  completionMode?: "review" | "auto" | "agent";
+  reviewerId?: string;
+};
+export type TaskAction = "detail" | "edit" | "start" | "approve" | "complete" | "cancel" | "reopen" | "delete" | "teamStatus";
+const archived = (status: string) => status === "done" || status === "cancelled";
+const editable = (status: string) => status === "open" || status === "waiting";
+export function taskTeamId(task: Pick<TaskAccessRow, "assigneeType" | "assigneeId" | "teamContextId">): string {
+  return task.assigneeType === "team" ? task.assigneeId : task.teamContextId;
+}
+export type TaskScope = "all" | "mine" | "team" | "workflow";
+/** Presentation filter over already authorized task rows; never grants access. */
+export function matchesTaskScope(task: Pick<TaskAccessRow, "assigneeType" | "assigneeId" | "teamContextId"> & {mine:boolean}, scope: TaskScope): boolean {
+  switch(scope){
+    case "all": return true;
+    case "mine": return task.mine;
+    case "team": return !!taskTeamId(task);
+    case "workflow": return task.assigneeType === "workflow";
+  }
+}
+export function canReadTask(actor: TaskAccessActor, row: TaskAccessRow): boolean {
+  if(row.assigneeType==="workflow")return actor.role==="admin";
+  const teamId = taskTeamId(row);
+  return actor.role === "admin" || row.createdBy === actor.personId ||
+    (!!teamId && actor.teamIds.includes(teamId));
+}
+/** Access decision only; assignment validity and revision CAS are separate invariants. */
+export function canActOnTask(actor: TaskAccessActor, row: TaskAccessRow, action: string): boolean {
+  if (action === "detail") return canReadTask(actor, row);
+  if(row.assigneeType==="workflow"&&actor.role!=="admin")return false;
+  if (actor.role !== "admin" && row.createdBy !== actor.personId) return false;
+  switch (action) {
+    case "edit":
+    case "start": return editable(row.status);
+    case "approve": return row.status === "approval";
+    case "complete":
+    case "cancel": return ["open", "waiting", "review"].includes(row.status);
+    case "reopen": return archived(row.status);
+    case "delete": return actor.role === "admin" && archived(row.status);
+    case "teamStatus": return row.assigneeType === "team" &&
+      ["running", "approval", "uncertain", "review", "waiting", "agentReview", "reviewing", "done"].includes(row.status);
+    default: return false;
+  }
+}
+/** Directory must already be live and validated. No global-team fallback or user-supplied grants. */
+export function mayAssignTask(actor: TaskAccessActor, task: TaskAssignment,
+  liveAgentIds: readonly string[], directoryTeams: readonly TaskAccessTeam[]): boolean {
+  const live = new Set(liveAgentIds);
+  const teams = directoryTeams.filter(t => actor.role === "admin" || actor.teamIds.includes(t.id));
+  const allowedAgents = actor.role === "admin" ? live :
+    new Set(teams.flatMap(t => t.agentIds).filter(id => live.has(id)));
+  const team = teams.find(t => t.id === taskTeamId(task));
+  if (task.assigneeType === "workflow") {
+    // The Tasks facade revalidates the live tag and published graph at every start.
+    if(actor.role!=="admin"||task.teamContextId)return false;
+  } else if (task.assigneeType === "team") {
+    if (task.teamContextId || !team || new Set(team.agentIds.filter(id => live.has(id))).size < 2) return false;
+  } else {
+    if (!allowedAgents.has(task.assigneeId)) return false;
+    if (task.teamContextId && (!team || !team.agentIds.includes(task.assigneeId))) return false;
+  }
+  if (task.completionMode === "agent") {
+    if (!task.reviewerId || !allowedAgents.has(task.reviewerId)) return false;
+    if (task.assigneeType !== "team" ? task.reviewerId === task.assigneeId : team?.agentIds.includes(task.reviewerId)) return false;
+  }
+  return true;
+}
+
+/** The facade projects permissions without exposing stored owner IDs or delegation secrets. */
+export function validTaskProjection(actor: TaskAccessActor, row: Pick<TaskAccessRow,"assigneeType"|"assigneeId"|"teamContextId"|"status"> & {mine:boolean;canManage:boolean;canDelete:boolean}): boolean {
+  const team=taskTeamId(row);
+  if(row.assigneeType==="workflow"&&actor.role!=="admin")return false;
+  if(actor.role==="admin")return row.canManage && row.canDelete===archived(row.status);
+  return (row.mine||!!team&&actor.teamIds.includes(team)) && row.canManage===row.mine && !row.canDelete;
+}

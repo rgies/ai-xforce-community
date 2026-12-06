@@ -1,0 +1,33 @@
+name: ${PORTAL_PROJECT_NAME:-ai-xforce-web}
+services:
+  portal:
+    image: ${PORTAL_IMAGE:-ghcr.io/rgies/ai-xforce-community}:${IMAGE_TAG:?IMAGE_TAG muss gesetzt sein}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORTAL_DATA_DIR: /app/data
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Oeffentliche Portal-URL erforderlich}
+    expose:
+      - "3000"
+    volumes:
+      - portal_config:/app/data
+    networks:
+      - portal_internal
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  portal_config:
+
+networks:
+  portal_internal:
+    driver: bridge

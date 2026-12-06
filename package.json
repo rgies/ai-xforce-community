@@ -1,0 +1,38 @@
+{
+  "name": "ai-xforce-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && npm run build:tools",
+    "build:tools": "esbuild scripts/migrate.ts scripts/setup-start.ts --bundle --platform=node --packages=external --format=esm --outdir=dist --out-extension:.js=.mjs",
+    "start": "next start -H 0.0.0.0 -p 3000",
+    "migrate": "node dist/migrate.mjs",
+    "lint": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "better-auth": "1.7.27",
+    "next": "16.4.6",
+    "pg": "8.16.3",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "nodemailer": "10.6.1",
+    "yauzl": "3.4.0",
+    "saxes": "6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.0",
+    "@types/pg": "8.15.5",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3",
+    "@types/yauzl": "3.4.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

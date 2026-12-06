@@ -1,0 +1,112 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+
+test("Only two chat tables are created in the portal schema, with cascade deletion", () => {
+  const sql = read("src/lib/chat-store.ts");
+  assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS ai_portal.conversations"));
+  assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS ai_portal.messages"));
+  assert.ok(sql.includes('REFERENCES ai_portal."user"(id) ON DELETE CASCADE'));
+  assert.ok(sql.includes("REFERENCES ai_portal.conversations(id) ON DELETE CASCADE"));
+  assert.ok(sql.includes("WHERE id = $1 AND user_id = $2"));
+  assert.ok(sql.includes("WHERE c.id = $1 AND c.user_id = $2"));
+  assert.ok(sql.includes("FOR UPDATE"));
+  assert.ok(!sql.includes("/api/v1/workflows"));
+  assert.ok(!sql.includes("n8n."));
+});
+
+test("Request IDs deduplicate before invoking any agent", () => {
+  const sql = read("src/lib/chat-store.ts");
+  const route = read("src/app/api/workforce/chat/route.ts");
+  const start = route.indexOf("await beginUserMessage(");
+  const execute = route.indexOf("await createWorkforceGateway(config).sendMessage(");
+  const complete = route.indexOf("await completeUserMessage(");
+  assert.ok(start >= 0 && execute > start && complete > execute);
+  assert.ok(sql.includes("ON CONFLICT (id) DO NOTHING"));
+  assert.ok(route.includes('started === "duplicate"'));
+  assert.ok(route.includes("markMessageUncertain"));
+  assert.ok(sql.includes("status = 'uncertain'"));
+  assert.ok(route.includes('createHash("sha256")'));
+  assert.ok(route.includes("session.user.id"));
+});
+
+test("History API uses auth and origin checks and never exposes another user's data", () => {
+  const guard = read("src/lib/chat-auth.ts");
+  const list = read("src/app/api/chat/conversations/route.ts");
+  const item = read("src/app/api/chat/conversations/[id]/route.ts");
+  assert.ok(guard.includes("guardWorkforceRequest(request, { write })"));
+  assert.ok(list.includes("chatUser(request, true)"));
+  assert.ok(item.includes("chatUser(request, true)"));
+  assert.ok(item.includes("validChatUuid"));
+  assert.ok(item.includes("deleteConversation(userId, id)"));
+});
+
+test("Chat UI can create, open, delete and refresh saved chats without extra services", () => {
+  const ui = read("src/components/chat-panel.tsx");
+  const styles = read("src/app/globals.css");
+  assert.ok(ui.includes("Neuer Chat"));
+  assert.ok(ui.includes("Gespräch löschen"));
+  assert.ok(ui.includes("/api/chat/conversations"));
+  assert.ok(ui.includes("conversationId, requestId"));
+  assert.ok(ui.includes("requestId = crypto.randomUUID()"));
+  assert.ok(ui.includes("<ChatMarkdown text={item.content} />"));
+  assert.ok(ui.includes("findMention"));
+  assert.ok(ui.includes("chat-thinking-dots"));
+  assert.ok(styles.includes(".chat-workspace"));
+  assert.ok(!ui.includes("localStorage"));
+  assert.ok(!ui.includes("MediaRecorder"));
+});
+
+test("Chat history uses bounded visible-tab read-only auto-sync instead of a permanent refresh button", () => {
+  const ui = read("src/components/chat-panel.tsx");
+  assert.ok(!ui.includes("Verlauf aktualisieren"));
+  const sync = ui.slice(ui.indexOf("const pendingUntil"), ui.indexOf("const scopedAgents"));
+  assert.ok(sync.includes('item.status === "pending"'));
+  assert.ok(sync.includes("180_000"));
+  assert.ok(sync.includes('document.visibilityState === "visible"'));
+  assert.ok(sync.includes("Date.now() + 5000 <= pendingUntil"));
+  assert.ok(sync.includes("Date.now() - lastAttempt >= 30_000"));
+  assert.ok(sync.includes("inFlight"));
+  assert.ok(sync.includes("activeRef.current !== id"));
+  assert.ok(sync.includes("sendingRef.current"));
+  assert.ok(sync.includes("controller.abort()"));
+  assert.ok(sync.includes('window.removeEventListener("focus"'));
+  assert.ok(!sync.includes('method: "POST"'));
+  assert.ok(!sync.includes("setInput("));
+  assert.ok(!sync.includes("setSelectedAgentId("));
+  assert.ok(ui.includes("stickToBottom.current"));
+  assert.ok(ui.includes("syncError && activeConversationId"));
+});
+
+ test("Chat deletion opens the shared design dialog and sends DELETE only after confirmation", () => {
+  const ui = read("src/components/chat-panel.tsx");
+  const deletion = ui.slice(ui.indexOf("async function removeConversation"), ui.indexOf("function updateInput"));
+  assert.ok(!deletion.includes("window.confirm"));
+  assert.ok(deletion.includes('method: "DELETE"'));
+  assert.ok(ui.includes("onClick={() => setDeleteTarget(conversation)}"));
+  assert.ok(ui.includes('<ConfirmDialog title="Gespräch löschen?"'));
+  assert.ok(ui.includes("onCancel={() => setDeleteTarget(null)}"));
+  assert.ok(ui.includes("onConfirm={() => void removeConversation(deleteTarget.id)}"));
+  assert.ok(ui.includes("Laufende Team-Aufträge werden dadurch nicht abgebrochen."));
+  const dialog = read("src/components/confirm-dialog.tsx");
+  assert.ok(dialog.includes("dialog.showModal()"));
+  assert.ok(dialog.includes("cancel.current?.focus()"));
+  assert.ok(dialog.includes("onCancel={event=>{event.preventDefault();onCancel();}}"));
+});
+
+test("Conversation titles are kept intact and the delete dialog truncates visually", () => {
+  const store = read("src/lib/chat-store.ts");
+  const ui = read("src/components/chat-panel.tsx");
+  const css = read("src/components/confirm-dialog.css");
+  assert.ok(store.includes("const title = normalizeConversationTitle(input.text);"));
+  assert.ok(!store.includes(".trim().slice(0, 80)"));
+  assert.ok(store.includes("fullTitle.startsWith(conversation.title)"));
+  assert.ok(store.includes("conversation.title.length !== 80"));
+  assert.ok(store.includes("m.conversation_id = conversations.id AND m.role = 'user'"));
+  assert.ok(store.includes("result.rows.map(restoreConversationTitle)"));
+  assert.ok(store.includes("conversation: restoreConversationTitle(result.rows[0])"));
+  assert.ok(ui.includes('title={deleteTarget.title}><span className="xf-confirm-subject-title">{deleteTarget.title}</span>'));
+  assert.match(css, /\.xf-confirm-subject-title\{[^}]*-webkit-line-clamp:2;[^}]*overflow:hidden;[^}]*text-overflow:ellipsis/);
+});

@@ -1,0 +1,69 @@
+import { NextRequest, NextResponse } from "next/server";
+import { guardWorkforceRequest, workforceError } from "@/lib/workforce-auth";
+import { readWorkforceConfig } from "@/lib/workforce-config";
+import { createWorkforceGateway } from "@/lib/workforce-gateway";
+import { directoryScope, listPortalTeams, createPortalTeam, updatePortalTeam, deletePortalTeam } from "@/lib/agent-access";
+import { parseAgentIds } from "@/lib/agent-access-policy";
+import { parseTeamName, parseTeamMission, validTeamId, DEFAULT_TEAM_ID } from "@/lib/team-access-policy";
+import { readPersonnelSnapshot } from "@/lib/personnel-metadata";
+import { projectPortraits, projectJobTitles, projectPublicSummaries } from "@/lib/dashboard-portrait-policy";
+import { readWorkforceTeams } from "@/lib/team-directory-gateway";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const json = (data: object, status = 200) => NextResponse.json(data, {status, headers: {"Cache-Control":"no-store"}});
+export async function GET(request: NextRequest) {
+  const blocked = await guardWorkforceRequest(request, {admin:true});
+  if (blocked) return blocked;
+  try {
+    const config = readWorkforceConfig();
+    if (!config) return json({error:"Bitte zuerst die AI-Workforce verbinden."},409);
+    const scope = directoryScope(config.directoryUrl);
+    const directory = await createWorkforceGateway(config).getDirectory();
+    const [teams, personnel] = await Promise.all([listPortalTeams(scope, "", true, directory.agents.map(a=>a.id)), readPersonnelSnapshot(config)]);
+    const {rows,createEnabled}=personnel;
+    const agents = projectPublicSummaries(projectJobTitles(projectPortraits(directory.agents, rows), rows), rows);
+    return json({scope, agents, teams, createEnabled});
+  } catch (error) { return workforceError(error); }
+}
+export async function POST(request: NextRequest) {
+  const blocked = await guardWorkforceRequest(request, {admin:true,write:true});
+  if (blocked) return blocked;
+  try {
+    if (Number(request.headers.get("content-length")||0)>25000) return json({error:"Anfrage zu groß."},413);
+    const raw = await request.text();
+    if (raw.length>25000) return json({error:"Anfrage zu groß."},413);
+    const body: unknown = JSON.parse(raw);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({error:"Ungültige Anfrage."},400);
+    const input = body as Record<string,unknown>;
+    const config = readWorkforceConfig();
+    if (!config) return json({error:"Bitte zuerst die AI-Workforce verbinden."},409);
+    const scope = directoryScope(config.directoryUrl);
+    if (input.scope !== scope) return json({error:"AI-Workforce wurde geändert. Bitte neu laden."},409);
+    const action = input.action;
+    if (action !== "create" && action !== "update" && action !== "delete") return json({error:"Ungültige Team-Aktion."},400);
+    const id = input.id, version = input.version;
+    if (action !== "create" && (!validTeamId(id) || typeof version !== "number" || !Number.isSafeInteger(version) || version < 1)) return json({error:"Gültige Team-Version erforderlich."},400);
+    if (action === "delete") {
+      if (id === DEFAULT_TEAM_ID) return json({error:"Das Standardteam kann nicht gelöscht werden."},409);
+      if (!await deletePortalTeam(scope,id as string,version as number)) return json({error:"Teamänderung nicht bestätigt oder Versionskonflikt. Bitte neu laden."},409);
+      return json({ok:true});
+    }
+    const name = parseTeamName(input.name), agentIds = parseAgentIds(input.agentIds);
+    const mission = input.mission === undefined ? undefined : parseTeamMission(input.mission);
+    if (mission === null) return json({error:"Ungültige Team-Mission (maximal 2.000 Zeichen)."},400);
+    if (mission !== undefined && !(await readWorkforceTeams(config)).every(t=>t.mission!==undefined)) return json({error:"Die verbundene AI-Workforce unterstützt Team-Missionen noch nicht."},409);
+    if (!name || !agentIds) return json({error:"Ungültiger Teamname oder Agentenauswahl."},400);
+    const directory = await createWorkforceGateway(config).getDirectory();
+    const liveIds = new Set(directory.agents.map(a=>a.id));
+    if (agentIds.some(id=>!liveIds.has(id))) return json({error:"Agentenverzeichnis wurde geändert. Bitte neu laden."},409);
+    if (action === "create") {
+      const created=await createPortalTeam(scope,name,agentIds,mission);
+      return created?json({id:created},201):json({error:"Team konnte nicht angelegt werden. Name oder Verzeichnisstand prüfen und neu laden."},409);
+    }
+    if (!await updatePortalTeam(scope,id as string,version as number,name,agentIds,mission)) return json({error:"Teamänderung nicht bestätigt oder Versionskonflikt. Bitte neu laden."},409);
+    return json({ok:true});
+  } catch (error) {
+    if (error instanceof SyntaxError) return json({error:"Ungültige Anfrage."},400);
+    return workforceError(error);
+  }
+}
