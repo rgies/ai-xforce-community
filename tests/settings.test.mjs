@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+
+const read = file => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+
+test("Account settings are left of the name and no longer in primary navigation", () => {
+  const layout = read("src/app/dashboard/layout.tsx");
+  const account = layout.match(/<div className="account">([\s\S]*?)<\/div>/)?.[1];
+  assert.ok(account);
+  assert.match(account, /<SettingsMenu isAdmin=\{isAdmin\} \/><Link href="\/dashboard\/profile"[^>]*><UserAvatar size=\{32\}\/><span>\{session.user.name\}<\/span><\/Link><SignOutButton \/>/);
+  const nav = layout.match(/<nav[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(nav);
+  assert.match(nav, /\/dashboard\/chat/);
+  assert.doesNotMatch(nav, /\/dashboard\/(users|workforce|password|profile)/);
+});
+
+test("Profile is accessible to signed-in users; administration remains guarded", () => {
+  const menu = read("src/components/settings-menu.tsx");
+  assert.match(menu, /href="\/dashboard\/profile"/);
+  assert.match(menu, /\{isAdmin && <Link href="\/dashboard\/users"/);
+  assert.match(menu, /\{isAdmin && <Link href="\/dashboard\/workforce"/);
+  for (const page of ["users", "workforce"]) {
+    assert.match(read(`src/app/dashboard/${page}/page.tsx`), /includes\("admin"\)\) notFound\(\)/);
+  }
+  const profile = read("src/app/dashboard/profile/page.tsx");
+  assert.match(profile, /if \(!session\) redirect\("\/login"\)/);
+  assert.match(profile, /<ChangePasswordForm/);
+  const form = read("src/components/profile-form.tsx");
+  assert.match(form, /fetch\("\/api\/profile"/);
+  const save = read("src/app/api/profile/route.ts");
+  assert.match(save, /guardWorkforceRequest\(request,\{write:true\}\)/);
+  assert.match(save, /savePersonalProfile\(session.user.id,profile\)/);
+  assert.doesNotMatch(save, /body\.userId/);
+  assert.match(form, /value=\{email\} readOnly/);
+  assert.match(form, /router\.refresh\(\)/);
+});
+
+test("Settings disclosure is keyboard accessible and dismissible", () => {
+  const menu = read("src/components/settings-menu.tsx");
+  assert.match(menu, /aria-expanded=\{open\}/);
+  assert.match(menu, /aria-controls="settings-links"/);
+  assert.match(menu, /hidden=\{!open\}/);
+  assert.match(menu, /event.key === "Escape"/);
+  assert.match(menu, /pointerdown/);
+});
+
+test("Teams menu uses the access-controlled workspace route", () => {
+  const layout = read("src/app/dashboard/layout.tsx");
+  assert.ok(layout.includes('{showTeams && <Link href="/dashboard/teams">Teams</Link>}'));
+  assert.ok(!layout.includes('<Link href="/dashboard/agents">Agenten &amp; Experten</Link>'));
+});

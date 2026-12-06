@@ -1,0 +1,24 @@
+import {getAuth} from "@/lib/auth";
+import {headers} from "next/headers";
+import {notFound} from "next/navigation";
+import {isAdministrator} from "@/lib/agent-access-policy";
+import {dashboardDirectory} from "@/lib/dashboard-data";
+import {TaskWorkspace} from "@/components/task-workspace";
+import {readWorkforceConfig} from "@/lib/workforce-config";
+import {callLearningExperiment} from "@/lib/learning-experiment-gateway";
+import {uuid,type ExperimentTaskDraft} from "@/lib/learning-experiments";
+export const dynamic="force-dynamic";
+export default async function TasksPage({searchParams}:{searchParams:Promise<{experiment?:string|string[]}>}){
+ const session=await getAuth().api.getSession({headers:await headers()});
+ if(!session)notFound();
+ if(!isAdministrator(session.user.role)&&(await dashboardDirectory(session.user.id,session.user.role)).taskAccessVersion!==1)notFound();
+ const experiment=(await searchParams).experiment;
+ if(experiment!==undefined){
+  if(!isAdministrator(session.user.role)||!uuid(experiment))notFound();
+  let draft:ExperimentTaskDraft|undefined;
+  try{const config=readWorkforceConfig();if(config){const result=await callLearningExperiment(config,{action:"get",payload:{experiment_id:experiment}});if("found" in result&&result.found&&!result.already_evaluated)draft=result.task_draft;}}catch{/* Fail closed: never create an unrelated draft. */}
+  if(!draft)return <div className="panel"><h1>Lernexperiment nicht verfügbar</h1><p>Messplan fehlt, wurde bereits ausgewertet oder die Schnittstelle ist nicht erreichbar.</p><a href="/dashboard/knowledge?view=improvement">Zurück zu den Verbesserungspotenzialen</a></div>;
+  return <TaskWorkspace key={experiment} initialExperimentDraft={draft}/>;
+ }
+ return <TaskWorkspace/>;
+}

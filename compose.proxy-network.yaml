@@ -1,0 +1,13 @@
+# Optional: Reverse Proxy und Datenbank befinden sich auf getrennten Netzwerken.
+# Mit PORTAL_COMPOSE_OVERRIDE=compose.proxy-network.yaml ./ops/deploy.sh ... verwenden.
+services:
+  portal:
+    networks:
+      portal_proxy:
+        aliases:
+          - ${PORTAL_NETWORK_ALIAS:-ai-xforce-web}
+
+networks:
+  portal_proxy:
+    external: true
+    name: ${PORTAL_PROXY_NETWORK:?Docker-Netzwerk des Reverse Proxys angeben}

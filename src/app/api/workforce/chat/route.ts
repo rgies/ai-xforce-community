@@ -1,0 +1,161 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { ChatUploadError, readChatRequest, isMultipartChat, acquireChatUpload } from "@/lib/chat-attachment-input";
+import { readPersonalProfile } from "@/lib/profile-store";
+import { toPersonalContext } from "@/lib/personal-context";
+import { getAuth } from "@/lib/auth";
+import { validExecutionTeamId } from "@/lib/team-contract";
+import { getDirectoryAccess } from "@/lib/agent-access";
+import { canUseAgent, isAdministrator } from "@/lib/agent-access-policy";
+import { validChatUuid, chatError } from "@/lib/chat-auth";
+import {
+  beginUserMessage, completeUserMessage, markMessageUncertain, adoptSmartChatAttachment, attachSmartImageResult,
+} from "@/lib/chat-store";
+import { guardWorkforceRequest, workforceError } from "@/lib/workforce-auth";
+import { readWorkforceConfig } from "@/lib/workforce-config";
+import { createWorkforceGateway, type WorkforceUserContext } from "@/lib/workforce-gateway";
+import { presentSmartAssetReferences } from "@/lib/chat-attachment-policy";
+import { canUseSmartFile, smartFileScope, verifySmartOriginal, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(request: NextRequest) {
+  // Agentenfreigaben werden serverseitig vor Speicherung und Ausführung geprüft.
+  // Gesprächseigentum und die Portal-Sitzung werden vor jeder Agentenaktion geprüft.
+  const blocked = await guardWorkforceRequest(request, { write: true });
+  if (blocked) return blocked;
+  let releaseUpload:(()=>void)|undefined;
+  try {
+    if(isMultipartChat(request))releaseUpload=acquireChatUpload();
+    const {payload,attachments}=await readChatRequest(request);
+    if (!payload || typeof payload !== "object") {
+      return NextResponse.json({ error: "Nachricht fehlt." }, { status: 400 });
+    }
+    const body = payload as Record<string, unknown>;
+    if (typeof body.agentId !== "string" || typeof body.message !== "string" ||
+        typeof body.conversationId !== "string" || typeof body.requestId !== "string" ||
+        !/^[A-Za-z0-9_-]{3,80}$/.test(body.agentId) ||
+        !validChatUuid(body.conversationId) || !validChatUuid(body.requestId) ||
+        !body.message.trim() || body.message.length > 8000) {
+      return NextResponse.json({
+        error: "Bitte einen Agenten und eine gültige Nachricht auswählen.",
+      }, { status: 400 });
+    }
+    const teamId=body.teamId??"global";
+    if(!validExecutionTeamId(teamId))return NextResponse.json({error:"Ungültiger Teamkontext."},{status:400});
+    const session = await getAuth().api.getSession({ headers: request.headers });
+    if (!session) return NextResponse.json({ error: "Anmeldung erforderlich." }, { status: 401 });
+
+    const config = readWorkforceConfig();
+    if (!config) return NextResponse.json({ error: "AI-Workforce ist noch nicht verbunden." }, { status: 409 });
+
+    // Agentenname dient nur der Anzeige im privaten Chatprotokoll.
+    // Der ausführende Workflow wird in n8n über die agentId verifiziert.
+    const agentName = typeof body.agentName === "string" &&
+      body.agentName.trim().length > 0 && body.agentName.length <= 100
+      ? body.agentName.trim() : body.agentId;
+    const userId = session.user.id;
+    const userContext:WorkforceUserContext = {
+      personId: "portal:" + createHash("sha256").update(userId).digest("hex").slice(0, 40),
+      displayName: session.user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer",
+      role: isAdministrator(session.user.role) ? "admin" as const : "user" as const,
+      type: "human" as const,
+      channel: "PortalChat" as const,
+      personalContext:toPersonalContext(await readPersonalProfile(userId,session.user.name)),
+    };
+    // Trust by Design: the authenticated role is identity/administration context, not an agent capability.
+    const conversationId = body.conversationId;
+    const requestId = body.requestId;
+    const agentId = body.agentId;
+    const message = body.message.trim();
+
+    let stableFileRequests=false,extendedFileFormats=false;
+    try {
+      if(teamId!=="global"||userContext.role==="user"||attachments.length){
+        const directory=await createWorkforceGateway(config).getDirectory();
+        if(attachments.length&&directory.chatAttachmentsVersion!==1)return NextResponse.json({error:"Datei-Uploads werden von dieser Workforce noch nicht unterstützt."},{status:409});
+        stableFileRequests=directory.smartFilesVersion===1;
+        extendedFileFormats=stableFileRequests&&directory.smartFilesFormatsVersion===1;
+        if(teamId!=="global"&&directory.teamContext!==true)return NextResponse.json({error:"Teamkontext wird von dieser Workforce noch nicht unterstützt."},{status:409});
+        const access=await getDirectoryAccess(userId,session.user.role,config.directoryUrl,directory.agents.map(a=>a.id));
+        const grants=access.grants;
+        if (!canUseAgent(grants, agentId)) return NextResponse.json({error:"Dieser Agent ist für dich nicht freigegeben."},{ status: 403 });
+        if(teamId!=="global"&&!access.teams.some(t=>t.id===teamId&&t.agentIds.includes(agentId)))return NextResponse.json({error:"Agent oder Team nicht freigegeben."},{ status: 403 });
+        if(directory.taskAccessVersion===1)userContext.taskTeamIds=userContext.role==="admin"?[]:access.teams.map(t=>t.id);
+      }
+    } catch {
+      return NextResponse.json({ error: "Agentenberechtigungen konnten nicht geprüft werden." }, { status: 503 });
+    }
+
+    let started: Awaited<ReturnType<typeof beginUserMessage>>;
+    try {
+      started = await beginUserMessage({
+        userId, conversationId, requestId, agentId, agentName, text: message, teamId, attachments,
+      });
+    } catch {
+      return chatError();
+    }
+    if (started === "not-found") {
+      return NextResponse.json({ error: "Chat nicht gefunden." }, { status: 404 });
+    }
+    if (started === "duplicate") {
+      return NextResponse.json({
+        error: "Diese Nachricht wurde bereits angenommen. Bitte den Chatverlauf prüfen und nicht erneut senden.",
+      }, { status: 409 });
+    }
+
+    // Preserve the exact memory identity used before persistence was introduced.
+    const sessionId = createHash("sha256")
+      .update(userId + "\0" + conversationId)
+      .digest("hex")
+      .slice(0, 40);
+
+    try {
+      const result = await createWorkforceGateway(config).sendMessage({
+        agentId, message, sessionId, userContext, teamId, attachments, stableFileRequests,
+      });
+      const replyId=await completeUserMessage({
+        conversationId, requestId, agentId,
+        agentName: result.agentName, reply: result.reply, teamId,
+      });
+      // Bound the entire optional post-processing phase; never repeat the completed agent action.
+      // Old file APIs do not supply result metadata, so text-only replies remain compatible.
+      const verifiedAssetIds:string[]=[];
+      if(result.mode==="operational"){
+        const signal=AbortSignal.timeout(15000),scope=smartFileScope(userId,conversationId,teamId,agentId);
+        let remaining=20*1024*1024;
+        for(const assetId of smartImageCandidates(result.reply)){
+          if(signal.aborted||remaining<=0)break;
+          try{
+            const file=await verifySmartImageResult(config,scope,assetId,signal,remaining);
+            remaining-=file.size;
+            if(!signal.aborted&&await attachSmartImageResult(userId,conversationId,replyId,file))verifiedAssetIds.push(file.assetId);
+          }catch{/* Unverified references are never exposed as downloadable results. */}
+        }
+        // Keep local uploads if the optional file service or verification fails.
+        if(stableFileRequests)
+        for(const file of attachments.filter(file=>canUseSmartFile(file,extendedFileFormats))){
+          if(signal.aborted)break;
+          try{
+            const ref=await verifySmartOriginal(config,scope,file,signal,extendedFileFormats);
+            if(!signal.aborted)await adoptSmartChatAttachment(userId,conversationId,requestId,file,ref);
+          }catch{/* Local original stays available. */}
+        }
+      }
+      return NextResponse.json({...result,reply:presentSmartAssetReferences(result.reply,verifiedAssetIds)}, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    } catch (error) {
+      // The agent may already have acted. Record uncertainty; never retry automatically.
+      try { await markMessageUncertain(conversationId, requestId); } catch { /* DB may be unavailable */ }
+      return workforceError(error);
+    }
+  } catch (error) {
+    if(error instanceof ChatUploadError)return NextResponse.json({error:error.message},{status:error.status});
+    if (error instanceof SyntaxError) {
+      return NextResponse.json({ error: "Ungültige Anfrage." }, { status: 400 });
+    }
+    return workforceError(error);
+  } finally {releaseUpload?.();}
+}

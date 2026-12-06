@@ -1,0 +1,63 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID,createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import pg from "pg";
+const source=readFileSync(new URL("../src/lib/agent-access.ts",import.meta.url),"utf8");
+const url=process.env.TEST_DATABASE_URL;
+test("PostgreSQL: legacy grants are isolated from new Workforce teams, including default", {skip:!url}, async()=>{
+  const client=new pg.Client({connectionString:url});
+  const schema="teamtest_"+randomUUID().replaceAll("-","");
+  const sql=(name)=>{
+    const start=source.indexOf("function "+name+"(");assert.ok(start>=0,name);
+    const match=source.slice(start).match(/\.query\(\s*`([\s\S]*?)`/);assert.ok(match,name);
+    return match[1].replaceAll("ai_portal",schema);
+  };
+  const directory="https://example.test/webhook/ai-xforce/directory";
+  const old=createHash("sha256").update(directory).digest("hex");
+  const current=createHash("sha256").update("workforce-teams:v1\0"+directory).digest("hex");
+  assert.notEqual(old,current);
+  await client.connect();
+  try{
+    await client.query("BEGIN");
+    await client.query(`CREATE SCHEMA ${schema};
+      CREATE TABLE ${schema}."user"(id TEXT PRIMARY KEY,role TEXT);
+      CREATE TABLE ${schema}.agent_access(user_id TEXT REFERENCES ${schema}."user"(id) ON DELETE CASCADE,
+        directory_scope TEXT,agent_ids TEXT[] NOT NULL DEFAULT '{}',team_ids TEXT[] NOT NULL DEFAULT '{}',PRIMARY KEY(user_id,directory_scope));
+      INSERT INTO ${schema}."user" VALUES ('alice','user'),('bob','user'),('admin','admin');`);
+    await client.query(`INSERT INTO ${schema}.agent_access VALUES ('alice',$1,ARRAY['mia'],ARRAY['default']),('bob',$1,ARRAY['kai'],ARRAY['default'])`,[old]);
+    await client.query(sql("ensureAgentAccessSchema"));await client.query(sql("ensureAgentAccessSchema"));
+    const grants=async(user,scope)=>(await client.query(sql("getUserAgentAccess"),[user,scope])).rows[0]?.team_ids;
+    const set=async(user,scope,teams)=>(await client.query(sql("setUserAgentAccess"),[user,scope,teams,null,null])).rowCount;
+    assert.deepEqual(await grants("alice",current),[]);
+    assert.deepEqual(await grants("bob",current),[]);
+    assert.deepEqual(await grants("alice",old),["default"]);
+    assert.equal((await client.query(`SELECT count(*)::int AS n FROM ${schema}.agent_access WHERE cardinality(agent_ids)>0`)).rows[0].n,0);
+    assert.equal(await set("admin",current,["default"]),0);
+    assert.equal(await set("alice",current,["default"]),1);
+    assert.deepEqual(await grants("alice",current),["default"]);
+    assert.equal((await client.query(sql("getUserAgentAccess"),["alice",current])).rows[0].knowledge_access,"none");
+    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],"editor",null])).rowCount,1);
+    assert.equal((await client.query(sql("getUserAgentAccess"),["alice",current])).rows[0].knowledge_access,"editor");
+    assert.equal((await client.query(sql("getUserAgentAccess"),["bob",current])).rows[0].knowledge_access,"none");
+    assert.equal((await client.query(sql("getUserAgentAccess"),["alice",old])).rows[0].knowledge_access,"none");
+    const chatEnabled=async(user,scope)=>(await client.query(sql("getUserAgentAccess"),[user,scope])).rows[0].team_chat_enabled;
+    assert.equal(await chatEnabled("alice",old),false);
+    assert.equal(await chatEnabled("alice",current),false);
+    assert.equal(await chatEnabled("bob",current),false);
+    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],null,true])).rowCount,1);
+    assert.equal(await chatEnabled("alice",current),true);
+    assert.equal(await chatEnabled("alice",old),false);
+    assert.equal(await chatEnabled("bob",current),false);
+    assert.equal(await set("alice",current,["default"]),1);
+    assert.equal(await chatEnabled("alice",current),true);
+    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],null,false])).rowCount,1);
+    assert.equal(await chatEnabled("alice",current),false);
+    assert.deepEqual(await grants("alice",current),["default"]);
+    assert.deepEqual(await grants("bob",current),[]);
+    assert.equal(await set("alice",current,[]),1);
+    assert.deepEqual(await grants("alice",current),[]);
+    assert.equal((await client.query(sql("getUserAgentAccess"),["alice",current])).rows[0].knowledge_access,"editor");
+    assert.equal((await client.query("SELECT to_regclass($1) AS table_name",[schema+".teams"])).rows[0].table_name,null);
+  }finally{await client.query("ROLLBACK");await client.end();}
+});

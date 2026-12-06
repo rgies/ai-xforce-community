@@ -1,0 +1,20 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("chat hero uses a decorative communication flow with shared visibility gating",()=>{
+ const page=read("src/app/dashboard/chat/page.tsx"),motion=read("src/components/chat-hero-motion.tsx"),css=read("src/components/page-hero.css"),visibility=read("src/components/use-hero-motion-visibility.ts");
+ assert.match(page,/motif="chat" visual=\{<ChatHeroMotion\/>\}/);
+ assert.match(page,/<ChatPanel/);
+ assert.match(motion,/aria-hidden="true"/);
+ assert.match(motion,/Symbolischer Nachrichtenfluss/);
+ for(const label of ["ANFRAGE","KI-DIALOG","ANTWORT"])assert.ok(motion.includes(label));
+ assert.match(motion,/useHeroMotionVisibility/);
+ assert.match(visibility,/IntersectionObserver/);
+ assert.match(visibility,/visibilityState==="visible"/);
+ assert.match(visibility,/observer\?\.disconnect/);
+ assert.doesNotMatch(motion+visibility,/fetch\(|setInterval\(|requestAnimationFrame\(/);
+ assert.match(css,/\.chat-hero-motion\[data-animate=true\]/);
+ assert.match(css,/prefers-reduced-motion:reduce[^\n]*chat-hero-motion/);
+ assert.match(css,/max-width:700px[^\n]*\.chat-hero-motion\{display:none\}/);
+});

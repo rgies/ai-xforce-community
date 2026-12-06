@@ -1,3 +1,3 @@
-# AI-XForce Community – Produktgrenze
+# Community product boundary
 
-Community ist die führende Quelle für neutralen Portalcode, n8n-Core-Workflows, Datenbankschemata und Installations-/Releaseverfahren. Keine FFW-Daten, Secrets, Produktions-Backups, individuellen Agenten oder kundenspezifischen Konfigurationen. Releases werden aus einer geprüften Allowlist erzeugt und auf einer leeren Instanz validiert. Bis zur Sicherheits- und Lizenzfreigabe bleibt das Repository privat. n8n bleibt ohne Portal eigenständig funktionsfähig. Workshop und Kunden verwenden dasselbe Produkt und denselben Installer. Das bestehende ai-xforce-web bleibt bis zur verifizierten Migration unverändert.
+This repository contains only reusable, installation-neutral AI-XForce components. Customer-specific agents, workflows, prompts, credentials, data, branding, domains and configuration belong exclusively in private extension repositories or local runtime configuration. Never publish customer data or secrets. Release only reviewed, tested components. The portal is the first component; the neutral workflow package and bootstrap are separate deliverables within this repository.

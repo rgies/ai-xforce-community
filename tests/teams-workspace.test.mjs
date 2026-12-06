@@ -1,0 +1,73 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {build} from "esbuild";
+const read=p=>readFileSync(p,"utf8");
+const out=await build({entryPoints:["src/lib/dashboard-portrait-policy.ts"],bundle:true,write:false,platform:"node",format:"esm"});
+const {projectPublicSummaries}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+test("Profile projection returns only authorized summaries, never internal personnel fields",()=>{
+ const agents=[{id:"allowed",name:"A",email:"a@example.invalid"},{id:"other",name:"B",email:"b@example.invalid"}];
+ const row=(id,summary)=>({profile:JSON.stringify({workflowId:id,profile:{summary},behavior:"private",responsibility:"private",tools:["secret"]})});
+ const result=projectPublicSummaries(agents,[row("allowed","Mission"),row("hidden","Hidden"),row("other","One"),row("other","Two")]);
+ assert.equal(result[0].summary,"Mission");assert.equal(result[1].summary,undefined);assert.doesNotMatch(JSON.stringify(result),/private|secret|Hidden|One|Two/);
+});
+test("Teams page and menu require effective team access; administration remains protected",()=>{
+ const page=read("src/app/dashboard/teams/page.tsx"),layout=read("src/app/dashboard/layout.tsx"),studio=read("src/app/dashboard/teams/studio/page.tsx"),api=read("src/app/api/workforce/teams/route.ts");
+ assert.match(page,/!admin&&!d.teams\?\.length\)notFound/);
+ assert.match(layout,/showTeams && <Link href="\/dashboard\/teams">Teams/);
+ assert.match(studio,/!isAdministrator\(session.user.role\)\)notFound/);
+ assert.match(api,/admin:true,write:true/);
+});
+test("Explore mode never links the core to chat and retains member team context",()=>{
+ const galaxy=read("src/components/dashboard-galaxy.tsx"),orbit=read("src/components/dashboard-live-network.tsx"),workspace=read("src/components/teams-workspace.tsx");
+ assert.match(galaxy,/globalChat&&!onMemberSelect/);assert.match(galaxy,/onMemberSelect=\{onMemberSelect\}/);
+ assert.match(orbit,/!onMemberSelect&&teamChatEnabled&&teamId&&teamName/);assert.match(orbit,/onMemberSelect\(a.id,teamId\)/);
+ assert.match(workspace,/!profile\?\.teamId\|\|scoped/);assert.match(workspace,/agentChatHref\(selected.id,scoped\?\.id\)/);assert.match(workspace,/onMemberSelect=\{openProfile\}/);
+ assert.match(workspace,/showPersonnel\(selected.id\)/);assert.match(workspace,/<PersonnelPreview key=\{personnelRevision\}/);assert.doesNotMatch(workspace,/href="\/dashboard\/agents"/);
+});
+
+test("Team Studio is unified into the shared workspace with server-protected management",()=>{
+ const ui=read("src/components/teams-workspace.tsx"),page=read("src/app/dashboard/teams/page.tsx"),studio=read("src/app/dashboard/teams/studio/page.tsx"),api=read("src/app/api/workforce/teams/route.ts");
+ assert.match(studio,/redirect\("\/dashboard\/teams"\)/);assert.doesNotMatch(ui,/href="\/dashboard\/teams\/studio"/);
+ assert.match(ui,/if\(admin\)void refresh\("initial"\)/);assert.match(ui,/if\(!admin\|\|denied\|\|!data\|\|lock.current\|\|needsReload\)return/);
+ assert.match(ui,/hireMember}>＋ Neues Teammitglied<\/button>/);assert.match(ui,/canManage&&<div className="tw-team-actions">[^\n]*Neues Team<\/button><\/div>/);assert.match(ui,/canManage&&<div className="ts-card-foot"/);assert.match(ui,/canManage&&data&&draft&&<form/);
+ assert.match(ui,/const agents=admin\?\(data\?\.agents\?\?\[\]\):initialAgents/);assert.match(page,/if\(admin\)return <TeamsWorkspace admin=\{true\}/);
+ assert.match(api,/guardWorkforceRequest\(request, \{admin:true\}\)/);assert.match(api,/guardWorkforceRequest\(request, \{admin:true,write:true\}\)/);
+ assert.match(ui,/response.status===401\|\|response.status===403/);assert.match(ui,/setDenied\(true\)/);
+});
+
+test("Personnel workspace uses consistent labels without renaming the workforce metric",()=>{
+ const workspace=read("src/components/teams-workspace.tsx"),preview=read("src/components/personnel-preview.tsx");
+ assert.ok(workspace.includes('onClick={()=>selectView("people")}>Personalakten</button>'));
+ assert.ok(workspace.includes("<small>KI-Mitarbeiter</small>"));
+ assert.ok(preview.includes('<div className="personnel-heading"><div><h2>Personalakten</h2>'));
+ assert.ok(preview.includes('<div className="personnel-team-heading"><h2>Personalakten</h2>'));
+});
+
+test("Team detail core opens the existing editor only for authorized administrators",()=>{
+ const ui=read("src/components/teams-workspace.tsx"),galaxy=read("src/components/dashboard-galaxy.tsx"),orbit=read("src/components/dashboard-live-network.tsx");
+ assert.ok(ui.includes("onTeamEdit={canManage&&!blocked&&data&&!pending?editTeam:undefined}"));
+ assert.ok(ui.includes("if(!canManage||blocked||!data||pending||lock.current)return;"));
+ assert.ok(ui.includes("const team=data.teams.find(t=>t.id===teamId);"));
+ assert.ok(ui.includes('leavePersonnel(()=>changeEditor(()=>{setView("teams");open(copy(team));}));'));
+ assert.ok(ui.includes('if(view==="teams"&&draft?.id===teamId)'));
+ assert.ok(ui.includes("onClick={()=>editTeam(t.id)}"));
+ assert.equal((galaxy.match(/onTeamEdit=\{onTeamEdit\}/g)||[]).length,2);
+ assert.ok(orbit.includes("const canEditTeam=!!(onMemberSelect&&onTeamEdit&&teamId&&teamName);"));
+ assert.ok(orbit.includes("onClick={()=>onTeamEdit(teamId)}"));
+ assert.ok(orbit.includes("!onMemberSelect&&teamChatEnabled&&teamId&&teamName&&<a"));
+ assert.ok(orbit.includes("(!teamId||onMemberSelect&&!canEditTeam||!onMemberSelect&&!teamChatEnabled)&&"));
+});
+
+ test("Teams uses the same responsive content container as the dashboard",()=>{
+ const css=read("src/components/teams-workspace.css"),global=read("src/app/globals.css"),layout=read("src/app/dashboard/layout.tsx");
+ assert.match(layout,/<main className="content">/);
+ assert.match(global,/\.content\{[^}]*max-width:1100px/);
+ assert.doesNotMatch(css,/\.content\b[^{}]*\{[^{}]*max-width\s*:/);
+ assert.match(global,/@media\(max-width:650px\)\{[^\n]*\.content\{padding:1\.5rem 1rem\}/);
+});
+
+test("Hiring action lives in the Teams toolbar, reuses the verified Personnel capability and opens the existing dialog once",()=>{
+ const workspace=read("src/components/teams-workspace.tsx"),preview=read("src/components/personnel-preview.tsx"),api=read("src/app/api/workforce/teams/route.ts"),meta=read("src/lib/personnel-metadata.ts");
+ assert.match(workspace,/className="tw-team-actions"/);assert.match(workspace,/data\?\.createEnabled===true&&<button/);assert.match(workspace,/onClick=\{hireMember\}/);assert.match(workspace,/initialCreate=\{initialHire\}/);assert.match(preview,/hireRequested.current=false/);assert.doesNotMatch(preview,/onClick=\{beginCreate\}/);assert.match(api,/readPersonnelSnapshot\(config\)/);assert.match(meta,/data.createEnabled===true&&data.writeEnabled===true&&data.runtimeComposition==="structured"/);
+});

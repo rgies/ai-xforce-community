@@ -1,0 +1,13 @@
+# Optional: Portal an ein vorhandenes Docker-Netzwerk mit PostgreSQL anbinden.
+# PORTAL_DOCKER_NETWORK wird nur mit dieser Datei benoetigt.
+services:
+  portal:
+    networks:
+      portal_existing:
+        aliases:
+          - ${PORTAL_NETWORK_ALIAS:-ai-xforce-web}
+
+networks:
+  portal_existing:
+    external: true
+    name: ${PORTAL_DOCKER_NETWORK:?Bestehendes PostgreSQL-Netzwerk angeben}

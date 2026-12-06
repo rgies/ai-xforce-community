@@ -1,0 +1,19 @@
+import {getAuth} from "@/lib/auth";
+import {headers} from "next/headers";
+import {notFound} from "next/navigation";
+import {isAdministrator} from "@/lib/agent-access-policy";
+import {dashboardVisualDirectory} from "@/lib/dashboard-portraits";
+import {TeamsWorkspace} from "@/components/teams-workspace";
+export const dynamic="force-dynamic";
+export default async function TeamsPage({searchParams}:{searchParams:Promise<{view?:string;agent?:string}>}){
+  const session=await getAuth().api.getSession({headers:await headers()});
+  if(!session)notFound();
+  const admin=isAdministrator(session.user.role);
+  const query=await searchParams;
+  const initialView=query.view==="people"?"people":"teams";
+  const initialAgent=typeof query.agent==="string"?query.agent:undefined;
+  if(admin)return <TeamsWorkspace admin={true} agents={[]} teams={[]} status="loading" initialView={initialView} initialAgent={initialAgent}/>;
+  const d=await dashboardVisualDirectory(session.user.id,session.user.role);
+  if(!admin&&!d.teams?.length)notFound();
+  return <TeamsWorkspace admin={admin} agents={d.agents} teams={d.teams??[]} status={d.status} initialView={initialView} initialAgent={initialAgent}/>;
+}

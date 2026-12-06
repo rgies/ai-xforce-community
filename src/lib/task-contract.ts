@@ -1,0 +1,108 @@
+export const TASK_STATUSES=["open","running","approval","review","agentReview","reviewing","waiting","uncertain","done","cancelled"] as const;
+export type TaskStatus=typeof TASK_STATUSES[number];
+export type TaskTrigger="manual"|"manualRepeat"|"once"|"recurring";
+export type TaskCompletion="review"|"auto"|"agent";
+export type TaskSchedule={firstAt:string;frequency:"once"|"daily"|"weekly"|"monthly"|"monthlyWeekday";timeZone:string;paused:boolean;interval?:number;weekdays?:number[]};
+export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string;executionId:string;resultPreview:string;reviewNote:string};
+export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:"agent"|"team"|"workflow";assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string};
+export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;taskAccessVersion?:1};
+export type TaskWorkflow={id:string;name:string};
+export type TaskAgent={id:string;name:string;image?:string;jobTitle?:string};
+export type TaskTeam={id:string;name:string;agentIds:string[];mission?:string};
+export const taskStatusLabel:Record<TaskStatus,string>={open:"Offen",running:"In Arbeit",approval:"Planfreigabe",review:"Zur Abnahme",agentReview:"KI-Freigabe ausstehend",reviewing:"KI prüft Ergebnis",waiting:"Wartet",uncertain:"Status unklar",done:"Erledigt",cancelled:"Archiviert"};
+export const isActiveTask=(t:Pick<Task,"status">)=>t.status!=="done"&&t.status!=="cancelled";
+export const canDeleteTask=(t:Pick<Task,"status">)=>!isActiveTask(t);
+export const canStartTask=(t:Pick<Task,"status">)=>t.status==="open"||t.status==="waiting";
+export const canEditTask=canStartTask;
+export const canCloseTask=(t:Pick<Task,"status">)=>["open","waiting","review"].includes(t.status);
+export const validTaskId=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=2147483647;
+const teamId=(v:unknown):v is string=>typeof v==="string"&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(v);
+const agentId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{3,80}$/.test(v);
+const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+const record=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Ungültiges Aufgabenformat.");return v as Record<string,unknown>;};
+const clean=(v:unknown,max:number,required=false):string=>{if(typeof v!=="string"||v.length>max||(required&&!v.trim())||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("Ungültiges Aufgabenfeld.");return v.trim();};
+const date=(v:unknown):string|null=>{if(v===null||v===undefined||v==="")return null;if(typeof v!=="string"||v.length>80||!Number.isFinite(Date.parse(v)))throw Error("Ungültiger Termin.");return new Date(v).toISOString();};
+export function normalizeTaskTags(v:unknown):string[]{if(!Array.isArray(v)||v.length>12)throw Error("Maximal 12 Tags pro Aufgabe.");return [...new Map(v.map(x=>{const s=clean(x,40,true);return [s.toLocaleLowerCase("de"),s];})).values()];}
+function parseSchedule(value:unknown,trigger:TaskTrigger):TaskSchedule|null{
+ if(trigger==="manual"||trigger==="manualRepeat")return null;
+ const s=record(value);const firstAt=date(s.firstAt);
+ if(!firstAt||typeof s.timeZone!=="string"||!s.timeZone||s.timeZone.length>80||typeof s.paused!=="boolean"||(trigger==="once"?s.frequency!=="once":!["daily","weekly","monthly","monthlyWeekday"].includes(String(s.frequency))))throw Error("Ungültige Zeitsteuerung.");
+ try{new Intl.DateTimeFormat("de-DE",{timeZone:s.timeZone}).format(new Date(firstAt));}catch{throw Error("Ungültige Zeitzone.");}
+ const result:TaskSchedule={firstAt,frequency:s.frequency as TaskSchedule["frequency"],timeZone:s.timeZone,paused:s.paused};
+ if(s.interval!==undefined){if(s.frequency==="once"||typeof s.interval!=="number"||!Number.isInteger(s.interval)||s.interval<1||s.interval>365)throw Error("Ungültiges Wiederholungsintervall.");if(s.interval!==1)result.interval=s.interval;}
+ if(s.weekdays!==undefined){const days=s.weekdays;if(s.frequency!=="weekly"||!Array.isArray(days)||!days.length||days.length>7||days.some(d=>typeof d!=="number"||!Number.isInteger(d)||d<0||d>6)||new Set(days).size!==days.length||!days.includes(scheduleWeekday(firstAt,s.timeZone)))throw Error("Ungültige Wochentage.");result.weekdays=[...days].sort((a,b)=>a-b);}
+ return result;
+}
+export function localScheduleInput(value:string|null,timeZone:string):string{
+ if(!value)return "";try{const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(value)).map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day+"T"+p.hour+":"+p.minute;}catch{return "";}
+}
+export function scheduleWeekday(value:string,timeZone:string):number{
+ const local=localScheduleInput(value,timeZone);return local?new Date(local.slice(0,10)+"T12:00:00Z").getUTCDay():-1;
+}
+export function localScheduleToIso(value:string,timeZone:string):string{
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return "";
+ try{const target=Date.parse(value+":00Z");if(!Number.isFinite(target))return "";
+ const offsets=[...new Set([-86400000,0,86400000].map(d=>Date.parse(localScheduleInput(new Date(target+d).toISOString(),timeZone)+":00Z")-(target+d)))];
+ const candidates=offsets.map(o=>target-o).filter(n=>Number.isFinite(n)&&localScheduleInput(new Date(n).toISOString(),timeZone)===value);
+ return candidates.length?new Date(Math.min(...candidates)).toISOString():"";}catch{return "";}
+}
+export function parseTaskDraft(value:unknown,compact=false):TaskDraft{
+ const t=record(value),type=t.assigneeType,id=t.assigneeId,ctx=t.teamContextId??"";
+ if((type!=="agent"&&type!=="team"&&type!=="workflow")||(type==="team"?!teamId(id):!agentId(id))||typeof ctx!=="string"||(type!=="agent"&&ctx!=="")||(type==="agent"&&ctx!==""&&!teamId(ctx)))throw Error("Ungültige Aufgaben-Zuordnung.");
+ if(t.priority!=="normal"&&t.priority!=="high")throw Error("Ungültige Priorität.");
+ const triggerType=t.triggerType??"manual",completionMode=t.completionMode??"review";
+ if(!["manual","manualRepeat","once","recurring"].includes(String(triggerType))||!["review","auto","agent"].includes(String(completionMode)))throw Error("Ungültige Ausführung oder Freigabe.");
+ const reviewerId=completionMode==="agent"?t.reviewerId:"";
+ const expectedOutcome=clean(t.expectedOutcome??"",2000);
+ if(completionMode==="agent"&&(!agentId(reviewerId)||(!expectedOutcome&&!compact)||(type!=="team"&&reviewerId===id)))throw Error("Unabhängiger Freigeber und erwartetes Ergebnis erforderlich.");
+ const schedule=parseSchedule(t.schedule,triggerType as TaskTrigger);
+ return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt)};
+}
+export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Task{
+ const t=record(value);
+ if(!validTaskId(t.id)||!validTaskId(t.revision)||!TASK_STATUSES.includes(t.status as TaskStatus))throw Error("Ungültiger Aufgabenzustand.");
+ if(typeof t.tags!=="string")throw Error("Ungültiges Tag-Format.");
+ const draft=parseTaskDraft({...t,tags:JSON.parse(t.tags),schedule:typeof t.scheduleRule==="string"&&t.scheduleRule?JSON.parse(t.scheduleRule):null},compact);
+ const createdAt=date(t.createdAt),updatedAt=date(t.updatedAt),lastRunAt=date(t.lastRunAt),completedAt=date(t.completedAt);
+ if(!createdAt||!updatedAt||(t.runId!==""&&!uuid(t.runId))||typeof t.executionId!=="string"||t.executionId.length>100||typeof t.result!=="string"||t.result.length>60000)throw Error("Ungültige Aufgabenmetadaten.");
+ const runHistory:TaskRunReceipt[]=[];
+ if(typeof t.runHistory==="string"&&t.runHistory){if(t.runHistory.length>100000)throw Error("Laufhistorie zu groß.");const raw=JSON.parse(t.runHistory);if(!Array.isArray(raw)||raw.length>20)throw Error("Ungültige Laufhistorie.");for(const v of raw){const h=record(v),finishedAt=date(h.finishedAt);if(!uuid(h.runId)||!finishedAt)throw Error("Ungültiger Laufbeleg.");runHistory.push({runId:h.runId,startedAt:date(h.startedAt),finishedAt,executionId:clean(h.executionId??"",100),resultPreview:typeof h.resultPreview==="string"?h.resultPreview.slice(0,600):"",reviewNote:typeof h.reviewNote==="string"?h.reviewNote.slice(0,600):""});}}
+ const reviewNote=typeof t.reviewNote==="string"?t.reviewNote.slice(0,2000):"";
+ if(requireAccess&&(typeof t.mine!=="boolean"||typeof t.canManage!=="boolean"||typeof t.canDelete!=="boolean"||typeof t.ownerName!=="string"||t.ownerName.length>120))throw Error("Ungültige Aufgabenberechtigungen.");
+ const ownerName=typeof t.ownerName==="string"?clean(t.ownerName,120):"";
+ const mine=requireAccess?t.mine===true:true,canManage=requireAccess?t.canManage===true:true,canDelete=requireAccess?t.canDelete===true:!isActiveTask({status:t.status as TaskStatus});
+ if(canDelete&&(!canManage||isActiveTask({status:t.status as TaskStatus})))throw Error("Ungültige Aufgaben-Löschberechtigung.");
+ return {...draft,id:t.id,revision:t.revision,status:t.status as TaskStatus,nextRunAt:date(t.nextRunAt),reviewNote,runHistory,result:t.result,executionId:t.executionId,runId:t.runId as string,createdAt,updatedAt,lastRunAt,completedAt,ownerName,mine,canManage,canDelete};
+}
+export function parseTaskDeletion(value:unknown,id:number):number{
+ const o=record(value);if(o.version!==1||!validTaskId(id)||o.deletedId!==id)throw Error("Löschung nicht bestätigt.");return id;
+}
+export function parseTaskList(value:unknown,requireAccess=false):TaskList{
+ const o=record(value);if(o.version!==1||!Array.isArray(o.tasks)||o.tasks.length>200||!(o.nextCursor===null||validTaskId(o.nextCursor)))throw Error("Ungültige Aufgabenliste.");
+ if(requireAccess&&o.taskAccessVersion!==1)throw Error("Aufgabenberechtigungen nicht bestätigt.");
+ const scoped=o.taskAccessVersion===1;
+ const tasks=o.tasks.map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Aufgaben-ID.");
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{})};
+}
+export function parseTaskWorkflowDirectory(value:unknown):TaskWorkflow[]{
+ const o=record(value);if(o.version!==1||o.workflowTasksAvailable!==true||!Array.isArray(o.workflows)||o.workflows.length>1000)throw Error("Workflow-Verzeichnis nicht bestätigt.");
+ const rows=o.workflows.map(v=>{const w=record(v);if(!agentId(w.id))throw Error("Ungültige Workflow-ID.");return {id:w.id,name:clean(w.name,200,true)};});
+ if(new Set(rows.map(w=>w.id)).size!==rows.length)throw Error("Doppelte Workflow-ID.");return rows;
+}
+export function assignmentAvailable(t:Pick<TaskDraft,"assigneeType"|"assigneeId"|"teamContextId">&Partial<Pick<TaskDraft,"completionMode"|"reviewerId">>,agents:readonly TaskAgent[],teams:readonly TaskTeam[],workflows:readonly TaskWorkflow[]=[]):boolean{
+ const ids=new Set(agents.map(a=>a.id));
+ if(t.completionMode==="agent"&&(!t.reviewerId||!ids.has(t.reviewerId)||(t.assigneeType!=="team"?t.reviewerId===t.assigneeId:teams.find(a=>a.id===t.assigneeId)?.agentIds.includes(t.reviewerId))))return false;
+ if(t.assigneeType==="workflow")return !t.teamContextId&&workflows.some(w=>w.id===t.assigneeId);
+ if(t.assigneeType==="team"){const team=teams.find(a=>a.id===t.assigneeId);return !!team&&team.agentIds.filter(id=>ids.has(id)).length>=2&&!t.teamContextId;}
+ return ids.has(t.assigneeId)&&(!t.teamContextId||teams.some(team=>team.id===t.teamContextId&&team.agentIds.includes(t.assigneeId)));
+}
+export function visibleTasks(tasks:readonly Task[],active:boolean,search:string,tags:readonly string[],sort:string,assigneeName:(t:Task)=>string):Task[]{
+ const q=search.trim().toLocaleLowerCase("de"),selected=tags.map(x=>x.toLocaleLowerCase("de"));
+ return tasks.filter(t=>isActiveTask(t)===active&&(!selected.length||t.tags.some(x=>selected.includes(x.toLocaleLowerCase("de"))))&&(!q||[t.title,t.description,t.expectedOutcome,...t.tags,assigneeName(t)].join(" ").toLocaleLowerCase("de").includes(q))).sort((a,b)=>{
+ if(!active)return (b.completedAt??b.updatedAt).localeCompare(a.completedAt??a.updatedAt)||b.id-a.id;
+ if(sort==="name")return a.title.localeCompare(b.title,"de");
+ if(sort==="recent")return b.updatedAt.localeCompare(a.updatedAt)||b.id-a.id;
+ return (sort==="priority"?Number(b.priority==="high")-Number(a.priority==="high"):0)||(a.dueAt??"9999").localeCompare(b.dueAt??"9999")||b.id-a.id;
+ });
+}

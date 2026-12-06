@@ -1,0 +1,6 @@
+# Optional: Ein Reverse Proxy laeuft auf dem Docker-Host statt im Docker-Netzwerk.
+# Der Service ist nur via Host-Loopback erreichbar; niemals an 0.0.0.0 binden.
+services:
+  portal:
+    ports:
+      - "127.0.0.1:${PORTAL_HOST_PORT:-3180}:3000"

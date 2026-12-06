@@ -1,0 +1,28 @@
+.tw-workspace .mc-hero.xf-page-hero{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.tw-tabs{display:flex;gap:.55rem;flex-wrap:wrap}
+.tw-tabs [aria-pressed=true]{background:#e98a3b;color:#172135;border-color:#e98a3b}
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem}
+.tw-card{display:flex;flex-direction:column;gap:.8rem;padding:1.2rem}
+.tw-card-heading{display:flex;align-items:center;justify-content:space-between;gap:.8rem}
+.tw-card-heading h2{margin:0}.tw-card-heading small{color:inherit;opacity:.72}
+.tw-mission{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.tw-members{display:flex;gap:.7rem;flex-wrap:wrap}
+.tw-member{display:flex;flex-direction:column;align-items:center;gap:.3rem;background:transparent;color:inherit;border:0;padding:.3rem;cursor:pointer;font-size:.8rem}
+.tw-member:hover,.tw-member:focus-visible{outline:2px solid #e98a3b;border-radius:.5rem}
+.tw-person{display:flex;align-items:center;text-align:left;gap:1rem;cursor:pointer;color:inherit}
+.tw-person>span:nth-child(2){flex:1;display:grid;gap:.2rem}.tw-person small{opacity:.72}
+.tw-workspace button.mc-live-avatar{background:transparent;border:0;padding:0;cursor:pointer;min-height:0}
+.tw-profile{position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;max-height:100dvh;width:min(100%,470px);max-width:100%;border:0;border-left:1px solid #3b506c;background:#142035;color:#e5edf9;padding:0;box-shadow:-16px 0 55px #0005}
+.tw-profile::backdrop{background:#07101c88}
+.tw-profile[open]{animation:tw-profile-enter .2s ease-out}
+.tw-profile-inner{padding:1.6rem;display:grid;gap:1.3rem}
+.tw-profile-head{display:flex;align-items:center;gap:1rem}.tw-profile-head h2,.tw-profile-head p{margin:.3rem 0}.tw-profile-head .mc-person-avatar{width:72px;height:72px}
+.tw-profile h3{margin:0 0 .4rem}.tw-profile p{color:#c1d1e6}.tw-tags{display:flex;flex-wrap:wrap;gap:.4rem}.tw-tags span{background:#293c58;padding:.35rem .7rem;border-radius:.5rem}
+@keyframes tw-profile-enter{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.tw-profile[open]{animation:none}}
+@media(max-width:700px){.tw-workspace .mc-hero.xf-page-hero{grid-template-columns:minmax(0,1fr)}}
+
+/* One shared Teams surface, with a compact, expandable mission on every card. */
+.tw-admin-links{margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap}.tw-tabs{align-items:center}.tw-tabs a.secondary{display:inline-flex;align-items:center;border:1px solid #d6dde7;background:#fff;border-radius:8px;padding:.5rem .85rem;font-size:.85rem;font-weight:600}.tw-card{min-width:0;gap:.8rem}.tw-card.selected{outline:2px solid #8eafe3}.tw-card-heading{flex-wrap:wrap}.tw-card-heading h2{font-size:1.05rem;overflow-wrap:anywhere}.tw-card-heading small{white-space:nowrap}.tw-members{margin-top:auto;gap:.35rem}.tw-member{font-size:.72rem;max-width:80px;text-align:center;overflow-wrap:anywhere}.tw-member .mc-person-avatar{width:37px;height:37px;border-radius:50%}.tw-mission-details summary{cursor:pointer;list-style:none}.tw-mission-details summary::-webkit-details-marker{display:none}.tw-mission-preview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#52647a;font-size:.88rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.tw-mission-details[open] .tw-mission-preview{display:block}.tw-mission-toggle{display:block;color:#315eae;font-weight:600;font-size:.75rem;margin-top:.4rem}.tw-less,.tw-mission-details[open] .tw-more{display:none}.tw-mission-details[open] .tw-less{display:inline}.tw-card .ts-card-foot{margin-top:auto}.tw-card .ts-card-foot .secondary{font-size:.8rem}.tw-card .ts-delete{cursor:pointer}@media(max-width:700px){.tw-admin-links{margin-left:0;width:100%}}
+
+.tw-team-actions{display:flex;align-items:center;justify-content:flex-end;gap:.65rem;flex-wrap:wrap}@media(max-width:650px){.tw-team-actions{justify-content:flex-start}}
