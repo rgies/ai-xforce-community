@@ -47,6 +47,8 @@ jobs:
         run: |
           node ops/community-credentials.test.mjs
           node ops/provision-community.test.mjs
+          node ops/update-community.test.mjs
+          bash -n ops/update-community.sh
           bash -n ops/provision-community.sh
       - name: Compile web application
         env:
@@ -88,7 +90,7 @@ jobs:
             release_files+=(RELEASE_VERSION)
           fi
           tar -czf ai-xforce-installer.tar.gz \
-            "${release_files[@]}" ops/download-community.sh ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs ops/provision-community.mjs ops/provision-community.sh ops/community-credentials.mjs \
+            "${release_files[@]}" ops/download-community.sh ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs ops/provision-community.mjs ops/provision-community.sh ops/community-credentials.mjs ops/update-community.mjs ops/update-community.sh \
             compose.community.yaml n8n/manifest.json n8n/workflows n8n/schema n8n/README.md \
             LICENSE compose.yaml compose.shared-network.yaml \
             compose.proxy-network.yaml compose.host-port.yaml \
