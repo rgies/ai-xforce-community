@@ -49,8 +49,29 @@ if [[ "$mode" == --auto-* ]]; then
     echo "Im gewuenschten OpenAI-Projekt einen neuen Secret Key erstellen."
   fi
   secret_input XFORCE_OPENAI_API_KEY 'OpenAI API-Key'
-  echo "Optional: Gemini API-Key (Google AI Studio), SMTP-Daten vom Mailanbieter und Freigabe-E-Mail."
-  echo "Optionale Eingaben vor Aufruf als Umgebungsvariablen setzen (siehe docs/customer-installation.md)."
+  # Existing environment values support unattended installation; interactive inputs stay out of shell history.
+  if [[ -t 0 && -z "${XFORCE_GEMINI_API_KEY:-}" ]]; then
+    read -r -p 'Optional Gemini konfigurieren? [y/N] ' use_gemini
+    if [[ "$use_gemini" == y ]]; then
+      echo 'Gemini API-Key: https://aistudio.google.com/apikey'
+      secret_input XFORCE_GEMINI_API_KEY 'Gemini API-Key'
+    fi
+  fi
+  if [[ -t 0 && -z "${XFORCE_APPROVAL_RECIPIENT:-}" ]]; then
+    read -r -p 'Optional E-Mail-Versand an einen Freigabeempfaenger einrichten? [y/N] ' use_mail
+    if [[ "$use_mail" == y ]]; then
+      echo 'SMTP-Daten beim eigenen Mailanbieter ermitteln; nur freigegebene Absender verwenden.'
+      read -r -p 'Freigabe-E-Mail-Adresse: ' XFORCE_APPROVAL_RECIPIENT
+      read -r -p 'SMTP-Host: ' XFORCE_SMTP_HOST
+      read -r -p 'SMTP-Port (465 oder 587) [587]: ' XFORCE_SMTP_PORT
+      XFORCE_SMTP_PORT="${XFORCE_SMTP_PORT:-587}"
+      read -r -p 'SMTP-Benutzer: ' XFORCE_SMTP_USER
+      secret_input XFORCE_SMTP_PASSWORD 'SMTP-Passwort'
+      [[ -n "$XFORCE_APPROVAL_RECIPIENT" && -n "$XFORCE_SMTP_HOST" && -n "$XFORCE_SMTP_USER" ]] || fail 'Unvollstaendige SMTP-Konfiguration'
+      export XFORCE_APPROVAL_RECIPIENT XFORCE_SMTP_HOST XFORCE_SMTP_PORT XFORCE_SMTP_USER
+    fi
+  fi
+  echo 'Ohne SMTP-Konfiguration bleibt der E-Mail-Versand deaktiviert.'
 fi
 export XFORCE_HOST_VERIFIED_PORT="$port"
 docker run --rm --pull never --network host --read-only --cap-drop ALL \
