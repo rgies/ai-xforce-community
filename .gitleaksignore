@@ -1,0 +1,3 @@
+# False positives: German documentation phrase Einzelkosten/Trace, not a credential.
+581de17c531a03e3175197c80d2fb7d610a80763:docs/workforce-integration.md:generic-api-key:261
+0b4617db349a7c68be85920c2b8faa511765a037:docs/workforce-integration.md:generic-api-key:261
