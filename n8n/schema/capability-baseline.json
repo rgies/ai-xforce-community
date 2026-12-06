@@ -17,8 +17,7 @@
     "Task_Create",
     "Task_Search",
     "Task_Update",
-    "Webpage Read",
-    "Send email"
+    "Webpage Read"
   ],
   "skills": [
     {
@@ -34,5 +33,8 @@
       "description": "Define outcomes, responsibilities, dependencies and acceptance criteria; respect authorization."
     }
   ],
-  "scope": "Target allowlist, not proof of installed capabilities; enable only after bindings and tests. External GPT Workforce MCP excluded. SMTP only."
+  "scope": "Target allowlist, not proof of installed capabilities; enable only after bindings and tests. External GPT Workforce MCP excluded. SMTP only.",
+  "conditionalDirectTools": [
+    "Send email"
+  ]
 }
