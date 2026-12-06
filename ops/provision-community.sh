@@ -53,10 +53,36 @@ if [[ "$mode" == --auto-* ]]; then
   echo "Optionale Eingaben vor Aufruf als Umgebungsvariablen setzen (siehe docs/customer-installation.md)."
 fi
 export XFORCE_HOST_VERIFIED_PORT="$port"
-exec docker run --rm --pull never --network host --read-only --cap-drop ALL \
+docker run --rm --pull never --network host --read-only --cap-drop ALL \
   --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$PWD,target=/installer" --workdir /installer \
   -e XFORCE_HOST_VERIFIED_PORT -e N8N_API_KEY -e XFORCE_OPENAI_API_KEY \
   -e XFORCE_GEMINI_API_KEY -e XFORCE_APPROVAL_RECIPIENT -e XFORCE_SMTP_HOST \
   -e XFORCE_SMTP_USER -e XFORCE_SMTP_PASSWORD -e XFORCE_SMTP_PORT \
   --entrypoint node "$image" ops/provision-community.mjs "$project" "$bindings" "$mode"
+
+if [[ "$mode" == --auto-apply ]]; then
+  unset N8N_API_KEY XFORCE_OPENAI_API_KEY XFORCE_GEMINI_API_KEY XFORCE_SMTP_PASSWORD
+  tokenfile="community-${project}.portal-token"
+  [[ -f "$tokenfile" && ! -L "$tokenfile" && "$(stat -c %a "$tokenfile")" == 600 ]] || fail 'Missing private portal token'
+  docker exec -i "$portal" node -e '
+const fs=require("node:fs"),path=require("node:path");
+(async()=>{
+  const token=fs.readFileSync(0,"utf8").trim();
+  if(token.length<12||token.length>4096||/\s/.test(token))throw Error("Invalid portal token");
+  const directoryUrl="http://n8n:5678/webhook/ai-xforce/directory";
+  const r=await fetch(directoryUrl,{headers:{"X-Internal-Token":token},redirect:"error",signal:AbortSignal.timeout(30000)});
+  if(!r.ok)throw Error("Directory HTTP "+r.status);
+  const data=await r.json();
+  if(data.version!==1||!Array.isArray(data.agents)||!Array.isArray(data.experts))throw Error("Invalid directory response");
+  const file=path.join(process.env.PORTAL_DATA_DIR||"/app/data","workforce-config.json");
+  if(fs.existsSync(file)){
+    const old=JSON.parse(fs.readFileSync(file,"utf8"));
+    if(old.version!==2||old.directoryUrl!==directoryUrl||old.headerToken!==token)throw Error("Existing configuration differs; no change");
+  }else{
+    fs.writeFileSync(file,JSON.stringify({version:2,directoryUrl,n8nMainUrl:"",headerToken:token,updatedAt:new Date().toISOString()},null,2)+"\n",{mode:0o600,flag:"wx"});
+  }
+  console.log("Portal connected:",{agents:data.agents.length,experts:data.experts.length});
+})().catch(e=>{console.error("Portal connection failed:",e.message);process.exitCode=1});
+' < "$tokenfile"
+fi
