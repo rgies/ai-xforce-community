@@ -70,6 +70,8 @@ services:
       NODE_ENV: production
       PORTAL_DATA_DIR: /app/data
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
+      XFORCE_CLIENT_IP_HEADER: ${XFORCE_CLIENT_IP_HEADER:-x-forwarded-for}
+      XFORCE_TRUSTED_PROXIES: ${XFORCE_TRUSTED_PROXIES:-}
     ports:
       - "127.0.0.1:${PORTAL_HOST_PORT:?}:3000"
     volumes:
