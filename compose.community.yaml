@@ -2,6 +2,12 @@
 name: ${XFORCE_PROJECT:?Set a unique installation name}
 services:
   postgres:
+    mem_limit: 768m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
     restart: unless-stopped
     environment:
@@ -20,6 +26,12 @@ services:
       timeout: 5s
       retries: 30
   n8n:
+    mem_limit: 1536m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     image: ${N8N_IMAGE:-n8nio/n8n:2.49.9}
     restart: unless-stopped
     depends_on:
@@ -43,6 +55,12 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
   portal:
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     image: ${PORTAL_IMAGE:-ghcr.io/rgies/ai-xforce-community}:${IMAGE_TAG:?}
     restart: unless-stopped
     depends_on:
