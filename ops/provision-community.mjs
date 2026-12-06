@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {render} from './render-n8n.mjs';
+import {credentialPlan,checkCredentialSchemas,createCredentials} from './community-credentials.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const fail=m=>{throw Error(m)};
@@ -44,7 +45,7 @@ export async function provision({manifest,bundle,schema,seeds,config,api,record=
 }
 async function main(){
   const [project,configFile,mode]=process.argv.slice(2);
-  if(!/^xforce-[a-z0-9][a-z0-9-]{0,40}$/.test(project||'')||!configFile||!['--check','--apply'].includes(mode))fail('Usage: node ops/provision-community.mjs PROJECT bindings.json --check|--apply');
+  if(!/^xforce-[a-z0-9][a-z0-9-]{0,40}$/.test(project||'')||!configFile||!['--check','--apply','--auto-check','--auto-apply'].includes(mode))fail('Usage: node ops/provision-community.mjs PROJECT bindings.json --check|--apply|--auto-check|--auto-apply');
   const envFile=path.join(root,'community-'+project+'.env');
   if(fs.statSync(envFile).mode&0o077)fail('Installation config must be private');
   const env=fs.readFileSync(envFile,'utf8');
@@ -65,15 +66,31 @@ async function main(){
   };
   const manifest=read(path.join(root,'n8n/manifest.json'));
   const bundle=Object.fromEntries(manifest.workflows.map(k=>[k,read(path.join(root,'n8n/workflows',k+'.json'))]));
-  const config=read(configFile);
+  const auto=mode.startsWith('--auto-');
+  const apply=mode.endsWith('apply');
+  const mail=process.env.XFORCE_APPROVAL_RECIPIENT;
+  let plan;
+  if(auto){
+    if(fs.existsSync(path.join(root,'community-'+project+'.provision.jsonl'))||fs.existsSync(path.join(root,'community-'+project+'.portal-token')))fail('Previous provisioning attempt exists; inspect before retrying');
+    if(fs.existsSync(configFile))fail('Bindings output already exists');
+    plan=credentialPlan({dbPassword:value('N8N_DB_PASSWORD'),openAI:process.env.XFORCE_OPENAI_API_KEY,gemini:process.env.XFORCE_GEMINI_API_KEY,smtp:mail?{host:process.env.XFORCE_SMTP_HOST,user:process.env.XFORCE_SMTP_USER,password:process.env.XFORCE_SMTP_PASSWORD,port:Number(process.env.XFORCE_SMTP_PORT||587)}:undefined});
+    await checkCredentialSchemas(api,plan.list);
+  }
+  const config=auto?{credentials:Object.fromEntries(plan.list.map(x=>[x.key,{id:'preview-'+x.key,name:x.name}])),...(mail?{approvalRecipient:mail}:{})}:read(configFile);
   const args={manifest,bundle,config,api,schema:read(path.join(root,'n8n/schema/data-tables.json')),seeds:read(path.join(root,'n8n/schema/bootstrap.json'))};
   console.log('Preflight passed:',await provision(args));
-  if(mode==='--check')return;
+  if(!apply)return;
   const receipt=path.join(root,'community-'+project+'.provision.jsonl');
   const fd=fs.openSync(receipt,'wx',0o600);
   try{
     const record=(kind,name,id)=>{fs.writeSync(fd,JSON.stringify({kind,name,id})+'\n');fs.fsyncSync(fd)};
     record('started',project,'');
+    if(auto){
+      const secretFile=path.join(root,'community-'+project+'.portal-token');
+      fs.writeFileSync(secretFile,plan.portalToken+'\n',{mode:0o600,flag:'wx'});
+      config.credentials=await createCredentials(api,plan.list,record);
+      fs.writeFileSync(configFile,JSON.stringify(config,null,2)+'\n',{mode:0o600,flag:'wx'});
+    }
     const result=await provision({...args,apply:true,record});
     record('complete',project,'');console.log('Inactive resources provisioned:',result);
   }finally{fs.closeSync(fd)}

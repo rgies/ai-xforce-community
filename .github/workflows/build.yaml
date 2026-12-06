@@ -37,6 +37,10 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://xforce_test:xforce-ci-only@localhost:${{ job.services.postgres.ports[5432] }}/xforce_team_test
         run: npm test
+      - name: Community provisioning tests
+        run: |
+          node ops/community-credentials.test.mjs
+          node ops/provision-community.test.mjs
       - name: Compile web application
         env:
           DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
@@ -72,7 +76,7 @@ jobs:
       - name: Package approved customer installer
         run: |
           tar -czf ai-xforce-installer.tar.gz \
-            ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs \
+            ops/install.sh ops/deploy.sh ops/install-community.sh ops/render-n8n.mjs ops/provision-community.mjs ops/community-credentials.mjs \
             compose.community.yaml n8n/manifest.json n8n/workflows n8n/schema n8n/README.md \
             compose.yaml compose.shared-network.yaml \
             compose.proxy-network.yaml compose.host-port.yaml \

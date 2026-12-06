@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {credentialPlan,checkCredentialSchemas,createCredentials} from './community-credentials.mjs';
+const p=credentialPlan({dbPassword:'test-db',openAI:'test-key',portalToken:'portal-test',internalToken:'internal-test'});
+assert.equal(p.list.length,5);
+assert.equal(p.list[1].data.value,p.list[2].data.headers.values[0].value);
+assert.notEqual(p.list[1].data.value,p.list[3].data.value);
+let writes=0;
+const api=async(method,url,body)=>{if(method==='GET'){let item=p.list.find(x=>url.endsWith('/'+x.type));return {type:'object',properties:Object.fromEntries(Object.keys(item.data).map(k=>[k,{}]))};}writes++;return {id:'cred-'+writes};};
+await checkCredentialSchemas(api,p.list);assert.equal(writes,0);
+await assert.rejects(checkCredentialSchemas(async()=>({type:'object',properties:{}}),p.list),/Unsupported/);
+const c=await createCredentials(api,p.list,()=>{});assert.equal(writes,5);assert.ok(c.portalHeaderAuth.id);assert.ok(!JSON.stringify(c).includes('portal-test'));
+console.log('Credential provisioning mock tests passed');

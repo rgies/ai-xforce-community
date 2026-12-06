@@ -112,3 +112,7 @@ unset N8N_API_KEY
 ```
 
 Nur auf einer nachweislich leeren, isolierten Instanz ausführen. Das Skript erzeugt acht Tabellen, neutrale Seed-Daten und 17 beziehungsweise 18 inaktive Workflows; reale IDs werden dynamisch gebunden. Die lokale Provisionierungsquittung verhindert Wiederholungen nach Teilfehlern. Bei Fehlern nicht blind erneut starten: Zustand prüfen. Keine Aktivierung oder Löschung durch das Skript. API-Vertrag von n8n 2.49.9 muss vor produktiver Freigabe praktisch geprüft werden.
+
+### Automated credentials (first installation only)
+
+For a fresh dedicated instance, use `--auto-check` before `--auto-apply` with the same project and a new bindings output filename. Set `N8N_API_KEY` and `XFORCE_OPENAI_API_KEY` via private shell input; optionally `XFORCE_GEMINI_API_KEY`, or `XFORCE_APPROVAL_RECIPIENT`, `XFORCE_SMTP_HOST`, `XFORCE_SMTP_USER`, `XFORCE_SMTP_PASSWORD`, `XFORCE_SMTP_PORT`. No secrets in bindings. The installer generates isolated internal and portal tokens, uses the local database password, checks live credential schemas and creates credentials through the local n8n API. The portal token is saved in a local mode-0600 file `community-PROJECT.portal-token` for the portal administrator to configure with the directory endpoint. The receipt blocks retries after any partial write; inspect before recovery. Workflows remain inactive. Do not use on a preconfigured instance. Integration validation is still required.
