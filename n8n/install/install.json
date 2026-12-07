@@ -66,15 +66,18 @@
     },
     {
       "slug": "agent-skills",
-      "key": "Agent Skills"
+      "key": "Agent Skills",
+      "keepTools": true
     },
     {
       "slug": "agent-experts",
-      "key": "Agent Experts"
+      "key": "Agent Experts",
+      "keepTools": true
     },
     {
       "slug": "agent-stakeholder",
-      "key": "Agent Stakeholder"
+      "key": "Agent Stakeholder",
+      "keepTools": true
     },
     {
       "slug": "tasks-agent-access",

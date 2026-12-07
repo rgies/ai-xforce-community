@@ -206,12 +206,41 @@ async function ensureWorkflowIds(ctx, templates) {
 async function putWorkflows(ctx, templates) {
   log("Workflows schreiben");
   for (const w of templates) {
-    const wf = render(w.tpl, ctx);
+    let wf = render(w.tpl, ctx);
+    if (w.keepTools && !dryRun) wf = keepLiveTools(wf, await api("GET", `/workflows/${ctx.workflows[w.key]}`));
     const nodes = wf.nodes.map((n) => ({ id: randomUUID(), ...n, ...(needsWebhookId(n) ? { webhookId: randomUUID() } : {}) }));
     const body = { name: wf.name, nodes, connections: wf.connections, settings: cleanSettings(wf.settings) };
     await api("PUT", `/workflows/${ctx.workflows[w.key]}`, body);
     log(`  = ${wf.name}`);
   }
+}
+// Register workflows (skills, experts, stakeholders) are maintained through the portal:
+// their tools are data. On update keep the live tools of the MCP trigger (with their
+// sub-nodes) and take everything else from the template.
+function toolSet(wf) {
+  const trigger = wf.nodes.find((n) => /mcpTrigger/.test(n.type));
+  if (!trigger) return null;
+  const into = (target, types) => Object.entries(wf.connections ?? {}).filter(([, outs]) =>
+    Object.entries(outs).some(([t, br]) => types(t) && br.some((b) => (b ?? []).some((c) => c.node === target)))).map(([src]) => src);
+  const set = new Set(into(trigger.name, (t) => t === "ai_tool"));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const name of [...set]) for (const s of into(name, (t) => t !== "main")) if (!set.has(s)) { set.add(s); grew = true; }
+  }
+  return set;
+}
+function keepLiveTools(wf, live) {
+  const liveTools = toolSet(live), tplTools = toolSet(wf);
+  if (!liveTools || !tplTools) return wf; // not written yet: install the template as is
+  const keep = (n) => !tplTools.has(n.name);
+  const nodes = [...wf.nodes.filter(keep), ...live.nodes.filter((n) => liveTools.has(n.name)).map(({ id, webhookId, ...n }) => n)];
+  const names = new Set(nodes.map((n) => n.name));
+  if (names.size !== nodes.length) fail(`${wf.name}: Werkzeugname kollidiert mit einem Kern-Node.`);
+  const connections = {};
+  for (const [src, outs] of Object.entries(wf.connections ?? {})) if (!tplTools.has(src)) connections[src] = outs;
+  for (const [src, outs] of Object.entries(live.connections ?? {})) if (liveTools.has(src)) connections[src] = outs;
+  for (const outs of Object.values(connections)) for (const t of Object.keys(outs)) outs[t] = outs[t].map((b) => (b ?? []).filter((c) => names.has(c.node)));
+  return { ...wf, nodes, connections };
 }
 const needsWebhookId = (n) => /webhook|mcpTrigger|formTrigger|chatTrigger/i.test(n.type);
 const SETTINGS = ["saveExecutionProgress", "saveManualExecutions", "saveDataErrorExecution", "saveDataSuccessExecution", "executionTimeout", "errorWorkflow", "timezone", "executionOrder", "callerPolicy", "callerIds", "timeSavedPerExecution", "availableInMCP"];
