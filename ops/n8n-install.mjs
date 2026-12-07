@@ -134,6 +134,7 @@ async function ensureCredentials(ctx) {
   const defs = {
     "Portal PostgreSQL": { type: "postgres", data: { host: pg.host, port: Number(pg.port ?? 5432), database: pg.database, user: pg.user, password: pg.password, ssl: pg.ssl ?? "disable", allowUnauthorizedCerts: false, sshTunnel: false } },
     "OpenAI": { type: "openAiApi", data: { apiKey: inst.openAiApiKey, ...(inst.openAiBaseUrl ? { url: inst.openAiBaseUrl } : {}) } },
+    "OpenAI Admin": { type: "httpHeaderAuth", data: { name: "Authorization", value: "Bearer " + (inst.openAiAdminKey || "not-configured") } },
     "Google Gemini": { type: "googlePalmApi", data: { host: "https://generativelanguage.googleapis.com", apiKey: inst.geminiApiKey || "not-configured" } },
     "Portal Header Auth": { type: "httpHeaderAuth", data: { name: "X-Internal-Token", value: values.portalToken } },
     "Internal Agent Webhook Auth": { type: "httpHeaderAuth", data: { name: "X-Internal-Token", value: values.agentToken } },
@@ -248,6 +249,12 @@ async function runSchema(ctx) {
   log("PostgreSQL-Schema");
   // A temporary webhook workflow runs each schema file with the PostgreSQL credential,
   // so the installer needs no direct database access.
+  if (!dryRun) {
+    // Remove leftovers of earlier runs whose cleanup did not finish.
+    const stale = (await listAll("/workflows?limit=250")).filter((w) => !w.active && /^AI-XForce Setup - .+ \(temporär\)$/.test(w.name));
+    for (const w of stale) await api("DELETE", `/workflows/${w.id}`).catch(() => {});
+    if (stale.length) log(`  - ${stale.length} alte temporäre Setup-Workflows entfernt`);
+  }
   for (const file of manifest.schemaFiles ?? ["postgres.sql"]) await runSqlFile(ctx, file);
 }
 
@@ -273,7 +280,14 @@ async function runSqlFile(ctx, file) {
     log(`  ✓ ${file}`);
   } finally {
     await api("POST", `/workflows/${id}/deactivate`).catch(() => {});
-    await api("DELETE", `/workflows/${id}`).catch(() => {});
+    // n8n answers 409 while the deactivation is still settling; retry briefly.
+    for (let i = 1; ; i++) {
+      try { await api("DELETE", `/workflows/${id}`); break; }
+      catch (e) {
+        if (i < 10 && / 409: /.test(e.message)) { await sleep(1000); continue; }
+        log(`  ! Temporären Setup-Workflow ${id} bitte manuell löschen: ${e.message}`); break;
+      }
+    }
   }
 }
 
