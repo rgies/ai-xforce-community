@@ -94,6 +94,7 @@ PostgreSQL-Rollen-Administration. Bei Datenbankausfall wird es nicht erneut akti
 | `PORTAL_PROXY_NETWORK` | Optional: separates Netzwerk des Reverse Proxys |
 | `PORTAL_NETWORK_ALIAS` | Eindeutiger Alias für externe Docker-Netzwerke |
 | `BETTER_AUTH_URL` | Exakte öffentliche HTTPS-Origin dieser Installation |
+| `PORTAL_BRAND_LABEL` | Optional: Kennung über der Wortmarke auf Login-Seiten (Standard `AI WORKFORCE`, max. 60 Zeichen); wird zur Laufzeit gelesen |
 
 PostgreSQL-Host, Port, Datenbank, Benutzer und Kennwort werden im Setup-Assistenten
 abgefragt. Keine Datenbankpasswörter in `.env` oder GitHub Actions.
