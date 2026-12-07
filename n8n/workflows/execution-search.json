@@ -1,0 +1,1551 @@
+{
+  "name": "🔎 Execution - Search",
+  "active": false,
+  "nodeCount": 35,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "parentFolderId": null,
+  "description": "Sucht und analysiert n8n-Ausführungen mit qualifizierter Token-, Cache- und Kostenmessung.",
+  "scopes": [
+    "execution:delete",
+    "execution:list",
+    "execution:read",
+    "execution:reveal",
+    "workflow:create",
+    "workflow:delete",
+    "workflow:disableRedaction",
+    "workflow:enableRedaction",
+    "workflow:execute",
+    "workflow:execute-chat",
+    "workflow:export",
+    "workflow:import",
+    "workflow:list",
+    "workflow:move",
+    "workflow:publish",
+    "workflow:read",
+    "workflow:share",
+    "workflow:unpublish",
+    "workflow:unshare",
+    "workflow:update"
+  ],
+  "canExecute": true,
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Search Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Search Parameters": {
+      "main": [
+        [
+          {
+            "node": "Get Team Members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Team Members": {
+      "main": [
+        [
+          {
+            "node": "Prepare Team Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Team Context": {
+      "main": [
+        [
+          {
+            "node": "If Workflow Name Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Workflow Name Lookup": {
+      "main": [
+        [
+          {
+            "node": "List Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resolve Search Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflows": {
+      "main": [
+        [
+          {
+            "node": "Resolve Search Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Execution ID": {
+      "main": [
+        [
+          {
+            "node": "Read Execution",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Metrics Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Execution": {
+      "main": [
+        [
+          {
+            "node": "Prepare Pricing Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Metrics Required": {
+      "main": [
+        [
+          {
+            "node": "If Metric Workflow ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Executions Basic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Executions Basic": {
+      "main": [
+        [
+          {
+            "node": "Prepare Pricing Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Metric Workflow ID": {
+      "main": [
+        [
+          {
+            "node": "Prepare Single Metric Scope",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Team Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Single Metric Scope": {
+      "main": [
+        [
+          {
+            "node": "List Metric Executions by Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Team Metrics": {
+      "main": [
+        [
+          {
+            "node": "Prepare Team Metric Scopes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Workflows for Metric Scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Team Metric Scopes": {
+      "main": [
+        [
+          {
+            "node": "List Metric Executions by Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflows for Metric Scope": {
+      "main": [
+        [
+          {
+            "node": "Prepare Global Metric Scopes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Global Metric Scopes": {
+      "main": [
+        [
+          {
+            "node": "List Metric Executions by Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Metric Executions by Workflow": {
+      "main": [
+        [
+          {
+            "node": "Prepare Pricing Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Agent Logs": {
+      "main": [
+        [
+          {
+            "node": "Finalize Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Pricing Request": {
+      "main": [
+        [
+          {
+            "node": "If Models Need Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Models Need Prices": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Prices",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalize Executions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Prices": {
+      "main": [
+        [
+          {
+            "node": "Normalize Executions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Trace Enrichment Required": {
+      "main": [
+        [
+          {
+            "node": "Prepare Trace Enrichment Requests",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Agent Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Trace Enrichment Requests": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Trace Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Exact Trace Costs": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Trace Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Trace Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Read Agent Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Trace Requests": {
+      "main": [
+        [
+          {
+            "node": "Apply Trace Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resolve Exact Trace Costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Search Context": {
+      "main": [
+        [
+          {
+            "node": "If Batch IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Batch IDs": {
+      "main": [
+        [
+          {
+            "node": "Prepare Batch IDs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Execution ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Batch IDs": {
+      "main": [
+        [
+          {
+            "node": "Read Batch Executions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Batch Executions": {
+      "main": [
+        [
+          {
+            "node": "Prepare Pricing Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Executions": {
+      "main": [
+        [
+          {
+            "node": "If Batch Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Batch Result": {
+      "main": [
+        [
+          {
+            "node": "Build Batch Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Trace Enrichment Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "agentName"
+            },
+            {
+              "name": "teamOnly",
+              "type": "boolean"
+            },
+            {
+              "name": "workflowName"
+            },
+            {
+              "name": "workflowId"
+            },
+            {
+              "name": "executionId"
+            },
+            {
+              "name": "startDate"
+            },
+            {
+              "name": "endDate"
+            },
+            {
+              "name": "status"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "promptVersion"
+            },
+            {
+              "name": "workflowVersionId"
+            },
+            {
+              "name": "textQuery"
+            },
+            {
+              "name": "sortBy"
+            },
+            {
+              "name": "sortDirection"
+            },
+            {
+              "name": "minDurationMs",
+              "type": "number"
+            },
+            {
+              "name": "maxDurationMs",
+              "type": "number"
+            },
+            {
+              "name": "minTokens",
+              "type": "number"
+            },
+            {
+              "name": "maxTokens",
+              "type": "number"
+            },
+            {
+              "name": "toolName"
+            },
+            {
+              "name": "includeMetrics",
+              "type": "boolean"
+            },
+            {
+              "name": "limit",
+              "type": "number"
+            },
+            {
+              "name": "candidateLimit",
+              "type": "number"
+            },
+            {
+              "name": "offset",
+              "type": "number"
+            },
+            {
+              "name": "executionIds"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        6208,
+        -624
+      ],
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json ?? {};\nconst clean = v => v===null||v===undefined?'':String(v).trim();\nconst bool = v => v===true || String(v).toLowerCase()==='true';\nconst numberOrNull = v => { if (v===''||v===null||v===undefined) return null; const n=Number(v); return Number.isFinite(n)?n:null; };\nconst now = new Date();\nconst executionId = clean(input.executionId);\nconst batchRaw=clean(input.executionIds);\nconst executionIds=batchRaw?batchRaw.split(','):[];\nif(executionIds.length>12||executionIds.some(id=>!/^\\d{1,30}$/.test(id))||new Set(executionIds).size!==executionIds.length||(executionIds.length&&executionId))throw Error('Invalid execution IDs');\nlet startDate=clean(input.startDate), endDate=clean(input.endDate);\nif (!executionId && !executionIds.length) { if (!startDate) startDate=new Date(now.getTime()-7*24*60*60*1000).toISOString(); if (!endDate) endDate=now.toISOString(); }\nfor (const [label,value] of [['startDate',startDate],['endDate',endDate]]) if (value && Number.isNaN(Date.parse(value))) throw new Error(`${label} must be a valid ISO-8601 date/time.`);\nif (startDate&&endDate&&Date.parse(startDate)>=Date.parse(endDate)) throw new Error('startDate must be before endDate.');\nconst validStatuses=new Set(['success','error','canceled','crashed','new','running','unknown','waiting']);\nconst rawStatus=clean(input.status)||(executionId||executionIds.length?'':'success,error');\nconst statuses=rawStatus?rawStatus.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean):[];\nconst invalid=statuses.filter(s=>!validStatuses.has(s)); if (invalid.length) throw new Error(`Unsupported status: ${invalid.join(', ')}`);\nconst validSort=new Set(['date','duration','tokenUsage','cost','toolCalls','random']); const sortBy=clean(input.sortBy)||'date'; if(!validSort.has(sortBy)) throw new Error('sortBy must be one of: date, duration, tokenUsage, cost, toolCalls, random.');\nconst sortDirection=(clean(input.sortDirection)||'desc').toLowerCase(); if(!['asc','desc'].includes(sortDirection)) throw new Error('sortDirection must be asc or desc.');\nconst limitRaw=Number(input.limit??20); const limit=Number.isFinite(limitRaw)?Math.min(Math.max(Math.trunc(limitRaw),1),100):20;\nconst offsetRaw=Number(input.offset??0); const offset=Number.isFinite(offsetRaw)?Math.max(Math.trunc(offsetRaw),0):0;\nconst candidateRaw=Number(input.candidateLimit??1000); const candidateLimit=Number.isFinite(candidateRaw)?Math.min(Math.max(Math.trunc(candidateRaw),limit),2500):Math.max(1000,limit);\nconst minDurationMs=numberOrNull(input.minDurationMs), maxDurationMs=numberOrNull(input.maxDurationMs), minTokens=numberOrNull(input.minTokens), maxTokens=numberOrNull(input.maxTokens);\nif(minDurationMs!==null&&maxDurationMs!==null&&minDurationMs>maxDurationMs) throw new Error('minDurationMs must be <= maxDurationMs.');\nif(minTokens!==null&&maxTokens!==null&&minTokens>maxTokens) throw new Error('minTokens must be <= maxTokens.');\nconst toolName=clean(input.toolName); const needsMetricRanking=sortBy==='tokenUsage'||sortBy==='cost'||sortBy==='toolCalls'||minTokens!==null||maxTokens!==null||toolName!==''; const includeMetrics=executionIds.length>0||bool(input.includeMetrics)||needsMetricRanking;\nreturn [{json:{agentName:clean(input.agentName),teamOnly:bool(input.teamOnly),workflowName:clean(input.workflowName),workflowId:clean(input.workflowId),executionId,executionIds,startDate,endDate,statusCsv:statuses.join(','),sourceChannel:clean(input.sourceChannel),promptVersion:clean(input.promptVersion),workflowVersionId:clean(input.workflowVersionId),textQuery:clean(input.textQuery),sortBy,sortDirection,minDurationMs,maxDurationMs,minTokens,maxTokens,toolName,includeMetrics,needsMetricRanking,limit,candidateLimit,offset}}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6432,
+        -624
+      ],
+      "name": "Validate Search Parameters"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel v2"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "name",
+              "condition": "isNotEmpty"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        6656,
+        -624
+      ],
+      "name": "Get Team Members"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Validate Search Parameters').first().json;\nconst rows = $input.all().map(i=>i.json??{}).filter(r=>String(r.name??'').trim());\nconst teamMembers=rows.map(r=>({name:String(r.name??'').trim(),workflowId:String(r.workflowId??'').trim(),email:String(r.email??'').trim()}));\nconst teamWorkflowIds=teamMembers.map(m=>m.workflowId).filter(Boolean);\nconst agentNameByWorkflowId={}; for(const m of teamMembers) if(m.workflowId) agentNameByWorkflowId[m.workflowId]=m.name;\nlet resolvedWorkflowId=p.workflowId, resolvedAgentName='';\nif(p.agentName){ const matches=teamMembers.filter(m=>m.name.toLowerCase()===p.agentName.toLowerCase()); if(matches.length!==1) throw new Error(`No unique AI-Workforce team member found with name \"${p.agentName}\".`); const member=matches[0]; if(!member.workflowId) throw new Error(`Team member \"${member.name}\" has no workflowId.`); if(resolvedWorkflowId&&resolvedWorkflowId!==member.workflowId) throw new Error(`agentName \"${member.name}\" resolves to workflowId \"${member.workflowId}\", but workflowId \"${resolvedWorkflowId}\" was supplied.`); resolvedWorkflowId=member.workflowId; resolvedAgentName=member.name;}\nreturn [{json:{...p,workflowId:resolvedWorkflowId,resolvedAgentName,teamWorkflowIds,teamWorkflowIdsCsv:teamWorkflowIds.join(','),agentNameByWorkflowId}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6880,
+        -624
+      ],
+      "name": "Prepare Team Context"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6dc7d026-b97e-49ae-932c-adab7ddc49c8",
+              "leftValue": "={{ $json.workflowName }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        7104,
+        -624
+      ],
+      "name": "If Workflow Name Lookup"
+    },
+    {
+      "parameters": {
+        "url": "{{CONFIG:n8n API Base URL}}/workflows",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "250"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        7328,
+        -688
+      ],
+      "name": "List Workflows",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "notes": "READ ONLY. Used only when workflowName must be resolved.",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx=$('Prepare Team Context').first().json;\nif(!ctx.workflowName) return [{json:{...ctx,resolvedWorkflowName:'',workflowNameById:{}}}];\nconst pages=$input.all().map(i=>i.json??{}); const workflows=[]; for(const page of pages){ if(Array.isArray(page.data)) workflows.push(...page.data); else if(page&&page.id) workflows.push(page);}\nconst workflowNameById={}; for(const w of workflows){const id=String(w?.id??'').trim(); if(id) workflowNameById[id]=String(w?.name??'').trim();}\nconst q=ctx.workflowName.toLowerCase(); const exact=workflows.filter(w=>String(w?.name??'').trim().toLowerCase()===q); const contains=workflows.filter(w=>String(w?.name??'').toLowerCase().includes(q)); const matches=exact.length?exact:contains;\nif(matches.length===0) throw new Error(`No workflow found matching \"${ctx.workflowName}\".`); if(matches.length>1){const names=matches.slice(0,8).map(w=>`${w.name} (${w.id})`).join(', '); throw new Error(`Workflow name \"${ctx.workflowName}\" is ambiguous. Matches: ${names}`);}\nconst found=matches[0], foundId=String(found.id); if(ctx.workflowId&&ctx.workflowId!==foundId) throw new Error(`workflowName \"${ctx.workflowName}\" resolves to \"${foundId}\", but workflowId \"${ctx.workflowId}\" was supplied.`);\nreturn [{json:{...ctx,workflowId:foundId,resolvedWorkflowName:String(found.name??''),workflowNameById}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7552,
+        -624
+      ],
+      "name": "Resolve Search Context"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "18a67813-8025-4e3d-a923-2801bb645341",
+              "leftValue": "={{ $json.executionId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        7776,
+        -624
+      ],
+      "name": "If Execution ID"
+    },
+    {
+      "parameters": {
+        "url": "={{ '{{CONFIG:n8n API Base URL}}/executions/' + $json.executionId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "includeData",
+              "value": "={{ $json.includeMetrics ? 'true' : 'false' }}"
+            },
+            {
+              "name": "ignoreDataSizeLimit",
+              "value": "={{ $json.includeMetrics ? 'true' : 'false' }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        9120,
+        -960
+      ],
+      "name": "Read Execution",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const priceResponse = $('Resolve Model Prices').isExecuted ? $('Resolve Model Prices').first().json : {};\nconst priceMeta = priceResponse.pricingMeta ?? {type:'estimated', warnings:priceResponse.error ? ['Zentraler Preis-Workflow fehlgeschlagen.'] : [], missingModels:[], historicalPricing:false};\nconst USD_TO_EUR = Number.isFinite(priceMeta.usdToEurRate) ? priceMeta.usdToEurRate : null;\nconst FX_AS_OF = priceMeta.fxAsOf ?? null;\nconst PRICING_AS_OF = priceMeta.pricingAsOf ?? null;\nconst MODEL_PRICING = priceResponse.modelPricing ?? {};\nconst EMBEDDING_PRICING = priceResponse.embeddingPricing ?? {};\nfunction canonicalModelName(model) {\n  const m = String(model ?? '').trim().toLowerCase();\n  if (!m) return null;\n  return priceResponse.modelResolution?.[m] ?? m;\n}\n\nfunction parseMaybeFlatted(value) {\n  if (typeof value !== 'string') return value;\n  let parsed;\n  try { parsed = JSON.parse(value); } catch { return value; }\n  if (!Array.isArray(parsed) || parsed.length === 0) return parsed;\n  const looksFlatted = parsed.length > 1 && parsed[0] !== null && typeof parsed[0] === 'object';\n  if (!looksFlatted) return parsed;\n  const cache = new Map();\n  const reviveValue = (val) => {\n    if (typeof val === 'string' && /^\\d+$/.test(val) && Number(val) >= 0 && Number(val) < parsed.length) {\n      return reviveIndex(Number(val));\n    }\n    if (Array.isArray(val)) return val.map(reviveValue);\n    if (val && typeof val === 'object') {\n      const out = {};\n      for (const [key, child] of Object.entries(val)) out[key] = reviveValue(child);\n      return out;\n    }\n    return val;\n  };\n  const reviveIndex = (index) => {\n    if (cache.has(index)) return cache.get(index);\n    const raw = parsed[index];\n    if (raw === null || typeof raw !== 'object') {\n      cache.set(index, raw);\n      return raw;\n    }\n    const out = Array.isArray(raw) ? [] : {};\n    cache.set(index, out);\n    for (const [key, val] of Object.entries(raw)) out[key] = reviveValue(val);\n    return out;\n  };\n  try { return reviveIndex(0); } catch { return parsed; }\n}\n\nconst num = (v) => {\n  const n = Number(v);\n  return Number.isFinite(n) ? n : 0;\n};\nconst numOrNull = (v) => {\n  if (v === undefined || v === null || v === '') return null;\n  const n = Number(v);\n  return Number.isFinite(n) ? n : null;\n};\nconst firstDefined = (...values) => values.find(v => v !== undefined && v !== null);\n\n// Normalisierte Write-Felder sind disjunkt: cacheWriteTokens = 30m, cacheWrite12hTokens = 12h.\n// Provider-Gesamtsumme bleibt separat; fehlende TTL-Aufteilung wird nicht erfunden.\nfunction normalizeCacheUsage(obj, input) {\n  const details = obj.input_tokens_details ?? obj.prompt_tokens_details ?? {};\n  const ttl = details.cache_write_tokens_details ?? {};\n  const read = firstDefined(obj.cachedTokens, obj.cached_tokens, details.cached_tokens,\n    obj.input_token_details?.cache_read, obj.input_token_details?.cached_tokens,\n    obj.inputTokenDetails?.cacheRead, obj.inputTokenDetails?.cachedTokens);\n  const totalRaw = firstDefined(obj.cacheWriteTotalTokens, details.cache_write_tokens,\n    obj.cache_write_tokens, obj.input_token_details?.cache_write, obj.inputTokenDetails?.cacheWrite);\n  const shortRaw = firstDefined(ttl.ttl_30m_tokens, obj.cacheWrite30mTokens, obj.cache_write_30m_tokens,\n    obj.input_cache_write_tokens, obj.cacheWriteTokens);\n  const longRaw = firstDefined(ttl.ttl_12h_tokens, obj.cacheWrite12hTokens, obj.cache_write_12h_tokens,\n    details.cache_write_12h_tokens, obj.input_cache_write_12h_tokens,\n    obj.input_token_details?.cache_write_12h, obj.inputTokenDetails?.cacheWrite12h);\n  const uncachedRaw = firstDefined(obj.uncachedTokens, obj.uncached_tokens, obj.input_uncached_tokens);\n  const count = v => v === undefined || v === null || v === '' ? null :\n    (Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : null);\n  let invalid = [read,totalRaw,shortRaw,longRaw,uncachedRaw].some(v => v !== undefined && v !== null && count(v) === null);\n  const cached = count(read);\n  let total = count(totalRaw), short = count(shortRaw), long = count(longRaw), uncached = count(uncachedRaw);\n  if (total !== null) {\n    if (short === null && long !== null) short = total - long;\n    if (long === null && short !== null) long = total - short;\n    if (total === 0 && short === null && long === null) short = long = 0;\n  } else if (short !== null && long !== null) total = short + long;\n  if ([cached,total,short,long,uncached].some(v => v !== null && (v < 0 || v > input))) invalid = true;\n  if (total !== null && short !== null && long !== null && short + long !== total) invalid = true;\n  if (cached !== null && total !== null) {\n    const ordinary = input - cached - total;\n    if (ordinary < 0 || (uncached !== null && uncached !== ordinary)) invalid = true;\n    if (uncached === null && ordinary >= 0) uncached = ordinary;\n  }\n  const splitKnown = !invalid && short !== null && long !== null;\n  return {cachedTokens:cached, cacheWriteTokens:short, cacheWrite12hTokens:long,\n    cacheWriteTotalTokens:total, uncachedTokens:uncached,\n    cacheReadKnown:!invalid && cached !== null, cacheWriteKnown:splitKnown,\n    cacheWriteSplitKnown:splitKnown, cacheUsageValid:!invalid};\n}\n\n// Reine Tarifrechnung; Messqualität und Attribution werden vom Aufrufer geprüft.\nfunction cacheCostParts(usage, rate) {\n  const finite = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;\n  const fail = reason => ({exact:false,usd:null,reason});\n  if (usage.cacheUsageValid === false) return fail('invalid_cache_usage');\n  const input = usage.inputTokens, output = usage.outputTokens;\n  if (![input,output].every(finite)) return fail('invalid_tokens');\n  const cached = usage.cachedTokens, short = usage.cacheWriteTokens, long = usage.cacheWrite12hTokens;\n  if (!finite(cached)) return fail('missing_cache_reads');\n  const shortRate = rate.cacheWrite30m ?? rate.cacheWrite;\n  const longRate = rate.cacheWrite12h;\n  let shortCount = short, longCount = long;\n  // Modelle ohne separaten Write-Tarif behalten die bestehende Input-Bepreisung.\n  if (shortRate == null && longRate == null && short == null && long == null && usage.cacheWriteTotalTokens == null) {\n    shortCount = longCount = 0;\n  }\n  if (![shortCount,longCount].every(finite)) return fail('missing_write_lifetime_split');\n  const ordinary = input - cached - shortCount - longCount;\n  if (ordinary < 0) return fail('inconsistent_cache_total');\n  if (usage.uncachedTokens != null && usage.uncachedTokens !== ordinary) return fail('inconsistent_uncached');\n  if (usage.cacheWriteTotalTokens != null && usage.cacheWriteTotalTokens !== shortCount + longCount) return fail('inconsistent_write_total');\n  if (!finite(rate.input) || !finite(rate.output) || (cached > 0 && !finite(rate.cached)) ||\n      (shortCount > 0 && !finite(shortRate)) || (longCount > 0 && !finite(longRate))) return fail('missing_component_price');\n  const usd = (ordinary * rate.input + cached * (rate.cached ?? 0) +\n    shortCount * (shortRate ?? 0) + longCount * (longRate ?? 0) + output * rate.output) / 1_000_000;\n  return {exact:true,usd,ordinary};\n}\n\nfunction usageCandidate(obj, sourcePath = '') {\n  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;\n\n  const input = num(obj.promptTokens) || num(obj.inputTokens) || num(obj.prompt_tokens) || num(obj.input_tokens);\n  const output = num(obj.completionTokens) || num(obj.outputTokens) || num(obj.completion_tokens) || num(obj.output_tokens);\n  let total = num(obj.totalTokens) || num(obj.total_tokens);\n  if (!total && (input || output)) total = input + output;\n\n  const hasUsageKeys = [\n    'promptTokens','inputTokens','prompt_tokens','input_tokens',\n    'completionTokens','outputTokens','completion_tokens','output_tokens',\n    'totalTokens','total_tokens'\n  ].some(k => Object.prototype.hasOwnProperty.call(obj, k));\n  if (!hasUsageKeys || total <= 0) return null;\n\n  const normalizedPath = String(sourcePath ?? '').toLowerCase();\n  if (!/(?:^|\\.)(?:tokenusage|token_usage|usage_metadata|usagemetadata|usage|tokenusageestimate|token_usage_estimate|estimatedtokenusage)$/.test(normalizedPath)) return null;\n  const isEstimate =\n    normalizedPath.includes('tokenusageestimate') ||\n    normalizedPath.includes('token_usage_estimate') || normalizedPath.includes('estimatedtokenusage');\n\n  const cache = normalizeCacheUsage(obj, input);\n  const reasoning = num(obj.reasoningTokens) || num(obj.reasoning_tokens) ||\n    num(obj.completion_tokens_details?.reasoning_tokens) || num(obj.output_token_details?.reasoning);\n  return {inputTokens:input,outputTokens:output,totalTokens:total,reasoningTokens:reasoning,\n    ...cache,usageSource:isEstimate ? 'n8n_estimate' : 'provider_usage',\n    tokenCountQuality:isEstimate ? 'estimate' : 'exact',usageSourcePath:sourcePath || null};\n}\n\nfunction collectUsage(root) {\n  const found = [];\n  const seen = new Set();\n\n  function visit(value, depth = 0, path = '') {\n    if (depth > 20 || value === null || value === undefined || typeof value !== 'object' || seen.has(value)) return;\n    seen.add(value);\n\n    const candidate = usageCandidate(value, path);\n    if (candidate) found.push(candidate);\n\n    if (Array.isArray(value)) {\n      value.forEach((child, index) => visit(child, depth + 1, `${path}[${index}]`));\n    } else {\n      for (const [key, child] of Object.entries(value)) {\n        visit(child, depth + 1, path ? `${path}.${key}` : key);\n      }\n    }\n  }\n\n  visit(root);\n  return found;\n}\n\nfunction readPath(obj, path) {\n  if (!obj || typeof obj !== 'object' || !path) return null;\n  const normalized = String(path)\n    .replace(/\\[['\"]([^'\"]+)['\"]\\]/g, '.$1')\n    .replace(/^\\./, '');\n  const parts = normalized.split('.').filter(Boolean);\n  let cur = obj;\n  for (const part of parts) {\n    if (cur === null || cur === undefined || typeof cur !== 'object' || !Object.prototype.hasOwnProperty.call(cur, part)) {\n      return null;\n    }\n    cur = cur[part];\n  }\n  return cur;\n}\n\nfunction firstRunJson(runs, nodeName) {\n  const nodeRuns = runs?.[nodeName];\n  if (!Array.isArray(nodeRuns)) return null;\n\n  for (const run of nodeRuns) {\n    const main = run?.data?.main;\n    if (!Array.isArray(main)) continue;\n\n    for (const branch of main) {\n      if (!Array.isArray(branch)) continue;\n      for (const item of branch) {\n        if (item?.json && typeof item.json === 'object') return item.json;\n      }\n    }\n  }\n  return null;\n}\n\nfunction staticNodeValue(nodeDefs, nodeName, path) {\n  const def = nodeDefs instanceof Map\n    ? nodeDefs.get(nodeName)\n    : Array.isArray(nodeDefs)\n      ? nodeDefs.find(x => x?.name === nodeName)\n      : null;\n  if (!def || !path) return null;\n\n  const parts = String(path).split('.').filter(Boolean);\n  const first = parts[0];\n  const assignments = def?.parameters?.assignments?.assignments;\n  if (!Array.isArray(assignments)) return null;\n\n  const match = assignments.find(x => String(x?.name ?? '') === first);\n  if (!match) return null;\n\n  if (parts.length === 1) return match.value;\n  return readPath(match.value, parts.slice(1).join('.'));\n}\n\nfunction resolveModelReference(raw, runs, nodeDefs) {\n  const value = String(raw ?? '').trim();\n  if (!value) return null;\n\n  // Static model IDs remain untouched.\n  if (!value.startsWith('=')) return value;\n\n  // Only resolve simple read-only n8n references. Never eval arbitrary expressions.\n  const dollarRef = value.match(\n    /^\\s*=\\{\\{\\s*\\$\\(\\s*(['\"])(.*?)\\1\\s*\\)\\.(?:first\\(\\)|item)\\.json(?:\\.([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)|\\[['\"]([^'\"]+)['\"]\\])\\s*\\}\\}\\s*$/\n  );\n  if (dollarRef) {\n    const nodeName = dollarRef[2];\n    const path = dollarRef[3] ?? dollarRef[4];\n\n    const runtimeValue = readPath(firstRunJson(runs, nodeName), path);\n    if (typeof runtimeValue === 'string' && runtimeValue.trim()) return runtimeValue.trim();\n\n    const staticValue = staticNodeValue(nodeDefs, nodeName, path);\n    if (typeof staticValue === 'string' && staticValue.trim()) return staticValue.trim();\n\n    return null;\n  }\n\n  const nodeRef = value.match(\n    /^\\s*=\\{\\{\\s*\\$node\\[['\"]([^'\"]+)['\"]\\]\\.json(?:\\.([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)|\\[['\"]([^'\"]+)['\"]\\])\\s*\\}\\}\\s*$/\n  );\n  if (nodeRef) {\n    const nodeName = nodeRef[1];\n    const path = nodeRef[2] ?? nodeRef[3];\n\n    const runtimeValue = readPath(firstRunJson(runs, nodeName), path);\n    if (typeof runtimeValue === 'string' && runtimeValue.trim()) return runtimeValue.trim();\n\n    const staticValue = staticNodeValue(nodeDefs, nodeName, path);\n    if (typeof staticValue === 'string' && staticValue.trim()) return staticValue.trim();\n\n    return null;\n  }\n\n  // Complex expressions are intentionally not guessed.\n  return null;\n}\n\nfunction getNodeModel(def, runs, nodeDefs) {\n  const raw =\n    def?.parameters?.model?.value ??\n    def?.parameters?.modelId?.value ??\n    def?.parameters?.model ??\n    def?.parameters?.modelId ??\n    def?.parameters?.modelName ??\n    null;\n\n  const resolved = resolveModelReference(raw, runs, nodeDefs);\n  if (resolved) return resolved;\n\n  const t = String(def?.type ?? '').toLowerCase();\n  if (t.includes('embeddingsopenai')) return 'text-embedding-3-small';\n  return null;\n}\n\nfunction classifyBillableNode(def) {\n  const t = String(def?.type ?? '').toLowerCase();\n  if (t.includes('embeddingsopenai')) return { kind:'embedding', billable:true };\n  if (t.includes('lmchatgooglegemini')) return { kind:'llm', billable:true };\n  if (t.includes('lmchatopenai') || t.endsWith('.openai') || t.includes('languagemodelopenai')) return { kind:'llm', billable:true };\n  return { kind:null, billable:false };\n}\n\nfunction getTextRate(rawModel, inputTokens) {\n  const model = canonicalModelName(rawModel);\n  const pricing = MODEL_PRICING[model];\n  if (!pricing) return { supported:false, model, rate:null, longContext:null };\n\n  const longContext =\n    pricing.threshold !== null &&\n    pricing.threshold !== undefined &&\n    inputTokens > Number(pricing.threshold);\n\n  const rate = longContext && pricing.long ? pricing.long : pricing.short;\n  if (!rate || !Number.isFinite(Number(rate.input)) || !Number.isFinite(Number(rate.output))) {\n    return { supported:false, model, rate:null, longContext };\n  }\n  return { supported:true, model, rate, longContext };\n}\n\nfunction assessTextCost(usage, rawModel) {\n  const inputTokens = Math.max(0, num(usage?.inputTokens));\n  const outputTokens = Math.max(0, num(usage?.outputTokens));\n  const resolved = getTextRate(rawModel, inputTokens);\n\n  if (!resolved.supported) {\n    return {\n      supported:false, model:resolved.model, longContext:resolved.longContext,\n      exact:false, exactUsd:null, exactEur:null,\n      rangeUsd:null, rangeEur:null, rangeQuality:'unavailable',\n      safeMinimumUsd:null, safeMinimumEur:null, sortUsd:null, sortEur:null\n    };\n  }\n\n  const { model, rate, longContext } = resolved;\n  const inputRate = Number(rate.input);\n  const outputRate = Number(rate.output);\n  const cachedRate = numOrNull(rate.cached);\n  const cacheWriteRate = numOrNull(rate.cacheWrite);\n\n  const tokenExact = usage.tokenCountQuality === 'exact';\n  const parts = cacheCostParts(usage, rate);\n  if (tokenExact && parts.exact) {\n    const usd = parts.usd, eur = USD_TO_EUR === null ? null : usd * USD_TO_EUR;\n    return {supported:true,model,longContext,exact:true,exactUsd:usd,exactEur:eur,\n      rangeUsd:{min:usd,max:usd},rangeEur:eur === null ? null : {min:eur,max:eur},\n      rangeQuality:'exact',safeMinimumUsd:usd,safeMinimumEur:eur,sortUsd:usd,sortEur:eur};\n  }\n\n  const possibleInputRates = [inputRate];\n  if (cachedRate !== null) possibleInputRates.push(cachedRate);\n  if (cacheWriteRate !== null) possibleInputRates.push(cacheWriteRate);\n\n  if (numOrNull(rate.cacheWrite12h) !== null) possibleInputRates.push(rate.cacheWrite12h);\n  const minRate = Math.min(...possibleInputRates);\n  const maxRate = Math.max(...possibleInputRates);\n  const minUsd =\n    (inputTokens / 1_000_000) * minRate +\n    (outputTokens / 1_000_000) * outputRate;\n  const maxUsd =\n    (inputTokens / 1_000_000) * maxRate +\n    (outputTokens / 1_000_000) * outputRate;\n\n  const rangeQuality = tokenExact ? 'qualified_tokens' : 'n8n_estimate_based';\n\n  return {\n    supported:true, model, longContext,\n    exact:false, exactUsd:null, exactEur:null,\n    rangeUsd:{min:minUsd,max:maxUsd},\n    rangeEur:USD_TO_EUR === null ? null : {min:minUsd*USD_TO_EUR,max:maxUsd*USD_TO_EUR},\n    rangeQuality,\n    // A mathematically safe lower bound is only exposed when the token quantity itself is exact.\n    safeMinimumUsd:tokenExact ? minUsd : null,\n    safeMinimumEur:tokenExact && USD_TO_EUR !== null ? minUsd * USD_TO_EUR : null,\n    // Search ranking uses the upper end as a discovery proxy, never as \"actual cost\".\n    sortUsd:maxUsd,\n    sortEur:USD_TO_EUR === null ? null : maxUsd * USD_TO_EUR\n  };\n}\n\nfunction assessEmbeddingCost(usage, rawModel) {\n  const model = canonicalModelName(rawModel);\n  const rate = EMBEDDING_PRICING[model];\n  if (rate === undefined || rate === null) {\n    return {\n      supported:false, model, exact:false,\n      exactUsd:null, exactEur:null,\n      rangeUsd:null, rangeEur:null, rangeQuality:'unavailable',\n      safeMinimumUsd:null, safeMinimumEur:null, sortUsd:null, sortEur:null\n    };\n  }\n\n  const inputTokens = Math.max(0, num(usage?.inputTokens || usage?.totalTokens));\n  const usd = (inputTokens / 1_000_000) * Number(rate);\n  const tokenExact = usage.tokenCountQuality === 'exact';\n\n  return {\n    supported:true, model, longContext:false,\n    exact:tokenExact,\n    exactUsd:tokenExact ? usd : null,\n    exactEur:tokenExact && USD_TO_EUR !== null ? usd * USD_TO_EUR : null,\n    rangeUsd:{min:usd,max:usd},\n    rangeEur:USD_TO_EUR === null ? null : {min:usd*USD_TO_EUR,max:usd*USD_TO_EUR},\n    rangeQuality:tokenExact ? 'exact' : 'n8n_estimate_based',\n    safeMinimumUsd:tokenExact ? usd : null,\n    safeMinimumEur:tokenExact && USD_TO_EUR !== null ? usd * USD_TO_EUR : null,\n    sortUsd:usd,\n    sortEur:USD_TO_EUR === null ? null : usd * USD_TO_EUR\n  };\n}\n\nfunction estimateExecutionPointCost(usageEntries) {\n  const rows = Array.isArray(usageEntries) ? usageEntries : [];\n  if (!rows.length) {\n    return {\n      available:false, method:'context_high_watermark',\n      usd:null, eur:null, quality:'unavailable',\n      estimatedCacheReadTokens:null, estimatedCacheWriteTokens:null, estimatedUncachedTokens:null\n    };\n  }\n\n  let usd = 0;\n  let estimatedCacheReadTokens = 0;\n  let estimatedCacheWriteTokens = 0;\n  let estimatedUncachedTokens = 0;\n  const qualities = new Set();\n  const groups = new Map();\n\n  for (const row of rows) {\n    if (row.costSupported !== true) {\n      return {\n        available:false, method:'context_high_watermark',\n        usd:null, eur:null, quality:'unavailable',\n        estimatedCacheReadTokens:null, estimatedCacheWriteTokens:null, estimatedUncachedTokens:null\n      };\n    }\n\n    if (row.kind === 'embedding') {\n      const point = numOrNull(row.costSortUsd);\n      if (point === null) {\n        return {\n          available:false, method:'context_high_watermark',\n          usd:null, eur:null, quality:'unavailable',\n          estimatedCacheReadTokens:null, estimatedCacheWriteTokens:null, estimatedUncachedTokens:null\n        };\n      }\n      usd += point;\n      qualities.add(row.tokenCountQuality === 'exact' ? 'provider_exact' : 'n8n_estimate');\n      continue;\n    }\n\n    if (row.costExact === true && Number.isFinite(Number(row.estimatedCostUsd))) {\n      usd += Number(row.estimatedCostUsd);\n      const input = Math.max(0, num(row.inputTokens));\n      const cached = row.cacheReadKnown ? Math.max(0, num(row.cachedTokens)) : 0;\n      const writes = row.cacheWriteKnown\n        ? Math.max(0, num(row.cacheWriteTokens)) + Math.max(0, num(row.cacheWrite12hTokens))\n        : 0;\n      estimatedCacheReadTokens += cached;\n      estimatedCacheWriteTokens += writes;\n      estimatedUncachedTokens += Math.max(0, input - cached - writes);\n      continue;\n    }\n\n    const key = `${String(row.nodeName ?? '')}|${String(row.model ?? '')}`;\n    if (!groups.has(key)) groups.set(key, []);\n    groups.get(key).push(row);\n  }\n\n  for (const group of groups.values()) {\n    const anchor = group.reduce((best, row) =>\n      !best || num(row.inputTokens) > num(best.inputTokens) ? row : best\n    , null);\n\n    for (const row of group) {\n      const input = Math.max(0, num(row.inputTokens));\n      const output = Math.max(0, num(row.outputTokens));\n      const resolved = getTextRate(row.rawModel ?? row.model, input);\n      if (!resolved.supported) {\n        return {\n          available:false, method:'context_high_watermark',\n          usd:null, eur:null, quality:'unavailable',\n          estimatedCacheReadTokens:null, estimatedCacheWriteTokens:null, estimatedUncachedTokens:null\n        };\n      }\n\n      const rate = resolved.rate;\n      const isAnchor = row === anchor;\n      const estimatedInputRate = isAnchor\n        ? ((rate.cacheWrite != null && Number.isFinite(Number(rate.cacheWrite))) ? Number(rate.cacheWrite) : Number(rate.input))\n        : ((rate.cached != null && Number.isFinite(Number(rate.cached))) ? Number(rate.cached) : Number(rate.input));\n\n      usd +=\n        (input / 1_000_000) * estimatedInputRate +\n        (output / 1_000_000) * Number(rate.output);\n\n      if (isAnchor) estimatedCacheWriteTokens += input;\n      else estimatedCacheReadTokens += input;\n\n      qualities.add(row.tokenCountQuality === 'exact' ? 'provider_exact' : 'n8n_estimate');\n    }\n  }\n\n  const quality =\n    qualities.size === 1 && qualities.has('provider_exact')\n      ? 'provider_exact_tokens_cache_estimated'\n      : qualities.size === 1 && qualities.has('n8n_estimate')\n        ? 'n8n_tokens_and_cache_estimated'\n        : qualities.size\n          ? 'mixed_tokens_cache_estimated'\n          : 'exact';\n\n  return {\n    available:true,\n    method:'context_high_watermark',\n    usd,\n    eur:USD_TO_EUR === null ? null : usd * USD_TO_EUR,\n    quality,\n    estimatedCacheReadTokens,\n    estimatedCacheWriteTokens,\n    estimatedUncachedTokens\n  };\n}\nfunction extractExecutionMetrics(execution) {\n  const parsedData = parseMaybeFlatted(execution?.data ?? {});\n  const runData = parsedData?.resultData?.runData ?? execution?.data?.resultData?.runData ?? {};\n  const workflowData = execution?.workflowData ?? parsedData?.workflowData ?? {};\n  const nodeDefs = new Map((Array.isArray(workflowData?.nodes) ? workflowData.nodes : []).map(n => [String(n?.name ?? ''), n]));\n\n  const configuredModels = [];\n  for (const def of nodeDefs.values()) {\n    const cls = classifyBillableNode(def);\n    if (!cls.billable) continue;\n    const raw = getNodeModel(def, runData, nodeDefs);\n    if (raw && !configuredModels.includes(raw)) configuredModels.push(raw);\n  }\n\n  const usageEntries = [];\n  const executedBillableComponents = [];\n  const unmeteredBillableComponents = [];\n  const executedToolNodes = [];\n\n  if (runData && typeof runData === 'object') {\n    for (const [nodeName, runsValue] of Object.entries(runData)) {\n      const def = nodeDefs.get(nodeName) ?? {};\n      const cls = classifyBillableNode(def);\n      const nodeType = String(def?.type ?? '').toLowerCase();\n      const runs = Array.isArray(runsValue) ? runsValue : [runsValue];\n\n      if (nodeType.includes('toolworkflow') || nodeType.includes('httprequesttool') || nodeType.includes('mcpclienttool') || nodeType.endsWith('tool') || nodeType.includes('emailsendtool') || nodeType.includes('whatsapptool')) {\n        executedToolNodes.push(nodeName);\n      }\n\n      if (!cls.billable) continue;\n\n      runs.forEach((run, runIndex) => {\n        const rawModel = getNodeModel(def, runData, nodeDefs);\n        const usages = collectUsage(run);\n        const best = usages.length ? usages.sort((a,b) => Number(b.tokenCountQuality === 'exact') - Number(a.tokenCountQuality === 'exact') || Number(b.cacheReadKnown && b.cacheWriteKnown) - Number(a.cacheReadKnown && a.cacheWriteKnown) || b.totalTokens-a.totalTokens)[0] : null;\n        executedBillableComponents.push({ nodeName, runIndex, kind:cls.kind, model:rawModel ? canonicalModelName(rawModel) : null, metered:Boolean(best) });\n\n        if (!best) {\n          unmeteredBillableComponents.push({ nodeName, runIndex, kind:cls.kind, model:rawModel ? canonicalModelName(rawModel) : null, reason:'usage_metadata_missing' });\n          return;\n        }\n\n        const cost = cls.kind === 'embedding'\n          ? assessEmbeddingCost(best, rawModel)\n          : assessTextCost(best, rawModel);\n\n        usageEntries.push({\n          nodeName, runIndex, kind:cls.kind,\n          model:cost.model,\n          rawModel:rawModel || null,\n          ...best,\n          costSupported:cost.supported,\n          longContext:cost.longContext ?? false,\n          costExact:cost.exact === true,\n          costQuality:cost.exact === true ? 'exact' : cost.rangeQuality,\n          estimatedCostUsd:cost.exactUsd,\n          estimatedCostEur:cost.exactEur,\n          estimatedCostRangeUsd:cost.rangeUsd,\n          estimatedCostRangeEur:cost.rangeEur,\n          safeMinimumCostUsd:cost.safeMinimumUsd,\n          safeMinimumCostEur:cost.safeMinimumEur,\n          costSortUsd:cost.sortUsd,\n          costSortEur:cost.sortEur\n        });\n      });\n    }\n  }\n\n  const llmEntries = usageEntries.filter(x => x.kind === 'llm');\n  const allTokenEntriesExact =\n    usageEntries.length > 0 &&\n    usageEntries.every(x => x.tokenCountQuality === 'exact');\n  const allTokenEntriesEstimated =\n    usageEntries.length > 0 &&\n    usageEntries.every(x => x.tokenCountQuality === 'estimate');\n\n  const cachedComplete =\n    llmEntries.length > 0 &&\n    llmEntries.every(x => x.cacheReadKnown === true);\n  const cacheWriteComplete =\n    llmEntries.length > 0 &&\n    llmEntries.every(x => x.cacheWriteKnown === true);\n  const uncachedComplete =\n    llmEntries.length > 0 &&\n    llmEntries.every(x => x.uncachedTokens !== null);\n\n  const tokenUsage = {\n    inputTokens: usageEntries.reduce((s,u) => s + num(u.inputTokens), 0),\n    outputTokens: usageEntries.reduce((s,u) => s + num(u.outputTokens), 0),\n    totalTokens: usageEntries.reduce((s,u) => s + num(u.totalTokens), 0),\n    reasoningTokens: usageEntries.reduce((s,u) => s + num(u.reasoningTokens), 0),\n    cachedTokens: cachedComplete\n      ? llmEntries.reduce((s,u) => s + num(u.cachedTokens), 0)\n      : null,\n    cacheWriteTokens: cacheWriteComplete\n      ? llmEntries.reduce((s,u) => s + num(u.cacheWriteTokens), 0)\n      : null,\n    cacheWrite12hTokens:\n      cacheWriteComplete && llmEntries.every(x => x.cacheWrite12hTokens !== null)\n        ? llmEntries.reduce((s,u) => s + num(u.cacheWrite12hTokens), 0)\n        : null,\n    uncachedTokens: uncachedComplete\n      ? llmEntries.reduce((s,u) => s + num(u.uncachedTokens), 0)\n      : null,\n    usageQuality:\n      allTokenEntriesExact ? 'provider_exact' :\n      allTokenEntriesEstimated ? 'n8n_estimate' :\n      usageEntries.length ? 'mixed' : 'unavailable',\n    cacheTelemetryStatus:\n      llmEntries.length === 0 ? 'not_applicable' :\n      allTokenEntriesExact && cachedComplete && cacheWriteComplete ? 'exact_per_call' : 'unavailable'\n  };\n\n  const executedModels = [...new Set(usageEntries.map(x => x.model).filter(Boolean))];\n  const unsupportedModels = [...new Set(usageEntries.filter(x => !x.costSupported).map(x => x.model || 'unknown'))];\n\n  const pricingCoverageComplete =\n    usageEntries.every(x => x.costSupported === true);\n  const usageCoverageComplete =\n    unmeteredBillableComponents.length === 0;\n  const exactCostCoverageComplete =\n    usageCoverageComplete &&\n    pricingCoverageComplete &&\n    usageEntries.every(x => x.costExact === true);\n\n  const noBillableComponents = executedBillableComponents.length === 0;\n\n  const exactCostEntries = usageEntries.filter(x => x.costExact === true);\n  const knownCostUsd = exactCostEntries.length\n    ? exactCostEntries.reduce((s,x) => s + num(x.estimatedCostUsd), 0)\n    : null;\n  const knownCostEur = exactCostEntries.length && USD_TO_EUR !== null\n    ? exactCostEntries.reduce((s,x) => s + num(x.estimatedCostEur), 0)\n    : null;\n\n  const safeMinimumAvailable =\n    noBillableComponents ||\n    (\n      usageCoverageComplete &&\n      pricingCoverageComplete &&\n      usageEntries.every(x => x.safeMinimumCostUsd !== null)\n    );\n\n  const safeMinimumUsd = noBillableComponents\n    ? 0\n    : safeMinimumAvailable\n      ? usageEntries.reduce((s,x) => s + num(x.safeMinimumCostUsd), 0)\n      : null;\n  const safeMinimumEur =\n    safeMinimumUsd === null || USD_TO_EUR === null\n      ? null\n      : usageEntries.reduce((s,x) => s + num(x.safeMinimumCostEur), 0);\n\n  const rangeAvailable =\n    noBillableComponents ||\n    (\n      usageCoverageComplete &&\n      pricingCoverageComplete &&\n      usageEntries.every(x => x.estimatedCostRangeUsd !== null)\n    );\n\n  const rangeUsd = noBillableComponents\n    ? {min:0,max:0}\n    : rangeAvailable\n      ? {\n          min:usageEntries.reduce((s,x) => s + num(x.estimatedCostRangeUsd?.min), 0),\n          max:usageEntries.reduce((s,x) => s + num(x.estimatedCostRangeUsd?.max), 0)\n        }\n      : null;\n\n  const rangeEur =\n    rangeUsd === null || USD_TO_EUR === null\n      ? null\n      : {\n          min:usageEntries.reduce((s,x) => s + num(x.estimatedCostRangeEur?.min), 0),\n          max:usageEntries.reduce((s,x) => s + num(x.estimatedCostRangeEur?.max), 0)\n        };\n\n  const rangeQualities = new Set(usageEntries.map(x => x.costQuality).filter(Boolean));\n  const estimatedCostRangeQuality =\n    noBillableComponents ? 'exact' :\n    !rangeAvailable ? null :\n    rangeQualities.has('n8n_estimate_based') ? 'n8n_estimate_based' :\n    rangeQualities.size === 1 && rangeQualities.has('exact') ? 'exact' :\n    'qualified_tokens';\n\n  const exactTotalUsd = noBillableComponents\n    ? 0\n    : exactCostCoverageComplete\n      ? usageEntries.reduce((s,x) => s + num(x.estimatedCostUsd), 0)\n      : null;\n  const exactTotalEur =\n    exactTotalUsd === null || USD_TO_EUR === null\n      ? null\n      : noBillableComponents\n        ? 0\n        : usageEntries.reduce((s,x) => s + num(x.estimatedCostEur), 0);\n\n  const pointEstimateRaw =\n    !noBillableComponents &&\n    !exactCostCoverageComplete &&\n    usageCoverageComplete &&\n    pricingCoverageComplete\n      ? estimateExecutionPointCost(usageEntries)\n      : null;\n\n  const pointEstimatedCostUsd =\n    pointEstimateRaw?.available === true ? pointEstimateRaw.usd : null;\n  const pointEstimatedCostEur =\n    pointEstimateRaw?.available === true ? pointEstimateRaw.eur : null;\n\n  const bestAvailableCostUsd =\n    exactTotalUsd !== null ? exactTotalUsd : pointEstimatedCostUsd;\n  const bestAvailableCostEur =\n    exactTotalEur !== null ? exactTotalEur : pointEstimatedCostEur;\n  const bestAvailableCostQuality =\n    exactTotalUsd !== null\n      ? 'exact'\n      : pointEstimateRaw?.quality ?? 'unavailable';\n\n  const costSortUsd =\n    bestAvailableCostUsd !== null\n      ? bestAvailableCostUsd\n      : rangeUsd?.max ?? safeMinimumUsd ?? null;\n  const costSortEur =\n    bestAvailableCostEur !== null\n      ? bestAvailableCostEur\n      : rangeEur?.max ?? safeMinimumEur ?? null;\n\n  const costMeasurementQuality =\n    noBillableComponents ? 'exact' :\n    exactCostCoverageComplete ? 'exact' :\n    bestAvailableCostQuality === 'provider_exact_tokens_cache_estimated' ? 'provider_estimate' :\n    bestAvailableCostQuality === 'n8n_tokens_and_cache_estimated' ? 'n8n_estimate' :\n    bestAvailableCostQuality === 'mixed_tokens_cache_estimated' ? 'mixed_estimate' :\n    estimatedCostRangeQuality === 'qualified_tokens' ? 'qualified_range' :\n    estimatedCostRangeQuality === 'n8n_estimate_based' ? 'estimate_range' :\n    rangeAvailable ? 'mixed_range' :\n    'unavailable';\n\n  // Local n8n tokens do not prove the actual service tier. Keep Standard only as an explicit discovery scenario, not an actual cost or bound.\n  const tierUnknown=executedBillableComponents.some(x=>x.kind==='llm');\n  const confirmed=usageEntries.filter(x=>x.kind==='embedding'&&x.costExact===true);\n  const confirmedUsd=confirmed.length?confirmed.reduce((s,x)=>s+num(x.estimatedCostUsd),0):null;\n  const confirmedEur=confirmedUsd===null||USD_TO_EUR===null?null:confirmedUsd*USD_TO_EUR;\n  return {\n    costPolicyVersion:2,serviceTiers:[],serviceTierQuality:tierUnknown?'unknown':'not_applicable',\n    costSortQuality:tierUnknown?'standard_scenario_unknown_tier':costMeasurementQuality,\n    // Separater Standard-Szenariowert fuer die operative Anzeige, niemals Ist-Kosten oder Untergrenze.\n    standardScenarioCostUsd:tierUnknown&&pointEstimateRaw?.available===true&&pointEstimatedCostUsd!==null?Number(pointEstimatedCostUsd.toFixed(6)):null,\n    standardScenarioCostEur:tierUnknown&&pointEstimateRaw?.available===true&&pointEstimatedCostEur!==null?Number(pointEstimatedCostEur.toFixed(6)):null,\n    metricsAvailable:Boolean(runData && Object.keys(runData).length),\n    tokenUsage,\n    tokenUsageEntries:usageEntries.length,\n    tokenMeasurementQuality:tokenUsage.usageQuality,\n    cacheTelemetryStatus:tokenUsage.cacheTelemetryStatus,\n    toolCallCount:executedToolNodes.length,\n    toolNames:[...new Set(executedToolNodes)],\n    configuredModels,\n    executedModels,\n    models:executedModels,\n\n    knownCostUsd:tierUnknown?(confirmedUsd===null?null:Number(confirmedUsd.toFixed(6))):(knownCostUsd === null ? null : Number(knownCostUsd.toFixed(6))),\n    knownCostEur:tierUnknown?(confirmedEur===null?null:Number(confirmedEur.toFixed(6))):(knownCostEur === null ? null : Number(knownCostEur.toFixed(6))),\n    minimumEstimatedCostUsd:tierUnknown?(null):(safeMinimumUsd === null ? null : Number(safeMinimumUsd.toFixed(6))),\n    minimumEstimatedCostEur:tierUnknown?(null):(safeMinimumEur === null ? null : Number(safeMinimumEur.toFixed(6))),\n    estimatedCostUsd:tierUnknown?(null):(exactTotalUsd === null ? null : Number(exactTotalUsd.toFixed(6))),\n    estimatedCostEur:tierUnknown?(null):(exactTotalEur === null ? null : Number(exactTotalEur.toFixed(6))),\n    pointEstimatedCostUsd:tierUnknown?(null):(pointEstimatedCostUsd === null ? null : Number(pointEstimatedCostUsd.toFixed(6))),\n    pointEstimatedCostEur:tierUnknown?(null):(pointEstimatedCostEur === null ? null : Number(pointEstimatedCostEur.toFixed(6))),\n    pointEstimateQuality:tierUnknown?(null):(pointEstimateRaw?.quality ?? null),\n    pointEstimateMethod:tierUnknown?(null):(pointEstimateRaw?.available === true ? pointEstimateRaw.method : null),\n    // A useful cache indicator without manufacturing exact cached token counts.\n    estimatedCacheHitRate:llmEntries.length === 0 ? null :\n      (cachedComplete && tokenUsage.inputTokens > 0\n        ? Number((tokenUsage.cachedTokens / llmEntries.reduce((sum,x)=>sum+num(x.inputTokens),0)).toFixed(4))\n        : pointEstimateRaw?.available === true && llmEntries.reduce((sum,x)=>sum+num(x.inputTokens),0)>0\n          ? Number((pointEstimateRaw.estimatedCacheReadTokens / llmEntries.reduce((sum,x)=>sum+num(x.inputTokens),0)).toFixed(4))\n          : null),\n    bestAvailableCostUsd:tierUnknown?(null):(bestAvailableCostUsd === null ? null : Number(bestAvailableCostUsd.toFixed(6))),\n    bestAvailableCostEur:tierUnknown?(null):(bestAvailableCostEur === null ? null : Number(bestAvailableCostEur.toFixed(6))),\n    bestAvailableCostQuality:tierUnknown?('unavailable'):(bestAvailableCostQuality),\n    reportedCostUsd:tierUnknown?(null):(bestAvailableCostUsd === null ? null : Number(bestAvailableCostUsd.toFixed(6))),\n    reportedCostEur:tierUnknown?(null):(bestAvailableCostEur === null ? null : Number(bestAvailableCostEur.toFixed(6))),\n    reportedCostQuality:tierUnknown?('unavailable'):(bestAvailableCostQuality),\n    costEstimateDetails:!tierUnknown&&pointEstimateRaw?.available === true ? {\n      estimatedCacheReadTokens:pointEstimateRaw.estimatedCacheReadTokens,\n      estimatedCacheWriteTokens:pointEstimateRaw.estimatedCacheWriteTokens,\n      estimatedUncachedTokens:pointEstimateRaw.estimatedUncachedTokens,\n      method:pointEstimateRaw.method\n    } : null,\n    estimatedCostRangeUsd:tierUnknown||rangeUsd === null ? null : {\n      min:Number(rangeUsd.min.toFixed(6)),\n      max:Number(rangeUsd.max.toFixed(6))\n    },\n    estimatedCostRangeEur:tierUnknown||rangeEur === null ? null : {\n      min:Number(rangeEur.min.toFixed(6)),\n      max:Number(rangeEur.max.toFixed(6))\n    },\n    estimatedCostRangeQuality:tierUnknown?(null):(estimatedCostRangeQuality),\n    costSortUsd:costSortUsd === null ? null : Number(costSortUsd.toFixed(6)),\n    costSortEur:costSortEur === null ? null : Number(costSortEur.toFixed(6)),\n    costMeasurementQuality:tierUnknown?('service_tier_unknown'):(costMeasurementQuality),\n    pricingCoverageComplete:tierUnknown?(false):(pricingCoverageComplete),\n    usageCoverageComplete,\n    cacheCoverageComplete:\n      llmEntries.length === 0 ? true : cachedComplete && cacheWriteComplete,\n    billableCoverageComplete:tierUnknown?(false):(exactCostCoverageComplete),\n    costCoverageComplete:tierUnknown?(false):(exactCostCoverageComplete),\n    unsupportedCostModels:unsupportedModels,\n    unmeteredBillableComponents,\n    noBillableComponents,\n    error:parsedData?.resultData?.error?.message ?? execution?.data?.resultData?.error?.message ?? execution?.error?.message ?? null\n  };\n\n}\n\nconst ctx = $('Resolve Search Context').first().json;\nconst sourceNode = [\"Read Batch Executions\", \"Read Execution\", \"List Executions Basic\", \"List Metric Executions by Workflow\"].find(name => $(name).isExecuted);\nif (!sourceNode) throw new Error('Execution-Quelldaten fehlen.');\nconst raw = $(sourceNode).all().map(i => i.json ?? {});\nlet executions = [];\nlet lastPage = null;\nfor (const item of raw) {\n  if (Array.isArray(item.data)) { executions.push(...item.data); lastPage = item; }\n  else if (item && item.id) executions.push(item);\n}\n\nconst statuses = ctx.statusCsv ? ctx.statusCsv.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean) : [];\nconst teamSet = new Set(ctx.teamWorkflowIds || []);\nconst startedAfter = ctx.startDate ? Date.parse(ctx.startDate) : null;\nconst startedBefore = ctx.endDate ? Date.parse(ctx.endDate) : null;\nconst out = [];\n\nfor (const e of executions) {\n  const id = String(e?.id ?? '').trim();\n  const parsed = ctx.includeMetrics ? parseMaybeFlatted(e?.data ?? {}) : {};\n  const workflowId = String(e?.workflowId ?? e?.workflowData?.id ?? parsed?.workflowData?.id ?? '').trim();\n  if (!id || !workflowId) continue;\n  const startedAt = e.startedAt ?? null;\n  const stoppedAt = e.stoppedAt ?? null;\n  const startMs = startedAt ? Date.parse(startedAt) : NaN;\n  const stopMs = stoppedAt ? Date.parse(stoppedAt) : NaN;\n  if (ctx.executionId && id !== ctx.executionId) continue;\n  if(ctx.executionIds?.length&&!ctx.executionIds.includes(id))continue;\n  if (ctx.workflowId && workflowId !== ctx.workflowId) continue;\n  if (ctx.teamOnly && !teamSet.has(workflowId)) continue;\n  const status = String(e.status ?? '').toLowerCase();\n  if (statuses.length && !statuses.includes(status)) continue;\n  if (startedAfter !== null && Number.isFinite(startMs) && startMs < startedAfter) continue;\n  if (startedBefore !== null && Number.isFinite(startMs) && startMs >= startedBefore) continue;\n  const durationMs = Number.isFinite(startMs) && Number.isFinite(stopMs) ? Math.max(0,stopMs-startMs) : null;\n  if (ctx.minDurationMs !== null && (durationMs === null || durationMs < ctx.minDurationMs)) continue;\n  if (ctx.maxDurationMs !== null && (durationMs === null || durationMs > ctx.maxDurationMs)) continue;\n  const workflowVersionId = e.workflowVersionId ?? e.workflowVersion?.id ?? null;\n  if (ctx.workflowVersionId && String(workflowVersionId ?? '') !== ctx.workflowVersionId) continue;\n  // A truncated/missing historical workflow snapshot cannot prove zero model cost.\n  if(ctx.executionIds?.length){\n    const defs=e.workflowData?.nodes??parsed?.workflowData?.nodes;\n    const runs=parsed?.resultData?.runData??e.data?.resultData?.runData;\n    if(!Array.isArray(defs)||!runs||typeof runs!=='object'||Array.isArray(runs)||!Object.keys(runs).length)continue;\n    const names=new Set(defs.map(n=>n.name));\n    if(Object.keys(runs).some(name=>!names.has(name)))continue;\n  }\n  const metrics = ctx.includeMetrics ? extractExecutionMetrics(e) : {};\n  const workflowName = e?.workflowData?.name ?? parsed?.workflowData?.name ?? ctx.workflowNameById?.[workflowId] ?? ctx.resolvedWorkflowName ?? null;\n  out.push({executionId:id,workflowId,workflowName,agentName:ctx.agentNameByWorkflowId?.[workflowId]||ctx.resolvedAgentName||null,status:e.status??null,mode:e.mode??null,startedAt,stoppedAt,durationMs,workflowVersionId,retryOf:e.retryOf??null,retrySuccessId:e.retrySuccessId??null,waitTill:e.waitTill??null,...metrics});\n}\n\nlet apiSearchIncomplete = false;\nif (!ctx.executionId) {\n  apiSearchIncomplete = raw.some(item => Boolean(item?.nextCursor));\n}\n\nreturn [{json:{context:ctx,apiSearchIncomplete,executions:out,pricingMeta:{...priceMeta,type:'estimated',pricingAsOf:PRICING_AS_OF,usdToEurRate:USD_TO_EUR,fxAsOf:FX_AS_OF}}}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10016,
+        -624
+      ],
+      "name": "Normalize Executions"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT DISTINCT ON (workflow_execution_id)\n    workflow_execution_id, workflow_id, timestamp, agent_name, prompt_version, source_channel, session_id,\n    LEFT(COALESCE(user_input, ''), 800) AS user_input,\n    LEFT(COALESCE(agent_output, ''), 1600) AS agent_output\nFROM agent_logs\nWHERE workflow_execution_id IS NOT NULL\n  AND ($1::text = '' OR workflow_execution_id = $1::text)\n  AND ($2::text = '' OR workflow_id = $2::text)\n  AND ($3::text = '' OR workflow_id = ANY(string_to_array($3::text, ',')))\n  AND ($4::text = '' OR timestamp >= NULLIF($4::text, '')::timestamptz)\n  AND ($5::text = '' OR timestamp < NULLIF($5::text, '')::timestamptz)\n  AND ($6::text = '' OR LOWER(source_channel) = LOWER($6::text))\n  AND ($7::text = '' OR prompt_version = $7::text)\nORDER BY workflow_execution_id, timestamp DESC;",
+        "options": {
+          "queryReplacement": "={{ [ $('Resolve Search Context').item.json.executionId, $('Resolve Search Context').item.json.workflowId, $('Resolve Search Context').item.json.teamOnly ? $('Resolve Search Context').item.json.teamWorkflowIdsCsv : '', $('Resolve Search Context').item.json.startDate, $('Resolve Search Context').item.json.endDate, $('Resolve Search Context').item.json.sourceChannel, $('Resolve Search Context').item.json.promptVersion ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        11408,
+        -624
+      ],
+      "name": "Read Agent Logs",
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "notes": "READ ONLY. Enriches execution metadata with AI-Workforce agent_logs.",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const bundle = $('Apply Trace Enrichment').isExecuted\n  ? $('Apply Trace Enrichment').first().json\n  : ($('Normalize Executions').first().json ?? {});\nconst ctx = bundle.context ?? {};\nconst executions = Array.isArray(bundle.executions) ? bundle.executions : [];\nconst logRows = $input.all()\n  .map(i => i.json ?? {})\n  .filter(r => String(r.workflow_execution_id ?? '').trim());\n\nconst logByExecutionId = new Map(\n  logRows.map(r => [String(r.workflow_execution_id), r])\n);\n\nconst textQuery = String(ctx.textQuery ?? '').trim().toLowerCase();\n\nlet results = executions.map(e => {\n  const log = logByExecutionId.get(String(e.executionId)) || null;\n  return {\n    ...e,\n    agentName: log?.agent_name || e.agentName || null,\n    promptVersion: log?.prompt_version || null,\n    sourceChannel: log?.source_channel || null,\n    sessionId: log?.session_id || null,\n    inputPreview: log?.user_input || '',\n    outputPreview: log?.agent_output || ''\n  };\n});\n\n// Semantische Filter, die unabhängig von Metriken funktionieren.\nif (ctx.sourceChannel) {\n  results = results.filter(\n    e => String(e.sourceChannel ?? '').toLowerCase() === ctx.sourceChannel.toLowerCase()\n  );\n}\nif (ctx.promptVersion) {\n  results = results.filter(\n    e => String(e.promptVersion ?? '') === ctx.promptVersion\n  );\n}\nif (textQuery) {\n  results = results.filter(e => {\n    const haystack = [\n      e.workflowName,\n      e.agentName,\n      e.sourceChannel,\n      e.sessionId,\n      e.inputPreview,\n      e.outputPreview\n    ]\n      .map(v => String(v ?? '').toLowerCase())\n      .join(' ');\n    return haystack.includes(textQuery);\n  });\n}\n\nconst totalMatching = results.length;\n\nconst byNewest = [...results].sort(\n  (a, b) =>\n    (Date.parse(b.startedAt ?? 0) || 0) -\n    (Date.parse(a.startedAt ?? 0) || 0)\n);\n\n// Bei Metrik-Rankings begrenzt candidateLimit den analysierten Suchraum.\n// Die spätere Aggregation muss diese Begrenzung transparent abbilden.\nlet rankingPool = ctx.needsMetricRanking\n  ? byNewest.slice(0, ctx.candidateLimit)\n  : [...results];\n\nconst candidatesAnalyzed = ctx.includeMetrics\n  ? (ctx.needsMetricRanking ? rankingPool.length : results.length)\n  : 0;\n\n// Metrikabhängige Filter.\nif (ctx.minTokens !== null) {\n  rankingPool = rankingPool.filter(\n    x => Number(x.tokenUsage?.totalTokens ?? 0) >= ctx.minTokens\n  );\n}\nif (ctx.maxTokens !== null) {\n  rankingPool = rankingPool.filter(\n    x => Number(x.tokenUsage?.totalTokens ?? 0) <= ctx.maxTokens\n  );\n}\nif (ctx.toolName) {\n  rankingPool = rankingPool.filter(x =>\n    (Array.isArray(x.toolNames) ? x.toolNames : [])\n      .some(name =>\n        String(name)\n          .toLowerCase()\n          .includes(ctx.toolName.toLowerCase())\n      )\n  );\n}\n\n// V2.4: Aggregation VOR Sortierung/Pagination.\n// Dadurch repräsentiert costSummary immer den gesamten analysierten Ergebnisscope,\n// nicht nur die aktuell zurückgegebene Seite.\nconst aggregationPool = [...rankingPool];\n\nconst metricScopeComplete =\n  !bundle.apiSearchIncomplete &&\n  (!ctx.needsMetricRanking || totalMatching <= ctx.candidateLimit);\n\nconst partialCostCount = ctx.includeMetrics\n  ? aggregationPool.filter(x => x.costCoverageComplete === false && x.noBillableComponents !== true).length\n  : 0;\n\nconst missingMetricCount = ctx.includeMetrics\n  ? aggregationPool.filter(x => x.metricsAvailable === false).length\n  : 0;\n\nconst fullyPricedCount = ctx.includeMetrics\n  ? aggregationPool.filter(\n      x =>\n        x.metricsAvailable !== false &&\n        x.costCoverageComplete === true\n    ).length\n  : 0;\n\nconst noBillableCount = ctx.includeMetrics\n  ? aggregationPool.filter(x => x.noBillableComponents === true).length\n  : 0;\n\nconst exactCostUsdAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.estimatedCostUsd !== null\n);\nconst exactCostEurAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.estimatedCostEur !== null\n);\n\nconst minimumUsdAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.minimumEstimatedCostUsd !== null\n);\nconst minimumEurAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.minimumEstimatedCostEur !== null\n);\n\nconst rangeUsdAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.estimatedCostRangeUsd !== null\n);\nconst rangeEurAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.estimatedCostRangeEur !== null\n);\n\nconst bestAvailableUsdAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.bestAvailableCostUsd !== null\n);\nconst bestAvailableEurAvailable = aggregationPool.every(\n  x => x.noBillableComponents === true || x.bestAvailableCostEur !== null\n);\n\nconst minimumEstimatedCostUsd = ctx.includeMetrics && minimumUsdAvailable\n  ? aggregationPool.reduce((sum, x) => sum + Number(x.minimumEstimatedCostUsd ?? 0), 0)\n  : null;\n\nconst minimumEstimatedCostEur = ctx.includeMetrics && minimumEurAvailable\n  ? aggregationPool.reduce((sum, x) => sum + Number(x.minimumEstimatedCostEur ?? 0), 0)\n  : null;\n\nconst estimatedCostUsd = ctx.includeMetrics && exactCostUsdAvailable\n  ? aggregationPool.reduce((sum, x) => sum + Number(x.estimatedCostUsd ?? 0), 0)\n  : null;\n\nconst estimatedCostEur = ctx.includeMetrics && exactCostEurAvailable\n  ? aggregationPool.reduce((sum, x) => sum + Number(x.estimatedCostEur ?? 0), 0)\n  : null;\n\nconst bestAvailableCostUsd = ctx.includeMetrics && bestAvailableUsdAvailable\n  ? aggregationPool.reduce((sum, x) => sum + Number(x.bestAvailableCostUsd ?? 0), 0)\n  : null;\n\nconst bestAvailableCostEur = ctx.includeMetrics && bestAvailableEurAvailable\n  ? aggregationPool.reduce((sum, x) => sum + Number(x.bestAvailableCostEur ?? 0), 0)\n  : null;\n\nconst bestQualitySet = new Set(\n  aggregationPool\n    .filter(x => x.noBillableComponents !== true)\n    .map(x => String(x.bestAvailableCostQuality ?? 'unavailable'))\n);\n\nconst bestAvailableCostQuality =\n  !bestAvailableUsdAvailable ? 'unavailable' :\n  exactCostUsdAvailable ? 'exact' :\n  bestQualitySet.has('service_tier_inferred_estimate') ? 'service_tier_inferred_estimate' :\n  bestQualitySet.has('n8n_tokens_and_cache_estimated') ? 'n8n_estimate' :\n  bestQualitySet.has('mixed_tokens_cache_estimated') ? 'mixed_estimate' :\n  (bestQualitySet.has('provider_exact_tokens_cache_estimated') ||\n   bestQualitySet.has('provider_exact_tokens_cache_ratio_estimated')) ? 'provider_estimate' :\n  bestQualitySet.size === 0 ? 'exact' :\n  'unavailable';\n\nconst pointEstimatedExecutionCount = aggregationPool.filter(\n  x => x.pointEstimatedCostUsd !== null\n).length;\n\nconst estimatedCostRangeUsd = ctx.includeMetrics && rangeUsdAvailable\n  ? aggregationPool.reduce(\n      (acc, x) => {\n        const r = x.estimatedCostRangeUsd ?? {min:0,max:0};\n        acc.min += Number(r.min ?? 0);\n        acc.max += Number(r.max ?? 0);\n        return acc;\n      },\n      {min:0,max:0}\n    )\n  : null;\n\nconst estimatedCostRangeEur = ctx.includeMetrics && rangeEurAvailable\n  ? aggregationPool.reduce(\n      (acc, x) => {\n        const r = x.estimatedCostRangeEur ?? {min:0,max:0};\n        acc.min += Number(r.min ?? 0);\n        acc.max += Number(r.max ?? 0);\n        return acc;\n      },\n      {min:0,max:0}\n    )\n  : null;\n\nconst rangeQualitySet = new Set(\n  aggregationPool\n    .map(x => x.estimatedCostRangeQuality)\n    .filter(Boolean)\n);\n\nconst estimatedCostRangeQuality =\n  !estimatedCostRangeUsd ? null :\n  rangeQualitySet.has('n8n_estimate_based') ? 'n8n_estimate_based' :\n  rangeQualitySet.size === 1 && rangeQualitySet.has('exact') ? 'exact' :\n  'qualified_tokens';\n\nconst aggregatedTokenUsage = ctx.includeMetrics\n  ? (() => {\n      const inputTokens = aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.inputTokens ?? 0), 0);\n      const outputTokens = aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.outputTokens ?? 0), 0);\n      const reasoningTokens = aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.reasoningTokens ?? 0), 0);\n      const totalTokens = aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.totalTokens ?? 0), 0);\n\n      const cacheReadComplete = aggregationPool.every(\n        x => x.noBillableComponents === true || x.tokenUsage?.cachedTokens !== null\n      );\n      const cacheWriteComplete = aggregationPool.every(\n        x => x.noBillableComponents === true || x.tokenUsage?.cacheWriteTokens !== null\n      );\n      const uncachedComplete = aggregationPool.every(\n        x => x.noBillableComponents === true || x.tokenUsage?.uncachedTokens !== null\n      );\n\n      const qualities = new Set(\n        aggregationPool.map(x => x.tokenUsage?.usageQuality).filter(Boolean)\n      );\n\n      return {\n        inputTokens,\n        outputTokens,\n        reasoningTokens,\n        totalTokens,\n        cachedTokens:cacheReadComplete\n          ? aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.cachedTokens ?? 0), 0)\n          : null,\n        cacheWriteTokens:cacheWriteComplete\n          ? aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.cacheWriteTokens ?? 0), 0)\n          : null,\n        cacheWrite12hTokens:cacheWriteComplete &&\n          aggregationPool.every(x => x.noBillableComponents === true || x.tokenUsage?.cacheWrite12hTokens !== null)\n          ? aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.cacheWrite12hTokens ?? 0), 0)\n          : null,\n        uncachedTokens:uncachedComplete\n          ? aggregationPool.reduce((s,x) => s + Number(x.tokenUsage?.uncachedTokens ?? 0), 0)\n          : null,\n        usageQuality:\n          qualities.size === 1 ? [...qualities][0] :\n          qualities.size > 1 ? 'mixed' :\n          'unavailable'\n      };\n    })()\n  : null;\n\nconst unsupportedCostModels = ctx.includeMetrics\n  ? [\n      ...new Set(\n        aggregationPool.flatMap(x =>\n          Array.isArray(x.unsupportedCostModels)\n            ? x.unsupportedCostModels\n            : []\n        )\n      )\n    ]\n  : [];\n\nconst unmeteredBillableComponentCount = ctx.includeMetrics\n  ? aggregationPool.reduce(\n      (sum, x) =>\n        sum +\n        (\n          Array.isArray(x.unmeteredBillableComponents)\n            ? x.unmeteredBillableComponents.length\n            : 0\n        ),\n      0\n    )\n  : 0;\n\nconst exactCostCoverageComplete =\n  Boolean(ctx.includeMetrics) &&\n  metricScopeComplete &&\n  partialCostCount === 0 &&\n  missingMetricCount === 0;\n\nconst costCandidateCoverageComplete =\n  Boolean(ctx.includeMetrics) &&\n  metricScopeComplete &&\n  aggregationPool.every(\n    x => x.noBillableComponents === true || x.costSortUsd !== null\n  );\n\nconst measurementQualityCounts = ctx.includeMetrics\n  ? aggregationPool.reduce((acc,x) => {\n      const key = String(x.costMeasurementQuality ?? 'unavailable');\n      acc[key] = (acc[key] ?? 0) + 1;\n      return acc;\n    }, {})\n  : {};\n\nconst costSummary = ctx.includeMetrics\n  ? {\n      scope:'Alle analysierten Treffer nach Such-/Metrikfiltern und vor offset/limit.',\n      executionCount:aggregationPool.length,\n      fullyPricedExecutions:fullyPricedCount,\n      partialCostExecutions:partialCostCount,\n      missingMetricExecutions:missingMetricCount,\n      noBillableExecutions:noBillableCount,\n      unmeteredBillableComponentCount,\n      unsupportedCostModels,\n      metricScopeComplete,\n      costCoverageComplete:exactCostCoverageComplete,\n      costCandidateCoverageComplete,\n      measurementQualityCounts,\n      serviceTierUnknownExecutions:aggregationPool.filter(x=>x.serviceTierQuality==='unknown').length,\n      costSortNote:'Unverified Standard scenarios are discovery proxies only; reported costs require provider tier evidence.',\n      minimumEstimatedCostUsd:minimumEstimatedCostUsd === null ? null : Number(minimumEstimatedCostUsd.toFixed(6)),\n      minimumEstimatedCostEur:minimumEstimatedCostEur === null ? null : Number(minimumEstimatedCostEur.toFixed(6)),\n      estimatedCostUsd:estimatedCostUsd === null ? null : Number(estimatedCostUsd.toFixed(6)),\n      estimatedCostEur:estimatedCostEur === null ? null : Number(estimatedCostEur.toFixed(6)),\n      bestAvailableCostUsd:bestAvailableCostUsd === null ? null : Number(bestAvailableCostUsd.toFixed(6)),\n      bestAvailableCostEur:bestAvailableCostEur === null ? null : Number(bestAvailableCostEur.toFixed(6)),\n      bestAvailableCostQuality,\n      reportedCostUsd:bestAvailableCostUsd === null ? null : Number(bestAvailableCostUsd.toFixed(6)),\n      reportedCostEur:bestAvailableCostEur === null ? null : Number(bestAvailableCostEur.toFixed(6)),\n      reportedCostQuality:bestAvailableCostQuality,\n      pointEstimatedExecutionCount,\n      estimatedCostRangeUsd:estimatedCostRangeUsd === null ? null : {\n        min:Number(estimatedCostRangeUsd.min.toFixed(6)),\n        max:Number(estimatedCostRangeUsd.max.toFixed(6))\n      },\n      estimatedCostRangeEur:estimatedCostRangeEur === null ? null : {\n        min:Number(estimatedCostRangeEur.min.toFixed(6)),\n        max:Number(estimatedCostRangeEur.max.toFixed(6))\n      },\n      estimatedCostRangeQuality,\n      tokenUsage:aggregatedTokenUsage\n    }\n  : null;\n\nconst compare = (a, b) => {\n  let av = 0;\n  let bv = 0;\n\n  if (ctx.sortBy === 'tokenUsage') {\n    av = Number(a.tokenUsage?.totalTokens ?? 0);\n    bv = Number(b.tokenUsage?.totalTokens ?? 0);\n  } else if (ctx.sortBy === 'cost') {\n    // Cache-/Token-aware Kandidatenranking:\n    // exakte Kosten zuerst; sonst empirischer Punkt-Schätzwert; erst danach Range/Untergrenze als Fallback.\n    // Ein Schätzwert bleibt ausdrücklich keine Ist-Kostenbehauptung.\n    av = Number(\n      a.costSortUsd ??\n      a.estimatedCostUsd ??\n      a.estimatedCostRangeUsd?.max ??\n      a.minimumEstimatedCostUsd ??\n      0\n    );\n    bv = Number(\n      b.costSortUsd ??\n      b.estimatedCostUsd ??\n      b.estimatedCostRangeUsd?.max ??\n      b.minimumEstimatedCostUsd ??\n      0\n    );\n  } else if (ctx.sortBy === 'toolCalls') {\n    av = Number(a.toolCallCount ?? 0);\n    bv = Number(b.toolCallCount ?? 0);\n  } else if (ctx.sortBy === 'duration') {\n    av = Number(a.durationMs ?? 0);\n    bv = Number(b.durationMs ?? 0);\n  } else {\n    av = Date.parse(a.startedAt ?? 0) || 0;\n    bv = Date.parse(b.startedAt ?? 0) || 0;\n  }\n\n  return ctx.sortDirection === 'asc'\n    ? av - bv\n    : bv - av;\n};\n\nif (ctx.sortBy === 'random') {\n  rankingPool.sort(() => Math.random() - 0.5);\n} else {\n  rankingPool.sort(compare);\n}\n\nconst finalResults = rankingPool.slice(\n  ctx.offset,\n  ctx.offset + ctx.limit\n);\n\n// Ein exaktes Cost-Ranking ist nur dann vollständig, wenn Scope UND\n// Kosten-Coverage vollständig sind. Bei Partial Coverage bleiben die\n// bekannten Kosten weiterhin als Untergrenze nutzbar.\nconst costRankingExactComplete =\n  metricScopeComplete &&\n  exactCostCoverageComplete;\n\nconst rankingScopeComplete =\n  metricScopeComplete &&\n  (ctx.sortBy !== 'cost' || costRankingExactComplete) &&\n  (ctx.sortBy !== 'tokenUsage' || missingMetricCount === 0);\n\nreturn [{\n  json: {\n    search: {\n      agentName: ctx.agentName || null,\n      teamOnly: Boolean(ctx.teamOnly),\n      workflowName: ctx.workflowName || null,\n      workflowId: ctx.workflowId || null,\n      executionId: ctx.executionId || null,\n      startDate: ctx.startDate || null,\n      endDate: ctx.endDate || null,\n      status: ctx.statusCsv\n        ? ctx.statusCsv.split(',').filter(Boolean)\n        : [],\n      sourceChannel: ctx.sourceChannel || null,\n      promptVersion: ctx.promptVersion || null,\n      workflowVersionId: ctx.workflowVersionId || null,\n      textQuery: ctx.textQuery || null,\n      minDurationMs: ctx.minDurationMs,\n      maxDurationMs: ctx.maxDurationMs,\n      minTokens: ctx.minTokens,\n      maxTokens: ctx.maxTokens,\n      toolName: ctx.toolName || null,\n      sortBy: ctx.sortBy,\n      sortDirection: ctx.sortDirection,\n      offset: ctx.offset,\n      limit: ctx.limit,\n      candidateLimit: ctx.candidateLimit\n    },\n\n    totalMatchingBeforeMetricFilters: totalMatching,\n    candidatesAnalyzed,\n    apiSearchIncomplete: Boolean(bundle.apiSearchIncomplete),\n    rankingScopeComplete,\n    metricScopeComplete,\n    costRankingExactComplete,\n    costCandidateCoverageComplete,\n    partialCostExecutions: partialCostCount,\n    missingMetricExecutions: missingMetricCount,\n\n    // V2.4: Seitensichere Aggregation des gesamten analysierten Scopes.\n    costSummary,\n\n    returned: finalResults.length,\n    traceEnrichment:bundle.traceEnrichment ?? {\n      applied:0,exact:0,estimated:0,source:'not_run',\n      maxAutomaticExecutions:5\n    },\n    metricsIncluded: Boolean(ctx.includeMetrics),\n\n    costEstimation: {\n      ...bundle.pricingMeta,\n      basis: 'OpenAI Standard API text-token pricing',\n      semantics: {\n        estimatedCost:\n          'Nur befüllt, wenn Tokenmenge, Cache Read/Write-Verteilung und Preise für alle billable Komponenten exakt vorliegen.',\n        minimumEstimatedCost:\n          'Nur befüllt, wenn aus exakten Tokenmengen eine mathematisch belastbare Untergrenze ableitbar ist. n8n tokenUsageEstimate erzeugt keine solche Untergrenze.',\n        estimatedCostRange:\n          'Interner Plausibilitätsbereich; bleibt erhalten, wird aber nicht mehr als bevorzugter Managementwert genutzt.',\n        pointEstimatedCost:\n          'Empirischer Einzelwert bei unbekannter Cache-Aufteilung. Pro LLM-Node/Modell wird der größte Prompt als Kontextaufbau/Cache Write und weitere Calls als Cache Reads modelliert.',\n        bestAvailableCost:\n          'Bevorzugter Managementwert ist reportedCost bzw. bestAvailableCost: exakter Wert, sonst klar gekennzeichneter Punkt-Schätzwert. Min/Max bleibt nur Diagnose.',\n        costSort:\n          'Interner Kandidatenwert für sortBy=cost: exakte Kosten, sonst empirischer Punkt-Schätzwert; Range-Obergrenze nur noch letzter Fallback.',\n        zeroCost:\n          '0 ist nur dann eine vollständige Kostenschätzung, wenn keine kostenpflichtige Modellkomponente ausgeführt wurde.',\n        cacheTelemetry:\n          'Fehlende cached/cacheWrite Tokens bleiben null und werden niemals als 0 interpretiert.',\n        costSummary:\n          'Aggregiert den analysierten Scope vor offset/limit; exakte Summe nur bei vollständiger Exact Coverage.'\n      },\n      excludes: [\n        'separat abgerechnete Tool-Aufrufe wie Web Search, sofern keine expliziten Usage-/Kostendaten verfügbar sind',\n        'Kosten von Drittanbieter-APIs und Tools',\n        'Data-Residency-Zuschläge',\n        'Abweichungen durch Batch/Flex/Fast-Tarife',\n        'exakte Cache-Zuordnung bei mehr als fünf Executions oder mehrdeutiger Provider-Attribution; Einzelanalysen können über 🔬 Execution - Trace geprüft werden'\n      ]\n    },\n\n    results: finalResults\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11632,
+        -624
+      ],
+      "name": "Finalize Search Results"
+    },
+    {
+      "parameters": {
+        "content": "## 🔎 Execution - Search\n\nRead-only Discovery und Periodenanalyse für n8n-Executions.\n\n### Messhierarchie\n- Provider-`tokenUsage` = exakte Tokenmenge.\n- n8n-`tokenUsageEstimate` = Schätzung.\n- vorhandene exakte Cache Read/Write-Werte bleiben exakt und werden nie überschrieben.\n- fehlende Cachewerte bleiben `null`, nie künstlich 0.\n\n### Kostenhierarchie\n1. vollständige Token-/Cache-/Preisabdeckung → exakte `estimatedCost*`.\n2. sonst empirischer `pointEstimatedCost*`:\n   - pro LLM-Node + Modell größter Prompt ≈ Kontextaufbau / Cache Write,\n   - übrige Calls ≈ Cache Reads.\n3. theoretischer `estimatedCostRange*` bleibt intern als Plausibilitäts-/Fallback-Bereich erhalten.\n\n`bestAvailableCost*` ist der bevorzugte Wert für Reports und Rankings:\n- `exact`\n- `provider_exact_tokens_cache_estimated`\n- `n8n_tokens_and_cache_estimated`\n- `mixed_tokens_cache_estimated`\n\n`sortBy=cost` nutzt exakt → Punkt-Schätzung → Range-Fallback.\n\n### Dynamische Modellparameter\nEinfache Configuration-/Set-Referenzen werden wie im Trace auf den Runtime-Modellwert aufgelöst. Komplexe Expressions werden nicht geraten.\n\n### Rollenverteilung\nSearch ruft weiterhin nicht für jede Execution Organization Usage auf. `🔬 Execution - Trace` bleibt die präzisere Einzelprüfung und kann Cache-Telemetrie exakt attribuieren.\n\nPreise ausschließlich aus `💲 Model Pricing - Resolve`.\n\nInput-Schnittstelle unverändert.\n\nBasis: veröffentlichte Live-Version `861609d9-3a29-402f-a836-adcb13497317` vom 06.10.2026.\n\n\n## Cache-Laufzeiten\n30-Minuten- und 12-Stunden-Writes werden getrennt bewertet. Provider-Gesamtsummen und TTL-Teilmengen werden nicht doppelt gezählt. Fehlende oder widersprüchliche Aufteilungen ergeben keine exakten Kosten. Die bestehende Messhierarchie und gekennzeichnete Schätzstrategie bleiben erhalten.\nTarifregel: offizielle OpenAI-Caching-Dokumentation, geprüft 21.10.2026; 12h-Preis nur bei bekannter Modellgeneration und passendem 30m-Quelltarif abgeleitet. Keine Tabellenmigration.\nNormalisierte Ausgabe: cacheWriteTokens = 30m, cacheWrite12hTokens = 12h. Alte Daten ohne beweisbare Laufzeitaufteilung bleiben geschätzt.\nRollback-Basis: e62de6cf-381e-48c7-b5ea-8d8baebf9f09.\n\n### Exakte Kostenübernahme (23.10.2026)\nBei `includeMetrics=true`, vollständiger Ergebnismenge von 1–5 Executions und fehlender exakter Kostenabdeckung ruft Search für betroffene Executions den bestehenden read-only Workflow `🔬 Execution - Trace` auf. Exakte Kosten werden mit unveränderter Execution-ID und Qualitätskennzeichnung übernommen. Bei nicht eindeutiger Attribution bleibt der Wert geschätzt. Für größere Mengen wird keine teure Einzelanalyse gestartet; die Schätzwerte bleiben erhalten und werden nicht als exakt ausgewiesen. Kosten- und Tokenaggregation erfolgt weiterhin vor `offset/limit`.\n\n\n### Activity-Batch\nOptional `executionIds` (CSV, max. 12 eindeutige IDs) liest gezielt gespeicherte Executions mit zwei parallelen Requests, ohne Größenlimit-Umgehung. Gemeinsame Preisauflösung und unveränderte Kostenlogik, kein Trace-Enrichment und keine Agent-Log-Abfrage im Batch. Fehlende Ergebnisse bleiben unbekannt. Einzel- und bisherige Suchanfragen bleiben unverändert.\n\nRouting-Identitäten stammen aus der konsolidierten Personnel-Tabelle. Namen, Workflow-IDs, E-Mail-Adressen und Aliasse bleiben unverändert.\n\n**Kostenmessung:** Eindeutige Provider-Usage hat Vorrang vor Token-Schätzungen; vollständige Cache-Telemetrie wird bevorzugt.\n\n**Cost Engine 2.2:** Ohne Provider-Tier kein berichteter LLM-Kostenbetrag und keine exakte Kostendeckung. Standard-Szenario nur als ausdrücklich gekennzeichneter Discovery-Sortierproxy; bestehende Trace-Anreicherung (max. 5 Executions) liefert tatsächlichen oder ausdrücklich inferierten Tier. Keine Massenauswertung, keine neuen LLM-Aufrufe.\n\n**Gemini-Kosten:** Native Gemini-Modellknoten sind kostenrelevant. Ohne eigene bestätigte Preisdaten bleiben vollständige Kosten unbekannt; sie werden nicht als kostenlose Execution klassifiziert.",
+        "height": 1196,
+        "width": 840,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5136,
+        -1120
+      ],
+      "name": "Workflow Documentation"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "feb011ec-194f-47da-957d-a4d2ed8a83b5",
+              "leftValue": "={{ $json.includeMetrics === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        8000,
+        -528
+      ],
+      "name": "If Metrics Required"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c5a95da1-f1e7-4670-a7b6-e5b21543bfb6",
+              "leftValue": "={{ !!$json.workflowId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        8224,
+        -624
+      ],
+      "name": "If Metric Workflow ID"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "467d3f9b-71a1-47fa-a597-6a777d1f6689",
+              "leftValue": "={{ $json.teamOnly === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        8448,
+        -528
+      ],
+      "name": "If Team Metrics"
+    },
+    {
+      "parameters": {
+        "url": "={{ '{{CONFIG:n8n API Base URL}}/executions?includeData=false&limit=250' + ($json.workflowId ? '&workflowId=' + encodeURIComponent($json.workflowId) : '') + (($json.statusCsv && !$json.statusCsv.includes(',')) ? '&status=' + encodeURIComponent($json.statusCsv) : '') + ($json.startDate ? '&startedAfter=' + encodeURIComponent($json.startDate) : '') + ($json.endDate ? '&startedBefore=' + encodeURIComponent($json.endDate) : '') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        9120,
+        -288
+      ],
+      "name": "List Executions Basic",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "notes": "READ ONLY. V2.3: server-side startedAfter/startedBefore filters prevent historical executions outside the requested period from being transferred.",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Resolve Search Context').first().json;\nreturn [{ json: { ...ctx, metricWorkflowId: ctx.workflowId, metricScopeStrategy: 'single_workflow' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8896,
+        -816
+      ],
+      "name": "Prepare Single Metric Scope"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Resolve Search Context').first().json;\nconst ids = [...new Set((ctx.teamWorkflowIds || []).filter(Boolean))];\nreturn ids.map(id => ({\n  json: {\n    ...ctx,\n    metricWorkflowId: id,\n    metricScopeStrategy: 'team_workflows'\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8896,
+        -624
+      ],
+      "name": "Prepare Team Metric Scopes"
+    },
+    {
+      "parameters": {
+        "url": "{{CONFIG:n8n API Base URL}}/workflows",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "250"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        8672,
+        -432
+      ],
+      "name": "List Workflows for Metric Scope",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "notes": "READ ONLY. Global metric searches discover current workflows containing billable OpenAI model/embedding nodes.",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Resolve Search Context').first().json;\nconst pages = $input.all().map(i => i.json ?? {});\nconst workflows = [];\nfor (const page of pages) {\n  if (Array.isArray(page.data)) workflows.push(...page.data);\n  else if (page?.id) workflows.push(page);\n}\n\nconst isBillableNode = n => {\n  const t = String(n?.type ?? '').toLowerCase();\n  return (\n    t.includes('embeddingsopenai') ||\n    t.includes('lmchatopenai') ||\n    t.includes('lmchatgooglegemini') ||\n    t.includes('languagemodelopenai') ||\n    t.endsWith('.openai')\n  );\n};\n\nconst scopes = workflows\n  .filter(w => !w?.isArchived)\n  .filter(w => Array.isArray(w?.nodes) && w.nodes.some(isBillableNode))\n  .map(w => ({ id:String(w.id), name:String(w.name ?? '') }));\n\nconst seen = new Set();\nconst unique = scopes.filter(x => x.id && !seen.has(x.id) && seen.add(x.id));\n\nreturn unique.map(x => ({\n  json: {\n    ...ctx,\n    metricWorkflowId: x.id,\n    metricWorkflowName: x.name,\n    metricScopeStrategy: 'current_billable_workflows',\n    metricWorkflowScopeCount: unique.length\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8896,
+        -432
+      ],
+      "name": "Prepare Global Metric Scopes"
+    },
+    {
+      "parameters": {
+        "url": "={{ '{{CONFIG:n8n API Base URL}}/executions?includeData=true&ignoreDataSizeLimit=true&limit=200' + '&workflowId=' + encodeURIComponent($json.metricWorkflowId) + (($json.statusCsv && !$json.statusCsv.includes(',')) ? '&status=' + encodeURIComponent($json.statusCsv) : '') + ($json.startDate ? '&startedAfter=' + encodeURIComponent($json.startDate) : '') + ($json.endDate ? '&startedBefore=' + encodeURIComponent($json.endDate) : '') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 4,
+              "batchInterval": 100
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        9120,
+        -624
+      ],
+      "name": "List Metric Executions by Workflow",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 750,
+      "notesInFlow": true,
+      "onError": "continueRegularOutput",
+      "notes": "READ ONLY. V2.3: full runData is fetched only for relevant workflows AND only inside the requested startedAfter/startedBefore window. Limit 200 per page; cursor pagination continues until complete.",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseMaybeFlatted(value) {\n  if (typeof value !== 'string') return value;\n  let parsed;\n  try { parsed = JSON.parse(value); } catch { return value; }\n  if (!Array.isArray(parsed) || parsed.length === 0) return parsed;\n  const looksFlatted = parsed.length > 1 && parsed[0] !== null && typeof parsed[0] === 'object';\n  if (!looksFlatted) return parsed;\n  const cache = new Map();\n  const reviveValue = (val) => {\n    if (typeof val === 'string' && /^\\d+$/.test(val) && Number(val) >= 0 && Number(val) < parsed.length) {\n      return reviveIndex(Number(val));\n    }\n    if (Array.isArray(val)) return val.map(reviveValue);\n    if (val && typeof val === 'object') {\n      const out = {};\n      for (const [key, child] of Object.entries(val)) out[key] = reviveValue(child);\n      return out;\n    }\n    return val;\n  };\n  const reviveIndex = (index) => {\n    if (cache.has(index)) return cache.get(index);\n    const raw = parsed[index];\n    if (raw === null || typeof raw !== 'object') {\n      cache.set(index, raw);\n      return raw;\n    }\n    const out = Array.isArray(raw) ? [] : {};\n    cache.set(index, out);\n    for (const [key, val] of Object.entries(raw)) out[key] = reviveValue(val);\n    return out;\n  };\n  try { return reviveIndex(0); } catch { return parsed; }\n}\n\nconst num = (v) => {\n  const n = Number(v);\n  return Number.isFinite(n) ? n : 0;\n};\n\nfunction usageCandidate(obj) {\n  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;\n  const input = num(obj.promptTokens) || num(obj.inputTokens) || num(obj.prompt_tokens) || num(obj.input_tokens);\n  const output = num(obj.completionTokens) || num(obj.outputTokens) || num(obj.completion_tokens) || num(obj.output_tokens);\n  let total = num(obj.totalTokens) || num(obj.total_tokens);\n  if (!total && (input || output)) total = input + output;\n  const cached = num(obj.cachedTokens) || num(obj.cached_tokens) || num(obj.prompt_tokens_details?.cached_tokens) || num(obj.input_tokens_details?.cached_tokens) || num(obj.input_token_details?.cache_read) || num(obj.input_token_details?.cached_tokens);\n  const reasoning = num(obj.reasoningTokens) || num(obj.reasoning_tokens) || num(obj.completion_tokens_details?.reasoning_tokens) || num(obj.output_token_details?.reasoning);\n  const hasUsageKeys = ['promptTokens','inputTokens','prompt_tokens','input_tokens','completionTokens','outputTokens','completion_tokens','output_tokens','totalTokens','total_tokens'].some(k => Object.prototype.hasOwnProperty.call(obj, k));\n  if (!hasUsageKeys || total <= 0) return null;\n  return { inputTokens:input, outputTokens:output, totalTokens:total, cachedTokens:Math.min(input,cached), reasoningTokens:reasoning };\n}\n\nfunction collectUsage(root) {\n  const found = [];\n  const seen = new Set();\n  function visit(value, depth = 0) {\n    if (depth > 20 || value === null || value === undefined || typeof value !== 'object' || seen.has(value)) return;\n    seen.add(value);\n    const candidate = usageCandidate(value);\n    if (candidate) found.push(candidate);\n    if (Array.isArray(value)) for (const v of value) visit(v, depth + 1);\n    else for (const v of Object.values(value)) visit(v, depth + 1);\n  }\n  visit(root);\n  return found;\n}\n\nfunction readPath(obj, path) {\n  if (!obj || typeof obj !== 'object' || !path) return null;\n  const normalized = String(path)\n    .replace(/\\[['\"]([^'\"]+)['\"]\\]/g, '.$1')\n    .replace(/^\\./, '');\n  const parts = normalized.split('.').filter(Boolean);\n  let cur = obj;\n  for (const part of parts) {\n    if (cur === null || cur === undefined || typeof cur !== 'object' || !Object.prototype.hasOwnProperty.call(cur, part)) {\n      return null;\n    }\n    cur = cur[part];\n  }\n  return cur;\n}\n\nfunction firstRunJson(runs, nodeName) {\n  const nodeRuns = runs?.[nodeName];\n  if (!Array.isArray(nodeRuns)) return null;\n\n  for (const run of nodeRuns) {\n    const main = run?.data?.main;\n    if (!Array.isArray(main)) continue;\n\n    for (const branch of main) {\n      if (!Array.isArray(branch)) continue;\n      for (const item of branch) {\n        if (item?.json && typeof item.json === 'object') return item.json;\n      }\n    }\n  }\n  return null;\n}\n\nfunction staticNodeValue(nodeDefs, nodeName, path) {\n  const def = nodeDefs instanceof Map\n    ? nodeDefs.get(nodeName)\n    : Array.isArray(nodeDefs)\n      ? nodeDefs.find(x => x?.name === nodeName)\n      : null;\n  if (!def || !path) return null;\n\n  const parts = String(path).split('.').filter(Boolean);\n  const first = parts[0];\n  const assignments = def?.parameters?.assignments?.assignments;\n  if (!Array.isArray(assignments)) return null;\n\n  const match = assignments.find(x => String(x?.name ?? '') === first);\n  if (!match) return null;\n\n  if (parts.length === 1) return match.value;\n  return readPath(match.value, parts.slice(1).join('.'));\n}\n\nfunction resolveModelReference(raw, runs, nodeDefs) {\n  const value = String(raw ?? '').trim();\n  if (!value) return null;\n\n  // Static model IDs remain untouched.\n  if (!value.startsWith('=')) return value;\n\n  // Only resolve simple read-only n8n references. Never eval arbitrary expressions.\n  const dollarRef = value.match(\n    /^\\s*=\\{\\{\\s*\\$\\(\\s*(['\"])(.*?)\\1\\s*\\)\\.(?:first\\(\\)|item)\\.json(?:\\.([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)|\\[['\"]([^'\"]+)['\"]\\])\\s*\\}\\}\\s*$/\n  );\n  if (dollarRef) {\n    const nodeName = dollarRef[2];\n    const path = dollarRef[3] ?? dollarRef[4];\n\n    const runtimeValue = readPath(firstRunJson(runs, nodeName), path);\n    if (typeof runtimeValue === 'string' && runtimeValue.trim()) return runtimeValue.trim();\n\n    const staticValue = staticNodeValue(nodeDefs, nodeName, path);\n    if (typeof staticValue === 'string' && staticValue.trim()) return staticValue.trim();\n\n    return null;\n  }\n\n  const nodeRef = value.match(\n    /^\\s*=\\{\\{\\s*\\$node\\[['\"]([^'\"]+)['\"]\\]\\.json(?:\\.([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)|\\[['\"]([^'\"]+)['\"]\\])\\s*\\}\\}\\s*$/\n  );\n  if (nodeRef) {\n    const nodeName = nodeRef[1];\n    const path = nodeRef[2] ?? nodeRef[3];\n\n    const runtimeValue = readPath(firstRunJson(runs, nodeName), path);\n    if (typeof runtimeValue === 'string' && runtimeValue.trim()) return runtimeValue.trim();\n\n    const staticValue = staticNodeValue(nodeDefs, nodeName, path);\n    if (typeof staticValue === 'string' && staticValue.trim()) return staticValue.trim();\n\n    return null;\n  }\n\n  // Complex expressions are intentionally not guessed.\n  return null;\n}\n\nfunction getNodeModel(def, runs, nodeDefs) {\n  const raw =\n    def?.parameters?.model?.value ??\n    def?.parameters?.modelId?.value ??\n    def?.parameters?.model ??\n    def?.parameters?.modelId ??\n    null;\n\n  const resolved = resolveModelReference(raw, runs, nodeDefs);\n  if (resolved) return resolved;\n\n  const t = String(def?.type ?? '').toLowerCase();\n  if (t.includes('embeddingsopenai')) return 'text-embedding-3-small';\n  return null;\n}\n\nfunction classifyBillableNode(def) {\n  const t = String(def?.type ?? '').toLowerCase();\n  if (t.includes('embeddingsopenai')) return { kind:'embedding', billable:true };\n  if (t.includes('lmchatopenai') || t.endsWith('.openai') || t.includes('languagemodelopenai')) return { kind:'llm', billable:true };\n  return { kind:null, billable:false };\n}\n\n\nconst sourceItems = $input.all();\nconst models = new Set();\nfor (const item of sourceItems) {\n  const raw = item.json ?? {};\n  const executions = Array.isArray(raw.data) ? raw.data : [raw];\n  for (const execution of executions) {\n    const data = parseMaybeFlatted(execution.data ?? {});\n    const wf = execution.workflowData ?? data?.workflowData ?? {};\n    const runs = data?.resultData?.runData ?? execution?.data?.resultData?.runData ?? {};\n    for (const def of wf.nodes ?? []) {\n      if (!classifyBillableNode(def).billable || !Object.prototype.hasOwnProperty.call(runs,def.name)) continue;\n      const model = getNodeModel(def, runs, wf.nodes ?? []);\n      if (model) models.add(model.toLowerCase().trim());\n    }\n  }\n}\nreturn [{json:{models:[...models]}}];"
+      },
+      "name": "Prepare Pricing Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9344,
+        -624
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cb856659-196d-4d07-b683-b28c365952ae",
+              "leftValue": "={{ $json.models.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "If Models Need Prices",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        9568,
+        -624
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Model Pricing Resolve}}",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Model Pricing Resolve}}",
+          "cachedResultName": "💲 Model Pricing - Resolve"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "name": "Resolve Model Prices",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        9792,
+        -688
+      ],
+      "notesInFlow": true,
+      "notes": "READ ONLY. Übergibt ausschließlich erkannte Modellnamen an die zentrale Preisauflösung. Preise werden nicht im Search-Workflow hardcodiert."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3c07581d-8457-43c2-b810-af3c30795c18",
+              "leftValue": "={{ $json.context.includeMetrics === true && $json.apiSearchIncomplete !== true && Array.isArray($json.executions) && $json.executions.length >= 1 && $json.executions.length <= 5 && $json.executions.some(e => e.metricsAvailable === true && e.noBillableComponents !== true && e.costCoverageComplete !== true && Array.isArray(e.executedModels) && e.executedModels.length > 0) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        10240,
+        -624
+      ],
+      "name": "If Trace Enrichment Required",
+      "notes": "Nur für bis zu 5 vollständig geladene Executions mit offenen Modellkosten. Größere Suchumfänge bleiben schnell und als Schätzung gekennzeichnet."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kleine, vollständige Such-Samples mit einem vorhandenen LLM und unbekannter exakter Kostenabdeckung.\nconst bundle = $('Normalize Executions').first().json;\nconst missing = (bundle.executions ?? []).filter(e =>\n  e.metricsAvailable === true &&\n  e.noBillableComponents !== true &&\n  e.costCoverageComplete !== true &&\n  Array.isArray(e.executedModels) &&\n  e.executedModels.length > 0\n);\nreturn missing.map(e => ({json: {\n  executionId:String(e.executionId), includePayloads:false,\n  nodeName:'', previewChars:200\n}}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10464,
+        -656
+      ],
+      "name": "Prepare Trace Enrichment Requests"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Execution Trace}}",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Execution Trace}}",
+          "cachedResultName": "🔬 Execution - Trace"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "executionId": "={{ $json.executionId }}",
+            "nodeName": "",
+            "includePayloads": false,
+            "previewChars": 200
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "executionId",
+              "displayName": "executionId",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "nodeName",
+              "displayName": "nodeName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "includePayloads",
+              "displayName": "includePayloads",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean",
+              "removed": false
+            },
+            {
+              "id": "previewChars",
+              "displayName": "previewChars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "all",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        10912,
+        -656
+      ],
+      "name": "Resolve Exact Trace Costs",
+      "onError": "continueRegularOutput",
+      "notes": "Read-only-Einzelanalyse via vorhandenem Workflow. Keine LLM-Aufrufe. Fehler dürfen die bisherige Kostenübersicht nicht blockieren."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Übernehme ausschließlich nachgewiesene Traces für exakt dieselbe Execution-ID.\n// Alle anderen Rows behalten ihre bisherigen Messwerte, Qualitäten und Schätzungen.\nconst bundle = $('Normalize Executions').first().json;\nconst traceRows = $input.all().map(i => i.json ?? {});\nconst traceById = new Map();\nfor (const t of traceRows) {\n  const id = String(t?.execution?.executionId ?? '').trim();\n  if (id && t?.summary && typeof t.summary === 'object') traceById.set(id, t.summary);\n}\nconst fields = [\n  'knownCostUsd','knownCostEur','minimumEstimatedCostUsd','minimumEstimatedCostEur',\n  'estimatedCostUsd','estimatedCostEur','pointEstimatedCostUsd','pointEstimatedCostEur',\n  'pointEstimateQuality','pointEstimateMethod','estimatedCacheHitRate',\n  'bestAvailableCostUsd','bestAvailableCostEur','bestAvailableCostQuality',\n  'reportedCostUsd','reportedCostEur','reportedCostQuality','costEstimateDetails',\n  'estimatedCostRangeUsd','estimatedCostRangeEur','estimatedCostRangeQuality',\n  'pricingCoverageComplete','usageCoverageComplete','cacheCoverageComplete',\n  'billableCoverageComplete','costCoverageComplete',\n  'unsupportedCostModels','unmeteredBillableComponents','serviceTiers','serviceTierQuality','costPolicyVersion'\n];\nconst metricQuality = quality => {\n  if (quality === 'exact') return 'exact';\n  if(quality==='service_tier_inferred_estimate')return 'service_tier_inferred_estimate';\n  if (quality === 'provider_exact_tokens_cache_ratio_estimated' || quality === 'provider_exact_tokens_cache_estimated')\n    return 'provider_estimate';\n  if (quality === 'n8n_tokens_and_cache_estimated') return 'n8n_estimate';\n  if (quality === 'mixed_tokens_cache_estimated') return 'mixed_estimate';\n  return 'unavailable';\n};\nlet applied=0, exact=0, estimated=0;\nconst enriched = (bundle.executions ?? []).map(e => {\n  const s = traceById.get(String(e.executionId));\n  if (!s || s.costPolicyVersion!==2 || !(Number(s.llmCallCount) > 0) || !['exact','provider_exact_tokens_cache_ratio_estimated','provider_exact_tokens_cache_estimated','n8n_tokens_and_cache_estimated','mixed_tokens_cache_estimated','service_tier_inferred_estimate','unavailable'].includes(s.reportedCostQuality)) return e;\n  if(s.reportedCostQuality!=='unavailable'&&(typeof s.reportedCostUsd!=='number'||!Number.isFinite(s.reportedCostUsd)))return e;\n  const result = {...e};\n  for (const key of fields) {\n    if (Object.prototype.hasOwnProperty.call(s,key)) result[key] = s[key];\n  }\n  if (s.tokenUsage && typeof s.tokenUsage === 'object') {\n    result.tokenUsage = {...s.tokenUsage};\n    result.tokenMeasurementQuality = s.tokenUsage.usageQuality ?? e.tokenMeasurementQuality;\n  }\n  result.cacheTelemetryStatus = s.cacheAnalysis?.status ?? e.cacheTelemetryStatus;\n  result.cacheAnalysis = s.cacheAnalysis ?? null;\n  result.costMeasurementQuality = metricQuality(s.reportedCostQuality);\n  result.costSortUsd = s.bestAvailableCostUsd ??\n    s.estimatedCostRangeUsd?.max ?? s.minimumEstimatedCostUsd ?? e.costSortUsd ?? null;\n  result.costSortEur = s.bestAvailableCostEur ??\n    s.estimatedCostRangeEur?.max ?? s.minimumEstimatedCostEur ?? e.costSortEur ?? null;\n  result.costSortQuality=s.reportedCostUsd!=null?s.reportedCostQuality:(s.estimatedCostRangeUsd?.max!=null?'qualified_range':e.costSortQuality);\n  result.costSource = 'execution_trace';\n  result.costSourceQuality = s.reportedCostQuality;\n  applied++;\n  if (s.costCoverageComplete === true && s.reportedCostQuality === 'exact') exact++;\n  else if(s.reportedCostUsd!==null)estimated++;\n  return result;\n});\nreturn [{json:{\n  ...bundle,\n  executions:enriched,\n  traceEnrichment:{\n    attempted:traceRows.length, matched:traceById.size, applied,\n    exact, estimated, source:'🔬 Execution - Trace',\n    maxAutomaticExecutions:5\n  }\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11136,
+        -656
+      ],
+      "name": "Apply Trace Enrichment"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        10688,
+        -656
+      ],
+      "name": "Loop Over Trace Requests",
+      "notes": "Maximal fünf Executions; ein LLM-Trace je Durchlauf. Der Done-Ausgang bündelt alle Ergebnisse für die Kostenübersicht."
+    },
+    {
+      "name": "If Batch IDs",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7552,
+        -960
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "if-batch-ids",
+              "leftValue": "={{ $json.executionIds.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Batch IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8016,
+        -1120
+      ],
+      "parameters": {
+        "jsCode": "return $json.executionIds.map(executionId=>({json:{executionId,includeMetrics:true}}));"
+      }
+    },
+    {
+      "name": "Read Batch Executions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        8464,
+        -1120
+      ],
+      "parameters": {
+        "url": "={{ '{{CONFIG:n8n API Base URL}}/executions/' + $json.executionId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "includeData",
+              "value": "true"
+            },
+            {
+              "name": "ignoreDataSizeLimit",
+              "value": "false"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 12000,
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 150
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "If Batch Result",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        10464,
+        -960
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "if-batch-result",
+              "leftValue": "={{ $json.context.executionIds.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Build Batch Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10704,
+        -1120
+      ],
+      "parameters": {
+        "jsCode": "const p=$input.first().json;const ids=new Set(p.context.executionIds);\nreturn [{json:{results:(p.executions??[]).filter(e=>ids.has(e.executionId)&&e.stoppedAt&&!['running','waiting','new'].includes(e.status)).map(e=>({executionId:e.executionId,workflowId:e.workflowId,stoppedAt:e.stoppedAt,status:e.status,metricsAvailable:e.metricsAvailable,noBillableComponents:e.noBillableComponents,costCoverageComplete:e.costCoverageComplete,reportedCostEur:e.reportedCostEur,bestAvailableCostEur:e.bestAvailableCostEur,reportedCostUsd:e.reportedCostUsd,bestAvailableCostUsd:e.bestAvailableCostUsd,reportedCostQuality:e.reportedCostQuality,bestAvailableCostQuality:e.bestAvailableCostQuality,knownCostUsd:e.knownCostUsd,knownCostEur:e.knownCostEur,standardScenarioCostUsd:e.standardScenarioCostUsd,standardScenarioCostEur:e.standardScenarioCostEur,costPolicyVersion:e.costPolicyVersion,serviceTiers:e.serviceTiers,serviceTierQuality:e.serviceTierQuality,executedModels:e.executedModels,tokenUsage:{totalTokens:e.tokenUsage?.totalTokens??null},workflowVersionId:e.workflowVersionId}))}}];"
+      }
+    }
+  ],
+  "nodeGroups": [
+    {
+      "id": "2a658fc4-44e2-4bf2-99ce-14e097c04f22",
+      "name": "Bounded Batch Read",
+      "nodeNames": [
+        "Prepare Batch IDs",
+        "Read Batch Executions"
+      ],
+      "description": "Begrenzte Einzelabrufe innerhalb einer gemeinsamen Kostenanalyse."
+    }
+  ],
+  "activeVersion": {
+    "sameAsDraft": true
+  }
+}

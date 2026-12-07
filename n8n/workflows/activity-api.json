@@ -1,0 +1,2077 @@
+{
+  "name": "🔌 AI-XForce - Activity API",
+  "active": false,
+  "nodeCount": 48,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 90
+  },
+  "parentFolderId": null,
+  "description": "Geschützter Lese-Endpunkt für Präsenz, aktive Team-Schritte, Execution-Historie, Provider- und vorläufige Usage-Kosten, Einzelkosten und Detailtraces. Keine LLM-Aufrufe.",
+  "scopes": [
+    "execution:delete",
+    "execution:list",
+    "execution:read",
+    "execution:reveal",
+    "workflow:create",
+    "workflow:delete",
+    "workflow:disableRedaction",
+    "workflow:enableRedaction",
+    "workflow:execute",
+    "workflow:execute-chat",
+    "workflow:export",
+    "workflow:import",
+    "workflow:list",
+    "workflow:move",
+    "workflow:publish",
+    "workflow:read",
+    "workflow:share",
+    "workflow:unpublish",
+    "workflow:unshare",
+    "workflow:update"
+  ],
+  "canExecute": true,
+  "connections": {
+    "Activity API": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Team Members": {
+      "main": [
+        [
+          {
+            "node": "Prepare Team IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Team IDs": {
+      "main": [
+        [
+          {
+            "node": "List Running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Running": {
+      "main": [
+        [
+          {
+            "node": "List Waiting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Waiting": {
+      "main": [
+        [
+          {
+            "node": "Build Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Route Activity Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If History": {
+      "main": [
+        [
+          {
+            "node": "List History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Catalog": {
+      "main": [
+        [
+          {
+            "node": "List Workflow Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Cost": {
+      "main": [
+        [
+          {
+            "node": "Read Execution Costs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List History": {
+      "main": [
+        [
+          {
+            "node": "Build History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflow Catalog": {
+      "main": [
+        [
+          {
+            "node": "Build Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Execution Costs": {
+      "main": [
+        [
+          {
+            "node": "Build Cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build History": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Catalog": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Cost": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Summary": {
+      "main": [
+        [
+          {
+            "node": "List Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Summary": {
+      "main": [
+        [
+          {
+            "node": "Build Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Summary": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Trace": {
+      "main": [
+        [
+          {
+            "node": "Read Execution Trace",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Team Members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Execution Trace": {
+      "main": [
+        [
+          {
+            "node": "Build Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Provider Costs": {
+      "main": [
+        [
+          {
+            "node": "Prepare Provider Costs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Provider Costs": {
+      "main": [
+        [
+          {
+            "node": "Get Provider Costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Provider Costs": {
+      "main": [
+        [
+          {
+            "node": "Build Provider Costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Activity Request": {
+      "main": [
+        [
+          {
+            "node": "If Work Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Work Log": {
+      "main": [
+        [
+          {
+            "node": "Read Work Log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Work Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Work Log": {
+      "main": [
+        [
+          {
+            "node": "Build Work Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Work Log": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Work Metadata": {
+      "main": [
+        [
+          {
+            "node": "Prepare Work Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Provider Costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Work Metadata": {
+      "main": [
+        [
+          {
+            "node": "Read Work Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Work Metadata": {
+      "main": [
+        [
+          {
+            "node": "Build Work Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Work Metadata": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Provider Costs": {
+      "main": [
+        [
+          {
+            "node": "If Provisional Costs Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Provisional Costs Needed": {
+      "main": [
+        [
+          {
+            "node": "Prepare Provisional Usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Provisional Usage": {
+      "main": [
+        [
+          {
+            "node": "Get Provisional Completions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Provisional Completions": {
+      "main": [
+        [
+          {
+            "node": "Get Provisional Embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Provisional Embeddings": {
+      "main": [
+        [
+          {
+            "node": "Prepare Provisional Pricing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Provisional Pricing": {
+      "main": [
+        [
+          {
+            "node": "Resolve Provisional Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Provisional Prices": {
+      "main": [
+        [
+          {
+            "node": "Build Provisional Costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Provisional Costs": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Trace": {
+      "main": [
+        [
+          {
+            "node": "Collect Task Costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Task Costs": {
+      "main": [
+        [
+          {
+            "node": "If Task Child",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Task Child": {
+      "main": [
+        [
+          {
+            "node": "Read Child Trace",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Child Trace": {
+      "main": [
+        [
+          {
+            "node": "Collect Task Costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Read Active Team Steps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Active Team Steps": {
+      "main": [
+        [
+          {
+            "node": "Attach Team Activity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Team Activity": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "Activity API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/activity",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base",
+              "name": "n8nApiBaseUrl",
+              "value": "{{CONFIG:n8n API Base URL}}",
+              "type": "string"
+            },
+            {
+              "id": "page",
+              "name": "pageSize",
+              "value": 250,
+              "type": "number"
+            },
+            {
+              "id": "max",
+              "name": "maxPages",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "timeout",
+              "name": "requestTimeoutMs",
+              "value": 1200,
+              "type": "number"
+            },
+            {
+              "id": "diag",
+              "name": "diagnosticWorkflowIds",
+              "value": "{{WORKFLOW:Execution Search}},{{WORKFLOW:Execution Trace}},{{WORKFLOW:Model Pricing Resolve}}",
+              "type": "string"
+            },
+            {
+              "id": "provider-cost-budget",
+              "name": "monthlyBudgetUsd",
+              "type": "number",
+              "value": 120
+            },
+            {
+              "id": "provider-cost-projects",
+              "name": "openAiCostProjectIds",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "system-workflows",
+              "name": "systemWorkflowIds",
+              "value": "{{CONFIG:Activity System Workflow IDs}}",
+              "type": "string"
+            },
+            {
+              "id": "activity-agent-mappings",
+              "name": "agentWorkflowMappings",
+              "type": "string",
+              "value": "{{CONFIG:Activity Agent Workflow Mappings}}"
+            },
+            {
+              "id": "activity-automations",
+              "name": "automationWorkflowIds",
+              "type": "string",
+              "value": "{{CONFIG:Activity Automation Workflow IDs}}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Get Team Members",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1490,
+        780
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel v2"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "name",
+              "condition": "isNotEmpty"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Team IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1730,
+        780
+      ],
+      "parameters": {
+        "jsCode": "const ids = [...new Set($input.all().map(i => String(i.json.workflowId ?? '').trim()).filter(Boolean))];\nif(ids.length > 200 || ids.some(id => !/^[A-Za-z0-9_-]{3,80}$/.test(id))) throw new Error('Invalid team IDs');\nreturn [{json:{agentIds:ids}}];"
+      }
+    },
+    {
+      "name": "List Running",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1970,
+        780
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "includeData",
+              "value": "false"
+            },
+            {
+              "name": "status",
+              "value": "running"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $('Configuration').first().json.pageSize }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}"
+            }
+          },
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "List Waiting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2210,
+        780
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "includeData",
+              "value": "false"
+            },
+            {
+              "name": "status",
+              "value": "waiting"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $('Configuration').first().json.pageSize }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}"
+            }
+          },
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Build Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2450,
+        780
+      ],
+      "parameters": {
+        "jsCode": "const result = (status, body) => [{json:{status,body}}];\nconst normalize = e => {\n  if (!e || !/^\\d{1,30}$/.test(String(e.id)) || typeof e.workflowId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(e.workflowId)) throw Error('Invalid execution');\n  const date = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;\n  return {executionId:String(e.id),workflowId:e.workflowId,status:String(e.status??'unknown'),mode:String(e.mode??''),startedAt:date(e.startedAt),stoppedAt:date(e.stoppedAt),waitTill:date(e.waitTill)};\n};\ntry {\n  const allowed = new Set($('Prepare Team IDs').first().json.agentIds);\n  const map = new Map(), active = new Map();\n  function collect(items, status) {\n    const pages = items.map(i => i.json);\n    if (!pages.length || pages.some(p => !p || !Array.isArray(p.data))) throw Error('Invalid API response');\n    if (pages.at(-1).nextCursor) throw Error('Incomplete pagination');\n    for (const page of pages) for (const row of page.data) {\n      if (!row || typeof row.workflowId !== 'string' || row.status !== status) throw Error('Invalid execution metadata');\n      if (row.workflowId !== $workflow.id) active.set(String(row.id),normalize(row));\n      if (!allowed.has(row.workflowId)) continue;\n      if (status === 'running' || !map.has(row.workflowId)) map.set(row.workflowId, {agentId:row.workflowId,status});\n    }\n  }\n  collect($('List Running').all(), 'running');\n  collect($input.all(), 'waiting');\n  const rows=[...active.values()].sort((a,b)=>(b.startedAt??'').localeCompare(a.startedAt??''));\n  return result(200,{version:1,complete:true,entries:[...map.values()],activeExecutions:rows.slice(0,200),activeCount:rows.length,activeTruncated:rows.length>200});\n} catch { return result(503,{version:1,complete:false,entries:[]}); }"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2730,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 4d3abd3c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -420
+      ],
+      "parameters": {
+        "content": "## AI-XForce – Activity API\n**Funktion:** Liefert Live-Präsenz, kompakte Execution-Metadaten, Zeitraumübersichten, Workflow-Katalog, Einzelkosten und kompakte Detailtraces.\n**Übergabeparameter:** GET `view` (live/history/summary/catalog/cost/trace), optional `cursor`, `since`, `until`; summary benötigt den Zeitraum, cost/trace `executionId`. Rückgabe versionierter JSON-Metadaten oder Fehler; `complete` kennzeichnet abgeschnittene Abfragen.\n**Konfiguration:** n8n-API-Basis, Seitengröße, maximale Katalog-/Live-/Summary-Seiten, HTTP-Timeout, Diagnose-Workflow-IDs (keine automatische Kostenanalyse dieser Workflows).\n**Besonderheiten:** Header-Auth; Live, Historie und Summary ohne Execution-Inhalte; Einzelkosten über Execution – Search, explizite Detailtraces über Execution – Trace ohne Payloads. Keine LLM-Aufrufe. Eigene Polling-Executions werden nicht angezeigt, erfolgreiche API-Ausführungen nicht gespeichert.\n**Kosten-Batch:** `view=costs&executionIds=ID,ID` (max. 12) nutzt Execution Search mit gemeinsamer Preisauflösung ohne Detailtraces. Katalog liefert optional modelHint zur Priorisierung, nie als Nullkostenbeweis.\n**Agentenhistorie:** `view=history&workflowId=ID&since=ISO&until=ISO` filtert bereits in der n8n-API; unveränderter Cursor pro Workflow. Unpassende Workflow-IDs werden als Fehler behandelt, nicht als leere Historie.\n**Providerkosten:** `view=providerCosts` liest die letzten 12 UTC-Kalendermonate direkt aus der OpenAI Costs API, maximal vier Seiten à 180 Tage. Projektfilter und USD-Monatsbudget zentral im Configuration-Node; keine Projekt-IDs/Secrets im Portal. Fehlende Tages-Buckets bleiben unbekannt. Keine LLM-Aufrufe.\n\nPrompt-Cache: Der Detailtrace projiziert ausschließlich exakt zugeordnete Read-/Write-Zähler (30 Minuten und 12 Stunden getrennt). Keine zusätzliche Abfrage, keine Schätzung fehlender Werte.\n**Aktivitätsklassifikation:** `systemWorkflowIds` markiert rein technische Workflow-IDs im Katalog (`system`). Diagnose-IDs zählen ebenfalls als System. Keine Änderung der Execution-Speicherung.\n**Fachliche Arbeit:** `workLog` liest ausschließlich kompakte Agent-Log-Metadaten aller Teams für die geschützte Admin-Fassade; keine Inhalte oder Session-IDs; optional eindeutige pseudonyme PortalChat-personId für serverseitige Namensauflösung (keine anderen Personen-IDs). UTC-Zeitraum, eindeutige Execution-ID, 1250er Grenze mit Abdeckungsstatus. `workMetadata` löst maximal zwölf exakte Execution-IDs auf. `agentWorkflowMappings` verknüpft spezialisierte Workflows mit Agenten-IDs; `automationWorkflowIds` bzw. Tag `activity:automation` klassifizieren positive Automatisierungen. Fehlende Zuordnung ist keine produktive Arbeit. Bestehende Logs bleiben unverändert.\n\nRouting-Identitäten stammen aus der konsolidierten Personnel-Tabelle. Namen, Workflow-IDs, E-Mail-Adressen und Aliasse bleiben unverändert.\n\n**Cost Engine 2.0:** Nur bei fehlendem aktuellen UTC-Tagesbetrag werden Completions und Embeddings desselben Projekt-/Organisationsumfangs aus der Usage API mit verifizierten Standardtarifen bepreist. Nicht eindeutig bepreisbare Zeilen bleiben unberücksichtigt und werden als Teilbetrag gekennzeichnet. Vorläufige Kosten werden separat geliefert und nie zu gemeldeten Providerkosten addiert. Einzelkosten enthalten USD zusätzlich zu EUR.\n\n**Cost Engine 2.1:** Completions 1m (max. 1440), Embeddings 1h (max. 24); explizite Standard-/Fast-Tarife aus zentralem Preisresolver (fastModels). Fast-Tier nicht als Standard berechnen. Long-Context bei Einzelrequest eindeutig, sonst bei überschrittener Schwelle unbekannt. Keine Doppelzählung; fehlende Tarife/Usage/Modality werden als Teilbetrag bzw. unbekannt und mit kompakten Diagnostik-Zählern markiert. Bestehende Abrechnung hat Vorrang.\n\n**Cost Engine 2.2:** Kompakte v1-kompatible Execution-Kosten/Trace-Ausgabe enthält costPolicyVersion=2 und normalisierten Service-Tier mit Messqualität. Kein Rohpayload, keine zusätzlichen Provider-Abfragen.\n\n**Cost Engine 2.3:** Nur beim expliziten Detailtrace traversiert die Activity API nachgewiesene native Child-Execution-Verweise (maximal 12 inklusive Root, 4 Ebenen, 45 Sekunden zwischen Aufrufen). Parent/Workflow-ID prüfen, Execution-ID und Provider-Bucket-Claims deduplizieren. Nicht lesbare, unbepreiste, nicht verknüpfbare MCP-/HTTP-Tools und Limits als Teilabdeckung kennzeichnen. Direkte Modellkosten bleiben von der Aufgabensumme und Provider-Abrechnung getrennt. Keine neuen LLM-Aufrufe.\n\n**Team-Aktivität:** `activeTeamSteps` ergänzt den Live-Snapshot um kompakte beanspruchte Schritte, deren Runner-ID im selben Snapshot tatsächlich aktiv ist. Eine optionale SQL-Abfrage der bestehenden Team-Run-Tabelle; keine Nutzdaten, keine LLM-Aufrufe, keine zusätzlichen Browser-Abfragen. Fehler lassen die bisherige Präsenz unverändert. Kein Rückschluss aus bloßer Teammitgliedschaft.",
+        "color": 7,
+        "width": 740,
+        "height": 510
+      }
+    },
+    {
+      "name": "Route Activity Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const q = $('Activity API').first().json.query ?? {};\nconst view = String(q.view ?? 'live');\nif (!['live','history','catalog','cost','summary','trace','costs','providerCosts','workLog','workMetadata'].includes(view)) throw Error('Invalid activity view');\nconst cursor = String(q.cursor ?? '');\nif (cursor.length > 2000 || !/^[A-Za-z0-9_+=/.-]*$/.test(cursor)) throw Error('Invalid cursor');\nconst since = String(q.since ?? ''), until = String(q.until ?? '');\nfor (const d of [since,until]) if (d && (!/^\\d{4}-\\d{2}-\\d{2}T/.test(d) || !Number.isFinite(Date.parse(d)))) throw Error('Invalid date');\nif (since && until && (Date.parse(until)<=Date.parse(since) || Date.parse(until)-Date.parse(since)>32*86400000)) throw Error('Invalid date range');\nif(['summary','workLog'].includes(view)&&(!since||!until))throw Error('Summary requires date range');\nconst workflowId=String(q.workflowId??'');\nif(workflowId&&(view!=='history'||!/^[A-Za-z0-9_-]{1,80}$/.test(workflowId)))throw Error('Invalid workflow filter');\nconst executionId=String(q.executionId??'');\nif (['cost','trace'].includes(view) && !/^\\d{1,30}$/.test(executionId)) throw Error('Invalid execution ID');\nconst executionIds=String(q.executionIds??'');\nconst ids=executionIds?executionIds.split(','):[];\nif(['costs','workMetadata'].includes(view)&&(!ids.length||ids.length>12||ids.some(id=>!/^\\d{1,30}$/.test(id))||new Set(ids).size!==ids.length))throw Error('Invalid batch IDs');\nconst status=String(q.status??'');\nif(status&&(view!=='history'||!['error','crashed'].includes(status)))throw Error('Invalid history status');\nreturn [{json:{status,view,cursor,since,until,workflowId,executionId,executionIds,includeMetrics:true,limit:1,candidateLimit:1}}];"
+      }
+    },
+    {
+      "name": "If History",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "activity-history",
+              "leftValue": "={{ $json.view }}",
+              "rightValue": "history",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "If Catalog",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        280
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "activity-catalog",
+              "leftValue": "={{ $json.view }}",
+              "rightValue": "catalog",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "If Cost",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "activity-cost",
+              "leftValue": "={{ $json.view === 'costs' ? 'cost' : $json.view }}",
+              "rightValue": "cost",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "List History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1000,
+        -220
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions?includeData=false&limit=50' + ($json.status ? '&status=' + encodeURIComponent($json.status) : '') + ($json.workflowId ? '&workflowId=' + encodeURIComponent($json.workflowId) : '') + ($json.cursor ? '&cursor=' + encodeURIComponent($json.cursor) : '') + ($json.since ? '&startedAfter=' + encodeURIComponent($json.since) : '') + ($json.until ? '&startedBefore=' + encodeURIComponent($json.until) : '') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "List Workflow Catalog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1250,
+        80
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows?limit=250' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Read Execution Costs",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1490,
+        360
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Execution Search}}",
+          "mode": "list"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "executionId": "={{ $('Route Activity Request').first().json.executionId }}",
+            "includeMetrics": true,
+            "limit": 1,
+            "candidateLimit": 1,
+            "executionIds": "={{ $('Route Activity Request').first().json.view === 'costs' ? $('Route Activity Request').first().json.executionIds : '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "executionId",
+              "displayName": "executionId",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "includeMetrics",
+              "displayName": "includeMetrics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "removed": false
+            },
+            {
+              "id": "limit",
+              "displayName": "limit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "candidateLimit",
+              "displayName": "candidateLimit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "executionIds",
+              "displayName": "executionIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Build History",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "const normalize = e => {\n  if (!e || !/^\\d{1,30}$/.test(String(e.id)) || typeof e.workflowId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(e.workflowId)) throw Error('Invalid execution');\n  const date = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;\n  return {executionId:String(e.id),workflowId:e.workflowId,status:String(e.status??'unknown'),mode:String(e.mode??''),startedAt:date(e.startedAt),stoppedAt:date(e.stoppedAt),waitTill:date(e.waitTill),diagnostic: String($('Configuration').first().json.diagnosticWorkflowIds).split(',').includes(e.workflowId)};\n};\nconst p=$input.first().json;\nif(!Array.isArray(p.data))throw Error('Invalid history response');\nconst filter=$('Route Activity Request').first().json.workflowId;\nif(filter&&p.data.some(e=>e.workflowId!==filter))throw Error('Workflow filter not honored');\nconst rows=p.data.filter(e=>e.workflowId!==$workflow.id).map(normalize);\nreturn [{json:{status:200,body:{version:1,rows,nextCursor:typeof p.nextCursor==='string'&&p.nextCursor?p.nextCursor:null,asOf:new Date().toISOString()}}}];"
+      }
+    },
+    {
+      "name": "Build Catalog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1490,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const items=$input.all().map(i=>i.json);\nif(!items.length||items.some(p=>!Array.isArray(p.data)))throw Error('Invalid workflow catalog');\nconst c=$('Configuration').first().json;\nconst systems=new Set([c.systemWorkflowIds,c.diagnosticWorkflowIds].flatMap(v=>String(v??'').split(',').map(s=>s.trim()).filter(Boolean)));\nconst mapping=JSON.parse(c.agentWorkflowMappings||'{}');\nconst automations=new Set(String(c.automationWorkflowIds??'').split(',').map(s=>s.trim()).filter(Boolean));\nconst rows=items.flatMap(p=>p.data).filter(w=>typeof w.id==='string'&&typeof w.name==='string').map(w=>({id:w.id,name:w.name.slice(0,250),system:systems.has(w.id),agentId:typeof mapping[w.id]==='string'?mapping[w.id]:null,automation:!systems.has(w.id)&&(automations.has(w.id)||Array.isArray(w.tags)&&w.tags.some(t=>t.name==='activity:automation')),modelHint:Array.isArray(w.nodes)?w.nodes.some(n=>/embeddingsopenai|lmchatopenai|languagemodelopenai|\\.openai$/i.test(String(n.type??''))):null}));\nreturn [{json:{status:200,body:{version:1,workflows:rows.slice(0,1250),complete:!items.at(-1).nextCursor}}}];"
+      }
+    },
+    {
+      "name": "Build Cost",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1730,
+        360
+      ],
+      "parameters": {
+        "jsCode": "const p=$input.first().json;const q=$('Route Activity Request').first().json;\nconst ids=q.view==='costs'?q.executionIds.split(','):[q.executionId];\nconst entries=Array.isArray(p.results)?p.results:[];\nconst project=e=>{\n if(!e||e.workflowId===$workflow.id||!e.stoppedAt||['running','waiting','new'].includes(e.status))return null;\n // Operative Anzeige: gemeldete Kosten, belegter Teilbetrag, dann separater Standard-Punktschaetzwert.\n const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0?v:null;\n const zeroAllowed=e.noBillableComponents===true||e.costCoverageComplete===true;\n const reported=v=>positive(v)??(v===0&&zeroAllowed?0:null);\n const fullUsd=reported(e.reportedCostUsd??e.bestAvailableCostUsd),fullEur=reported(e.reportedCostEur??e.bestAvailableCostEur);\n const knownUsd=positive(e.knownCostUsd),knownEur=positive(e.knownCostEur);\n const scenarioUsd=positive(e.standardScenarioCostUsd),scenarioEur=positive(e.standardScenarioCostEur);\n const basis=e.metricsAvailable!==true?'none':fullUsd!==null||fullEur!==null||e.noBillableComponents===true?'reported':knownUsd!==null||knownEur!==null?'known_partial':scenarioUsd!==null||scenarioEur!==null?'standard_scenario_estimate':'none';\n const value=basis==='reported'?fullEur??(e.noBillableComponents===true?0:null):basis==='known_partial'?knownEur:basis==='standard_scenario_estimate'?scenarioEur:null;\n const costUsd=basis==='reported'?fullUsd??(e.noBillableComponents===true?0:null):basis==='known_partial'?knownUsd:basis==='standard_scenario_estimate'?scenarioUsd:null;\n return {version:1,costPolicyVersion:e.costPolicyVersion===2?2:null,serviceTiers:Array.isArray(e.serviceTiers)?[...new Set(e.serviceTiers.filter(t=>['standard','fast'].includes(t)))]:[],serviceTierQuality:['provider','inferred_bucket','unknown','not_applicable'].includes(e.serviceTierQuality)?e.serviceTierQuality:'unknown',executionId:String(e.executionId),costEur:value,costUsd,quality:basis==='none'?'unavailable':basis==='reported'?String(e.reportedCostQuality??e.bestAvailableCostQuality??'unavailable'):basis,coverageComplete:basis==='reported'&&(value!==null||costUsd!==null)&&(e.costCoverageComplete===true||e.noBillableComponents===true),models:Array.isArray(e.executedModels)?e.executedModels.filter(x=>typeof x==='string').slice(0,20):[],tokens:typeof e.tokenUsage?.totalTokens==='number'?e.tokenUsage.totalTokens:null,workflowVersionId:typeof e.workflowVersionId==='string'?e.workflowVersionId:null,sourceChannel:typeof e.sourceChannel==='string'?e.sourceChannel:null};\n};\nconst results=ids.map(id=>project(entries.find(e=>String(e.executionId)===id))).filter(Boolean);\nif(q.view==='costs')return [{json:{status:200,body:{version:1,results}}}];\nreturn [{json:results.length?{status:200,body:results[0]}:{status:404,body:{version:1,error:'Execution not available'}}}];"
+      }
+    },
+    {
+      "name": "If Summary",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        -250
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "activity-summary",
+              "leftValue": "={{ $json.view }}",
+              "rightValue": "summary",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "List Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        980,
+        -520
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions?includeData=false&limit=250' + ($json.since ? '&startedAfter=' + encodeURIComponent($json.since) : '') + ($json.until ? '&startedBefore=' + encodeURIComponent($json.until) : '') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Build Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        -520
+      ],
+      "parameters": {
+        "jsCode": "const normalize = e => {\n  if (!e || !/^\\d{1,30}$/.test(String(e.id)) || typeof e.workflowId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(e.workflowId)) throw Error('Invalid execution');\n  const date = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;\n  return {executionId:String(e.id),workflowId:e.workflowId,status:String(e.status??'unknown'),mode:String(e.mode??''),startedAt:date(e.startedAt),stoppedAt:date(e.stoppedAt),waitTill:date(e.waitTill),diagnostic: String($('Configuration').first().json.diagnosticWorkflowIds).split(',').includes(e.workflowId)};\n};\nconst pages=$input.all().map(i=>i.json);\nif(!pages.length||pages.some(p=>!Array.isArray(p.data)))throw Error('Invalid summary response');\nconst {since,until}=$('Route Activity Request').first().json;\nconst unique=new Map();\nfor(const e of pages.flatMap(p=>p.data)){if(e.workflowId===$workflow.id)continue;const row=normalize(e);if(row.startedAt&&Date.parse(row.startedAt)>=Date.parse(since)&&Date.parse(row.startedAt)<Date.parse(until))unique.set(row.executionId,row);}\nreturn [{json:{status:200,body:{version:1,rows:[...unique.values()].slice(0,1250),complete:!pages.at(-1).nextCursor&&unique.size<=1250,asOf:new Date().toISOString()}}}];"
+      }
+    },
+    {
+      "name": "If Trace",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1450,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "activity-trace",
+              "leftValue": "={{ $json.view }}",
+              "rightValue": "trace",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Execution Trace",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1750,
+        560
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Execution Trace}}",
+          "mode": "list"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "executionId": "={{ $('Route Activity Request').first().json.executionId }}",
+            "nodeName": "",
+            "includePayloads": false,
+            "previewChars": 200
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "executionId",
+              "displayName": "executionId",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "nodeName",
+              "displayName": "nodeName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "includePayloads",
+              "displayName": "includePayloads",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "removed": false
+            },
+            {
+              "id": "previewChars",
+              "displayName": "previewChars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Build Trace",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        560
+      ],
+      "parameters": {
+        "jsCode": "const p=$input.first().json;const id=$('Route Activity Request').first().json.executionId;\nif(String(p.execution?.executionId)!==id||!p.execution?.stoppedAt||p.execution?.workflowId===$workflow.id)return [{json:{status:404,body:{version:1,error:'Execution not available'}}}];\nconst n=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;\nconst str=v=>typeof v==='string'?v.slice(0,160):null;\nconst calls=Array.isArray(p.modelUsage?.llmCalls)?p.modelUsage.llmCalls:[];\nconst errorNodes=Array.isArray(p.timeline)?p.timeline.filter(t=>t.status==='error'):[];\n// Only exact provider cache telemetry, never estimated zeros. Counts cover LLM input only.\nconst a=p.summary?.cacheAnalysis;\nconst values=[a?.cachedTokens,a?.cacheWriteTokens,a?.cacheWrite12hTokens,a?.uncachedTokens];\nconst cache=['exact_aggregate','exact_per_call'].includes(a?.status)&&values.every(v=>Number.isSafeInteger(v)&&v>=0)&&Number.isSafeInteger(values.reduce((sum,v)=>sum+v,0))\n ? {inputTokens:values.reduce((sum,v)=>sum+v,0),cachedTokens:values[0],write30mTokens:values[1],write12hTokens:values[2],uncachedTokens:values[3],quality:a.status}:null;\n// Return diagnostic node names and fixed status only, not raw messages or payload previews.\nreturn [{json:{status:200,body:{version:1,costPolicyVersion:p.summary?.costPolicyVersion===2?2:null,executionId:id,cache,llmCallCount:n(p.summary?.llmCallCount),embeddingCallCount:n(p.summary?.embeddingCallCount),nodeRunCount:n(p.summary?.nodeRunCount),calls:calls.slice(0,50).map(c=>({nodeName:str(c.nodeName),model:str(c.model),inputTokens:n(c.inputTokens),outputTokens:n(c.outputTokens),durationMs:n(c.durationMs),costEur:n(c.estimatedCostEur),costUsd:n(c.estimatedCostUsd),quality:str(c.tokenCountQuality),serviceTier:['standard','fast'].includes(c.serviceTier)?c.serviceTier:null,serviceTierQuality:['provider','inferred_bucket','unknown'].includes(c.serviceTierQuality)?c.serviceTierQuality:'unknown'})),truncated:calls.length>50,errorNodes:errorNodes.slice(0,20).map(t=>str(t.nodeName)).filter(Boolean)}}}];"
+      }
+    },
+    {
+      "name": "If Provider Costs",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        -650
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "provider-cost-check",
+              "leftValue": "={{ $json.view }}",
+              "rightValue": "providerCosts",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Provider Costs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -720
+      ],
+      "parameters": {
+        "jsCode": "const c=$('Configuration').first().json;\nconst now=new Date(),end=Math.floor(now.getTime()/1000),start=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-11,1)/1000;\nconst projectIds=String(c.openAiCostProjectIds??'').split(',').map(s=>s.trim()).filter(Boolean);\nif(projectIds.length>50||new Set(projectIds).size!==projectIds.length||projectIds.some(s=>!/^proj_[A-Za-z0-9_-]{1,120}$/.test(s)))throw Error('Invalid configured OpenAI project IDs');\nconst budget=Number(c.monthlyBudgetUsd);\nif(!Number.isFinite(budget)||budget<0)throw Error('Invalid configured monthly budget');\nconst q='start_time='+start+'&end_time='+end+'&bucket_width=1d&limit=180'+projectIds.map(id=>'&project_ids='+encodeURIComponent(id)).join('');\nreturn [{json:{start,end,budget,scope:projectIds.length?'projects':'organization',url:'https://api.openai.com/v1/organization/costs?'+q}}];"
+      }
+    },
+    {
+      "name": "Get Provider Costs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1200,
+        -720
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "page",
+                    "value": "={{ $response.body.next_page }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.has_more !== true }}",
+              "limitPagesFetched": true,
+              "maxRequests": 4
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:OpenAI Admin}}",
+          "name": "OpenAI Admin API Key – Header Auth"
+        }
+      }
+    },
+    {
+      "name": "Build Provider Costs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -720
+      ],
+      "parameters": {
+        "jsCode": "const ctx=$('Prepare Provider Costs').first().json;\nconst pages=$input.all().map(i=>i.json),days=new Map();\nif(!pages.length||pages.length>4||pages.some(p=>p.object!=='page'||!Array.isArray(p.data)||typeof p.has_more!=='boolean')||pages.at(-1).has_more||pages.slice(0,-1).some(p=>!p.has_more||typeof p.next_page!=='string')||new Set(pages.slice(0,-1).map(p=>p.next_page)).size!==pages.length-1)throw Error('Incomplete OpenAI costs pagination');\nfor(const p of pages)for(const b of p.data){\n if(!Number.isSafeInteger(b.start_time)||!Number.isSafeInteger(b.end_time)||b.start_time%86400!==0||b.start_time<ctx.start||b.start_time>=ctx.end||b.end_time<=b.start_time||b.end_time>b.start_time+86400||!Array.isArray(b.results)||days.has(b.start_time))throw Error('Invalid OpenAI cost bucket');\n let amount=0;\n for(const r of b.results){if(typeof r.amount?.value!=='number'||!Number.isFinite(r.amount.value)||String(r.amount.currency).toLowerCase()!=='usd')throw Error('Invalid OpenAI cost amount');amount+=r.amount.value;}\n if(!Number.isFinite(amount))throw Error('Invalid OpenAI daily total');\n // Der laufende UTC-Tag kann vor der ersten Abrechnung einen leeren Bucket liefern.\n days.set(b.start_time,b.start_time===Math.floor(ctx.end/86400)*86400&&b.results.length===0?null:amount);\n}\nconst rows=[];\nfor(let t=ctx.start;t<ctx.end;t+=86400)rows.push({day:new Date(t*1000).toISOString().slice(0,10),amountUsd:days.has(t)?days.get(t):null});\nreturn [{json:{status:200,body:{version:1,source:'openai',currency:'USD',scope:ctx.scope,budgetUsd:ctx.budget,asOf:new Date(ctx.end*1000).toISOString(),days:rows}}}];"
+      }
+    },
+    {
+      "name": "If Work Log",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        -1050
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "workLog",
+              "leftValue": "={{ $json.view }}",
+              "rightValue": "workLog",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Work Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1000,
+        -1140
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH scoped AS (\n SELECT id, timestamp, agent_name, source_channel, workflow_execution_id, workflow_id, person_id\n FROM agent_logs WHERE timestamp >= ($1::timestamptz AT TIME ZONE 'UTC') AND timestamp < ($2::timestamptz AT TIME ZONE 'UTC')\n), valid AS (\n SELECT * FROM scoped WHERE workflow_execution_id ~ '^[0-9]{1,30}$' AND workflow_id ~ '^[A-Za-z0-9_-]{1,80}$'\n), grouped AS (\n SELECT workflow_execution_id AS \"executionId\", workflow_id AS \"workflowId\",\n CASE WHEN count(DISTINCT agent_name)=1 THEN min(agent_name) ELSE NULL END AS \"agentName\",\n CASE WHEN count(DISTINCT source_channel)=1 THEN min(source_channel) ELSE NULL END AS \"sourceChannel\",\n CASE WHEN count(*) FILTER (WHERE source_channel = 'PortalChat' AND person_id ~ '^portal:[0-9a-f]{40}(:admin|:user)?$') = count(*) AND count(DISTINCT left(person_id,47))=1 THEN min(left(person_id,47)) ELSE NULL END AS \"personId\",\n max(timestamp) AT TIME ZONE 'UTC' AS \"loggedAt\"\n FROM valid GROUP BY workflow_execution_id, workflow_id\n ORDER BY max(timestamp) DESC, workflow_execution_id DESC LIMIT 1251\n)\nSELECT COALESCE((SELECT json_agg(g ORDER BY g.\"loggedAt\" DESC, g.\"executionId\" DESC) FROM grouped g),'[]'::json) AS rows,\n (SELECT count(*)::int FROM scoped WHERE workflow_execution_id IS NULL OR workflow_id IS NULL OR workflow_execution_id !~ '^[0-9]{1,30}$' OR workflow_id !~ '^[A-Za-z0-9_-]{1,80}$') AS unlinked;",
+        "options": {
+          "queryReplacement": "={{ [ $json.since, $json.until ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Build Work Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        -1140
+      ],
+      "parameters": {
+        "jsCode": "const v=$input.first().json;\nif(!Array.isArray(v.rows)||!Number.isInteger(v.unlinked))throw Error('Invalid work log');\nreturn [{json:{status:200,body:{version:1,rows:v.rows.slice(0,1250),complete:v.rows.length<=1250,unlinked:v.unlinked,asOf:new Date().toISOString()}}}];"
+      }
+    },
+    {
+      "name": "If Work Metadata",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        810,
+        -1000
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "workMetadata",
+              "leftValue": "={{ $json.view }}",
+              "rightValue": "workMetadata",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Work Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -900
+      ],
+      "parameters": {
+        "jsCode": "return $('Route Activity Request').first().json.executionIds.split(',').map(executionId=>({json:{executionId}}));"
+      }
+    },
+    {
+      "name": "Read Work Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1250,
+        -900
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions/' + encodeURIComponent($json.executionId) + '?includeData=false' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 4,
+              "batchInterval": 50
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Build Work Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        -900
+      ],
+      "parameters": {
+        "jsCode": "const ids=new Set($('Prepare Work Metadata').all().map(i=>i.json.executionId));const rows=[];let complete=true;\nfor(const item of $input.all()){const r=item.json;const e=r.body;if(r.statusCode===404)continue;if(r.statusCode!==200||!e||!ids.has(String(e.id))||typeof e.workflowId!=='string'){complete=false;continue;}ids.delete(String(e.id));const date=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():null;rows.push({executionId:String(e.id),workflowId:e.workflowId,status:String(e.status??'unknown'),mode:String(e.mode??''),startedAt:date(e.startedAt),stoppedAt:date(e.stoppedAt),waitTill:date(e.waitTill),diagnostic:false});}\nreturn [{json:{status:200,body:{version:1,rows,complete,asOf:new Date().toISOString()}}}];"
+      }
+    },
+    {
+      "name": "If Provisional Costs Needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1690,
+        -470
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "provisional-missing-today",
+              "leftValue": "={{ $json.body.days.at(-1)?.amountUsd === null && $json.body.days.at(-1)?.day === $json.body.asOf.slice(0,10) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Provisional Usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1910,
+        -470
+      ],
+      "parameters": {
+        "jsCode": "const ctx=$('Prepare Provider Costs').first().json;\nconst day=Math.floor(ctx.end/86400)*86400;\nconst projects=String($('Configuration').first().json.openAiCostProjectIds??'').split(',').map(s=>s.trim()).filter(Boolean);\nconst q='start_time='+day+'&end_time='+ctx.end+'&group_by=model'+projects.map(id=>'&project_ids='+encodeURIComponent(id)).join('');\nreturn [{json:{day,completionUrl:'https://api.openai.com/v1/organization/usage/completions?'+q+'&bucket_width=1m&limit=1440&group_by=service_tier&group_by=batch',embeddingUrl:'https://api.openai.com/v1/organization/usage/embeddings?'+q+'&bucket_width=1h&limit=24'}}];"
+      }
+    },
+    {
+      "name": "Get Provisional Completions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2130,
+        -470
+      ],
+      "parameters": {
+        "url": "={{ $('Prepare Provisional Usage').first().json.completionUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:OpenAI Admin}}",
+          "name": "OpenAI Admin API Key – Header Auth"
+        }
+      }
+    },
+    {
+      "name": "Get Provisional Embeddings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2350,
+        -470
+      ],
+      "parameters": {
+        "url": "={{ $('Prepare Provisional Usage').first().json.embeddingUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:OpenAI Admin}}",
+          "name": "OpenAI Admin API Key – Header Auth"
+        }
+      }
+    },
+    {
+      "name": "Prepare Provisional Pricing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2570,
+        -470
+      ],
+      "parameters": {
+        "jsCode": "const read=(name,kind,width,max)=>{\n const p=$(name).first().json;\n const ctx=$('Prepare Provisional Usage').first().json;\n const end=$('Prepare Provider Costs').first().json.end;\n if(p.object!=='page'||typeof p.has_more!=='boolean'||!Array.isArray(p.data)||p.data.length>max||p.data.some(b=>!Number.isSafeInteger(b.start_time)||b.start_time<ctx.day||b.start_time>=end||b.start_time%width!==0||!Array.isArray(b.results))||new Set(p.data.map(b=>b.start_time)).size!==p.data.length)return {valid:false,rows:[],buckets:0};\n return {valid:!p.has_more&&p.data.length===Math.ceil((end-ctx.day)/width),rows:p.data.flatMap(b=>b.results.map(r=>({...r,kind}))),buckets:p.data.length};\n};\nconst c=read('Get Provisional Completions','llm',60,1440),e=read('Get Provisional Embeddings','embedding',3600,24);\nconst rows=[...c.rows,...e.rows];\nconst modelName=r=>String(r.model??'').trim().toLowerCase();\nconst validModel=m=>/^[a-z0-9][a-z0-9.:-]{0,119}$/.test(m);\nconst models=[...new Set(rows.map(modelName).filter(validModel))];\nconst fastModels=[...new Set(c.rows.filter(r=>['fast-tier','fast','priority'].includes(r.service_tier)&&r.batch===false).map(modelName).filter(validModel))];\nreturn [{json:{models,fastModels,rows,sourcesComplete:c.valid&&e.valid,completionBuckets:c.buckets,embeddingBuckets:e.buckets}}];"
+      }
+    },
+    {
+      "name": "Resolve Provisional Prices",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2790,
+        -470
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Model Pricing Resolve}}",
+          "mode": "list"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Build Provisional Costs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3010,
+        -470
+      ],
+      "parameters": {
+        "jsCode": "const base=$('Build Provider Costs').first().json;\nconst d=$('Prepare Provisional Pricing').first().json;\nconst prices=$input.first().json;\nconst number=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;\nconst tokens=v=>Number.isSafeInteger(v)&&v>=0;\nconst diagnostics={pricedRows:0,unpricedRows:0,pricedRequests:0,unpricedRequests:0,completionBuckets:d.completionBuckets??0,embeddingBuckets:d.embeddingBuckets??0,sourcesComplete:d.sourcesComplete===true,reasons:{}};\nlet usd=0;const byModel=Object.create(null);\nconst skip=(r,reason)=>{diagnostics.unpricedRows++;diagnostics.unpricedRequests+=tokens(r.num_model_requests)?r.num_model_requests:0;diagnostics.reasons[reason]=(diagnostics.reasons[reason]??0)+1;};\nconst add=(r,model,tier,amount)=>{if(!number(amount)){skip(r,'invalid_amount');return;}usd+=amount;diagnostics.pricedRows++;const requests=tokens(r.num_model_requests)?r.num_model_requests:0;diagnostics.pricedRequests+=requests;const key=model+'|'+tier;const m=byModel[key]??{model,tier,usd:0,requests:0};m.usd+=amount;m.requests+=requests;byModel[key]=m;};\nfor(const r of d.rows){\n const model=String(r.model??'').trim().toLowerCase();\n const m=prices.modelResolution?.[model]??model;\n const i=r.input_tokens,o=r.output_tokens;\n if(!tokens(i)||!model){skip(r,'invalid_tokens_or_model');continue;}\n if(r.kind==='embedding'){\n  const rate=prices.embeddingPricing?.[m];\n  if(!number(rate)){skip(r,'missing_embedding_price');continue;}\n  add(r,m,'standard',i*rate/1e6);continue;\n }\n if(r.batch!==false||!tokens(o)){skip(r,'unsupported_batch_or_invalid_tokens');continue;}\n const tier=['default','standard'].includes(r.service_tier)?'standard':['fast-tier','fast','priority'].includes(r.service_tier)?'fast':null;\n if(!tier){skip(r,'unknown_service_tier');continue;}\n if(['input_audio_tokens','input_cached_audio_tokens','output_audio_tokens','input_image_tokens','input_cached_image_tokens','output_image_tokens'].some(k=>r[k]!=null&&r[k]!==0)){skip(r,'unsupported_modality');continue;}\n const p=tier==='fast'?prices.fastModelPricing?.[m]:prices.modelPricing?.[m];\n if(!p){skip(r,'missing_tier_price');continue;}\n let rate=p.short;\n if(p.threshold!=null){\n  if(!number(p.threshold)||p.threshold<=0){skip(r,'invalid_context_threshold');continue;}\n  if(i>p.threshold){if(r.num_model_requests!==1){skip(r,'ambiguous_long_context');continue;}rate=p.long;}\n }\n if(!rate||!number(rate.input)||!number(rate.output)){skip(r,'missing_context_price');continue;}\n const read=r.input_cached_tokens;\n if(!tokens(read)||read>i){skip(r,'missing_or_invalid_cache_read');continue;}\n const total=r.input_cache_write_tokens,long=r.input_cache_write_12h_tokens;\n const hasSeparateWrite=number(rate.cacheWrite30m??rate.cacheWrite)||number(rate.cacheWrite12h);\n let short=0,write12=0,uncached=i-read;\n if(hasSeparateWrite){\n  if(!tokens(total)||!tokens(long)||long>total||read+total>i){skip(r,'missing_or_invalid_cache_write');continue;}\n  short=r.input_cache_write_30m_tokens??total-long;write12=long;\n  if(!tokens(short)||short+write12!==total){skip(r,'invalid_cache_lifetime_split');continue;}\n  uncached=i-read-total;\n  if(!tokens(r.input_uncached_tokens)||r.input_uncached_tokens!==uncached){skip(r,'invalid_uncached_tokens');continue;}\n }else if(total!=null&&total!==0){skip(r,'unpriced_cache_write');continue;}\n const shortRate=rate.cacheWrite30m??rate.cacheWrite,longRate=rate.cacheWrite12h;\n if((read>0&&!number(rate.cached))||(short>0&&!number(shortRate))||(write12>0&&!number(longRate))){skip(r,'missing_cache_price');continue;}\n add(r,m,tier,(uncached*rate.input+read*(rate.cached??0)+short*(shortRate??0)+write12*(longRate??0)+o*rate.output)/1e6);\n}\nconst day=base.body.days.at(-1);\nif(day&&day.amountUsd===null){\n day.provisionalDiagnostics={...diagnostics,models:Object.values(byModel).slice(0,40).map(r=>({...r,usd:Number(r.usd.toFixed(8))}))};\n if(diagnostics.pricedRows>0&&Number.isFinite(usd)&&usd>0){\n  day.provisionalUsd=Number(usd.toFixed(8));\n  if(day.provisionalUsd===0)day.provisionalUsd=usd;\n  day.provisionalQuality='usage_estimate';\n  day.provisionalPartial=!d.sourcesComplete||diagnostics.unpricedRows>0;\n }\n}\nreturn [{json:base}];"
+      }
+    },
+    {
+      "name": "Collect Task Costs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2230,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Explicit admin detail only. No polling, no global cost aggregation, no LLM execution.\nconst MAX=12, DEPTH=4, DEADLINE=45000;\nconst current=$input.first().json;\nconst root=$runIndex===0;\nconst state=root?{status:current.status,body:current.body,started:Date.now(),queue:[],seen:[],claims:[],visited:0,priced:0,estimated:0,unknown:0,unlinked:0,missing:0,overlap:0,limited:false,directUsd:null,childUsd:null}:$('If Task Child').all(0,$runIndex-1)[0].json;\nif(state.status!==200)return [{json:{...state,next:null}}];\nconst trace=root?$('Read Execution Trace').first().json:current;\nconst expected=root?{executionId:String(state.body.executionId),depth:0}:state.next;\nstate.next=null;\nstate.visited++;\nconst links=trace?.taskLinks,summary=trace?.summary,exec=trace?.execution;\nconst validId=v=>typeof v==='string'&&/^\\d{1,30}$/.test(v);\nconst validWorkflow=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v);\nconst num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;\nconst valid=links&&summary&&String(exec?.executionId)===expected.executionId&&exec.stoppedAt&& !['new','running','waiting'].includes(exec.status)&&\n (root||exec.workflowId===expected.workflowId&&links.parentExecutionId===expected.parentId&&(!links.parentWorkflowId||links.parentWorkflowId===expected.parentWorkflowId));\nif(!valid){state.unknown++;state.missing++;}\nelse{\n state.unlinked+=num(links.unlinkedToolRuns)??0;state.missing+=num(links.missingChildRefs)??0;\n if(!links.snapshotComplete){state.unknown++;state.missing++;}\n else {\n  const full=num(summary.reportedCostUsd),partial=num(summary.knownCostUsd);\n  const amount=full??partial;\n  const claims=Array.isArray(links.billingClaims)?links.billingClaims.filter(x=>typeof x==='string'&&x.length<180):[];\n  const overlapping=amount!==null&&claims.some(k=>state.claims.includes(k));\n  if(overlapping){state.overlap++;state.unknown++;}\n  else if(amount!==null){\n   state.claims.push(...claims.filter(k=>!state.claims.includes(k)));\n   state.priced++;\n   if(full===null)state.unknown++;\n   if(full!==null&&(summary.reportedCostQuality!=='exact'||!summary.costCoverageComplete||links.embeddingUsageEstimated))state.estimated++;\n   if(root)state.directUsd=amount;\n   else state.childUsd=(state.childUsd??0)+amount;\n  }else state.unknown++;\n }\n if(!state.seen.includes(expected.executionId))state.seen.push(expected.executionId);\n for(const child of Array.isArray(links.children)?links.children:[]){\n  if(!validId(child.executionId)||!validWorkflow(child.workflowId)){state.missing++;continue;}\n  if(state.seen.includes(child.executionId)||state.queue.some(q=>q.executionId===child.executionId))continue;\n  if(expected.depth>=DEPTH||state.queue.length>=40){state.limited=true;continue;}\n  state.queue.push({executionId:child.executionId,workflowId:child.workflowId,parentId:expected.executionId,parentWorkflowId:exec.workflowId,depth:expected.depth+1});\n }\n}\nif(state.queue.length){\n if(state.visited>=MAX||Date.now()-state.started>=DEADLINE){state.limited=true;state.queue=[];}\n else state.next=state.queue.shift();\n}\nconst amount=state.directUsd===null&&state.childUsd===null?null:(state.directUsd??0)+(state.childUsd??0);\nconst complete=state.unknown===0&&state.unlinked===0&&state.missing===0&&state.overlap===0&&!state.limited&&!state.next;\n// A zero measured portion cannot be used as the total when other billable components are unknown.\nconst knownTotal=!complete&&amount===0?null:amount;\nconst round=v=>v===null?null:Number(v.toFixed(8));\nstate.body.taskCosts={version:1,directUsd:round(state.directUsd),childUsd:round(!complete&&state.childUsd===0?null:state.childUsd??(complete?0:null)),totalUsd:round(knownTotal),quality:knownTotal===null?'unavailable':!complete?'partial':state.estimated?'estimated':'measured',complete,executions:state.visited,pricedExecutions:state.priced,estimatedExecutions:state.estimated,unknownExecutions:state.unknown,unlinkedToolRuns:state.unlinked,missingLinks:state.missing,overlapCount:state.overlap,limitReached:state.limited};\nreturn [{json:state}];"
+      }
+    },
+    {
+      "name": "If Task Child",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2470,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "task-child",
+              "leftValue": "={{ $json.next !== null && $json.next !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Child Trace",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2710,
+        450
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Execution Trace}}",
+          "mode": "list"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "executionId": "={{ $json.next.executionId }}",
+            "nodeName": "",
+            "includePayloads": false,
+            "previewChars": 200
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "executionId",
+              "displayName": "executionId",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "nodeName",
+              "displayName": "nodeName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "includePayloads",
+              "displayName": "includePayloads",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "removed": false
+            },
+            {
+              "id": "previewChars",
+              "displayName": "previewChars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Read Active Team Steps",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2670,
+        780
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH ids AS (SELECT jsonb_array_elements_text($1::jsonb) AS id),\nsteps AS (\n SELECT DISTINCT t.team_id AS \"teamId\",t.plan->'steps'->(t.current_step-1)->>'agentId' AS \"agentId\",t.worker_id AS \"workerId\"\n FROM public.ai_xforce_team_runs t JOIN ids ON ids.id=t.worker_id\n WHERE t.status='running' AND t.current_step BETWEEN 1 AND 6\n   AND COALESCE(t.plan->>'teamId','global')=t.team_id\n   AND jsonb_typeof(t.results)='array'\n   AND jsonb_array_length(t.results)=t.current_step-1\n   AND t.plan->'steps'->(t.current_step-1)->>'step'=t.current_step::text\n   AND t.plan->'steps'->(t.current_step-1)->>'agentId' ~ '^[A-Za-z0-9_-]{3,80}$'\n   AND t.team_id ~ '^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$'\n LIMIT 201\n)\nSELECT COALESCE(jsonb_agg(to_jsonb(steps)),'[]'::jsonb) AS steps FROM steps;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify(($json.body?.activeExecutions ?? []).filter(e=>e.status==='running'&&!e.stoppedAt).map(e=>e.executionId))] }}"
+        }
+      },
+      "notes": "Liest nur beanspruchte Schritte der im selben Snapshot aktiven Team-Runner.",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Attach Team Activity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2890,
+        780
+      ],
+      "parameters": {
+        "jsCode": "const base=$('Build Snapshot').first().json;\nconst rows=$input.first()?.json?.steps;\nif(base.status!==200||!Array.isArray(rows)||rows.length>200)return [{json:base}];\nreturn [{json:{...base,body:{...base.body,activeTeamSteps:rows}}}];"
+      }
+    }
+  ],
+  "nodeGroups": [
+    {
+      "id": "7ff0c029-2e59-479d-9270-8132fa454a96",
+      "name": "Team Context",
+      "nodeNames": [
+        "Get Team Members",
+        "Prepare Team IDs"
+      ],
+      "description": "Lädt gültige Agenten-Workflow-IDs."
+    },
+    {
+      "id": "df5192c0-67c1-4e8e-91ff-325a15f343fc",
+      "name": "Execution Snapshot",
+      "nodeNames": [
+        "List Running",
+        "List Waiting",
+        "Build Snapshot"
+      ],
+      "description": "Liest Ausführungsmetadaten und prüft die Vollständigkeit."
+    },
+    {
+      "id": "5e32b778-3299-4614-a3fd-da97ca385885",
+      "name": "History",
+      "nodeNames": [
+        "List History",
+        "Build History"
+      ],
+      "description": "Liest eine begrenzte Historienseite."
+    },
+    {
+      "id": "de211c94-6cce-4c17-9528-cb31af20e872",
+      "name": "Catalog",
+      "nodeNames": [
+        "List Workflow Catalog",
+        "Build Catalog"
+      ],
+      "description": "Liest Workflow-Namen."
+    },
+    {
+      "id": "95fbd1c5-f459-4f3b-b883-c30d1481194f",
+      "name": "Cost",
+      "nodeNames": [
+        "Read Execution Costs",
+        "Build Cost"
+      ],
+      "description": "Ermittelt Kosten einer abgeschlossenen Execution."
+    },
+    {
+      "id": "769fc349-6d27-4572-9d9b-ddade4025fdf",
+      "name": "Configuration and Request",
+      "nodeNames": [
+        "Configuration",
+        "Route Activity Request"
+      ],
+      "description": "Prüft die übergebenen Parameter."
+    },
+    {
+      "id": "9f6273fd-ce2a-4857-bb55-77116a390ff5",
+      "name": "Summary",
+      "nodeNames": [
+        "List Summary",
+        "Build Summary"
+      ],
+      "description": "Begrenzte Zeitraumübersicht aus Metadaten."
+    },
+    {
+      "id": "bf8b77b3-6a91-4d21-8f8e-9a18a082557a",
+      "name": "Trace",
+      "nodeNames": [
+        "Read Execution Trace",
+        "Build Trace"
+      ],
+      "description": "Projiziert ausschließlich kompakte LLM-Call-Metadaten."
+    },
+    {
+      "id": "657af69e-fc8b-44e6-8a51-97f0d43b6501",
+      "name": "Provider Costs",
+      "nodeNames": [
+        "Prepare Provider Costs",
+        "Get Provider Costs",
+        "Build Provider Costs"
+      ],
+      "description": "Direkte OpenAI-Kostenabfrage und validierte Tageswerte."
+    },
+    {
+      "id": "4ba13e89-553a-4644-b2f3-c8290cb90390",
+      "name": "Work Log",
+      "nodeNames": [
+        "Read Work Log",
+        "Build Work Log"
+      ],
+      "description": "Liest ausschließlich kompakte fachliche Aktivitätsmetadaten."
+    },
+    {
+      "id": "58c1c928-16bb-417e-89fc-a87a4b63d1e7",
+      "name": "Work Metadata",
+      "nodeNames": [
+        "Prepare Work Metadata",
+        "Read Work Metadata",
+        "Build Work Metadata"
+      ],
+      "description": "Löst exakte Execution-IDs auf, ohne Rohdaten zu laden."
+    }
+  ],
+  "activeVersion": {
+    "sameAsDraft": true
+  }
+}

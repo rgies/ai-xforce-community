@@ -47,5 +47,6 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 - Chat mit KI-Mitarbeitern, Personalakten, Teams, Aufgaben (auch zeitgesteuert) und Aufgaben, die n8n-Workflows mit dem Tag `XForce Task` ausführen.
 - Stakeholder, Experten und Skills lassen sich im Portal anlegen, testen und bearbeiten.
 - Company Brain (lesen und schreiben) und Smart Files nutzen PostgreSQL mit pgvector.
+- Activity Center: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Einzelkosten. Die OpenAI-Rechnungskosten (Monatsbudget) brauchen einen OpenAI-Admin-Key im Credential „AI-XForce OpenAI Admin“ (Header `Authorization`, Wert `Bearer <Admin-Key>`); ohne ihn zeigt das Portal „Providerkosten nicht verfügbar“.
 - E-Mail-Versand der Agenten ist nicht eingerichtet; das Tool meldet das ausdrücklich.
-- Team-Pläne (Team-Chat mit mehreren Agenten) und die Wissensansichten des Portals benötigen weitere, noch nicht im Kernpaket enthaltene Workflows.
+- Team-Pläne (Team-Chat mit mehreren Agenten) benötigen weitere, noch nicht im Kernpaket enthaltene Workflows.
