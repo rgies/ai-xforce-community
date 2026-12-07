@@ -406,7 +406,7 @@
     },
     {
       "parameters": {
-        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Tools.filter(t=>t!=='Company_Brain_Ask').length ? \"{{CONFIG:Public n8n URL}}/mcp/710f9496-9c93-4081-af45-c084d36ebd33\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Tools.filter(t=>t!=='Company_Brain_Ask').length ? \"{{CONFIG:Public n8n URL}}/mcp/{{CONFIG:MCP Path Tools}}\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
         "authentication": "multipleHeadersAuth",
         "include": "selected",
         "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Tools.filter(t=>t!=='Company_Brain_Ask').length ? $('Set System Context').first().json.capabilityPolicy.groups.Tools.filter(t=>t!=='Company_Brain_Ask') : ['Capability_Status'] }}",
@@ -430,10 +430,11 @@
     },
     {
       "parameters": {
-        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Skills.length ? \"{{CONFIG:Public n8n URL}}/mcp/b3899374-ed33-4792-b95e-a792192d61e2\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Skills.length ? \"{{CONFIG:Public n8n URL}}/mcp/{{CONFIG:MCP Path Skills}}\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
         "include": "selected",
         "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Skills.length ? $('Set System Context').first().json.capabilityPolicy.groups.Skills : ['Capability_Status'] }}",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
       "name": "Skills",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
@@ -441,14 +442,21 @@
       "position": [
         2512,
         768
-      ]
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
     },
     {
       "parameters": {
-        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder.length ? \"{{CONFIG:Public n8n URL}}/mcp/32902174-e239-4eef-8fc6-f972c8eaa2b8\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder.length ? \"{{CONFIG:Public n8n URL}}/mcp/{{CONFIG:MCP Path Stakeholder}}\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
         "include": "selected",
         "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder.length ? $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder : ['Capability_Status'] }}",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
       "name": "Stakeholder",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
@@ -456,14 +464,21 @@
       "position": [
         2720,
         768
-      ]
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
     },
     {
       "parameters": {
-        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Experts.length ? \"{{CONFIG:Public n8n URL}}/mcp/0ca8ed1e-2361-43ba-9e00-f72203a05a76\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Experts.length ? \"{{CONFIG:Public n8n URL}}/mcp/{{CONFIG:MCP Path Experts}}\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
         "include": "selected",
         "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Experts.length ? $('Set System Context').first().json.capabilityPolicy.groups.Experts : ['Capability_Status'] }}",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
       "name": "Experts",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
@@ -471,7 +486,13 @@
       "position": [
         2928,
         768
-      ]
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
     },
     {
       "parameters": {

@@ -23,7 +23,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "return [{\"category\":\"Tools\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/710f9496-9c93-4081-af45-c084d36ebd33\"},{\"category\":\"Skills\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/b3899374-ed33-4792-b95e-a792192d61e2\"},{\"category\":\"Stakeholder\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/32902174-e239-4eef-8fc6-f972c8eaa2b8\"},{\"category\":\"Experts\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/0ca8ed1e-2361-43ba-9e00-f72203a05a76\"}].map(x=>({json:x}));"
+        "jsCode": "return [{\"category\":\"Tools\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/{{CONFIG:MCP Path Tools}}\"},{\"category\":\"Skills\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/{{CONFIG:MCP Path Skills}}\"},{\"category\":\"Stakeholder\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/{{CONFIG:MCP Path Stakeholder}}\"},{\"category\":\"Experts\",\"url\":\"{{CONFIG:Internal n8n URL}}/mcp/{{CONFIG:MCP Path Experts}}\"}].map(x=>({json:x}));"
       }
     },
     {
