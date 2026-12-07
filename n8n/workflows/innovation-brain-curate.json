@@ -1,0 +1,405 @@
+{
+  "name": "🧠 Innovation Brain - Curate",
+  "description": "Bearbeitet Ideen kontrolliert und versioniert; dokumentiert auch Umsetzungsstände getrennt vom Ideentext.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "idea_id"
+            },
+            {
+              "name": "action"
+            },
+            {
+              "name": "new_text"
+            },
+            {
+              "name": "reason"
+            },
+            {
+              "name": "expected_version",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "85ad6982-d5af-4743-bc57-8d3ea9dc9ba5",
+              "name": "maxInputChars",
+              "value": 12000,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        304,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j=$('Configuration').first().json;const id=String(j.idea_id||'');const a=String(j.action||'');if(!/^[0-9a-f-]{36}$/i.test(id))throw new Error('idea_id fehlt');if(!['revise','archive','restore','set_implementation_status'].includes(a))throw new Error('action muss revise|archive|restore|set_implementation_status sein');if(!Number.isInteger(Number(j.expected_version))||Number(j.expected_version)<1)throw new Error('expected_version erforderlich');if(String(j.new_text||'').length>Number(j.maxInputChars))throw new Error('Text zu lang');if(a==='set_implementation_status'&&!['open','in_progress','partially_implemented','done'].includes(String(j.new_text||'')))throw new Error('new_text muss open|in_progress|partially_implemented|done enthalten');if(String(j.reason||'').trim().length<5)throw new Error('reason erforderlich');return [{json:{idea_id:id,action:a,new_text:String(j.new_text||''),reason:String(j.reason||''),expected_version:Number(j.expected_version)}}];"
+      },
+      "name": "Validate Curation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT innovation_brain_curate($1::uuid,$2::text,$3::text,$4::text,$5::integer) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ $json.idea_id, $json.action, $json.new_text, $json.reason, $json.expected_version ] }}"
+        }
+      },
+      "name": "Persist Curation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        784,
+        352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let v=$json.result; if(typeof v==='string'){try{v=JSON.parse(v)}catch(e){throw new Error('Ungültige DB-Antwort')}}if(!v)throw new Error('Leere DB-Antwort');return [{json:{...v}}];"
+      },
+      "name": "Normalize Curation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2ae6bc73-92c3-473b-8a33-34177e6e4a09",
+              "leftValue": "={{ $json.reindex_required }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Is Active Idea",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1200,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const x=$('Normalize Curation').first().json;const labels={open:'Offen',in_progress:'In Arbeit',partially_implemented:'Teilweise umgesetzt',done:'Erledigt'};return [{json:{...x,document_text:x.title+'\\n'+x.content+'\\nUmsetzungsstand: '+(labels[x.implementation_status]||'Offen'),captured_at:x.created_at,source:'curation'}}];"
+      },
+      "name": "Prepare Index",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": "innovation_entries",
+        "options": {}
+      },
+      "name": "Index Active Idea",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        1664,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "OpenAI Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1664,
+        464
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.document_text }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "idea_id",
+                "value": "={{ $json.idea_id }}"
+              },
+              {
+                "name": "capture_id",
+                "value": "={{ $json.capture_id || \"\" }}"
+              },
+              {
+                "name": "version",
+                "value": "={{ String($json.current_version) }}"
+              },
+              {
+                "name": "status",
+                "value": "active"
+              },
+              {
+                "name": "captured_at",
+                "value": "={{ $json.captured_at }}"
+              },
+              {
+                "name": "title",
+                "value": "={{ $json.title }}"
+              },
+              {
+                "name": "source",
+                "value": "={{ $json.source || \"chat\" }}"
+              },
+              {
+                "name": "implementation_status",
+                "value": "={{ $json.implementation_status || 'open' }}"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Index Document Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const x=$('Normalize Curation').first().json;return [{json:{...x,stored:true,indexed:!$json.error,warning:$json.error?'Indexierung fehlgeschlagen; Version gespeichert':null}}];"
+      },
+      "name": "Return Updated Idea",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const x=$('Normalize Curation').first().json;return [{json:{...x,stored:true,indexed:false}}];"
+      },
+      "name": "Return Archived Idea",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🧠 Innovation Brain – Curate\n`revise`, `archive` und `restore` nur nach expliziter menschlicher Freigabe. Erwartete Version schützt vor Überschreiben paralleler Änderungen. Jeder Eingriff erzeugt eine neue historische Version und invalidiert den alten Suchindex. Keine Änderung am Company Brain.\n\n**Statuspflege:** `set_implementation_status` setzt über `new_text` nur `open`, `in_progress`, `partially_implemented` oder `done`. Ursprünglicher Ideentext bleibt unverändert; Änderung wird separat versioniert.",
+        "height": 205,
+        "width": 610
+      },
+      "name": "Workflow Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "OpenAI Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Index Active Idea",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Index Document Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Index Active Idea",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Curation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Curation": {
+      "main": [
+        [
+          {
+            "node": "Persist Curation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Curation": {
+      "main": [
+        [
+          {
+            "node": "Normalize Curation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Curation": {
+      "main": [
+        [
+          {
+            "node": "Is Active Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Index": {
+      "main": [
+        [
+          {
+            "node": "Index Active Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Index Active Idea": {
+      "main": [
+        [
+          {
+            "node": "Return Updated Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Active Idea": {
+      "main": [
+        [
+          {
+            "node": "Prepare Index",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Archived Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}

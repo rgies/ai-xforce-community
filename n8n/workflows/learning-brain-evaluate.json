@@ -1,0 +1,402 @@
+{
+  "name": "🧠 Learning Brain - Evaluate",
+  "description": "Verknüpft freigegebene Messpläne mit bestehenden Aufgaben und erfasst dokumentierte Vorher-Nachher-Messungen als neue Learnings. Keine automatische Umsetzung.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "payload",
+              "type": "object"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items=$input.all();if(items.length!==1)throw Error('Genau ein Auftrag erforderlich');const r=items[0].json;const a=r.action;const p=r.payload??{};if(!['plan','evaluate','get','summary'].includes(a)||typeof p!=='object'||Array.isArray(p))throw Error('Ungültiger Auftrag');const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);const text=(v,max)=>{if(typeof v!=='string'||!v.trim()||v.length>max||/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(v))throw Error('Ungültiger oder nicht anonymisierter Text');return v.trim();};const num=v=>{if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1e12)throw Error('Ungültiger Messwert');return v;};if(a==='summary')return [{json:{action:a}}];if(a==='get'){if(uuid(p.experiment_id))return [{json:{action:a,experiment_id:p.experiment_id}}];if(uuid(p.transfer_id)&&Number.isInteger(p.proposal_index)&&p.proposal_index>=1&&p.proposal_index<=5)return [{json:{action:a,transfer_id:p.transfer_id,proposal_index:p.proposal_index}}];throw Error('Experiment- oder Vorschlags-ID fehlt');}if(p.approved!==true)throw Error('Explizite menschliche Freigabe erforderlich');if(a==='plan'){const m=p.plan??{};if(!uuid(p.transfer_id)||!Number.isInteger(p.proposal_index)||p.proposal_index<1||p.proposal_index>5||!['lower','higher'].includes(m.direction))throw Error('Ungültiger Messplan');return [{json:{action:a,approved:true,transfer_id:p.transfer_id,proposal_index:p.proposal_index,plan:{metric:text(m.metric,150),unit:text(m.unit,50),direction:m.direction,baseline:num(m.baseline),target:num(m.target),method:text(m.method,1500),guard:text(m.guard,500),baseline_evidence:text(m.baseline_evidence,1000)}}}];}const e=p.evaluation??{};if(!uuid(p.experiment_id)||!Number.isSafeInteger(p.task_id)||p.task_id<1||typeof e.guard_passed!=='boolean')throw Error('Ungültige Evaluation');return [{json:{action:a,approved:true,experiment_id:p.experiment_id,task_id:p.task_id,evaluation:{actual:num(e.actual),guard_passed:e.guard_passed,evidence:text(e.evidence,1000),assessment:text(e.assessment,1500)}}}];"
+      }
+    },
+    {
+      "name": "Evaluate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "evaluate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Read Existing Task",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}",
+          "cachedResultName": "Tasks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.task_id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 2
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Validate Task Completion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Configuration').first().json;const rows=$input.all();if(rows.length!==1)throw Error('Aufgabe nicht eindeutig');const r=rows[0].json;const marker='[Learning Experiment: '+c.experiment_id+']';if(r.id!==c.task_id||r.status!=='done'||r.completionMode!=='review'||r.triggerType!=='manual'||!r.runId||typeof r.result!=='string'||!r.result.trim()||typeof r.description!=='string'||!r.description.split('\\n').includes(marker)||!Number.isSafeInteger(r.revision)||!r.createdAt||!r.completedAt)throw Error('Abgeschlossener manuell abgenommener Lernauftrag erforderlich');let history;try{history=JSON.parse(r.runHistory??'[]');}catch{throw Error('Aufgabenlaufbeleg ungültig');}if(!Array.isArray(history)||!history.some(h=>h.runId===r.runId&&Date.parse(h.finishedAt)===Date.parse(r.completedAt)))throw Error('Kein bestätigter Abschlussbeleg für diesen Lauf');return [{json:{...c,task:{id:r.id,status:r.status,completionMode:r.completionMode,triggerType:r.triggerType,runId:r.runId,revision:r.revision,createdAt:r.createdAt,completedAt:r.completedAt,marker}}}];"
+      }
+    },
+    {
+      "name": "Record Evaluation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        -100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT learning_brain_experiment_access($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Evaluation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json.result;return [{json:typeof r==='string'?JSON.parse(r):r}];"
+      }
+    },
+    {
+      "name": "Plan or Read Experiment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        720,
+        120
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT learning_brain_experiment_access($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Plan or Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json.result;return [{json:typeof r==='string'?JSON.parse(r):r}];"
+      }
+    },
+    {
+      "name": "Initialize Experiments",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Initialize Experiment Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "BEGIN;\nCREATE TABLE IF NOT EXISTS learning_brain_experiments (\n id uuid PRIMARY KEY DEFAULT gen_random_uuid(),\n transfer_id uuid NOT NULL REFERENCES learning_brain_transfers(id),\n proposal_index integer NOT NULL CHECK(proposal_index BETWEEN 1 AND 5),\n plan jsonb NOT NULL,\n created_at timestamptz NOT NULL DEFAULT now(),\n task_id bigint UNIQUE,\n evaluation jsonb,\n learning_id uuid UNIQUE REFERENCES learning_brain_records(id),\n evaluated_at timestamptz,\n UNIQUE(transfer_id,proposal_index),\n CHECK((task_id IS NULL AND evaluation IS NULL AND learning_id IS NULL AND evaluated_at IS NULL) OR (task_id IS NOT NULL AND evaluation IS NOT NULL AND learning_id IS NOT NULL AND evaluated_at IS NOT NULL))\n);\nCREATE OR REPLACE FUNCTION learning_brain_experiment_access(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE a text:=p->>'action'; x learning_brain_experiments%ROWTYPE; proposal jsonb; spec jsonb:=p->'plan'; e jsonb:=p->'evaluation'; t jsonb:=p->'task'; outcome text; delta numeric; l jsonb; marker text; metric text; evidence text;\nBEGIN\n IF a='summary' THEN\n  RETURN jsonb_build_object('planned',(SELECT count(*) FROM learning_brain_experiments),'evaluated',(SELECT count(*) FROM learning_brain_experiments WHERE evaluated_at IS NOT NULL),'target_met',(SELECT count(*) FROM learning_brain_experiments WHERE evaluation->>'outcome'='target_met'),'target_missed',(SELECT count(*) FROM learning_brain_experiments WHERE evaluation->>'outcome'='target_missed'),'guard_failed',(SELECT count(*) FROM learning_brain_experiments WHERE evaluation->>'outcome'='guard_failed'),'pending',(SELECT count(*) FROM learning_brain_experiments WHERE evaluated_at IS NULL));\n ELSIF a='get' THEN\n  IF p ? 'experiment_id' THEN SELECT * INTO x FROM learning_brain_experiments WHERE id=(p->>'experiment_id')::uuid;\n  ELSE SELECT * INTO x FROM learning_brain_experiments WHERE transfer_id=(p->>'transfer_id')::uuid AND proposal_index=(p->>'proposal_index')::int; END IF;\n  IF NOT FOUND THEN RETURN jsonb_build_object('found',false); END IF;\n  SELECT proposals->(x.proposal_index-1) INTO proposal FROM learning_brain_transfers WHERE id=x.transfer_id;\n  spec:=x.plan;\n  marker:='[Learning Experiment: '||x.id::text||']';\n  RETURN jsonb_build_object('found',true,'experiment',to_jsonb(x),'experiment_id',x.id,'task_created',false,'already_evaluated',x.evaluated_at IS NOT NULL,'task_draft',jsonb_build_object('title',left('Lernexperiment: '||(proposal->>'title'),150),'description',marker||E'\\nPrüfe den Vorschlag ausschließlich in einem isolierten, reversiblen Versuch. Keine produktive Änderung ohne gesonderte Freigabe.\\n'||coalesce(proposal->>'next_step',proposal->>'title','')||E'\\nMessmethode: '||(spec->>'method')||E'\\nBaseline: '||(spec->>'baseline')||' '||(spec->>'unit')||E'\\nZiel: '||(spec->>'target')||' '||(spec->>'unit')||E'\\nQualitätsgrenze: '||(spec->>'guard'),'expectedOutcome','Vergleichbare Messung mit Quellenbeleg, Qualitätsprüfung, Ergebnis und Rollback-Empfehlung.','triggerType','manual','completionMode','review'));\n ELSIF a='plan' THEN\n  IF p->'approved' IS DISTINCT FROM 'true'::jsonb OR jsonb_typeof(spec) IS DISTINCT FROM 'object' OR coalesce(spec->>'direction','') NOT IN ('lower','higher') OR jsonb_typeof(spec->'baseline') IS DISTINCT FROM 'number' OR jsonb_typeof(spec->'target') IS DISTINCT FROM 'number' OR coalesce(length(btrim(spec->>'metric')),0) NOT BETWEEN 1 AND 150 OR coalesce(length(btrim(spec->>'unit')),0) NOT BETWEEN 1 AND 50 OR coalesce(length(btrim(spec->>'method')),0) NOT BETWEEN 1 AND 1500 OR coalesce(length(btrim(spec->>'guard')),0) NOT BETWEEN 1 AND 500 OR coalesce(length(btrim(spec->>'baseline_evidence')),0) NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'Freigegebener Messplan erforderlich'; END IF;\n  IF (spec->>'direction'='lower' AND (spec->>'target')::numeric >= (spec->>'baseline')::numeric) OR (spec->>'direction'='higher' AND (spec->>'target')::numeric <= (spec->>'baseline')::numeric) THEN RAISE EXCEPTION 'Ziel muss eine Verbesserung gegenüber Baseline definieren'; END IF;\n  SELECT proposals->((p->>'proposal_index')::int-1) INTO proposal FROM learning_brain_transfers WHERE id=(p->>'transfer_id')::uuid;\n  IF coalesce(proposal->>'type','')<>'improvement' OR coalesce(proposal->>'status','')<>'draft' OR (p->>'proposal_index')::int NOT BETWEEN 1 AND 5 THEN RAISE EXCEPTION 'Kein gültiger Verbesserungsvorschlag'; END IF;\n  INSERT INTO learning_brain_experiments(transfer_id,proposal_index,plan) VALUES((p->>'transfer_id')::uuid,(p->>'proposal_index')::int,spec) ON CONFLICT(transfer_id,proposal_index) DO NOTHING;\n  SELECT * INTO STRICT x FROM learning_brain_experiments WHERE transfer_id=(p->>'transfer_id')::uuid AND proposal_index=(p->>'proposal_index')::int;\n  IF x.plan IS DISTINCT FROM spec THEN RAISE EXCEPTION 'Für diesen Vorschlag existiert bereits ein anderer Messplan'; END IF;\n  marker:='[Learning Experiment: '||x.id::text||']';\n  RETURN jsonb_build_object('found',true,'experiment',to_jsonb(x),'experiment_id',x.id,'task_created',false,'already_evaluated',x.evaluated_at IS NOT NULL,'task_draft',jsonb_build_object('title',left('Lernexperiment: '||(proposal->>'title'),150),'description',marker||E'\\nPrüfe den Vorschlag ausschließlich in einem isolierten, reversiblen Versuch. Keine produktive Änderung ohne gesonderte Freigabe.\\n'||coalesce(proposal->>'next_step',proposal->>'title','')||E'\\nMessmethode: '||(spec->>'method')||E'\\nBaseline: '||(spec->>'baseline')||' '||(spec->>'unit')||E'\\nZiel: '||(spec->>'target')||' '||(spec->>'unit')||E'\\nQualitätsgrenze: '||(spec->>'guard'),'expectedOutcome','Vergleichbare Messung mit Quellenbeleg, Qualitätsprüfung, Ergebnis und Rollback-Empfehlung.','triggerType','manual','completionMode','review'));\n ELSIF a='evaluate' THEN\n  IF p->'approved' IS DISTINCT FROM 'true'::jsonb OR jsonb_typeof(e->'actual') IS DISTINCT FROM 'number' OR jsonb_typeof(e->'guard_passed') IS DISTINCT FROM 'boolean' OR coalesce(length(btrim(e->>'evidence')),0) NOT BETWEEN 1 AND 1000 OR coalesce(length(btrim(e->>'assessment')),0) NOT BETWEEN 1 AND 1500 THEN RAISE EXCEPTION 'Freigegebene Messung mit Evidenz erforderlich'; END IF;\n  SELECT * INTO STRICT x FROM learning_brain_experiments WHERE id=(p->>'experiment_id')::uuid FOR UPDATE;\n  IF t->>'status' IS DISTINCT FROM 'done' OR t->>'completionMode' IS DISTINCT FROM 'review' OR t->>'triggerType' IS DISTINCT FROM 'manual' OR coalesce(t->>'runId','')='' OR t->>'marker' IS DISTINCT FROM ('[Learning Experiment: '||x.id::text||']') OR coalesce((t->>'createdAt')::timestamptz,'-infinity')<x.created_at OR coalesce((t->>'completedAt')::timestamptz,'-infinity')<x.created_at THEN RAISE EXCEPTION 'Kein abgeschlossener, manuell abgenommener verknüpfter Auftrag'; END IF;\n  spec:=x.plan;\n  delta:=CASE WHEN spec->>'direction'='lower' THEN (spec->>'baseline')::numeric-(e->>'actual')::numeric ELSE (e->>'actual')::numeric-(spec->>'baseline')::numeric END;\n  outcome:=CASE WHEN e->'guard_passed'='false'::jsonb THEN 'guard_failed' WHEN (spec->>'direction'='lower' AND (e->>'actual')::numeric<=(spec->>'target')::numeric) OR (spec->>'direction'='higher' AND (e->>'actual')::numeric>=(spec->>'target')::numeric) THEN 'target_met' ELSE 'target_missed' END;\n  e:=e||jsonb_build_object('outcome',outcome,'improvement_delta',delta,'task_revision',(t->>'revision')::int,'task_run_id',t->>'runId');\n  IF x.evaluated_at IS NOT NULL THEN\n   IF x.task_id=(t->>'id')::bigint AND x.evaluation=e THEN RETURN jsonb_build_object('stored',true,'created',false,'experiment_id',x.id,'learning_id',x.learning_id,'outcome',outcome); END IF;\n   RAISE EXCEPTION 'Experiment bereits anders ausgewertet';\n  END IF;\n  metric:=spec->>'metric'; evidence:=e->>'evidence';\n  l:=learning_brain_access(jsonb_build_object('action','capture','client_key','evaluation:'||x.id::text,'title',left('Lernexperiment: '||metric,200),'observation','Dokumentierter Vorher-Nachher-Vergleich: '||(spec->>'baseline')||' → '||(e->>'actual')||' '||(spec->>'unit')||'; Ziel: '||(spec->>'target')||'; Qualitätsgrenze eingehalten: '||(e->>'guard_passed')||'.','insight',e->>'assessment','recommendation',CASE WHEN outcome='target_met' THEN 'Übertragbarkeit vor einer breiteren Einführung prüfen.' ELSE 'Versuch prüfen; keine automatische Einführung.' END,'source','Learning Experiment '||x.id::text||'; Tasks.id '||(t->>'id')||'; Messbeleg: '||left(evidence,750),'category','experiment','evidence_status','observation'));\n  UPDATE learning_brain_experiments SET task_id=(t->>'id')::bigint,evaluation=e,learning_id=(l#>>'{record,id}')::uuid,evaluated_at=now() WHERE id=x.id RETURNING * INTO x;\n  RETURN jsonb_build_object('stored',true,'created',true,'experiment_id',x.id,'learning_id',x.learning_id,'outcome',outcome,'improvement_delta',delta);\n ELSE RAISE EXCEPTION 'Ungültige Experimentaktion'; END IF;\nEND; $fn$;\nCOMMIT;\nSELECT true AS initialized;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 82af0879",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -350
+      ],
+      "parameters": {
+        "content": "## Learning Brain – Wirksamkeitsmessung\nInterner vertrauenswürdiger Aufruf: plan erstellt nach expliziter menschlicher Freigabe einen unveränderlichen Messplan und liefert einen Auftragsentwurf für die vorhandene Aufgabenverwaltung. evaluate liest einen manuell abgenommenen, verknüpften Auftrag und erfasst Messung und Qualitätsgrenze atomar als neues Learning. get und summary sind lesend. Keine automatische Aufgabenerstellung, kein Start, keine produktive Änderung, kein LLM-Aufruf. Freigabefeld darf ausschließlich aus einem vertrauenswürdigen menschlichen Freigabepfad stammen; kein Agententool.",
+        "color": 4,
+        "width": 1000,
+        "height": 260
+      }
+    },
+    {
+      "name": "Verify Experiment Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DO $test$\nDECLARE marker text:='eval-regression-'||gen_random_uuid()::text; rid uuid; tid uuid; eid uuid; lid uuid; p jsonb; e jsonb; res jsonb; t jsonb; a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid();\nBEGIN\n BEGIN\n INSERT INTO learning_brain_reviews(snapshot_key,prompt_version,source_ids,available_count,lookback_days,findings) VALUES(marker,'test',jsonb_build_array(a::text,b::text),2,90,jsonb_build_array(jsonb_build_object('type','pattern'))) RETURNING id INTO rid;\n INSERT INTO learning_brain_transfers(review_id,prompt_version,proposals) VALUES(rid,'test',jsonb_build_array(jsonb_build_object('type','improvement','status','draft','title','Test','draft','Synthetischer Versuch'))) RETURNING id INTO tid;\n p:=jsonb_build_object('action','plan','approved',true,'transfer_id',tid,'proposal_index',1,'plan',jsonb_build_object('metric','Testdauer','unit','s','baseline',10,'target',8,'direction','lower','method','Gleiche Testfälle','guard','Qualität gleich','baseline_evidence','Synthetischer Test'));\n res:=learning_brain_experiment_access(p); eid:=(res->>'experiment_id')::uuid;\n IF res#>>'{task_draft,completionMode}' IS DISTINCT FROM 'review' OR res->>'task_created' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Auftragsentwurf fehlerhaft'; END IF;\n res:=learning_brain_experiment_access(jsonb_build_object('action','get','transfer_id',tid,'proposal_index',1));\n IF res#>>'{task_draft,completionMode}' IS DISTINCT FROM 'review' OR res->>'experiment_id' IS DISTINCT FROM eid::text THEN RAISE EXCEPTION 'Auftragsentwurf nicht wieder abrufbar'; END IF;\n res:=learning_brain_experiment_access(p);\n IF res->>'experiment_id' IS DISTINCT FROM eid::text THEN RAISE EXCEPTION 'Plan nicht idempotent'; END IF;\n t:=jsonb_build_object('id',2147483647,'status','done','completionMode','review','triggerType','manual','runId',gen_random_uuid(),'revision',3,'marker','[Learning Experiment: '||eid::text||']','createdAt',now()+interval '1 second','completedAt',now()+interval '2 seconds');\n e:=jsonb_build_object('action','evaluate','approved',true,'experiment_id',eid,'task',t,'evaluation',jsonb_build_object('actual',7,'guard_passed',true,'evidence','Synthetischer Messbeleg','assessment','Synthetische Auswertung'));\n BEGIN\n PERFORM learning_brain_experiment_access(e||jsonb_build_object('task',t||jsonb_build_object('status','open')));\n RAISE EXCEPTION 'Offener Auftrag akzeptiert' USING ERRCODE='P7101';\n EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Kein abgeschlossener, manuell abgenommener verknüpfter Auftrag' THEN RAISE; END IF; END;\n res:=learning_brain_experiment_access(e);lid:=(res->>'learning_id')::uuid;\n IF res->>'outcome' IS DISTINCT FROM 'target_met' OR res->>'created' IS DISTINCT FROM 'true' OR lid IS NULL THEN RAISE EXCEPTION 'Evaluation fehlerhaft'; END IF;\n res:=learning_brain_experiment_access(e);\n IF res->>'created' IS DISTINCT FROM 'false' OR res->>'learning_id' IS DISTINCT FROM lid::text THEN RAISE EXCEPTION 'Evaluation nicht idempotent'; END IF;\n RAISE EXCEPTION 'Regression erfolgreich, zurückrollen' USING ERRCODE='P7100';\n EXCEPTION WHEN SQLSTATE 'P7100' THEN NULL;\n END;\n IF EXISTS(SELECT 1 FROM learning_brain_reviews WHERE snapshot_key=marker) OR EXISTS(SELECT 1 FROM learning_brain_experiments WHERE id=eid) OR EXISTS(SELECT 1 FROM learning_brain_records WHERE id=lid) THEN RAISE EXCEPTION 'Testdaten nicht zurückgerollt'; END IF;\nEND; $test$;\nSELECT jsonb_build_object('schema_ready',to_regclass('learning_brain_experiments') IS NOT NULL,'plan',true,'task_guard',true,'evaluation',true,'idempotency',true,'feedback',true,'test_data_rolled_back',true,'metrics',learning_brain_experiment_access('{\"action\":\"summary\"}'::jsonb)) AS result;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Evaluate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate?": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Plan or Read Experiment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Task": {
+      "main": [
+        [
+          {
+            "node": "Validate Task Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Task Completion": {
+      "main": [
+        [
+          {
+            "node": "Record Evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Evaluation": {
+      "main": [
+        [
+          {
+            "node": "Return Evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan or Read Experiment": {
+      "main": [
+        [
+          {
+            "node": "Return Plan or Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Experiments": {
+      "main": [
+        [
+          {
+            "node": "Initialize Experiment Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Experiment Schema": {
+      "main": [
+        [
+          {
+            "node": "Verify Experiment Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "saveExecutionProgress": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 60,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": [
+    {
+      "id": "5df0f8a0-01a6-4fd3-a40e-2992249a6685",
+      "name": "Evaluation",
+      "nodeIds": [
+        "816e0c32-bc89-4e7b-80df-a3126f49b90b",
+        "af61ccec-2cd4-4979-bf35-2da28759576e",
+        "e9252c1c-9acf-4fc1-8993-4985f6027b43",
+        "e6df29c2-4eb5-41e9-ab70-408c6b9c57f5"
+      ],
+      "description": "Prüft die vorhandene Aufgabe und speichert Messung und Learning."
+    },
+    {
+      "id": "6e2d04b7-dfac-4f08-ac43-b4cd45570ef7",
+      "name": "Plan and Read",
+      "nodeIds": [
+        "78491cc9-73e3-4d06-a844-1727bbae2d71",
+        "afc29b31-dbfd-4847-9a78-478d4dbb935a"
+      ],
+      "description": "Messplan, Detail oder Kennzahlen ohne Modellaufruf."
+    },
+    {
+      "id": "b91d471c-24aa-4911-b418-0895b76ddbee",
+      "name": "Database Setup",
+      "nodeIds": [
+        "833224b2-f2a1-4622-85a0-f4d521716d7f",
+        "ca553c28-d9e9-45b9-8581-2f6f6b59164b"
+      ],
+      "description": "Initialisiert und testet den Lernkreislauf transaktional."
+    }
+  ]
+}

@@ -165,6 +165,38 @@
       "key": "Knowledge Graph API"
     },
     {
+      "slug": "innovation-brain-capture",
+      "key": "Innovation Brain Capture"
+    },
+    {
+      "slug": "innovation-brain-ask",
+      "key": "Innovation Brain Ask"
+    },
+    {
+      "slug": "innovation-brain-get",
+      "key": "Innovation Brain Get"
+    },
+    {
+      "slug": "innovation-brain-curate",
+      "key": "Innovation Brain Curate"
+    },
+    {
+      "slug": "learning-brain-access",
+      "key": "Learning Brain Access"
+    },
+    {
+      "slug": "learning-brain-ask",
+      "key": "Learning Brain Ask"
+    },
+    {
+      "slug": "learning-brain-evaluate",
+      "key": "Learning Brain Evaluate"
+    },
+    {
+      "slug": "knowledge-workspace-api",
+      "key": "Knowledge Workspace API"
+    },
+    {
       "slug": "runtime-personnel-dismiss",
       "key": "Runtime Personnel Dismiss"
     },
@@ -207,7 +239,7 @@
     "Task Agent Access Caller IDs": "{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Agent Tools}}",
     "Smart Files Caller IDs 1": "{{WORKFLOW:Set Global Context}},{{WORKFLOW:Email Send}},{{WORKFLOW:Internal Talk}},{{WORKFLOW:Smart Files Portal API}}",
     "n8n API Base URL": "{{CONFIG:Internal n8n URL}}/api/v1",
-    "Activity System Workflow IDs": "{{WORKFLOW:Team Member List}},{{WORKFLOW:Workforce Capabilities Get}},{{WORKFLOW:Portal API}},{{WORKFLOW:Activity API}},{{WORKFLOW:Personnel API}},{{WORKFLOW:Teams API}},{{WORKFLOW:Prompt API}},{{WORKFLOW:Teams Write API}},{{WORKFLOW:Knowledge Graph API}},{{WORKFLOW:Knowledge API}},{{WORKFLOW:Stakeholder API}},{{WORKFLOW:Tasks API}},{{WORKFLOW:Smart Files Portal API}},{{WORKFLOW:Agent Log Write}},{{WORKFLOW:Agent History Search}},{{WORKFLOW:Capability Catalog Get}},{{WORKFLOW:Capability Status}}",
+    "Activity System Workflow IDs": "{{WORKFLOW:Team Member List}},{{WORKFLOW:Workforce Capabilities Get}},{{WORKFLOW:Portal API}},{{WORKFLOW:Activity API}},{{WORKFLOW:Personnel API}},{{WORKFLOW:Teams API}},{{WORKFLOW:Prompt API}},{{WORKFLOW:Teams Write API}},{{WORKFLOW:Knowledge Graph API}},{{WORKFLOW:Knowledge API}},{{WORKFLOW:Stakeholder API}},{{WORKFLOW:Tasks API}},{{WORKFLOW:Smart Files Portal API}},{{WORKFLOW:Agent Log Write}},{{WORKFLOW:Agent History Search}},{{WORKFLOW:Capability Catalog Get}},{{WORKFLOW:Capability Status}},{{WORKFLOW:Knowledge Workspace API}}",
     "Activity Agent Workflow Mappings": "{}",
     "Activity Automation Workflow IDs": "{{WORKFLOW:Company Brain Knowledge Push}},{{WORKFLOW:Tasks Schedule}}"
   },
@@ -220,6 +252,7 @@
   },
   "schemaFiles": [
     "postgres.sql",
-    "company-brain.sql"
+    "company-brain.sql",
+    "brains.sql"
   ]
 }

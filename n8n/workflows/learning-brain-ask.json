@@ -1,0 +1,370 @@
+{
+  "name": "🧠 Learning Brain - Ask",
+  "description": "Beantwortet Learning-Fragen auf Basis gefilterter Evidenz und relativer Zeiträume. Quellen und Abdeckungsgrenzen bleiben nachvollziehbar.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q=$input.first().json.question;if(typeof q!=='string'||!q.trim()||q.length>8000)throw Error('Ungültige Frage');const j={},query=q.trim();const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});const today=fmt.format(new Date());const shift=(date,n)=>{const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};const numberWords={ein:1,eine:1,einen:1,einem:1,einer:1,zwei:2,drei:3,vier:4,fünf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwölf:12};const rel=query.match(/(?:letzten|vergangenen|zurückliegenden|letzte|vergangene|seit)\\s+(\\d{1,3}|ein(?:e[nmr]?)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\\s*(tag(?:e[n]?)?|woch(?:e[n]?)?|monat(?:e[n]?)?)/i);let start=j.start_date||null,end=j.end_date||null;if(!start&&!end){if(rel){const n=Number(rel[1])||numberWords[rel[1].toLowerCase()];if(n>=1&&n<=365){const u=rel[2].toLowerCase();if(u.startsWith('monat')){const d=new Date(today+'T00:00:00Z'),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-n);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));start=d.toISOString().slice(0,10);}else start=shift(today,-n*(u.startsWith('woch')?7:1));end=today;}}else if(/\\bgestern\\b/i.test(query)){start=shift(today,-1);end=/\\bseit gestern\\b/i.test(query)?today:start;}else if(/\\bheute\\b/i.test(query)){start=end=today;}else if(/\\b(diese[rn]?|letzte[rn]?|vergangene[nr]?) woche\\b/i.test(query)){const monday=shift(today,-((new Date(today+'T00:00:00Z').getUTCDay()+6)%7)),last=/\\b(letzte[rn]?|vergangene[nr]?) woche\\b/i.test(query);start=last?shift(monday,-7):monday;end=last?shift(monday,-1):today;}}if(start&&end&&start>end)throw Error('Startdatum liegt nach Enddatum');\n\nconst stop=new Set('was wie wer wann wo warum wieso welche welcher welches welchen die der das ein eine einen einem einer und oder von mit für aus auf zum zur zu im in an am ist sind war waren haben hat wir ich du uns unser unsere über bitte gibt es dem den des sich nicht nach beim noch schon kann können wurde wurden gelernt learnings learning brain erkenntnis erkenntnisse erkenntnissen frage mir sag zeige nenne top beste besten wichtigste wichtigsten wichtig priorisieren bewerten aktuell neuesten jüngsten zusammenfassung fasse zusammen'.split(' '));\nlet topical=query;if(start||end){if(rel)topical=topical.replace(rel[0],' ');topical=topical.replace(/\\b(?:seit gestern|gestern|heute|(?:diese[rn]?|letzte[rn]?|vergangene[nr]?) woche)\\b/gi,' ');}const words=[...new Set(topical.toLowerCase().match(/[\\p{L}\\p{N}][\\p{L}\\p{N}_-]{1,39}/gu)??[])].filter(w=>!stop.has(w)&&!/^[0-9]+$/.test(w)).slice(0,12);return [{json:{question:query,query:words.join(' OR '),today,start_date:start,end_date:end,promptKey:'learning.ask.v2',limit:words.length?8:15}}];"
+      }
+    },
+    {
+      "name": "Retrieve Learning Evidence",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH search AS (SELECT websearch_to_tsquery('german',$1::text) AS tsq), matched AS (SELECT r.id::text AS id,r.title,left(r.observation,1800) AS observation,left(r.insight,1800) AS insight,left(r.recommendation,1200) AS recommendation,r.source,r.category,r.evidence_status,left(r.validation_evidence,1000) AS validation_evidence,r.created_at,CASE WHEN $1::text='' THEN 0::real ELSE ts_rank_cd(to_tsvector('german',r.title||' '||r.observation||' '||r.insight||' '||r.recommendation||' '||r.category),search.tsq) END AS rank FROM learning_brain_records r CROSS JOIN search WHERE ($3::date IS NULL OR (r.created_at AT TIME ZONE 'Europe/Berlin')::date >= $3::date) AND ($4::date IS NULL OR (r.created_at AT TIME ZONE 'Europe/Berlin')::date <= $4::date) AND ($1::text='' OR to_tsvector('german',r.title||' '||r.observation||' '||r.insight||' '||r.recommendation||' '||r.category) @@ search.tsq OR strpos(lower(r.title||' '||r.observation||' '||r.insight||' '||r.recommendation||' '||r.category),lower($1::text))>0)), page AS (SELECT * FROM matched ORDER BY rank DESC,created_at DESC,id LIMIT $2::int) SELECT coalesce((SELECT jsonb_agg(to_jsonb(page)-'rank' ORDER BY rank DESC,created_at DESC,id) FROM page),'[]'::jsonb) AS records,(SELECT count(*)::int FROM matched) AS total_count;",
+        "options": {
+          "queryReplacement": "={{ [ $json.query, $json.limit, $json.start_date, $json.end_date ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Prepare Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Configuration').first().json,r=$input.first().json;const records=typeof r.records==='string'?JSON.parse(r.records):r.records;if(!Array.isArray(records)||records.length>c.limit||!Number.isInteger(r.total_count))throw Error('Ungültige Learning-Suche');return [{json:{...c,records,total_count:r.total_count,has_records:records.length>0}}];"
+      }
+    },
+    {
+      "name": "Evidence Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.has_records }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Get Answer Prompt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}",
+          "cachedResultName": "Prompts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "={{ $json.promptKey }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Validate Answer Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$('Prepare Evidence').first().json,rows=$input.all();if(rows.length!==1||rows[0].json.promptKey!==b.promptKey||typeof rows[0].json.content!=='string'||!rows[0].json.content.trim())throw Error('Learning-Prompt fehlt');return [{json:{...b,prompt:rows[0].json.content}}];"
+      }
+    },
+    {
+      "name": "Answer From Learnings",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        1680,
+        -120
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-6-luna"
+        },
+        "responses": {
+          "values": [
+            {
+              "type": "text",
+              "role": "system",
+              "content": "={{ $json.prompt }}"
+            },
+            {
+              "type": "text",
+              "role": "user",
+              "content": "={{ JSON.stringify({question:$json.question,today:$json.today,start_date:$json.start_date,end_date:$json.end_date,records:$json.records,total_count:$json.total_count}) }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 3500
+        },
+        "reasoning": {
+          "reasoningOptions": {
+            "effort": "medium",
+            "summary": "none"
+          }
+        },
+        "serviceTier": "default",
+        "store": false
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Return Learning Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$('Prepare Evidence').first().json,j=$input.first().json;const answer=String(j.output_text??j.output?.flatMap?.(m=>m.content??[]).find?.(c=>c.type==='output_text')?.text??j.text??'').trim();if(!answer)throw Error('Keine Learning-Antwort erhalten');return [{json:{answer,results:b.records.map(r=>({id:r.id,title:r.title,evidence_status:r.evidence_status,source:r.source})),total_count:b.total_count}}];"
+      }
+    },
+    {
+      "name": "Return No Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Configuration').first().json;return [{json:{answer:'Im Learning Brain wurden keine passenden Erkenntnisse'+(c.start_date||c.end_date?' im gewählten Zeitraum ('+(c.start_date??'offen')+' bis '+(c.end_date??'offen')+')':'')+' gefunden. Versuche andere Suchbegriffe oder erfasse eine neue Erkenntnis.',results:[],total_count:0}}];"
+      }
+    },
+    {
+      "name": "Sticky Note 8f37638d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -300
+      ],
+      "parameters": {
+        "content": "## Learning Brain Ask\nBeantwortet Fragen aus relevanten Lern-Datensätzen mit Evidenzstatus und Quellen. Relative Zeiträume werden vor der begrenzten Volltextsuche auf Erfassungsdaten in Europe/Berlin angewendet; bis zu acht thematische bzw. 15 allgemeine Quellen. Kein LLM-Aufruf ohne Treffer, kein Schreibzugriff. Zentraler Prompt learning.ask.v2.",
+        "color": 4,
+        "width": 920,
+        "height": 220
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Retrieve Learning Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Learning Evidence": {
+      "main": [
+        [
+          {
+            "node": "Prepare Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Evidence": {
+      "main": [
+        [
+          {
+            "node": "Evidence Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evidence Found?": {
+      "main": [
+        [
+          {
+            "node": "Get Answer Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return No Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Answer Prompt": {
+      "main": [
+        [
+          {
+            "node": "Validate Answer Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Answer Prompt": {
+      "main": [
+        [
+          {
+            "node": "Answer From Learnings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer From Learnings": {
+      "main": [
+        [
+          {
+            "node": "Return Learning Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "saveExecutionProgress": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 180,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": [
+    {
+      "id": "09819263-d756-41e4-83ab-129d1120de56",
+      "name": "Evidence Retrieval",
+      "nodeIds": [
+        "08ca91d7-f51e-451e-91d5-729210feed08",
+        "1666b6db-364e-40cd-a0ac-a12ee8830a6c",
+        "bb0b3b0d-2ca6-47cf-bcbd-88e3c3f0adb5"
+      ],
+      "description": "Sucht belegte Erkenntnisse mit begrenztem Kontext."
+    },
+    {
+      "id": "6ce58697-847d-4253-a5b7-0295df7e2a04",
+      "name": "Grounded Answer",
+      "nodeIds": [
+        "f4c1295f-eb0d-4b66-8684-c5b988e83f66",
+        "00620c64-0041-4522-b1fd-bac2fdac9b15",
+        "c99f0dc7-b7e1-462f-9cf6-9c36e6f9a71b",
+        "2d2c0973-11bd-4d01-aabd-7f1ed51c039c"
+      ],
+      "description": "Beantwortet die Frage aus den gelieferten Quellen."
+    }
+  ]
+}

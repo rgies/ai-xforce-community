@@ -1,0 +1,1146 @@
+{
+  "name": "🔌 AI-XForce - Knowledge Workspace API",
+  "description": "Geschützter Knowledge Workspace mit Dialogen für Innovation und Learning Brain, Messplänen und Evaluationen. Schreibaktionen nur nach ausdrücklicher Freigabe.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "GET Knowledge Workspace",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/knowledge-workspace",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q=$input.first().json.query??{};const view=q.view??'learning';const search=q.q??'';const offset=Number(q.offset??0);if(!['innovation','learning','patterns','article','improvement','innovation_transfer'].includes(view)||typeof search!=='string'||search.length>200||!Number.isInteger(offset)||offset<0||offset>100000)throw Error('Ungültige Leseparameter');const statusFilter=q.status_filter??'all';if(!['active','done','all'].includes(statusFilter)||(view!=='innovation'&&statusFilter!=='all'))throw Error('Ungültiger Statusfilter');return [{json:{view,search:search.trim(),limit:10,offset,statusFilter}}];"
+      }
+    },
+    {
+      "name": "Read Knowledge Workspace",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH entries AS (\n SELECT 'innovation'::text AS kind,id::text AS id,title,current_text AS body,implementation_status AS status,created_at,\n jsonb_build_object('summary',summary,'topics',topics,'open_questions',open_questions) AS details\n FROM innovation_ideas WHERE $1::text='innovation' AND status='active' AND ($5::text='all' OR ($5::text='active' AND implementation_status IN ('open','in_progress','partially_implemented')) OR ($5::text='done' AND implementation_status='done'))\n UNION ALL\n SELECT 'learning',id::text,title,insight,evidence_status,created_at,\n jsonb_build_object('observation',observation,'recommendation',recommendation,'source',source,'category',category,'validation_evidence',validation_evidence)\n FROM learning_brain_records WHERE $1::text='learning'\n UNION ALL\n SELECT 'patterns',r.id::text||':'||f.n::text,f.item->>'title',f.item->>'insight',f.item->>'type',r.created_at,\n jsonb_build_object('limitations',f.item->>'limitations','next_step',f.item->>'next_step','source_ids',f.item->'source_ids','review_id',r.id)\n FROM learning_brain_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.findings) WITH ORDINALITY AS f(item,n) WHERE $1::text='patterns'\n UNION ALL\n SELECT f.item->>'type',t.id::text||':'||f.n::text,f.item->>'title',f.item->>'draft','draft',t.created_at,\n jsonb_build_object('audience',f.item->>'audience','limitations',f.item->>'limitations','next_step',f.item->>'next_step','success_criterion',f.item->>'success_criterion','source_ids',f.item->'source_ids','review_id',t.review_id,'finding_indices',f.item->'finding_indices')\n FROM learning_brain_transfers t CROSS JOIN LATERAL jsonb_array_elements(t.proposals) WITH ORDINALITY AS f(item,n) WHERE $1::text IN ('article','improvement','innovation_transfer') AND f.item->>'type'=CASE WHEN $1::text='innovation_transfer' THEN 'innovation' ELSE $1::text END\n), filtered AS (\n SELECT * FROM entries WHERE $2::text='' OR strpos(lower(coalesce(title,'')||' '||coalesce(body,'')||' '||details::text),lower($2::text))>0\n), page AS (\n SELECT * FROM filtered ORDER BY created_at DESC,id LIMIT $3::int OFFSET $4::int\n)\nSELECT jsonb_build_object('version',1,'view',$1::text,'status_filter',$5::text,'total_count',(SELECT count(*) FROM filtered),'offset',$4::int,'limit',$3::int,'items',coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY created_at DESC,id) FROM page),'[]'::jsonb)) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ $json.view, $json.search, $json.limit, $json.offset, $json.statusFilter ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Format Workspace",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json.result;const x=typeof r==='string'?JSON.parse(r):r;if(!x||x.version!==1||!Array.isArray(x.items))throw Error('Ungültige Workspace-Daten');return [{json:x}];"
+      }
+    },
+    {
+      "name": "Respond Workspace JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Verify Database",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Verify Workspace Tables",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DO $test$ DECLARE v text; f text; j jsonb; n bigint; BEGIN FOREACH v IN ARRAY ARRAY['innovation','learning','patterns','article','improvement','innovation_transfer'] LOOP EXECUTE $q$ WITH entries AS (\n SELECT 'innovation'::text AS kind,id::text AS id,title,current_text AS body,implementation_status AS status,created_at,\n jsonb_build_object('summary',summary,'topics',topics,'open_questions',open_questions) AS details\n FROM innovation_ideas WHERE $1::text='innovation' AND status='active' AND ($5::text='all' OR ($5::text='active' AND implementation_status IN ('open','in_progress','partially_implemented')) OR ($5::text='done' AND implementation_status='done'))\n UNION ALL\n SELECT 'learning',id::text,title,insight,evidence_status,created_at,\n jsonb_build_object('observation',observation,'recommendation',recommendation,'source',source,'category',category,'validation_evidence',validation_evidence)\n FROM learning_brain_records WHERE $1::text='learning'\n UNION ALL\n SELECT 'patterns',r.id::text||':'||f.n::text,f.item->>'title',f.item->>'insight',f.item->>'type',r.created_at,\n jsonb_build_object('limitations',f.item->>'limitations','next_step',f.item->>'next_step','source_ids',f.item->'source_ids','review_id',r.id)\n FROM learning_brain_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.findings) WITH ORDINALITY AS f(item,n) WHERE $1::text='patterns'\n UNION ALL\n SELECT f.item->>'type',t.id::text||':'||f.n::text,f.item->>'title',f.item->>'draft','draft',t.created_at,\n jsonb_build_object('audience',f.item->>'audience','limitations',f.item->>'limitations','next_step',f.item->>'next_step','success_criterion',f.item->>'success_criterion','source_ids',f.item->'source_ids','review_id',t.review_id,'finding_indices',f.item->'finding_indices')\n FROM learning_brain_transfers t CROSS JOIN LATERAL jsonb_array_elements(t.proposals) WITH ORDINALITY AS f(item,n) WHERE $1::text IN ('article','improvement','innovation_transfer') AND f.item->>'type'=CASE WHEN $1::text='innovation_transfer' THEN 'innovation' ELSE $1::text END\n), filtered AS (\n SELECT * FROM entries WHERE $2::text='' OR strpos(lower(coalesce(title,'')||' '||coalesce(body,'')||' '||details::text),lower($2::text))>0\n), page AS (\n SELECT * FROM filtered ORDER BY created_at DESC,id LIMIT $3::int OFFSET $4::int\n)\nSELECT jsonb_build_object('version',1,'view',$1::text,'status_filter',$5::text,'total_count',(SELECT count(*) FROM filtered),'offset',$4::int,'limit',$3::int,'items',coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY created_at DESC,id) FROM page),'[]'::jsonb)) AS result; $q$ INTO j USING v,''::text,10,0,'all'::text; IF j->>'view' IS DISTINCT FROM v OR jsonb_typeof(j->'items') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Ungültige Projektion: %',v; END IF; END LOOP;\nFOREACH f IN ARRAY ARRAY['active','done','all'] LOOP\n SELECT count(*) INTO n FROM innovation_ideas WHERE status='active' AND (f='all' OR (f='active' AND implementation_status IN ('open','in_progress','partially_implemented')) OR (f='done' AND implementation_status='done'));\n EXECUTE $q$ WITH entries AS (\n SELECT 'innovation'::text AS kind,id::text AS id,title,current_text AS body,implementation_status AS status,created_at,\n jsonb_build_object('summary',summary,'topics',topics,'open_questions',open_questions) AS details\n FROM innovation_ideas WHERE $1::text='innovation' AND status='active' AND ($5::text='all' OR ($5::text='active' AND implementation_status IN ('open','in_progress','partially_implemented')) OR ($5::text='done' AND implementation_status='done'))\n UNION ALL\n SELECT 'learning',id::text,title,insight,evidence_status,created_at,\n jsonb_build_object('observation',observation,'recommendation',recommendation,'source',source,'category',category,'validation_evidence',validation_evidence)\n FROM learning_brain_records WHERE $1::text='learning'\n UNION ALL\n SELECT 'patterns',r.id::text||':'||f.n::text,f.item->>'title',f.item->>'insight',f.item->>'type',r.created_at,\n jsonb_build_object('limitations',f.item->>'limitations','next_step',f.item->>'next_step','source_ids',f.item->'source_ids','review_id',r.id)\n FROM learning_brain_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.findings) WITH ORDINALITY AS f(item,n) WHERE $1::text='patterns'\n UNION ALL\n SELECT f.item->>'type',t.id::text||':'||f.n::text,f.item->>'title',f.item->>'draft','draft',t.created_at,\n jsonb_build_object('audience',f.item->>'audience','limitations',f.item->>'limitations','next_step',f.item->>'next_step','success_criterion',f.item->>'success_criterion','source_ids',f.item->'source_ids','review_id',t.review_id,'finding_indices',f.item->'finding_indices')\n FROM learning_brain_transfers t CROSS JOIN LATERAL jsonb_array_elements(t.proposals) WITH ORDINALITY AS f(item,n) WHERE $1::text IN ('article','improvement','innovation_transfer') AND f.item->>'type'=CASE WHEN $1::text='innovation_transfer' THEN 'innovation' ELSE $1::text END\n), filtered AS (\n SELECT * FROM entries WHERE $2::text='' OR strpos(lower(coalesce(title,'')||' '||coalesce(body,'')||' '||details::text),lower($2::text))>0\n), page AS (\n SELECT * FROM filtered ORDER BY created_at DESC,id LIMIT $3::int OFFSET $4::int\n)\nSELECT jsonb_build_object('version',1,'view',$1::text,'status_filter',$5::text,'total_count',(SELECT count(*) FROM filtered),'offset',$4::int,'limit',$3::int,'items',coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY created_at DESC,id) FROM page),'[]'::jsonb)) AS result; $q$ INTO j USING 'innovation'::text,''::text,10,0,f;\n IF (j->>'total_count')::bigint IS DISTINCT FROM n OR j->>'status_filter' IS DISTINCT FROM f OR jsonb_array_length(j->'items')<>least(n,10) OR EXISTS(SELECT 1 FROM jsonb_array_elements(j->'items') x WHERE (f='active' AND x->>'status' NOT IN ('open','in_progress','partially_implemented')) OR (f='done' AND x->>'status'<>'done')) THEN RAISE EXCEPTION 'Ungültiger Filter: %',f; END IF;\n EXECUTE $q$ WITH entries AS (\n SELECT 'innovation'::text AS kind,id::text AS id,title,current_text AS body,implementation_status AS status,created_at,\n jsonb_build_object('summary',summary,'topics',topics,'open_questions',open_questions) AS details\n FROM innovation_ideas WHERE $1::text='innovation' AND status='active' AND ($5::text='all' OR ($5::text='active' AND implementation_status IN ('open','in_progress','partially_implemented')) OR ($5::text='done' AND implementation_status='done'))\n UNION ALL\n SELECT 'learning',id::text,title,insight,evidence_status,created_at,\n jsonb_build_object('observation',observation,'recommendation',recommendation,'source',source,'category',category,'validation_evidence',validation_evidence)\n FROM learning_brain_records WHERE $1::text='learning'\n UNION ALL\n SELECT 'patterns',r.id::text||':'||f.n::text,f.item->>'title',f.item->>'insight',f.item->>'type',r.created_at,\n jsonb_build_object('limitations',f.item->>'limitations','next_step',f.item->>'next_step','source_ids',f.item->'source_ids','review_id',r.id)\n FROM learning_brain_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.findings) WITH ORDINALITY AS f(item,n) WHERE $1::text='patterns'\n UNION ALL\n SELECT f.item->>'type',t.id::text||':'||f.n::text,f.item->>'title',f.item->>'draft','draft',t.created_at,\n jsonb_build_object('audience',f.item->>'audience','limitations',f.item->>'limitations','next_step',f.item->>'next_step','success_criterion',f.item->>'success_criterion','source_ids',f.item->'source_ids','review_id',t.review_id,'finding_indices',f.item->'finding_indices')\n FROM learning_brain_transfers t CROSS JOIN LATERAL jsonb_array_elements(t.proposals) WITH ORDINALITY AS f(item,n) WHERE $1::text IN ('article','improvement','innovation_transfer') AND f.item->>'type'=CASE WHEN $1::text='innovation_transfer' THEN 'innovation' ELSE $1::text END\n), filtered AS (\n SELECT * FROM entries WHERE $2::text='' OR strpos(lower(coalesce(title,'')||' '||coalesce(body,'')||' '||details::text),lower($2::text))>0\n), page AS (\n SELECT * FROM filtered ORDER BY created_at DESC,id LIMIT $3::int OFFSET $4::int\n)\nSELECT jsonb_build_object('version',1,'view',$1::text,'status_filter',$5::text,'total_count',(SELECT count(*) FROM filtered),'offset',$4::int,'limit',$3::int,'items',coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY created_at DESC,id) FROM page),'[]'::jsonb)) AS result; $q$ INTO j USING 'innovation'::text,''::text,10,10,f;\n IF (j->>'total_count')::bigint IS DISTINCT FROM n OR jsonb_array_length(j->'items')<>least(greatest(n-10,0),10) THEN RAISE EXCEPTION 'Ungültige Seitennavigation: %',f; END IF;\n EXECUTE $q$ WITH entries AS (\n SELECT 'innovation'::text AS kind,id::text AS id,title,current_text AS body,implementation_status AS status,created_at,\n jsonb_build_object('summary',summary,'topics',topics,'open_questions',open_questions) AS details\n FROM innovation_ideas WHERE $1::text='innovation' AND status='active' AND ($5::text='all' OR ($5::text='active' AND implementation_status IN ('open','in_progress','partially_implemented')) OR ($5::text='done' AND implementation_status='done'))\n UNION ALL\n SELECT 'learning',id::text,title,insight,evidence_status,created_at,\n jsonb_build_object('observation',observation,'recommendation',recommendation,'source',source,'category',category,'validation_evidence',validation_evidence)\n FROM learning_brain_records WHERE $1::text='learning'\n UNION ALL\n SELECT 'patterns',r.id::text||':'||f.n::text,f.item->>'title',f.item->>'insight',f.item->>'type',r.created_at,\n jsonb_build_object('limitations',f.item->>'limitations','next_step',f.item->>'next_step','source_ids',f.item->'source_ids','review_id',r.id)\n FROM learning_brain_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.findings) WITH ORDINALITY AS f(item,n) WHERE $1::text='patterns'\n UNION ALL\n SELECT f.item->>'type',t.id::text||':'||f.n::text,f.item->>'title',f.item->>'draft','draft',t.created_at,\n jsonb_build_object('audience',f.item->>'audience','limitations',f.item->>'limitations','next_step',f.item->>'next_step','success_criterion',f.item->>'success_criterion','source_ids',f.item->'source_ids','review_id',t.review_id,'finding_indices',f.item->'finding_indices')\n FROM learning_brain_transfers t CROSS JOIN LATERAL jsonb_array_elements(t.proposals) WITH ORDINALITY AS f(item,n) WHERE $1::text IN ('article','improvement','innovation_transfer') AND f.item->>'type'=CASE WHEN $1::text='innovation_transfer' THEN 'innovation' ELSE $1::text END\n), filtered AS (\n SELECT * FROM entries WHERE $2::text='' OR strpos(lower(coalesce(title,'')||' '||coalesce(body,'')||' '||details::text),lower($2::text))>0\n), page AS (\n SELECT * FROM filtered ORDER BY created_at DESC,id LIMIT $3::int OFFSET $4::int\n)\nSELECT jsonb_build_object('version',1,'view',$1::text,'status_filter',$5::text,'total_count',(SELECT count(*) FROM filtered),'offset',$4::int,'limit',$3::int,'items',coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY created_at DESC,id) FROM page),'[]'::jsonb)) AS result; $q$ INTO j USING 'innovation'::text,'zz-no-match-verify-7af39'::text,10,0,f;\n IF (j->>'total_count')::bigint<>0 OR jsonb_array_length(j->'items')<>0 THEN RAISE EXCEPTION 'Ungültige Suche: %',f; END IF;\nEND LOOP; END $test$;\nSELECT jsonb_build_object('all_six_views',true,'read_only',true,'status_filters',true,'pagination',true,'search',true,'active_ideas',(SELECT count(*) FROM innovation_ideas WHERE status='active' AND implementation_status IN ('open','in_progress','partially_implemented')),'done_ideas',(SELECT count(*) FROM innovation_ideas WHERE status='active' AND implementation_status='done'),'all_ideas',(SELECT count(*) FROM innovation_ideas WHERE status='active')) AS result;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 06826b6a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Knowledge Workspace API\nGeschützte Leseprojektion mit optionalem Statusfilter für Ideen (active, done, all), vor Suche, Zählung und Paginierung. Ohne Filter weiterhin alle nicht archivierten Ideen. Experiment- und Dialogpfad delegieren an fachliche Brain-Workflows. Portal prüft Administratorrolle und Schreibursprung. Explizite Bestätigung für Pflege; Ideen versioniert, Learnings unverändert.",
+        "color": 4,
+        "width": 920,
+        "height": 220
+      }
+    },
+    {
+      "name": "POST Learning Experiment",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        600
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/knowledge-experiments",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Validate Experiment Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$input.first().json.body??{};if(!['plan','evaluate','get','summary'].includes(b.action)||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload))throw Error('Ungültiger Experimentauftrag');if(['plan','evaluate'].includes(b.action)&&b.payload.approved!==true)throw Error('Menschliche Freigabe erforderlich');return [{json:{action:b.action,payload:b.payload}}];"
+      }
+    },
+    {
+      "name": "Execute Learning Experiment",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        480,
+        600
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Learning Brain Evaluate}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $json.action }}",
+            "payload": "={{ $json.payload }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "type": "object",
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Respond Experiment JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        600
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "POST Brain Dialog",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        1140
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/knowledge-dialog",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Validate Brain Dialog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        1140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$input.first().json.body??{};const brain=b.brain,action=b.action;const clean=(v,max,required=true)=>{if(typeof v!=='string'||(required&&!v.trim())||v.length>max||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(v))throw Error('Ungültiger Eingabewert');return v.trim();};const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);if(!['innovation','learning'].includes(brain)||!['ask','capture','get','revise','archive','restore','set_implementation_status'].includes(action))throw Error('Ungültige Brain-Aktion');if(brain==='learning'&&!['ask','capture','get'].includes(action))throw Error('Learnings bleiben unverändert; eine neue Erkenntnis erfassen');if(action==='ask')return [{json:{brain,action,route:brain+'_ask',question:clean(b.text,8000)}}];if(action==='get'){if(!uuid(b.record_id))throw Error('Ungültige ID');return [{json:{brain,action,route:brain==='learning'?'learning_access':'innovation_get',record_id:b.record_id,accessAction:'get',payload:{record_id:b.record_id}}}];}if(b.approved!==true)throw Error('Explizite Bestätigung erforderlich');if(action==='capture'){const raw=clean(b.text,8000);if(brain==='innovation'){if(!uuid(b.request_id))throw Error('Anfrage-ID erforderlich');return [{json:{brain,action,route:'innovation_capture',raw_text:raw,source:'Portal – explizite Idee',client_key:'portal-idea:'+b.request_id}}];}const p=b.learning??{};if(!['observation','hypothesis'].includes(p.evidence_status??'hypothesis'))throw Error('Ungültiger Evidenzstatus');return [{json:{brain,action,route:'learning_access',accessAction:'capture_explicit',payload:{approved:true,title:clean(p.title??raw.split('\\n')[0].slice(0,200),200),observation:clean(p.observation??'Explizit eingebrachte Erkenntnis; keine separate Beobachtung belegt.',12000),insight:raw,recommendation:clean(p.recommendation??'',12000,false),source:'Portal – explizite Erkenntnis; '+clean(p.source??'Benutzerangabe, nicht unabhängig geprüft',800),category:p.category??'general',evidence_status:p.evidence_status??'hypothesis'}}}];}if(brain!=='innovation'||!uuid(b.record_id)||!Number.isInteger(b.expected_version)||b.expected_version<1)throw Error('ID und Version erforderlich');const reason=clean(b.reason,2000);if(reason.length<5)throw Error('Änderungsgrund erforderlich');const new_text=action==='revise'?clean(b.text,12000):action==='set_implementation_status'?clean(b.text,80):'';if(action==='set_implementation_status'&&!['open','in_progress','partially_implemented','done'].includes(new_text))throw Error('Ungültiger Umsetzungsstatus');return [{json:{brain,action,route:'innovation_curate',record_id:b.record_id,expected_version:b.expected_version,reason,new_text}}];"
+      }
+    },
+    {
+      "name": "Route Brain Dialog",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        1140
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "innovation_ask",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "innovation_ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "innovation_capture",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "innovation_capture",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "innovation_get",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "innovation_get",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "innovation_curate",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "innovation_curate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "learning_ask",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "learning_ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "learning_access",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "learning_access",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Ask Innovation Brain",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        900
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Innovation Brain Ask}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "query": "={{ $json.question }}",
+            "start_date": "",
+            "end_date": "",
+            "limit": 10,
+            "mode": "auto",
+            "implementation_status": "",
+            "include_archived": false,
+            "include_history": true,
+            "offset": 0
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "query",
+              "displayName": "query",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start_date",
+              "displayName": "start_date",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "end_date",
+              "displayName": "end_date",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "limit",
+              "displayName": "limit",
+              "type": "number",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "implementation_status",
+              "displayName": "implementation_status",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "include_archived",
+              "displayName": "include_archived",
+              "type": "boolean",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "include_history",
+              "displayName": "include_history",
+              "type": "boolean",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "offset",
+              "displayName": "offset",
+              "type": "number",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Capture Innovation Idea",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        1060
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Innovation Brain Capture}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "raw_text": "={{ $json.raw_text }}",
+            "source": "={{ $json.source }}",
+            "client_key": "={{ $json.client_key }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "raw_text",
+              "displayName": "raw_text",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "client_key",
+              "displayName": "client_key",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Get Innovation Idea",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        1220
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Innovation Brain Get}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idea_id": "={{ $json.record_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idea_id",
+              "displayName": "idea_id",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Curate Innovation Idea",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        1380
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Innovation Brain Curate}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idea_id": "={{ $json.record_id }}",
+            "action": "={{ $json.action }}",
+            "new_text": "={{ $json.new_text }}",
+            "reason": "={{ $json.reason }}",
+            "expected_version": "={{ $json.expected_version }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idea_id",
+              "displayName": "idea_id",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "new_text",
+              "displayName": "new_text",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expected_version",
+              "displayName": "expected_version",
+              "type": "number",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Ask Learning Brain",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        1540
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Learning Brain Ask}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $json.question }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Access Learning Brain",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        1700
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Learning Brain Access}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $json.accessAction }}",
+            "payload": "={{ $json.payload }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "type": "object",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Format Brain Dialog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        1140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Validate Brain Dialog').first().json,x=$input.first().json;const fail=()=>{throw Error('Brain-Antwort nicht bestätigt');};const id=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);const base={version:1,brain:c.brain,action:c.action};if(c.action==='ask'){if(typeof x.answer!=='string'||!x.answer.trim()||x.answer.length>100000)fail();return [{json:{...base,answer:x.answer,source_count:Array.isArray(x.results)?x.results.length:0,sources:(Array.isArray(x.results)?x.results:[]).slice(0,15).flatMap(r=>{const rid=r.idea_id??r.id;if(!id(rid))return [];return [{id:rid,title:String(r.title??'Eintrag').slice(0,250),status:String(r.evidence_status??r.implementation_status??'hypothesis').slice(0,80)}];})}}];}if(c.action==='get'){if(x.found!==true) return [{json:{...base,found:false}}];const r=c.brain==='innovation'?x.idea:x.record;if(!r||r.id!==c.record_id)fail();if(c.brain==='innovation'){if(!Number.isInteger(r.current_version)||typeof r.current_text!=='string'||!['active','archived'].includes(r.status))fail();return [{json:{...base,found:true,record:{id:r.id,title:r.title,text:r.current_text,version:r.current_version,status:r.status,implementation_status:r.implementation_status,versions:(Array.isArray(x.versions)?x.versions:[]).slice(-50).map(v=>({version:v.version,text:v.content,reason:v.change_note,change:v.change_type,date:v.created_at}))}}}];}return [{json:{...base,found:true,record:{id:r.id,title:r.title,text:r.insight,observation:r.observation,recommendation:r.recommendation,source:r.source,evidence_status:r.evidence_status,category:r.category,validation_evidence:r.validation_evidence}}}];}const rid=c.brain==='learning'?x.record?.id:x.idea_id??x.id??x.idea?.id;if(x.stored!==true||!id(rid)||c.action!=='capture'&&rid!==c.record_id)fail();return [{json:{...base,stored:true,id:rid,created:x.created!==false,indexed:typeof x.indexed==='boolean'?x.indexed:null,warning:typeof x.warning==='string'?x.warning:null}}];"
+      }
+    },
+    {
+      "name": "Respond Brain Dialog",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1240,
+        1140
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "GET Knowledge Workspace": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Knowledge Workspace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Knowledge Workspace": {
+      "main": [
+        [
+          {
+            "node": "Format Workspace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Workspace": {
+      "main": [
+        [
+          {
+            "node": "Respond Workspace JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Database": {
+      "main": [
+        [
+          {
+            "node": "Verify Workspace Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Learning Experiment": {
+      "main": [
+        [
+          {
+            "node": "Validate Experiment Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Experiment Request": {
+      "main": [
+        [
+          {
+            "node": "Execute Learning Experiment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Learning Experiment": {
+      "main": [
+        [
+          {
+            "node": "Respond Experiment JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Brain Dialog": {
+      "main": [
+        [
+          {
+            "node": "Validate Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Brain Dialog": {
+      "main": [
+        [
+          {
+            "node": "Route Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Brain Dialog": {
+      "main": [
+        [
+          {
+            "node": "Ask Innovation Brain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Capture Innovation Idea",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Innovation Idea",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Curate Innovation Idea",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask Learning Brain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Access Learning Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Innovation Brain": {
+      "main": [
+        [
+          {
+            "node": "Format Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Innovation Idea": {
+      "main": [
+        [
+          {
+            "node": "Format Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Innovation Idea": {
+      "main": [
+        [
+          {
+            "node": "Format Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Curate Innovation Idea": {
+      "main": [
+        [
+          {
+            "node": "Format Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Learning Brain": {
+      "main": [
+        [
+          {
+            "node": "Format Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Access Learning Brain": {
+      "main": [
+        [
+          {
+            "node": "Format Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Brain Dialog": {
+      "main": [
+        [
+          {
+            "node": "Respond Brain Dialog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "saveExecutionProgress": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 180
+  },
+  "nodeGroups": [
+    {
+      "id": "f3a2745a-c3c6-410b-8bd5-d89a5fb3980e",
+      "name": "Workspace Read",
+      "nodeIds": [
+        "389eb9e8-e3c3-45f1-8ee7-1bdbcbfe609f",
+        "68c0c654-b769-44ef-af31-53085b44db52",
+        "259f0a15-6417-4491-ad3a-44b78819763d",
+        "f5488c78-d7ad-4075-a333-1785aa6f7a31"
+      ],
+      "description": "Leseprojektion vorhandener Datensätze."
+    },
+    {
+      "id": "7714e190-2b94-4116-919c-6953e24a0c07",
+      "name": "Learning Experiment",
+      "nodeIds": [
+        "97740ddd-6f2f-4473-9c8d-796abd048448",
+        "8d6a14c6-47c6-4b37-9682-5c7b90d82753",
+        "53aa00e5-3bcd-40bf-bf58-01d7fc0a6a36"
+      ],
+      "description": "Messplanung und Evaluation."
+    },
+    {
+      "id": "2b610c54-39b3-4594-85db-97374b79054d",
+      "name": "Brain Dialog",
+      "nodeIds": [
+        "e2259f82-80da-4ebb-acb9-cc33a4f5e828",
+        "1cec544c-3412-4435-a6a6-7d8b9e5e7031",
+        "a75e5f30-8ab4-4f45-890e-bffe7526c955",
+        "6d7ca0ff-21a3-4ddd-9510-a80f8ea1791a",
+        "e0c6e55f-af7e-479a-b04a-30e24494057f",
+        "98c2f817-155e-4b40-8a91-7aef7c8ca447",
+        "aed16429-a7a4-40f8-92aa-e5c8d4a1f645",
+        "84fab2b1-7253-462a-bd29-7d767b8b0b14",
+        "797db3d5-884d-45a5-97c4-0316faa1e580",
+        "6c423839-9824-48cd-bc57-1580feb32eff"
+      ],
+      "description": "Geschützter Dialog mit bestehenden Brain-Workflows."
+    }
+  ]
+}
