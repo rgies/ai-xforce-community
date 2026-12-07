@@ -1,0 +1,1523 @@
+{
+  "name": "⚡ Agent - Master Runtime",
+  "description": "Gemeinsame KI-Agentenlaufzeit mit individueller Identität, dynamischen Fähigkeiten, Aufgaben, Memory, Smart Files und eigenem internem E-Mail-Versand.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "agentName"
+            },
+            {
+              "name": "testUserId"
+            },
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "chatInput"
+            },
+            {
+              "name": "dataInput"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "userContext"
+            },
+            {
+              "name": "teamId"
+            }
+          ]
+        }
+      },
+      "name": "Agent Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "personnelTableId",
+              "name": "personnelTableId",
+              "value": "YKo28keASDiqhCeO",
+              "type": "string"
+            },
+            {
+              "id": "contextWorkflowId",
+              "name": "contextWorkflowId",
+              "value": "{{WORKFLOW:Set Global Context}}",
+              "type": "string"
+            },
+            {
+              "id": "memoryTable",
+              "name": "memoryTable",
+              "value": "agent_chat_memory",
+              "type": "string"
+            },
+            {
+              "id": "memoryWindow",
+              "name": "memoryWindow",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "maxIterations",
+              "name": "maxIterations",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "modelTimeoutMs",
+              "name": "modelTimeoutMs",
+              "value": 120000,
+              "type": "number"
+            },
+            {
+              "id": "maxInputChars",
+              "name": "maxInputChars",
+              "value": 300000,
+              "type": "number"
+            },
+            {
+              "id": "smartMemoryWorkflowId",
+              "name": "smartMemoryWorkflowId",
+              "type": "string",
+              "value": "{{WORKFLOW:Smart Chat Memory Read}}"
+            },
+            {
+              "id": "emailSendWorkflowId",
+              "name": "emailSendWorkflowId",
+              "type": "string",
+              "value": "{{WORKFLOW:Email Send}}"
+            },
+            {
+              "id": "model-settings-table-id",
+              "name": "modelSettingsTableId",
+              "type": "string",
+              "value": "{{TABLE:Model Settings}}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        784,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const a=$input.all();if(a.length!==1)throw Error('Genau ein Auftrag pro Execution erforderlich.');const j=a[0].json,agentName=String(j.agentName||'').trim(),sessionId=String(j.sessionId||'').trim(),chatInput=String(j.chatInput||'').trim(),sourceChannel=String(j.sourceChannel||'');if(!agentName||agentName.length>100||!/^[A-Za-z0-9_-]{1,100}$/.test(sessionId)||!chatInput||chatInput.length>j.maxInputChars)throw Error('Ungültiger Runtime-Auftrag.');if(!['PortalChat','TeamDelegation'].includes(sourceChannel)||!['global',''].includes(j.teamId||'global'))throw Error('Runtime-Kernfähigkeiten erfordern den verifizierten globalen Admin-Kontext.');let u;try{u=JSON.parse(j.userContext)}catch{throw Error('Portal-Kontext fehlt.')}if(u?.role!=='admin'||u.type!=='human'||u.channel!=='PortalChat'||!/^portal:[a-f0-9]{40}$/.test(u.personId)||typeof u.displayName!=='string'||!u.displayName.trim()||u.displayName.length>120||/[\\u0000-\\u001f\\u007f]/.test(u.displayName))throw Error('Verifizierter globaler Admin-Kontext erforderlich.');if(sourceChannel==='PortalChat'?!/^portal_chat_[a-f0-9]{40}$/.test(sessionId):!/^team_delegate_[a-f0-9]{40}_[A-Za-z0-9_-]{3,48}$/.test(sessionId))throw Error('Ungültige Runtime-Sitzung.');const dataInput=String(j.dataInput||chatInput);if(!dataInput.trim()||dataInput.length>8000)throw Error('Ungültiger Runtime-Auftragstext.');const binary=$('Agent Request').first().binary||{},files=Object.entries(binary);if(files.length>10||files.some(([k,b])=>!/^attachment_[0-9]$/.test(k)||!['image/png','image/jpeg','application/pdf'].includes(b?.mimeType)))throw Error('Ungültige Runtime-Dateianhänge.');if(sourceChannel==='TeamDelegation'&&(files.length||u.smartImageDelegation!==undefined)){const match=/^team_delegate_([a-f0-9]{40})_([A-Za-z0-9_-]{3,48})$/.exec(sessionId),marker=u.smartImageDelegation;const ids=marker?.assetIds;if(!match||marker?.scopeId!=='portal:global:'+match[2]+':'+match[1]||!Array.isArray(ids)||ids.length!==files.length||ids.length>2||new Set(ids).size!==ids.length||ids.some((x,i)=>typeof x!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x)||!binary['attachment_'+i]))throw Error('Dateidelegation nicht eindeutig bestätigt.');}return [{json:{agentName,testUserId:u.personId.replace(':','-'),sessionId,chatInput,dataInput,sourceChannel,teamId:'global',userContext:j.userContext,personId:u.personId+':admin'},...(files.length?{binary}:{})}];"
+      },
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.personnelTableId }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "name",
+              "keyValue": "={{ $('Validate Request').first().json.agentName }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "name": "Read Agent Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1232,
+        240
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all();const q=$('Validate Request').first().json;if(rows.length!==1)throw Error('Personalakte nicht eindeutig.');const r=rows[0].json;let p;try{p=JSON.parse(r.profile)}catch{throw Error('Personalakte nicht gefunden oder ungültig.')}if(r.name!==q.agentName||p.employeeType!=='AI'||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.workflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId)||(r.workflowId!==$workflow.id&&r.workflowId!=='runtime-'+r.memberId))throw Error('Keine gültige KI-Personalakte für die Runtime.');const settings=$('Read Model Settings').all().map(i=>i.json);if(settings.length!==1)throw Error('Modellkatalog nicht eindeutig.');const catalog=JSON.parse(settings[0].allowedModelIds);const defaultModelId=settings[0].defaultModelId;if(!Array.isArray(catalog)||!catalog.length||catalog.length>100||new Set(catalog).size!==catalog.length||!catalog.every(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x))||!catalog.includes(defaultModelId))throw Error('Modellkatalog ungültig.');const modelId=r.modelId==null||r.modelId===''?defaultModelId:r.modelId;if(!catalog.includes(modelId))throw Error('Gewähltes Agentenmodell nicht freigegeben.');const modelProvider=modelId.startsWith('gemini-')?'google':'openai';const openAiModelId=modelProvider==='openai'?modelId:(catalog.find(x=>!x.startsWith('gemini-'))??'gpt-6.2-sol');const geminiModelName='models/'+(modelProvider==='google'?modelId:(catalog.find(x=>x.startsWith('gemini-'))??'gemini-3.8-flash'));const sessionKey='prototype:'+r.memberId+':'+q.testUserId+':'+q.sessionId;const binary=$('Validate Request').first().binary;return [{json:{...q,memberId:r.memberId,agentWorkflowId:r.workflowId,agentEmail:r.email,modelId,modelProvider,openAiModelId,geminiModelName,sessionKey},...(binary?{binary}:{})}];"
+      },
+      "name": "Resolve Agent Identity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1456,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.contextWorkflowId }}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $json.chatInput }}",
+            "agentName": "={{ $json.agentName }}",
+            "dataInput": "={{ $json.dataInput }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "sessionId": "={{ $json.agentName + '_' + $json.sessionId }}",
+            "userContext": "={{ $json.userContext }}",
+            "teamId": "={{ $json.teamId }}",
+            "agentWorkflowId": "={{ $json.agentWorkflowId }}"
+          },
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "userContext",
+              "displayName": "userContext",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "agentWorkflowId",
+              "displayName": "agentWorkflowId",
+              "required": false,
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "name": "Set System Context",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1248,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const a=$input.all();const q=$('Resolve Agent Identity').first().json;if(a.length!==1||a[0].json.agentName!==q.agentName||typeof a[0].json.systemPrompt!=='string'||!a[0].json.systemPrompt.trim())throw Error('Kontext oder Agentenidentität ungültig.');const j=a[0].json,p=j.capabilityPolicy,keys=[\"Tools\",\"Skills\",\"Stakeholder\",\"Experts\"],reserved=[\"Agent_History_Search\",\"Internal_Message_Send\",\"Company_Brain_Knowledge_Push\"];if(p?.version!==1||!p.groups||Object.keys(p.groups).length!==4||!keys.every(k=>Array.isArray(p.groups[k])&&p.groups[k].length<=1000&&new Set(p.groups[k]).size===p.groups[k].length&&p.groups[k].every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=='Capability_Status'&&(k!=='Tools'||!reserved.includes(t)))))throw Error('Ungültige Runtime-Fähigkeiten.');if(j.personId!==q.personId||j.teamId!=='global'||j.agentWorkflowId!==q.agentWorkflowId||j.sourceChannel!==q.sourceChannel||j.portalUser?.role!=='admin')throw Error('Runtime-Kontext nicht eindeutig bestätigt.');const mailIdentityConfigured=(q.sourceChannel==='PortalChat'&&j.portalUser?.personId+':admin'===q.personId)&&typeof q.agentEmail==='string'&&q.agentEmail===q.agentEmail.trim().toLowerCase()&&q.agentEmail.length<=254&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(q.agentEmail);const scope='Du arbeitest in der gemeinsamen Runtime. Nutze Company Brain Ask, Company Brain Knowledge Push, Agent History Search, Internal Message Send und Calculator als gemeinsame Kernfähigkeiten sowie die tatsächlich bereitgestellten, individuell freigegebenen MCP-Fähigkeiten gemäß den globalen Freigaberegeln. Capability_Status ist ein technischer Platzhalter für leere Kategorien. Bei TeamDelegation keine interne Delegation. Interne Textaufträge sind an registrierte andere KI-Mitarbeiter möglich; die logische Mitarbeiter-ID wird beim Aufruf aufgelöst. Aufgabenwerkzeuge nur im direkten PortalChat und mit aktueller individueller Freigabe. Smart Files und direkte Dateiübergabe nutzen ausschließlich verifizierte Dateireferenzen und native Anhänge. Erfinde keine Tool-Ergebnisse oder nicht vorhandene Funktionen.';if(j.sessionId!==q.agentName+'_'+q.sessionId)throw Error('Runtime-Sitzung nicht eindeutig bestätigt.');const original=$('Resolve Agent Identity').first().binary||{},binary=a[0].binary||{};if(Object.keys(original).some(k=>!binary[k]||binary[k].mimeType!==original[k].mimeType))throw Error('Native Dateianhänge nicht vollständig im globalen Kontext.');if(Object.entries(binary).some(([k,b])=>!(/^(attachment_[0-9]|smartfile_[a-f0-9]{32})$/.test(k))||!['image/png','image/jpeg','application/pdf'].includes(b?.mimeType)))throw Error('Ungültiger Datei-Kontext.');return [{json:{...j,agentName:q.agentName,memberId:q.memberId,agentWorkflowId:q.agentWorkflowId,sessionKey:q.sessionKey,sessionId:q.sessionId,chatInput:q.chatInput,systemPrompt:j.systemPrompt+'\\n\\n<runtime_scope>'+scope+'</runtime_scope>',promptVersion:j.promptVersion,configuredCapabilities:p.groups,mailIdentityConfigured},...(Object.keys(binary).length?{binary}:{})}];"
+      },
+      "name": "Prepare Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "={{ $json.systemPrompt }}",
+          "maxIterations": "={{ $('Configuration').first().json.maxIterations }}",
+          "passthroughBinaryImages": true,
+          "passthroughBinaryPdfs": true
+        }
+      },
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1808,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Resolve Agent Identity').first().json.openAiModelId }}"
+        },
+        "builtInTools": {},
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.modelTimeoutMs }}",
+          "maxRetries": 1,
+          "serviceTier": "default"
+        }
+      },
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1568,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ 'smart:v1:' + $('Resolve Agent Identity').first().json.agentWorkflowId + ':' + $execution.id }}",
+        "tableName": "={{ $('Configuration').first().json.memoryTable }}",
+        "contextWindowLength": "={{ $('Configuration').first().json.memoryWindow }}"
+      },
+      "name": "Postgres Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        1696,
+        336
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "name": "Calculator",
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        1824,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c=$('Prepare Agent').first().json,q=$('Resolve Agent Identity').first().json,log=$input.first().json,output=$('AI Agent').first().json.output;if(!log.id||log.agent_name!==q.agentName||String(log.workflow_id)!==q.agentWorkflowId||String(log.workflow_execution_id)!==String($execution.id)||log.team_id!=='global')throw Error('Agentenprotokoll nicht eindeutig bestätigt.');return [{json:{agentName:c.agentName,memberId:c.memberId,agentId:q.agentWorkflowId,sessionKey:c.sessionKey,promptVersion:c.promptVersion,configuredCapabilities:c.configuredCapabilities,enabledTools:['Calculator','Company_Brain_Ask','Company_Brain_Knowledge_Push','Agent_History_Search','Internal_Message_Send',...(c.mailIdentityConfigured?['Send_email']:[]),...new Set(Object.values(c.configuredCapabilities).flat().filter(t=>t!=='Company_Brain_Ask'&&(q.sourceChannel==='PortalChat'||!['Task_Create','Task_Search','Task_Update'].includes(t))))],output,executionId:$execution.id,logId:log.id,smartChatMemory:$('Smart Chat Memory').first().json.smartChatMemory,mailIdentityConfigured:c.mailIdentityConfigured===true,prototype:true}}];"
+      },
+      "name": "Return Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Universal Agent Runtime – Aufgaben, Memory, Dateien und E-Mail\n**Funktion:** Eine Execution pro Auftrag; verifizierte individuelle Personalakte und globaler Admin-Kontext. Company Brain, Agent History, Internal Talk und Calculator integriert; drei identitätsgebundene Aufgabenwerkzeuge mit bestehenden individuellen Freigaben. Smart Chat Memory liest begrenzte Dialoghistorie aus agent_logs; Rohdaten neuer Ausführungen in agent_chat_memory mit logischer Agenten-ID und Execution-ID. Bisherige Prototyp-Memory-Tabelle bleibt unverändert erhalten.\n**Übergabeparameter:** agentName, chatInput, dataInput, sourceChannel, sessionId, userContext, teamId; optional native PDF-/Bildanhänge. Rückgabe: output, memberId, agentId, executionId, logId, smartChatMemory.\n**Konfiguration:** Personnel- und Kontext-/Memory-/E-Mail-Subworkflow, Memory-Fenster, Iterationen und Eingabelimit im Configuration-Node.\n**Besonderheiten:** Globaler Admin-Chat, direkte einmalige interne Delegation. Smart Files verwendet die verifizierten Sitzungsreferenzen des globalen Kontexts und vorhandenen nativen Datei-Dispatcher. Aufgabenwerkzeuge nur im direkten PortalChat und mit Freigabe. Vier dynamische MCP-Gruppen ohne doppelte Kern- oder Aufgabenwerkzeuge. Persönlicher interner E-Mail-Versand über Send email nur im direkten globalen Admin-Chat mit eigener gültiger E-Mail-Adresse und eingerichteter SMTP-Identität. Keine externen Empfänger oder E-Mail-Delegation; Originalanhänge nur aus derselben verifizierten Sitzung. Separates Freigabegate im zentralen Versand. Keine externen Antworten.\n\n**Aufgaben über MCP:** Die drei Task-Tools sind zentral über Agent Tools angebunden; die fachlichen Kontextprüfungen bleiben wirksam.\n\n**Modellwahl:** Die Data Table Agent Model Settings enthält das Standardmodell und die erlaubten OpenAI- und Gemini-Modell-IDs. Personnel.modelId überschreibt optional den Standard. Ungültige Modellwahl stoppt vor Modellaufruf. Native Model Selector-Regeln wählen anhand der Modell-ID (gemini-* → Google, sonst OpenAI) genau den Provider; keine automatische Ausweichwahl. Beide Modell-Nodes verwenden ihre vorhandenen n8n-Credentials. Beschreibungstexte sind reine UI-Metadaten.",
+        "height": 440,
+        "width": 1280
+      },
+      "name": "Sticky Note 15b545f6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        -528
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Tools.filter(t=>t!=='Company_Brain_Ask').length ? \"{{CONFIG:Public n8n URL}}/mcp/710f9496-9c93-4081-af45-c084d36ebd33\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "authentication": "multipleHeadersAuth",
+        "include": "selected",
+        "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Tools.filter(t=>t!=='Company_Brain_Ask').length ? $('Set System Context').first().json.capabilityPolicy.groups.Tools.filter(t=>t!=='Company_Brain_Ask') : ['Capability_Status'] }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "name": "Tools",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        2304,
+        768
+      ],
+      "credentials": {
+        "httpMultipleHeadersAuth": {
+          "id": "{{CREDENTIAL:Internal MCP Auth}}",
+          "name": "AI-XForce MCP Context Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Skills.length ? \"{{CONFIG:Public n8n URL}}/mcp/b3899374-ed33-4792-b95e-a792192d61e2\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "include": "selected",
+        "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Skills.length ? $('Set System Context').first().json.capabilityPolicy.groups.Skills : ['Capability_Status'] }}",
+        "options": {}
+      },
+      "name": "Skills",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        2512,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder.length ? \"{{CONFIG:Public n8n URL}}/mcp/32902174-e239-4eef-8fc6-f972c8eaa2b8\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "include": "selected",
+        "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder.length ? $('Set System Context').first().json.capabilityPolicy.groups.Stakeholder : ['Capability_Status'] }}",
+        "options": {}
+      },
+      "name": "Stakeholder",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        2720,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Experts.length ? \"{{CONFIG:Public n8n URL}}/mcp/0ca8ed1e-2361-43ba-9e00-f72203a05a76\" : \"{{CONFIG:Public n8n URL}}/mcp/ai-xforce-capability-status\" }}",
+        "include": "selected",
+        "includeTools": "={{ $('Set System Context').first().json.capabilityPolicy.groups.Experts.length ? $('Set System Context').first().json.capabilityPolicy.groups.Experts : ['Capability_Status'] }}",
+        "options": {}
+      },
+      "name": "Experts",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        2928,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Recherchiert internes Firmenwissen (Rollen, Prozesse, Policies, Portfolio, Preise, Trainings, Kunden, Projekte, Entscheidungen, Teams, Workflows). Pflicht gemäß Company-Brain Gate im Master-Prompt bei fehlendem relevantem internem Wissen. Keine Zusatzrecherche für eindeutig beauftragte operative Aktionen mit vorhandenen oder per Fachtool ermittelbaren Daten. Nicht für Weltwissen. Ergebnisse verdichten; fehlendes Wissen offen benennen, nicht erfinden.",
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Company Brain Ask}}",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Company Brain Ask}}",
+          "cachedResultName": "Ask Company Brain (Sub-Workflow)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('question', `Präzise Einzelfrage in ganzen Worten, keine Stichwortliste`, 'string') }}"
+          },
+          "matchingColumns": [
+            "question"
+          ],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "name": "Company Brain Ask",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1584,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Schreibt Wissen sofort ins Company Brain.\nDer Regelweg ist der nächtliche Prozess, der Wissen automatisch aus der Agentenkommunikation extrahiert. Nutze dieses Tool NUR, wenn ein Warten bis zur nächsten Nacht operativ schädlich wäre.\nZULÄSSIG: dauerhaft relevantes Firmenwissen sowie Projektinformationen mit massiver operativer Auswirkung über mindestens 14 Tage.\nknowledge = atomar, kontextunabhängig, ohne unklare Pronomen.\nVERBOT: To-dos, Zwischenstände, Entwürfe, Einzelfälle, Statusmeldungen, Smalltalk, personenbezogene Daten ohne Teamrelevanz, Zugangsdaten, Tokens, Passwörter, Secrets.\nNur im globalen Kontext verfügbar; Teamkontext wird automatisch geprüft. Benannte Teams nutzen das Company Brain lesend.",
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Company Brain Knowledge Push}}",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Company Brain Knowledge Push}}",
+          "cachedResultName": "🧠 RAG Company Brain"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "knowledge": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('knowledge', `Der Fakt in einem eigenständig verständlichen Satz, ohne unklare Pronomen`, 'string') }}",
+            "agentName": "={{ $('Set System Context').first().json.agentName }}",
+            "teamId": "={{ $('Set System Context').first().json.teamId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "knowledge",
+              "displayName": "knowledge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "name": "Company Brain Knowledge Push",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1808,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Durchsucht die dokumentierte Kommunikationshistorie der KI-Agenten in agent_logs: gespeicherte Eingaben und finale Agentenantworten, nicht zwingend jeden Tool-Aufruf.\nNutze progressives Retrieval: Für breite Zeitraum-Analysen kompakt suchen und bei has_more=true mit offset=next_offset weiterblättern. Relevante Einzelvorgänge anschließend per logId gezielt nachladen. Für letzte/jüngste/neueste Interaktion immer limit=1 verwenden. searchText durchsucht den vollständigen gespeicherten Input/Output; kompakte Treffer erhalten den Kontext um den tatsächlichen Suchtreffer. startDate und endDate sind Pflicht außer bei exaktem logId-Lookup. detailLevel=full nur für gezielte kleine Treffermengen oder exakten logId-Lookup verwenden. Keine großen vollständigen Treffermengen vorsorglich laden.\nTeam und Person werden automatisch aus dem verifizierten Kontext übernommen. Keine fremden Team- oder Benutzerhistorien.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Agent History Search}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('agentName', `Optional: exakter Agentenname. Leer = alle Agenten.`, 'string') }}",
+            "startDate": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('startDate', `Beginn des Zeitraums. ISO-8601 oder YYYY-MM-DD HH:mm:ss. Pflicht außer bei exaktem logId-Lookup.`, 'string') }}",
+            "endDate": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('endDate', `Ende des Zeitraums. ISO-8601 oder YYYY-MM-DD HH:mm:ss. Pflicht außer bei exaktem logId-Lookup.`, 'string') }}",
+            "searchText": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('searchText', `Optional: Suchbegriff im vollständigen gespeicherten User Input und Agent Output. Leer = kein Textfilter.`, 'string') }}",
+            "sourceChannel": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('sourceChannel', `Optional: exakter Kanal, z.B. PortalChat, Email oder InternalChat. Leer = alle Kanäle.`, 'string') }}",
+            "limit": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('limit', `Anzahl Ergebnisse 1-50. Für letzte/jüngste/neueste Interaktion zwingend 1. Für breite Analysen nur so viele wie pro Seite sinnvoll benötigt werden; Standard 20.`, 'number') }}",
+            "offset": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('offset', `Pagination-Offset. Erste Suche 0; bei has_more=true exakt next_offset des vorherigen Ergebnisses verwenden.`, 'number') }}",
+            "logId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('logId', `Optional: exakte numerische Agent-Log-ID aus einem vorherigen Treffer. Für Drill-down setzen und andere Suchfilter leer lassen.`, 'string') }}",
+            "detailLevel": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('detailLevel', `Optional: compact oder full. compact für breite Analysen; full nur für kleine gezielte Treffermengen oder exakten logId-Lookup. Leer = automatische Auswahl.`, 'string') }}",
+            "teamId": "={{ $('Set System Context').first().json.teamId }}",
+            "personId": "={{ $('Set System Context').first().json.personId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "startDate",
+              "displayName": "startDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "endDate",
+              "displayName": "endDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "searchText",
+              "displayName": "searchText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "limit",
+              "displayName": "limit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "offset",
+              "displayName": "offset",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "logId",
+              "displayName": "logId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "detailLevel",
+              "displayName": "detailLevel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "personId",
+              "displayName": "personId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "name": "Agent History Search",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Sendet eine direkte Chat-Nachricht an ein anderes AI-Teammitglied.\nto = exakter Name des Empfänger-Agenten. Absender, Team und Person werden automatisch übernommen.\nNUR bei expliziter Anweisung wie \"Sage <Name>...\" oder \"Frag <Name> intern\".\nVERBOT: niemals an Menschen. Für Menschen E-Mail nutzen.\nVERBOT: niemals für Dank, Empfangsbestätigung, Statusinfo oder Smalltalk an andere KI. Nur bei harter inhaltlicher Anweisung, Rückfrage oder Datenübergabe.\nIst die Antwort für dein weiteres Vorgehen relevant, warte sie zwingend ab.\nIm benannten Team: nur andere Mitglieder desselben Teams und höchstens eine Delegationsebene; keine zusätzliche Delegation eines freigegebenen Teamplans. Die technischen Prüfungen sind verbindlich.\nIn dieser gemeinsamen Runtime ausschließlich im globalen Admin-Chat, nicht bei TeamDelegation. Bei ausdrücklich beauftragter Dateiübergabe höchstens zwei ausgewählte asset:UUID-Originale aus derselben verifizierten Ursprungssitzung, zusammen maximal 20 MiB. Keine Weiterdelegation.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Internal Talk}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('message', `Vollständiger Nachrichtentext`, 'string') }}",
+            "to": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('to', `Exakter Name des Empfänger-Agenten`, 'string') }}",
+            "from": "={{ $('Set System Context').first().json.agentName }}",
+            "teamId": "={{ $('Set System Context').first().json.teamId }}",
+            "callerWorkflowId": "={{ $('Resolve Agent Identity').first().json.agentWorkflowId }}",
+            "sourceChannel": "={{ $('Set System Context').first().json.sourceChannel }}",
+            "sessionId": "={{ $('Set System Context').first().json.sessionId }}",
+            "userContext": "={{ JSON.stringify($('Set System Context').first().json.portalUser) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "to",
+              "displayName": "to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "from",
+              "displayName": "from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "callerWorkflowId",
+              "displayName": "callerWorkflowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "userContext",
+              "displayName": "userContext",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "name": "Internal Message Send",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Agent Log Write}}",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Agent Log Write}}",
+          "cachedResultName": "Write Agent Log (Sub-Workflow) V2"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ $('Resolve Agent Identity').first().json.agentName }}",
+            "dataOutput": "={{ $json.output }}",
+            "dataInput": "={{ $('Resolve Agent Identity').first().json.dataInput }}",
+            "sourceChannel": "={{ $('Resolve Agent Identity').first().json.sourceChannel }}",
+            "sessionId": "={{ $('Resolve Agent Identity').first().json.sessionId }}",
+            "promptVersion": "={{ $('Prepare Agent').first().json.promptVersion }}",
+            "workflowId": "={{ $('Resolve Agent Identity').first().json.agentWorkflowId }}",
+            "workflowExecutionId": "={{ $execution.id }}",
+            "personId": "={{ $('Resolve Agent Identity').first().json.personId }}",
+            "teamId": "={{ $('Resolve Agent Identity').first().json.teamId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataOutput",
+              "displayName": "dataOutput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "promptVersion",
+              "displayName": "promptVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "workflowExecutionId",
+              "displayName": "workflowExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "workflowId",
+              "displayName": "workflowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "personId",
+              "displayName": "personId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "name": "Write Agent Log",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2320,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.smartMemoryWorkflowId }}"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "name": "Smart Chat Memory",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1696,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "description": "={{ $('Prepare Agent').first().json.mailIdentityConfigured === true ? \"Sendet eine interne E-Mail mit deiner eigenen Mitarbeiteridentität an den Freigabeempfänger dieser Installation. Den Empfänger setzt das System; er ist nicht wählbar. Nutze das Tool, wenn der Benutzer dich ausdrücklich bittet, ihm etwas per E-Mail zu schicken, oder einen internen Versand beauftragt. Externe Entwürfe zur Freigabe: Betreff mit „Entwurf:“ beginnen. HTML ist der vollständige E-Mail-Body ohne Markdown. Anhänge: Attachment_IDs als kommaseparierte Asset-UUIDs aus dem aktuellen Smart-Files-Kontext (max. 3, zusammen 20 MiB), sonst leer. Keine erfundenen IDs. Erfolg nur bei bestätigtem Versand melden; kein automatischer Retry.\" : 'Nicht für diesen Ausführungskontext verfügbar. Nicht aufrufen.' }}",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.emailSendWorkflowId }}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "callerWorkflowId": "={{ $('Resolve Agent Identity').first().json.agentWorkflowId }}",
+            "toEmail": "",
+            "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', `Betreff. Bei externen Entwürfen zwingend mit \"Entwurf: \" beginnen`, 'string') }}",
+            "html": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('HTML', `Vollständiger E-Mail-Body als HTML, kein Markdown`, 'string') }}",
+            "attachmentIds": "={{ $fromAI('Attachment_IDs', 'Kommaseparierte Asset-UUIDs der ausdrücklich für diese E-Mail ausgewählten Anhänge aus smart_files. Leer ohne Anhang.', 'string', '') }}",
+            "fileContext": "={{ JSON.stringify($('Set System Context').first().json.smartFiles ?? null) }}",
+            "runtimeMailContext": "={{ JSON.stringify({sourceChannel: $('Resolve Agent Identity').first().json.sourceChannel,teamId: $('Resolve Agent Identity').first().json.teamId,role: $('Set System Context').first().json.portalUser?.role,personId: $('Set System Context').first().json.portalUser?.personId,sessionId: $('Resolve Agent Identity').first().json.sessionId,memberId: $('Resolve Agent Identity').first().json.memberId,agentName: $('Resolve Agent Identity').first().json.agentName,email: $('Resolve Agent Identity').first().json.agentEmail,workflowId: $('Resolve Agent Identity').first().json.agentWorkflowId,verifiedEmailIngress: $('Resolve Agent Identity').first().json.verifiedEmailIngress}) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "callerWorkflowId",
+              "displayName": "callerWorkflowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "toEmail",
+              "displayName": "toEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "html",
+              "displayName": "html",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "attachmentIds",
+              "displayName": "attachmentIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "fileContext",
+              "displayName": "fileContext",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "runtimeMailContext",
+              "displayName": "runtimeMailContext",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "name": "Send email",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        496
+      ]
+    },
+    {
+      "name": "Read Model Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1232,
+        60
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.modelSettingsTableId }}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Model Selector",
+      "type": "@n8n/n8n-nodes-langchain.modelSelector",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        440
+      ],
+      "parameters": {
+        "numberInputs": 2,
+        "rules": {
+          "rule": [
+            {
+              "modelIndex": "1",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "provider-openai",
+                    "leftValue": "={{ $('Resolve Agent Identity').first().json.modelProvider }}",
+                    "rightValue": "openai",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "modelIndex": "2",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "provider-google",
+                    "leftValue": "={{ $('Resolve Agent Identity').first().json.modelProvider }}",
+                    "rightValue": "google",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        624
+      ],
+      "parameters": {
+        "modelName": "={{ $('Resolve Agent Identity').first().json.geminiModelName }}",
+        "options": {}
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{CREDENTIAL:Google Gemini}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Agent Request": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Agent Personnel": {
+      "main": [
+        [
+          {
+            "node": "Resolve Agent Identity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Agent Identity": {
+      "main": [
+        [
+          {
+            "node": "Set System Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set System Context": {
+      "main": [
+        [
+          {
+            "node": "Prepare Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tools": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skills": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stakeholder": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Experts": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company Brain Ask": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company Brain Knowledge Push": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent History Search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Internal Message Send": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Write Agent Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Agent Log": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Agent": {
+      "main": [
+        [
+          {
+            "node": "Smart Chat Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Smart Chat Memory": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Read Model Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Model Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Agent Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Model Selector",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Model Selector",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Model Selector": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [
+    {
+      "id": "ec025918-457b-4e8d-ac97-233366613113",
+      "name": "Context and memory",
+      "nodeIds": [
+        "0be94053-3640-4d64-acbf-6866a8d586ac",
+        "f774635e-a241-4961-8b99-129947e66fc0",
+        "1acd7c8f-91ba-42cf-aedb-1c02ef0abdaf"
+      ],
+      "description": "Ergänzt verifizierte Kernkontexte, Datei- und begrenzte Dialoghistorie."
+    },
+    {
+      "id": "f765ef65-ae13-4148-910e-bd7329b27964",
+      "name": "Receipt",
+      "nodeIds": [
+        "05d5579b-4f1b-426e-be77-0450e5e5c455",
+        "3a04d1f9-a43f-41b6-8d99-7df2ec26db89"
+      ],
+      "description": "Schreibt die individuelle Agentenhistorie und bestätigt das Ergebnis."
+    },
+    {
+      "id": "3c541fd6-6396-4cb5-83b8-786b95eeb15d",
+      "name": "Verified identity",
+      "nodeIds": [
+        "e424a0fc-6f7b-4bb9-ab2e-b32271245943",
+        "d7f29098-7352-4a73-992f-56c4181ad579",
+        "5735779a-65f7-49ea-b4c0-9aa506cc53bc",
+        "ec595560-4e9a-4f2a-ae32-56476a0a4106",
+        "f78d65e9-8840-4ded-8ea9-194020f98c63"
+      ],
+      "description": "Validiert den Auftrag und löst die individuelle Personalakte auf."
+    }
+  ]
+}

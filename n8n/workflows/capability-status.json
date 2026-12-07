@@ -1,5 +1,6 @@
 {
-  "name": "Capability Status - MCP",
+  "name": "🔒 Capability Status - MCP",
+  "description": "Reines Statussignal für vollständig gesperrte MCP-Kategorien; enthält keine fachlichen Tools oder Datenzugriffe.",
   "active": false,
   "nodes": [
     {
@@ -27,6 +28,20 @@
         "description": "Technisches Statussignal: Diese Kategorie enthält keine fachlich freigegebenen Fähigkeiten. Liefert ausschließlich eine konstante Statusmeldung. Nicht zur Bearbeitung von Aufgaben verwenden.",
         "jsCode": "return 'Keine fachlichen Fähigkeiten in dieser Kategorie freigegeben.';"
       }
+    },
+    {
+      "name": "Sticky Note c2e3a60d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        16
+      ],
+      "parameters": {
+        "content": "## Gesperrte MCP-Kategorien\nEinzige Fähigkeit: konstantes Statussignal ohne Daten, Zugriff oder fachliche Aktionen. Leere Listen dürfen wegen des MCP-Client-Verhaltens nie auf fachliche MCP-Server treffen.",
+        "width": 288,
+        "height": 224
+      }
     }
   ],
   "connections": {
@@ -43,6 +58,8 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
-  }
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
 }

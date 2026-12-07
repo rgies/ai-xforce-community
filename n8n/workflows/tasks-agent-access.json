@@ -1,0 +1,324 @@
+{
+  "name": "🔐 Tasks - Agent Access",
+  "description": "Vermittelt lokale und zentrale Aufgabenwerkzeuge aus verifiziertem Agenten- und Benutzerkontext an die geschützte Tasks API.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "callerWorkflowId"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "userContext"
+            },
+            {
+              "name": "capabilityPolicy"
+            },
+            {
+              "name": "teamId"
+            },
+            {
+              "name": "tool"
+            },
+            {
+              "name": "payload"
+            },
+            {
+              "name": "mcpContextHeader",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const original=$('When Executed by Another Workflow').first().json??{};\nconst i=original.mcpContextHeader!==undefined&&original.mcpContextHeader!==null&&original.mcpContextHeader!=='' ? $('Use MCP Context').first().json : original;\nconst fail=()=>{throw Error('Aufgaben-Tool nicht freigegeben oder ungültiger Auftrag.');};\nconst rows=$input.all().map(x=>x.json).filter(x=>x.id!==undefined);\nif(rows.length!==1)fail();\nconst r=rows[0];let profile,granted;try{profile=JSON.parse(r.profile);granted=JSON.parse(r.tools);}catch{fail();}\nif(r.workflowId!==i.callerWorkflowId||profile?.employeeType!=='AI'||!Number.isSafeInteger(r.memberId)||r.memberId<1||!Array.isArray(granted)||!granted.every(t=>typeof t==='string')||new Set(granted).size!==granted.length||!granted.includes(i.tool))fail();\nconst runtime=r.workflowId==='{{WORKFLOW:Agent Master Runtime}}'||r.workflowId==='runtime-'+r.memberId;\nif(!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId)||(/^runtime-/.test(r.workflowId)&&!runtime))fail();\nif(i.sourceChannel!=='PortalChat'||typeof i.sessionId!=='string'||!/(?:^|_)portal_chat_[a-f0-9]{40}$/.test(i.sessionId))fail();\nlet u,policy,p;try{u=JSON.parse(i.userContext);policy=JSON.parse(i.capabilityPolicy);if(typeof i.payload!=='string'||i.payload.length>16000)fail();p=JSON.parse(i.payload);}catch{fail();}\nif(!u||!['admin','user'].includes(u.role)||u.type!=='human'||u.channel!=='PortalChat'||typeof u.personId!=='string'||!/^portal:[a-f0-9]{40}$/.test(u.personId)||typeof u.displayName!=='string'||!u.displayName.trim()||u.displayName.length>120)fail();\nif(u.role==='user'&&u.taskTeamIds===undefined)fail();\nif(runtime&&(u.role!=='admin'||i.teamId!=='global'))fail();\nconst taskTeamIds=u.taskTeamIds;\nif(taskTeamIds!==undefined&&(!Array.isArray(taskTeamIds)||taskTeamIds.length>200||new Set(taskTeamIds).size!==taskTeamIds.length||!taskTeamIds.every(x=>typeof x==='string'&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(x))))throw Error('Ungültige verifizierte Aufgaben-Teamfreigaben.');\nif(typeof i.teamId!=='string'||!/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(i.teamId))fail();\nif(u.role==='user'&&i.teamId!=='global'&&!taskTeamIds.includes(i.teamId))fail();\nif(!['Task_Create','Task_Search','Task_Update'].includes(i.tool)||policy?.version!==1||!Array.isArray(policy?.groups?.Tools)||!policy.groups.Tools.includes(i.tool)||!p||typeof p!=='object'||Array.isArray(p))fail();\nconst keys=(o,allowed)=>Object.keys(o).every(k=>allowed.includes(k));\nconst validId=n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647;\nconst fields=['title','description','expectedOutcome','tags','assigneeType','assigneeId','teamContextId','priority','dueAt','triggerType','schedule','completionMode','reviewerId'];\nconst task=t=>{if(!t||typeof t!=='object'||Array.isArray(t)||!keys(t,fields))fail();return t;};\nconst body={userContext:{personId:u.personId,displayName:u.displayName,role:u.role,type:'human',channel:'PortalChat'},taskAccess:{version:1,source:'agent',teamIds:taskTeamIds??[]},agentScope:{callerWorkflowId:i.callerWorkflowId,teamId:i.teamId}};\nif(p.assignments===true){if(!['Task_Create','Task_Search'].includes(i.tool)||!keys(p,['assignments']))fail();body.action='agentDirectory';return [{json:{body,baseUrl:'{{CONFIG:Internal n8n URL}}/webhook/ai-xforce',tool:i.tool}}];}\nif(i.tool==='Task_Create'){if(!keys(p,['task']))fail();body.action='createV3';body.task=task(p.task);}\nif(i.tool==='Task_Search'){if(!keys(p,['id','query','cursor']))fail();if(p.id!==undefined){if(!validId(p.id)||p.query!==undefined||p.cursor!==undefined)fail();body.action='detail';body.id=p.id;}else{if(p.query!==undefined&&(typeof p.query!=='string'||p.query.length>200)||p.cursor!==undefined&&!validId(p.cursor))fail();body.action='list';if(p.query!==undefined)body.query=p.query;if(p.cursor!==undefined)body.cursor=p.cursor;}}\nif(i.tool==='Task_Update'){if(!keys(p,['id','revision','operation','task'])||!validId(p.id)||!validId(p.revision)||!['edit','archive'].includes(p.operation))fail();body.id=p.id;body.revision=p.revision;body.action=p.operation==='archive'?'cancel':'editV3';if(p.operation==='edit')body.task=task(p.task);else if(p.task!==undefined)fail();}\n// Profilkontext nur aus der verifizierten ursprünglichen Benutzeridentität, nie aus dem Tool-Payload.\nif(['createV3','editV3'].includes(body.action)&&u.personalContext!==undefined)body.userContext.personalContext=u.personalContext;\nreturn [{json:{body,baseUrl:'{{CONFIG:Internal n8n URL}}/webhook/ai-xforce',tool:i.tool}}];"
+      }
+    },
+    {
+      "name": "Call Tasks API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.baseUrl + \"/tasks\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Format Task Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first()?.json??{},c=$('Configuration').first().json;\nconst a=r.body;if(r.statusCode!==200||!a||a.version!==1){const status=Number(r.statusCode)||502;return [{json:{ok:false,status,error:status===404?'Aufgabe nicht verfügbar.':status===409?'Aufgabe, Freigabe oder Revision nicht mehr aktuell.':status===403?'Aufgabe außerhalb des freigegebenen Kontexts.':status===400?'Aufgabenparameter ungültig.':'Aufgaben-Anfrage nicht eindeutig bestätigt. Status prüfen, nicht blind wiederholen.'}}];}\nif(c.body.action==='agentDirectory'){if(!Array.isArray(a.agents)||!Array.isArray(a.teams)||a.agents.length>200||a.teams.length>200)throw Error('Ungültiges Aufgaben-Verzeichnis.');return [{json:{ok:true,agents:a.agents.map(x=>({id:x.id,name:x.name})),teams:a.teams.map(x=>({id:x.id,name:x.name,agentIds:x.agentIds}))}}];}\nfunction project(t,full){if(!t||!Number.isSafeInteger(t.id)||!Number.isSafeInteger(t.revision))throw Error('Aufgaben-Antwort ungültig.');if(c.body.agentScope.teamId!=='global'&&(t.assigneeType==='team'?t.assigneeId:t.teamContextId)!==c.body.agentScope.teamId)throw Error('Aufgabe außerhalb des freigegebenen Kontexts.');let tags,schedule;try{tags=JSON.parse(t.tags);schedule=t.scheduleRule?JSON.parse(t.scheduleRule):null;}catch{throw Error('Aufgabenformat ungültig.');}const draft={title:t.title,description:t.description,expectedOutcome:t.expectedOutcome,tags,assigneeType:t.assigneeType,assigneeId:t.assigneeId,teamContextId:t.teamContextId,priority:t.priority,dueAt:t.dueAt,triggerType:t.triggerType,schedule,completionMode:t.completionMode,reviewerId:t.reviewerId};return {id:t.id,revision:t.revision,status:t.status,nextRunAt:t.nextRunAt,task:full?draft:{title:draft.title,description:String(draft.description??'').slice(0,160),tags,assigneeType:draft.assigneeType,assigneeId:draft.assigneeId,teamContextId:draft.teamContextId,triggerType:draft.triggerType},...(full&&c.body.action==='detail'?{resultPreview:String(t.result??'').slice(0,600)}:{})};}\nif(c.body.action==='list'){if(!Array.isArray(a.tasks)||a.tasks.length>50)throw Error('Ungültige Suchantwort.');return [{json:{ok:true,tasks:a.tasks.map(t=>project(t,false)),nextCursor:a.nextCursor??null}}];}\nreturn [{json:{ok:true,task:project(a.task,true)}}];"
+      }
+    },
+    {
+      "name": "Sticky Note 489a9302",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        -96
+      ],
+      "parameters": {
+        "content": "## Aufgabenwerkzeuge für KI-Mitarbeiter\nAusschließlich interner Unterworkflow. Verifizierter Portal-Kontext, technisch beschränkter aufrufender Workflow und eindeutig rückgelesene individuelle Routing-ID samt aktueller Tool-Freigabe aus der Personalakte; keine vom LLM gesetzte Identität. Übergibt nur Anlage, Suche, Detail, Änderung und Archivierung an die geschützte Tasks API. Keine Starts oder Freigaben. Kompakte Suchantworten mit Cursor. Bei unklarer Änderung nicht blind wiederholen.\n**Normalnutzer:** Beide menschlichen Rollen mit verifiziertem operativem PortalChat-Kontext und Personalakten-Freigabe verwenden dieselben Werkzeuge. `taskAccess` übernimmt die tatsächliche Rolle und serverseitig bestätigte Team-IDs. Normalnutzer ohne verifizierte Aufgaben-Teamfreigaben werden abgewiesen. Auftraggebergrenze, benannter Teamkontext und Ausschluss von Starts/Freigaben bleiben unverändert.\n\nBei Task_Create und Task_Update (Bearbeitung) wird der begrenzte Profilkontext ausschließlich aus der verifizierten Benutzeridentität übernommen; Suche und Archivierung benötigen keinen persönlichen Kontext. Die Tasks API validiert den Snapshot erneut.\n\nDie gemeinsame Runtime darf im verifizierten globalen Admin-Chat mit ihrer individuellen Routing-ID aufrufen. Die physische Workflow-Aufrufbeschränkung bleibt bestehen; logische Mitarbeiter-IDs stammen aus der aktuellen Personalakte.\n\n**MCP-Kontext:** Der MCP-Server übergibt ausschließlich eine kurzlebige Referenz und die fachlichen Parameter. Der Kontext wird serverseitig aus PostgreSQL aufgelöst. Die bestehenden Personalakten-, Team-, Eigentümer- und Revisionsprüfungen bleiben unverändert. Ungültige Referenzen werden abgewiesen; keine Identitätsfelder aus dem Tool-Payload.",
+        "color": 4,
+        "width": 608,
+        "height": 224
+      }
+    },
+    {
+      "name": "Read Caller Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ $json.callerWorkflowId }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "MCP Context Provided?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "mcp-context-present",
+              "leftValue": "={{ $json.mcpContextHeader !== undefined && $json.mcpContextHeader !== null && $json.mcpContextHeader !== '' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Resolve MCP Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        400,
+        -160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT context FROM public.ai_xforce_mcp_context WHERE $1::text ~ '^v1[.][0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' AND token_hash=encode(sha256(convert_to($1::text,'UTF8')),'hex') AND expires_at>now() AND context->>'purpose'='agent-task' AND context->>'version'='1') AS context;",
+        "options": {
+          "queryReplacement": "={{ [ $json.mcpContextHeader || '' ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Use MCP Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw=$('When Executed by Another Workflow').first().json??{};const ctx=$input.first()?.json?.context;const fail=()=>{throw Error('Aufgaben-Tool: kein gültiger MCP-Laufzeitkontext.');};if(typeof raw.mcpContextHeader!=='string'||!/^v1\\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(raw.mcpContextHeader)||!ctx||ctx.version!==1||ctx.purpose!=='agent-task'||['callerWorkflowId','sourceChannel','sessionId','userContext','capabilityPolicy','teamId'].some(k=>raw[k]!==undefined&&raw[k]!==null&&raw[k]!==''))fail();return [{json:{callerWorkflowId:ctx.callerWorkflowId,sourceChannel:ctx.sourceChannel,sessionId:ctx.sessionId,userContext:JSON.stringify(ctx.userContext),capabilityPolicy:JSON.stringify(ctx.capabilityPolicy),teamId:ctx.teamId,tool:raw.tool,payload:raw.payload}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Call Tasks API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Tasks API": {
+      "main": [
+        [
+          {
+            "node": "Format Task Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Caller Personnel": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "MCP Context Provided?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Context Provided?": {
+      "main": [
+        [
+          {
+            "node": "Resolve MCP Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Caller Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve MCP Context": {
+      "main": [
+        [
+          {
+            "node": "Use MCP Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use MCP Context": {
+      "main": [
+        [
+          {
+            "node": "Read Caller Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{CONFIG:Task Agent Access Caller IDs}}"
+  },
+  "nodeGroups": []
+}

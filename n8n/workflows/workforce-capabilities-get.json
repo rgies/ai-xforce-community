@@ -1,0 +1,285 @@
+{
+  "name": "👥 Workforce Capabilities Get",
+  "description": "Liefert das Verzeichnis der KI-Mitarbeiter, Stakeholder- und Experten-Personas für Portal und Agenten aus der Live-Konfiguration.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        368
+      ],
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Team Member List}}",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Team Member List}}",
+          "cachedResultName": "👥 Team Member List"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        224,
+        368
+      ],
+      "name": "Get Team Members"
+    },
+    {
+      "parameters": {
+        "url": "{{CONFIG:Public n8n URL}}/api/v1/workflows/{{WORKFLOW:Agent Stakeholder}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        368
+      ],
+      "name": "Read Stakeholder Workflow",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "{{CONFIG:Public n8n URL}}/api/v1/workflows/{{WORKFLOW:Agent Experts}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        368
+      ],
+      "name": "Read Expert Workflow",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{CONFIG:Public n8n URL}}/api/v1/workflows/{{ $('Configuration').first().json.externalApiWorkflowId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        896,
+        368
+      ],
+      "name": "Read AI Workforce API",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const teamRaw = $('Get Team Members').first()?.json ?? {};\nconst stakeholderWf = $('Read Stakeholder Workflow').first()?.json ?? {};\nconst expertWf = $('Read Expert Workflow').first()?.json ?? {};\nconst apiWf = $('Read AI Workforce API').isExecuted ? ($('Read AI Workforce API').first()?.json ?? {}) : {};\n\nconst clean = (v) => String(v || '').replace(/\\s+/g, ' ').trim();\n\nconst personas = (wf) => (wf.nodes || [])\n  .filter(n => String(n.type || '').includes('agentTool'))\n  .map(n => ({ name: n.name, description: clean(n.parameters?.toolDescription) }))\n  .sort((a,b) => a.name.localeCompare(b.name, 'de'));\n\nconst apiTools = Object.entries(apiWf.connections || {})\n  .filter(([name, c]) => {\n    const links = c?.ai_tool?.flat?.() || [];\n    return links.some(x => x?.node === 'MCP Server Trigger');\n  })\n  .map(([name]) => {\n    const n = (apiWf.nodes || []).find(x => x.name === name);\n    return {\n      name,\n      description: clean(n?.parameters?.description || n?.parameters?.toolDescription || '')\n    };\n  })\n  .sort((a,b) => a.name.localeCompare(b.name, 'en'));\n\nconst teamMembers =\n  Array.isArray(teamRaw.teamMembers) ? teamRaw.teamMembers :\n  Array.isArray(teamRaw[0]?.teamMembers) ? teamRaw[0].teamMembers :\n  [];\n\nreturn [{\n  json: {\n    teamMembers,\n    stakeholders: personas(stakeholderWf),\n    experts: personas(expertWf),\n    availableApiTools: apiTools,\n    generatedFromLiveConfiguration: true\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        368
+      ],
+      "name": "Return Capabilities"
+    },
+    {
+      "parameters": {
+        "content": "## 👥 Workforce Capabilities Get\n**Funktion:** Liefert das dynamische Verzeichnis der AI-Workforce aus der Live-Konfiguration: KI-Teammitglieder, Stakeholder- und Experten-Personas mit Beschreibung sowie optional die Werkzeuge einer externen MCP-API.\n**Übergabeparameter:** Keine Eingaben. Rückgabe: `teamMembers`, `stakeholders`, `experts`, `availableApiTools`, `generatedFromLiveConfiguration`.\n**Konfiguration:** `externalApiWorkflowId` im Node Configuration – Workflow-ID der externen MCP-API; leer = keine externe API, `availableApiTools` bleibt leer.\n**Besonderheiten:** Nur lesend. Personas werden aus den Stakeholder- und Experten-Workflows über die n8n-API gelesen (Credential n8n API); keine Personennamen in diesem Workflow.",
+        "height": 320,
+        "width": 640,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "name": "Documentation"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "external-api-workflow-id",
+              "name": "externalApiWorkflowId",
+              "type": "string",
+              "value": "{{CONFIG:External API Workflow ID}}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        448
+      ],
+      "notes": "externalApiWorkflowId: optionale Workflow-ID einer externen MCP-API, deren Werkzeuge im Verzeichnis gelistet werden. Leer = keine externe API."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "external-api-set",
+              "leftValue": "={{ $('Configuration').first().json.externalApiWorkflowId }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "name": "External API Configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        448
+      ]
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Team Members": {
+      "main": [
+        [
+          {
+            "node": "Read Stakeholder Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Stakeholder Workflow": {
+      "main": [
+        [
+          {
+            "node": "Read Expert Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Expert Workflow": {
+      "main": [
+        [
+          {
+            "node": "External API Configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read AI Workforce API": {
+      "main": [
+        [
+          {
+            "node": "Return Capabilities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Get Team Members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "External API Configured?": {
+      "main": [
+        [
+          {
+            "node": "Read AI Workforce API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Capabilities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}

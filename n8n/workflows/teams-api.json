@@ -1,0 +1,251 @@
+{
+  "name": "🔌 AI-XForce - Teams API",
+  "description": "Liefert das konsistente Teamverzeichnis einschließlich optionaler Team-Missionen und Mitgliedschaften.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "GET Teams",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/teams",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Read Teams",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO",
+          "cachedResultName": "Personnel v2"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Validate and Format Teams",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Normalisierte Personnel-Zeile; Legacy-Prompts werden nicht gelesen.\nfunction decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\n\nconst response = (status,body)=>[{json:{status,body}}];\nconst teamRows=$('Read Teams').all().map(i=>i.json).filter(r=>r.id!==undefined);\nconst members=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);\n\nconst second=$('Read Teams Again').all().map(i=>i.json).filter(r=>r.id!==undefined);\nconst snapshot=rows=>JSON.stringify(rows.map(r=>[r.id,r.teamId,r.name,r.version,r.mission??'']).sort((a,b)=>a[0]-b[0]));\nif(snapshot(teamRows)!==snapshot(second)) return response(409,{version:1,error:'Team directory changed during read'});\nconst validId=id=>typeof id==='string'&&(id==='default'||/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id));\nconst parseMission=x=>typeof x==='string'&&x.length<=2000&&!/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(x)?x.trim():null;\ntry {\n  if(!teamRows.length) return response(409,{version:1,error:'Team migration not completed'});\n  if(teamRows.length>200||members.length>200) throw Error('Too many records');\n  const teams=new Map(), names=new Set();\n  for(const r of teamRows){\n    const id=r.teamId,name=typeof r.name==='string'?r.name.trim():'',key=name.toLowerCase();\n    if(!validId(id)||!name||name.length>80||/[\\u0000-\\u001f\\u007f]/.test(name)||teams.has(id)||names.has(key)||!Number.isSafeInteger(r.version)||r.version<1)throw Error('Invalid team definition');\n    const mission=parseMission(r.mission??'');if(mission===null||mission!==(r.mission??''))throw Error('Invalid team mission');\n    names.add(key);teams.set(id,{id,name,mission,version:r.version,agentIds:[],agentNames:[]});\n  }\n  if(!teams.has('default'))throw Error('Standard team missing');\n  const memberIds=new Set(), agentIds=new Set();\n  for(const r of members){\n    const p=decodePersonnel(r);\n    if(!p||p.memberId!==r.memberId||p.version!==r.version||memberIds.has(p.memberId)||!Array.isArray(p.teamIds)||p.teamIds.some(id=>!validId(id)||!teams.has(id))||new Set(p.teamIds).size!==p.teamIds.length)throw Error('Invalid or unmigrated personnel membership');\n    memberIds.add(p.memberId);\n    if(p.profile?.employeeType==='AI'){\n      if(typeof p.workflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(p.workflowId)||agentIds.has(p.workflowId))throw Error('Invalid agent identity');\n      agentIds.add(p.workflowId);\n      const agentName=typeof p.profile.name==='string'?p.profile.name.trim():'';\n      if(!agentName||agentName.length>120||/[\\u0000-\\u001f\\u007f]/.test(agentName))throw Error('Invalid agent name');\n      for(const id of p.teamIds){teams.get(id).agentIds.push(p.workflowId);teams.get(id).agentNames.push(agentName);}\n    }else if(p.profile?.employeeType!=='Human'){throw Error('Unknown employee type');}\n  }\n  if(!members.length)throw Error('Personnel missing');\n  const directory=[...teams.values()].map(t=>({...t,agentIds:t.agentIds.sort(),agentNames:t.agentNames.sort((a,b)=>a.localeCompare(b))})).sort((a,b)=>a.id==='default'?-1:b.id==='default'?1:a.name.localeCompare(b.name)||a.id.localeCompare(b.id));\n  return response(200,{version:1,teams:directory});\n}catch{return response(409,{version:1,error:'Invalid or incomplete team directory'});}"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Sticky Note 0c84528b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        0
+      ],
+      "parameters": {
+        "content": "## Fachliches Teamverzeichnis\nLiest Teamdefinitionen aus Teams und Mitgliedschaften aus Personnel. Aufruf über geschützten GET-Webhook oder als n8n-Subworkflow. Unbekannte IDs, doppelte Namen, ungültige Profile oder laufende Teamänderungen (negative Version) werden abgelehnt. Keine Schreiboperation; Portal-Freigaben werden weiterhin im Portal verwaltet.\nDie Teamliste enthält zusätzlich die Namen der zugeordneten KI-Agenten für den Ausführungskontext; keine weitere Datenquelle.\nTeam-Mission: optionaler fachlicher Kontext (max. 2.000 Zeichen); bestehende Nullwerte gelten als leer. Der zweifache Snapshot prüft auch die Mission.\n\nDie Identität und Teamzugehörigkeit werden aus der normalisierten Personnel-Tabelle gelesen.",
+        "color": 4,
+        "width": 608,
+        "height": 224
+      }
+    },
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Read Teams Again",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "GET Teams": {
+      "main": [
+        [
+          {
+            "node": "Read Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Teams": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Format Teams": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Read Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Teams Again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Teams Again": {
+      "main": [
+        [
+          {
+            "node": "Validate and Format Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}

@@ -1,0 +1,549 @@
+{
+  "name": "📂 Smart Files",
+  "description": "Verwaltet temporäre Arbeitsdateien transaktional in PostgreSQL mit nativen Binärdaten, kontextgebundenen Referenzen, Leases und automatischer Bereinigung.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Initialize Registry",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -300
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Create Registry",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        -300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "BEGIN;\nCREATE TABLE IF NOT EXISTS public.ai_xforce_file_registry (\n asset_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),\n owner_id text NOT NULL, scope_id text NOT NULL, request_id uuid NOT NULL,\n file_name text NOT NULL, mime_type text NOT NULL,\n size_bytes bigint NOT NULL CHECK(size_bytes > 0),\n status text NOT NULL CHECK(status IN ('pending','ready','expired')),\n created_at timestamptz NOT NULL DEFAULT now(),\n last_access_at timestamptz NOT NULL DEFAULT now(),\n expires_at timestamptz NOT NULL,\n external_ref jsonb,\n UNIQUE(owner_id,scope_id,request_id)\n);\nCREATE INDEX IF NOT EXISTS ai_xforce_files_scope_idx ON public.ai_xforce_file_registry(owner_id,scope_id,expires_at);\nCREATE TABLE IF NOT EXISTS public.ai_xforce_file_quota_lock (id int PRIMARY KEY CHECK(id=1));\nINSERT INTO public.ai_xforce_file_quota_lock VALUES(1) ON CONFLICT DO NOTHING;\nALTER TABLE public.ai_xforce_file_registry ADD COLUMN IF NOT EXISTS deleted_at timestamptz;\nCREATE TABLE IF NOT EXISTS public.ai_xforce_file_leases (\n asset_id uuid NOT NULL REFERENCES public.ai_xforce_file_registry(asset_id) ON DELETE CASCADE,\n lease_id uuid NOT NULL, expires_at timestamptz NOT NULL,\n PRIMARY KEY(asset_id,lease_id)\n);\nCREATE INDEX IF NOT EXISTS ai_xforce_files_cleanup_idx ON public.ai_xforce_file_registry(expires_at) WHERE deleted_at IS NULL;\n\nCREATE TABLE IF NOT EXISTS public.ai_xforce_file_cache (\n asset_id uuid PRIMARY KEY REFERENCES public.ai_xforce_file_registry(asset_id) ON DELETE CASCADE,\n data bytea NOT NULL CHECK(octet_length(data)>0)\n);\nDO $guard$ BEGIN\n IF EXISTS(SELECT 1 FROM public.ai_xforce_file_registry f WHERE f.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM public.ai_xforce_file_cache c WHERE c.asset_id=f.asset_id)) THEN\n RAISE EXCEPTION 'Existing filesystem assets require migration; no data deleted';\n END IF;\nEND; $guard$;\nDROP FUNCTION IF EXISTS public.ai_xforce_file_reserve(jsonb);\nDROP FUNCTION IF EXISTS public.ai_xforce_files_claim_cleanup(integer);\nDROP FUNCTION IF EXISTS public.ai_xforce_file_ack_deleted(uuid);\nCREATE OR REPLACE FUNCTION public.ai_xforce_file_store(p jsonb, p_data text)\nRETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE r public.ai_xforce_file_registry%ROWTYPE; b bytea; used_bytes bigint;\nBEGIN\n b:=decode(p_data,'base64');\n IF octet_length(b)<> (p->>'sizeBytes')::bigint OR octet_length(b) NOT BETWEEN 1 AND (p->>'maxFileBytes')::int THEN\n RAISE EXCEPTION 'Invalid file size'; END IF;\n PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;\n SELECT * INTO r FROM public.ai_xforce_file_registry WHERE owner_id=p->>'ownerId' AND scope_id=p->>'scopeId' AND request_id=(p->>'requestId')::uuid;\n IF FOUND THEN\n  IF r.status='ready' AND r.deleted_at IS NULL AND r.expires_at>now() AND r.file_name=p->>'fileName' AND r.mime_type=p->>'mimeType' AND EXISTS(SELECT 1 FROM public.ai_xforce_file_cache c WHERE c.asset_id=r.asset_id AND c.data=b) THEN\n   RETURN to_jsonb(r);\n  END IF;\n  RAISE EXCEPTION 'Request ID already used';\n END IF;\n SELECT COALESCE(sum(size_bytes),0) INTO used_bytes FROM public.ai_xforce_file_registry WHERE deleted_at IS NULL;\n IF used_bytes+octet_length(b)>(p->>'maxCacheBytes')::bigint THEN RAISE EXCEPTION 'Smart Files cache quota exceeded'; END IF;\n INSERT INTO public.ai_xforce_file_registry(owner_id,scope_id,request_id,file_name,mime_type,size_bytes,status,expires_at)\n VALUES(p->>'ownerId',p->>'scopeId',(p->>'requestId')::uuid,p->>'fileName',p->>'mimeType',octet_length(b),'ready',now()+make_interval(days=>(p->>'ttlDays')::int)) RETURNING * INTO r;\n INSERT INTO public.ai_xforce_file_cache(asset_id,data) VALUES(r.asset_id,b);\n RETURN to_jsonb(r);\nEND; $fn$;\nCREATE OR REPLACE FUNCTION public.ai_xforce_file_lease(p jsonb)\nRETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE r public.ai_xforce_file_registry%ROWTYPE; until_at timestamptz;\nBEGIN\n PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;\n SELECT * INTO r FROM public.ai_xforce_file_registry f\n WHERE f.asset_id=(p->>'assetId')::uuid AND f.owner_id=p->>'ownerId' AND f.scope_id=p->>'scopeId'\n AND f.status='ready' AND f.deleted_at IS NULL FOR UPDATE;\n IF NOT FOUND THEN RAISE EXCEPTION 'File unavailable'; END IF;\n IF p->>'operation'='release' THEN\n  DELETE FROM public.ai_xforce_file_leases WHERE asset_id=r.asset_id AND lease_id=(p->>'leaseId')::uuid;\n  RETURN jsonb_build_object('assetId',r.asset_id,'status','released');\n END IF;\n IF r.expires_at<=now() AND NOT EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=r.asset_id AND l.expires_at>now()) THEN\n  RAISE EXCEPTION 'File expired';\n END IF;\n until_at:=now()+make_interval(hours=>(p->>'leaseHours')::int);\n INSERT INTO public.ai_xforce_file_leases(asset_id,lease_id,expires_at) VALUES(r.asset_id,(p->>'leaseId')::uuid,until_at)\n ON CONFLICT(asset_id,lease_id) DO UPDATE SET expires_at=EXCLUDED.expires_at;\n UPDATE public.ai_xforce_file_registry SET last_access_at=now(),expires_at=GREATEST(expires_at,now()+make_interval(days=>(p->>'ttlDays')::int)) WHERE asset_id=r.asset_id;\n RETURN jsonb_build_object('assetId',r.asset_id,'leaseId',p->>'leaseId','status','leased','leaseExpiresAt',until_at);\nEND;\n$fn$;\n\nCREATE OR REPLACE FUNCTION public.ai_xforce_file_resolve(p jsonb)\nRETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE r public.ai_xforce_file_registry%ROWTYPE; b bytea;\nBEGIN\n PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;\n SELECT * INTO r FROM public.ai_xforce_file_registry f\n WHERE f.asset_id=(p->>'assetId')::uuid AND f.owner_id=p->>'ownerId' AND f.scope_id=p->>'scopeId'\n AND f.status='ready' AND f.deleted_at IS NULL AND (f.expires_at>now() OR EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=f.asset_id AND l.expires_at>now())) FOR UPDATE;\n IF NOT FOUND THEN RAISE EXCEPTION 'File unavailable'; END IF;\n SELECT data INTO b FROM public.ai_xforce_file_cache WHERE asset_id=r.asset_id;\n IF NOT FOUND OR octet_length(b)<>r.size_bytes THEN RAISE EXCEPTION 'File cache inconsistent'; END IF;\n UPDATE public.ai_xforce_file_registry SET last_access_at=now(),expires_at=GREATEST(expires_at,now()+make_interval(days=>(p->>'ttlDays')::int)) WHERE asset_id=r.asset_id RETURNING * INTO r;\n RETURN jsonb_build_object('asset',to_jsonb(r),'contentBase64',encode(b,'base64'));\nEND; $fn$;\nCREATE TABLE IF NOT EXISTS public.ai_xforce_file_email_links (\n message_id text NOT NULL CHECK(length(message_id) BETWEEN 3 AND 998),\n agent_workflow_id text NOT NULL,\n recipient text NOT NULL,\n owner_id text NOT NULL,\n scope_id text NOT NULL,\n asset_ids uuid[] NOT NULL CHECK(cardinality(asset_ids) BETWEEN 1 AND 3),\n created_at timestamptz NOT NULL DEFAULT now(),\n expires_at timestamptz NOT NULL,\n PRIMARY KEY(message_id,agent_workflow_id,recipient)\n);\nCREATE INDEX IF NOT EXISTS ai_xforce_file_email_links_expiry ON public.ai_xforce_file_email_links(expires_at);\nCREATE OR REPLACE FUNCTION public.ai_xforce_file_email_link(p jsonb)\nRETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE ids uuid[]; n int; expiry timestamptz; existing public.ai_xforce_file_email_links%ROWTYPE;\nBEGIN\n IF coalesce(p->>'messageId','') !~ '^<[^<>[:space:]]+@[^<>[:space:]]+>$'\n OR length(p->>'messageId')>998 OR coalesce(p->>'agentWorkflowId','') !~ '^[A-Za-z0-9_-]{3,80}$'\n OR coalesce(p->>'recipient','') !~ '^[^[:space:]<>@]+@[^[:space:]<>@]+$'\n OR NOT (\n (coalesce(p->>'ownerId','') ~ '^portal:[a-f0-9]{40}$' AND coalesce(p->>'scopeId','') ~ '^portal:(global|default|[a-f0-9-]{36}):[A-Za-z0-9_-]{3,80}:[a-f0-9]{40}$')\n OR (coalesce(p->>'ownerId','') = 'email:'||encode(sha256(convert_to(lower(p->>'recipient'),'UTF8')),'hex') AND coalesce(p->>'scopeId','') ~ '^email:global:[A-Za-z0-9_-]{3,80}:[a-f0-9]{64}$')\n OR (coalesce(p->>'ownerId','') ~ '^portal:[a-f0-9]{40}$' AND coalesce(p->>'scopeId','') ~ '^teamrun:(global|default|[a-f0-9-]{36}):[a-f0-9-]{36}:[1-9][0-9]{0,9}:[0-9]{1,20}$'\n AND EXISTS(SELECT 1 FROM public.ai_xforce_team_runs t WHERE t.owner=p->>'ownerId' AND t.status='running' AND (p->>'scopeId')='teamrun:'||t.team_id||':'||t.plan_id||':'||t.revision||':'||t.worker_id AND t.plan->'steps'->(t.current_step-1)->>'agentId'=p->>'agentWorkflowId'))\n )\n OR (split_part(coalesce(p->>'scopeId',''),':',1)<>'teamrun' AND split_part(coalesce(p->>'scopeId',''),':',3)<>(p->>'agentWorkflowId'))\n OR jsonb_typeof(p->'assetIds') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid mail link'; END IF;\n SELECT array_agg(DISTINCT value::uuid ORDER BY value::uuid) INTO ids FROM jsonb_array_elements_text(p->'assetIds');\n IF coalesce(cardinality(ids),0) NOT BETWEEN 1 AND 3 OR cardinality(ids)<>jsonb_array_length(p->'assetIds') THEN RAISE EXCEPTION 'Invalid mail asset selection'; END IF;\n SELECT count(*),min(f.expires_at) INTO n,expiry FROM public.ai_xforce_file_registry f JOIN public.ai_xforce_file_cache c USING(asset_id)\n WHERE f.asset_id=ANY(ids) AND f.owner_id=p->>'ownerId' AND f.scope_id=p->>'scopeId' AND f.status='ready' AND f.deleted_at IS NULL AND f.expires_at>now();\n IF n<>cardinality(ids) THEN RAISE EXCEPTION 'Mail assets unavailable'; END IF;\n expiry:=LEAST(expiry,now()+interval '7 days');\n INSERT INTO public.ai_xforce_file_email_links(message_id,agent_workflow_id,recipient,owner_id,scope_id,asset_ids,expires_at)\n VALUES(p->>'messageId',p->>'agentWorkflowId',lower(p->>'recipient'),p->>'ownerId',p->>'scopeId',ids,expiry)\n ON CONFLICT DO NOTHING;\n SELECT * INTO STRICT existing FROM public.ai_xforce_file_email_links WHERE message_id=p->>'messageId' AND agent_workflow_id=p->>'agentWorkflowId' AND recipient=lower(p->>'recipient');\n IF existing.owner_id<>p->>'ownerId' OR existing.scope_id<>p->>'scopeId' OR existing.asset_ids<>ids THEN RAISE EXCEPTION 'Mail link conflict'; END IF;\n RETURN jsonb_build_object('linked',true,'assetCount',cardinality(ids),'expiresAt',existing.expires_at);\nEND; $fn$;\nCREATE OR REPLACE FUNCTION public.ai_xforce_file_email_reply(p jsonb)\nRETURNS jsonb LANGUAGE sql STABLE AS $fn$\n SELECT CASE WHEN count(f.asset_id)=cardinality(l.asset_ids) THEN jsonb_build_object('ownerId',l.owner_id,'scopeId',l.scope_id,'available',true,'assets',jsonb_agg(jsonb_build_object('assetId',f.asset_id,'fileName',f.file_name,'mimeType',f.mime_type,'status','ready','expiresAt',f.expires_at,'archived',f.external_ref IS NOT NULL) ORDER BY f.asset_id)) ELSE NULL END\n FROM public.ai_xforce_file_email_links l\n LEFT JOIN public.ai_xforce_file_registry f ON f.asset_id=ANY(l.asset_ids) AND f.owner_id=l.owner_id AND f.scope_id=l.scope_id AND f.status='ready' AND f.deleted_at IS NULL AND f.expires_at>now() AND EXISTS(SELECT 1 FROM public.ai_xforce_file_cache c WHERE c.asset_id=f.asset_id)\n WHERE l.message_id=p->>'messageId' AND l.agent_workflow_id=p->>'agentWorkflowId' AND l.recipient=lower(p->>'recipient') AND l.expires_at>now()\n GROUP BY l.message_id,l.agent_workflow_id,l.recipient,l.owner_id,l.scope_id,l.asset_ids;\n$fn$;\n\nCREATE OR REPLACE FUNCTION public.ai_xforce_files_cleanup(p_limit integer DEFAULT 100)\nRETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE ids uuid[]; n int; bytes bigint;\nBEGIN\n PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;\n DELETE FROM public.ai_xforce_file_email_links WHERE expires_at<=now();\n DELETE FROM public.ai_xforce_file_leases WHERE expires_at<=now();\n SELECT array_agg(x.asset_id) INTO ids FROM (\n SELECT f.asset_id FROM public.ai_xforce_file_registry f WHERE f.deleted_at IS NULL AND f.expires_at<=now()\n AND NOT EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=f.asset_id AND l.expires_at>now())\n ORDER BY f.expires_at LIMIT LEAST(GREATEST(p_limit,1),500) FOR UPDATE SKIP LOCKED) x;\n IF ids IS NULL THEN RETURN jsonb_build_object('deletedFiles',0,'releasedBytes',0); END IF;\n DELETE FROM public.ai_xforce_file_cache WHERE asset_id=ANY(ids);\n WITH u AS(UPDATE public.ai_xforce_file_registry SET status='expired',deleted_at=now() WHERE asset_id=ANY(ids) RETURNING size_bytes)\n SELECT count(*)::int,COALESCE(sum(size_bytes),0) INTO n,bytes FROM u;\n RETURN jsonb_build_object('deletedFiles',n,'releasedBytes',bytes);\nEND; $fn$;\nCOMMIT;\nSELECT 'initialized' AS status,(SELECT count(*) FROM public.ai_xforce_file_cache) AS cache_count;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Smart Files Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "options": {
+          "stripBinary": false
+        },
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ttl",
+              "name": "ttlDays",
+              "type": "number",
+              "value": 7
+            },
+            {
+              "id": "max-file",
+              "name": "maxFileBytes",
+              "type": "number",
+              "value": 20971520
+            },
+            {
+              "id": "max-cache",
+              "name": "maxCacheBytes",
+              "type": "number",
+              "value": 10000000000
+            },
+            {
+              "id": "lease-hours",
+              "name": "leaseHours",
+              "type": "number",
+              "value": 24
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items=$input.all();if(items.length!==1)throw Error('Smart Files erwartet genau ein Item pro Aufruf.');\nconst item=items[0],j=item.json;\nconst scope=v=>typeof v==='string'&&/^[A-Za-z0-9:_-]{1,200}$/.test(v);\nconst uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);\nif(!['register','resolve','list','link','lease','release'].includes(j.operation)||!scope(j.ownerId)||!scope(j.scopeId))throw Error('Ungültiger Core-Aufruf oder fehlender verifizierter Kontext.');\nconst out={operation:j.operation,ownerId:j.ownerId,scopeId:j.scopeId,ttlDays:j.ttlDays,maxCacheBytes:j.maxCacheBytes,maxFileBytes:j.maxFileBytes};\nif(j.operation==='register'){\n if(!uuid(j.requestId)||Object.keys(item.binary||{}).length!==1||!item.binary?.data)throw Error('Eine native Binärdatei data und eine Request-ID sind erforderlich.');\n const f=item.binary.data, name=f.fileName,mime=f.mimeType;\n const types={'image/png':['png'],'image/jpeg':['jpg','jpeg'],'application/pdf':['pdf'],'text/plain':['txt'],'text/markdown':['md'],'text/csv':['csv'],'application/vnd.openxmlformats-officedocument.wordprocessingml.document':['docx'],'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['xlsx']};\n const ext=String(name||'').split('.').pop().toLowerCase();\n if(typeof name!=='string'||!name.trim()||name.length>200||/[\\\\/\\u0000-\\u001f\\u007f]/.test(name)||!Object.hasOwn(types,mime)||(!['image/png','image/jpeg','application/pdf'].includes(mime)&&!types[mime].includes(ext)))throw Error('Dateiname oder MIME-Type nicht unterstützt.');\n const b=await this.helpers.getBinaryDataBuffer(0,'data');\n if(!b.length||b.length>j.maxFileBytes)throw Error('Dateigröße überschreitet das Limit.');\n let ok=false;\n if(mime==='image/png')ok=b.subarray(0,8).toString('hex')==='89504e470d0a1a0a';\n else if(mime==='image/jpeg')ok=b.subarray(0,3).toString('hex')==='ffd8ff';\n else if(mime==='application/pdf')ok=b.subarray(0,5).toString()==='%PDF-';\n else if(mime.startsWith('text/')){\n   const value=b.toString('utf8');\n   ok=Buffer.from(value,'utf8').equals(b)&&!/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(value);\n }else{\n   // Opaque OOXML storage only. Inspect bounded ZIP metadata; do not inflate or execute content.\n   if(b.length<22||b.readUInt32LE(0)!==0x04034b50)throw Error('Ungültiges Office-Archiv.');\n   let end=-1;\n   for(let p=b.length-22;p>=Math.max(0,b.length-65557);p--)if(b.readUInt32LE(p)===0x06054b50&&p+22+b.readUInt16LE(p+20)===b.length){end=p;break;}\n   if(end<0||b.readUInt16LE(end+4)!==0||b.readUInt16LE(end+6)!==0)throw Error('Office-ZIP-Verzeichnis fehlt.');\n   const count=b.readUInt16LE(end+10),size=b.readUInt32LE(end+12),offset=b.readUInt32LE(end+16);\n   if(!count||count>4096||b.readUInt16LE(end+8)!==count||offset+size!==end)throw Error('Ungültiges Office-ZIP-Verzeichnis.');\n   let p=offset;const names=new Set();\n   for(let k=0;k<count;k++){\n     if(p+46>end||b.readUInt32LE(p)!==0x02014b50)throw Error('Ungültiger ZIP-Eintrag.');\n     const flags=b.readUInt16LE(p+8),method=b.readUInt16LE(p+10),compressed=b.readUInt32LE(p+20),nl=b.readUInt16LE(p+28),xl=b.readUInt16LE(p+30),cl=b.readUInt16LE(p+32),disk=b.readUInt16LE(p+34),local=b.readUInt32LE(p+42);\n     const next=p+46+nl+xl+cl;\n     if(!nl||next>end||flags&1||disk!==0||![0,8].includes(method)||local+30>offset||b.readUInt32LE(local)!==0x04034b50)throw Error('Ungültiger oder verschlüsselter ZIP-Eintrag.');\n     const raw=b.subarray(p+46,p+46+nl),entry=raw.toString('utf8'),localNameLength=b.readUInt16LE(local+26),localExtraLength=b.readUInt16LE(local+28),dataStart=local+30+localNameLength+localExtraLength;\n     if(!Buffer.from(entry,'utf8').equals(raw)||entry.startsWith('/')||/[:\\\\\\u0000-\\u001f\\u007f]/.test(entry)||entry.split('/').includes('..')||names.has(entry)||/(?:^|\\/)vbaProject\\.bin$/i.test(entry)||dataStart+compressed>offset||localNameLength!==nl||!b.subarray(local+30,local+30+nl).equals(raw)||b.readUInt16LE(local+6)&1)throw Error('Unzulässiger Office-ZIP-Eintrag.');\n     names.add(entry);p=next;\n   }\n   const doc=mime.endsWith('wordprocessingml.document');\n   ok=p===end&&names.has('[Content_Types].xml')&&(doc?names.has('word/document.xml'):names.has('xl/workbook.xml'));\n }\n if(!ok)throw Error('Dateiinhalt stimmt nicht mit MIME-Type überein.');\n return [{json:{...out,requestId:j.requestId,fileName:name,mimeType:mime,sizeBytes:b.length,contentBase64:b.toString('base64')}}];\n}\nif(j.operation!=='list'){if(!uuid(j.assetId))throw Error('Ungültige Asset-ID.');out.assetId=j.assetId;}\nif(['lease','release'].includes(j.operation)){\n if(!uuid(j.leaseId))throw Error('Ungültige Lease-ID.');\n out.leaseId=j.leaseId;out.leaseHours=j.leaseHours;\n}\nif(j.operation==='link'){\n const ref=j.externalRef;\n if(!ref||!scope(ref.provider)||typeof ref.fileId!=='string'||!ref.fileId.trim()||ref.fileId.length>500||/[\\u0000-\\u001f\\u007f]/.test(ref.fileId))throw Error('Ungültige externe Referenz.');\n out.externalRef={provider:ref.provider,fileId:ref.fileId};\n}\nif(Object.keys(item.binary||{}).length)throw Error('Unerwartete Binärdaten.');\nreturn [{json:out}];"
+      }
+    },
+    {
+      "name": "Route Operation",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 5,
+        "output": "={{ ['lease','release'].includes($json.operation) ? 4 : ['register','resolve','list','link'].indexOf($json.operation) }}"
+      }
+    },
+    {
+      "name": "Store Asset",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        980,
+        -140
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_file_store($1::jsonb,$2::text) AS asset;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify(Object.fromEntries(Object.entries($json).filter(([k])=>k!=='contentBase64'))),$json.contentBase64] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Registration Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1940,
+        -140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const r=$input.first().json.asset;if(!r||r.status!=='ready')throw Error('Datei nicht verfügbar.');\nreturn [{json:{assetId:r.asset_id,fileName:r.file_name,mimeType:r.mime_type,sizeBytes:Number(r.size_bytes),expiresAt:r.expires_at,externalRef:r.external_ref||null,status:r.status}}];"
+      }
+    },
+    {
+      "name": "Resolve Scoped Asset",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        980,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_file_resolve($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Binary Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const v=$input.first().json.result,r=v?.asset;\nif(!r||r.status!=='ready'||typeof v.contentBase64!=='string')throw Error('Datei nicht verfügbar.');\nconst b=Buffer.from(v.contentBase64,'base64');if(b.length!==Number(r.size_bytes))throw Error('Dateigröße stimmt nicht mit Registry überein.');\nconst data=await this.helpers.prepareBinaryData(b,r.file_name,r.mime_type);\nreturn [{json:{assetId:r.asset_id,fileName:r.file_name,mimeType:r.mime_type,sizeBytes:b.length,expiresAt:r.expires_at,externalRef:r.external_ref||null,status:r.status},binary:{data}}];"
+      }
+    },
+    {
+      "name": "List Scoped Assets",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        980,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH p AS (SELECT $1::jsonb j), r AS (SELECT asset_id AS \"assetId\",file_name AS \"fileName\",mime_type AS \"mimeType\",size_bytes AS \"sizeBytes\",expires_at AS \"expiresAt\",external_ref AS \"externalRef\",CASE WHEN expires_at<=now() AND NOT EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=f.asset_id AND l.expires_at>now()) THEN 'expired' ELSE status END AS status FROM public.ai_xforce_file_registry f,p WHERE f.owner_id=p.j->>'ownerId' AND f.scope_id=p.j->>'scopeId' AND status<>'pending' ORDER BY created_at DESC LIMIT 50) SELECT COALESCE(jsonb_agg(to_jsonb(r)),'[]'::jsonb) AS assets FROM r;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Register External Reference",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        980,
+        500
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH p AS (SELECT $1::jsonb j), r AS (UPDATE public.ai_xforce_file_registry f SET external_ref=p.j->'externalRef' FROM p WHERE f.asset_id=(p.j->>'assetId')::uuid AND f.owner_id=p.j->>'ownerId' AND f.scope_id=p.j->>'scopeId' AND f.status='ready' AND f.deleted_at IS NULL AND (f.expires_at>now() OR EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=f.asset_id AND l.expires_at>now())) RETURNING f.*) SELECT (SELECT to_jsonb(r) FROM r) AS asset;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "External Reference Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        500
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const r=$input.first().json.asset;if(!r||r.status!=='ready')throw Error('Datei nicht verfügbar.');\nreturn [{json:{assetId:r.asset_id,fileName:r.file_name,mimeType:r.mime_type,sizeBytes:Number(r.size_bytes),expiresAt:r.expires_at,externalRef:r.external_ref||null,status:r.status}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -680
+      ],
+      "parameters": {
+        "content": "## Smart Files – PostgreSQL Core\nInterner Subworkflow ohne öffentliche URL, MCP-Agententool oder Cloud-Bindung. Aufruf nur mit verifiziertem Eigentümer- und Scope-Kontext. Pro register ein natives Binary data; interne Base64-Transportkodierung nur zur PostgreSQL-Node, nicht in Memory, Agent-Prompt oder Rückgabe. Metadaten in ai_xforce_file_registry, temporäre Originalbytes in ai_xforce_file_cache (BYTEA). Register atomar und Request-ID-idempotent, Resolve gibt natives Binary zurück. 7 Tage gleitende TTL, 20 MiB pro Datei, 10 GB logische Nutzdatenquote, 24 h erneuerbare Job-Leases. Stündlicher Cleanup in einer DB-Transaktion; externe Referenzen bleiben. Konfigurationswerte zentral; Initialisierung manuell, keine Host-Skripte. Produktive Freigabe erst nach DB-/Binary-Test, Caller-Allowlist und Agentenintegration. Backups/WAL separat berücksichtigen.\nLive-Selbsttest: Execution 200242, 68-Byte-PNG mit bytegenauem Roundtrip über die echte DB, Quota, Lease, Eigentümertrennung, Idempotenz, Cleanup und Referenzerhalt bestanden; Testdatensatz entfernt.\nKanalübergreifende E-Mail-Referenzen: bestätigte SMTP-Message-ID + Agent + tatsächlicher Empfänger + exakt versandte Asset-IDs; maximal sieben Tage, Löschung durch bestehenden Cleanup. Keine automatische Freigabe und kein Zugriff auf weitere Dateien der ursprünglichen Sitzung.\nMigration 200695, bestätigte Original-Mail nachgetragen 200700; falscher Empfänger, falscher Agent und falsche Message-ID ausgeschlossen.\nE-Mail-Originale: eigener Owner email:SHA256(Absender), Scope email:global:Agent:SHA256(Message-ID). Antwortverknüpfung für E-Mail-Assets ausschließlich an denselben authentifizierten Absender; Portal-Regeln unverändert.\nMigration 201527, Mail-Verknüpfung 201543 (echtes SQL, falscher Empfänger/Agent abgewiesen). Synthetische Cache-Dateien unterliegen regulärer Bereinigung.\nOriginalspeicher erweitert: TXT/MD/CSV (UTF-8 ohne Steuerzeichen), DOCX/XLSX (begrenzte, unverschlüsselte OOXML-ZIP-Struktur ohne vbaProject.bin). Keine Dekompression, Makro-/Formelausführung oder Office-Interpretation im Core; vorhandene PDF-/Bildverarbeitung bleibt unverändert. Byteidentische Registrierung und Abruf, 20 MiB pro Datei, bestehender Lifecycle.\nRegression 203635/203648: TXT, MD, CSV, DOCX, XLSX und PNG bytegenau über echte SQL-Funktionen; ungültiges UTF-8, abgeschnittenes ZIP und VBA-Eintrag abgewiesen. Bestehende PDF-/Bild-Dateinamenprüfung nicht verschärft. Office-Strukturprüfung ist keine vollständige Office- oder Schadsoftwareprüfung. Testnodes entfernt.\nE-Mail-Verknüpfungen aus Teamplänen: ausschließlich beim tatsächlich laufenden Plan mit passendem Owner, Revision, Worker und aktuellem Schritt-Agenten; exakte versandte Asset-IDs. Keine automatische Publikationsfreigabe. Wiederverwendung des Team-Scope in späteren Mailantworten ist separat zu integrieren.\nRegression 204580/204588: SQL-Migration erfolgreich; echter Mail-Link mit synthetischem aktivem Teamplan, falscher Schritt-Agent und inaktiver Plan abgewiesen, Testdatensätze entfernt.",
+        "height": 340,
+        "width": 700
+      }
+    },
+    {
+      "name": "Manage Job Lease",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        980,
+        740
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_file_lease($1::jsonb) AS lease;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Hourly Cleanup",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        1000
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Cleanup Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        1000
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cleanup-batch",
+              "name": "cleanupBatchSize",
+              "type": "number",
+              "value": 100
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Delete Expired Cache",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        1000
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_files_cleanup($1::int) AS cleanup;",
+        "options": {
+          "queryReplacement": "={{ [$json.cleanupBatchSize] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Initialize Registry": {
+      "main": [
+        [
+          {
+            "node": "Create Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Smart Files Input": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Route Operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Operation": {
+      "main": [
+        [
+          {
+            "node": "Store Asset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resolve Scoped Asset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Scoped Assets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Register External Reference",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Manage Job Lease",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register External Reference": {
+      "main": [
+        [
+          {
+            "node": "External Reference Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Asset": {
+      "main": [
+        [
+          {
+            "node": "Registration Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Scoped Asset": {
+      "main": [
+        [
+          {
+            "node": "Binary Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hourly Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Configuration": {
+      "main": [
+        [
+          {
+            "node": "Delete Expired Cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{CONFIG:Smart Files Caller IDs 1}}"
+  },
+  "nodeGroups": [
+    {
+      "id": "77d0d7ef-186f-4055-baf3-4641523e40af",
+      "name": "Input validation",
+      "nodeIds": [
+        "ea5d55f1-b0fa-415e-a00c-b8db5ed4ba97",
+        "69879907-513f-4064-8507-90fa9b436420",
+        "3c2e1f43-d273-442a-908a-8c8a321f88b3"
+      ],
+      "description": "Zentrale Limits und Validierung."
+    },
+    {
+      "id": "b3520027-66d5-4313-896a-1ec758e67ade",
+      "name": "Register file",
+      "nodeIds": [
+        "addf0eac-e701-46fc-8c5f-254976a06c0b",
+        "e9f45ccd-9095-4cc8-98ba-13f57d9a4124"
+      ],
+      "description": "Atomare Speicherung von Metadaten und Originalbytes."
+    },
+    {
+      "id": "56dd6db7-8140-4c75-baef-02402a61854e",
+      "name": "Resolve file",
+      "nodeIds": [
+        "bc3488b3-7933-4a93-9ea3-4bb1206e88ad",
+        "a234bc03-2f8a-4714-baac-c892a3e62d81"
+      ],
+      "description": "Kontextprüfung und Rückgabe nativer Binärdaten."
+    },
+    {
+      "id": "3f7fad69-9372-401a-a7d5-bde1e4c6391b",
+      "name": "External reference",
+      "nodeIds": [
+        "52ef7c59-480e-4c1f-b885-d1bfed899fe6",
+        "d8c7aa50-9756-4044-a0ed-28bead0ac76a"
+      ],
+      "description": "Bestätigte externe Referenz."
+    },
+    {
+      "id": "9584e1a1-07e1-4779-8492-3ae24c90f757",
+      "name": "Lifecycle",
+      "nodeIds": [
+        "9a100b39-08a4-4d03-a5b6-b4370ee1c3fb",
+        "8472e4ef-57c9-48fc-b1d4-f2a8d6bd698b"
+      ],
+      "description": "Transaktionale Löschung abgelaufener Cache-Daten."
+    }
+  ]
+}
