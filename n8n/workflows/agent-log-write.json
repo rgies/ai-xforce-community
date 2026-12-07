@@ -1,0 +1,147 @@
+{
+  "name": "Agent Log Write",
+  "description": "Speichert Agentendialoge und Ausführungsreferenzen in PostgreSQL.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -368,
+        1056
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "agentName"
+            },
+            {
+              "name": "dataInput"
+            },
+            {
+              "name": "dataOutput"
+            },
+            {
+              "name": "sourceChannel"
+            },
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "promptVersion"
+            },
+            {
+              "name": "workflowExecutionId"
+            },
+            {
+              "name": "workflowId"
+            },
+            {
+              "name": "personId"
+            },
+            {
+              "name": "teamId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Create or Migrate Agent Log Table",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -336,
+        656
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- ============================================================\n-- AGENT LOG TABLE - NON-DESTRUCTIVE SETUP / MIGRATION\n-- ============================================================\n-- Safe to run repeatedly. Existing agent_logs data is preserved.\n-- ============================================================\n\nCREATE TABLE IF NOT EXISTS agent_logs (\n    id SERIAL PRIMARY KEY,\n    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    agent_name VARCHAR(100) NOT NULL,\n    prompt_version TEXT NOT NULL,\n    source_channel VARCHAR(50) NOT NULL,\n    session_id VARCHAR(100) NOT NULL,\n    workflow_execution_id VARCHAR(100),\n    workflow_id VARCHAR(100),\n    user_input TEXT,\n    agent_output TEXT,\n    processed_for_wiki BOOLEAN DEFAULT FALSE,\n    processed_for_reflection BOOLEAN DEFAULT FALSE\n);\n\nALTER TABLE agent_logs\n    ALTER COLUMN prompt_version TYPE TEXT;\n\n-- Unterstützt Personalakten-Namen bis 100 Zeichen in der gemeinsamen Runtime.\nALTER TABLE agent_logs ALTER COLUMN agent_name TYPE VARCHAR(100);\n\nALTER TABLE agent_logs\n    ADD COLUMN IF NOT EXISTS workflow_execution_id VARCHAR(100);\n\nALTER TABLE agent_logs\n    ADD COLUMN IF NOT EXISTS workflow_id VARCHAR(100);\n\nCREATE INDEX IF NOT EXISTS idx_agent_logs_workflow_execution_id\n    ON agent_logs (workflow_execution_id);\n\nCREATE INDEX IF NOT EXISTS idx_agent_logs_workflow_id_timestamp\n    ON agent_logs (workflow_id, timestamp DESC);\n\nCREATE INDEX IF NOT EXISTS idx_agent_logs_agent_timestamp\n    ON agent_logs (agent_name, timestamp DESC);\n\nALTER TABLE agent_logs ADD COLUMN IF NOT EXISTS person_id VARCHAR(100);\n\nALTER TABLE agent_logs ADD COLUMN IF NOT EXISTS team_id TEXT NOT NULL DEFAULT 'global';\nCREATE INDEX IF NOT EXISTS idx_agent_logs_team_agent_timestamp ON agent_logs (team_id, agent_name, timestamp DESC);\nDO $$ BEGIN\n IF to_regclass('public.agent_memory_entries') IS NOT NULL THEN\n  UPDATE public.agent_memory_entries SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('team_id','global') WHERE metadata->>'team_id' IS NULL;\n END IF;\nEND $$;\nSELECT count(*)::int AS log_count, count(*) FILTER (WHERE team_id='global')::int AS global_logs FROM agent_logs;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Portal PostgreSQL"
+        }
+      }
+    },
+    {
+      "name": "Insert Agent Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -144,
+        1056
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO agent_logs (\n    agent_name,\n    prompt_version,\n    source_channel,\n    session_id,\n    workflow_execution_id,\n    workflow_id,\n    user_input,\n    agent_output,\n    person_id,\n    team_id,\n    processed_for_wiki\n)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, ($10 <> 'global' OR $3 IN ('PortalChat','PortalChatRestricted','TeamDelegation')))\nRETURNING\n    id,\n    timestamp,\n    agent_name,\n    workflow_execution_id,\n    workflow_id,\n    team_id;",
+        "options": {
+          "queryReplacement": "={{ [\n  $json.agentName,\n  $json.promptVersion,\n  $json.sourceChannel,\n  $json.sessionId,\n  $json.workflowExecutionId || null,\n  $json.workflowId || null,\n  $json.dataInput,\n  $json.dataOutput,\n  $json.personId || null,\n  $json.teamId || 'global'\n] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Portal PostgreSQL"
+        }
+      }
+    },
+    {
+      "name": "Run Log Schema Migration",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -576,
+        656
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Workflow Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -576,
+        216
+      ],
+      "parameters": {
+        "content": "## Funktion\nSpeichert Agentendialoge und Ausführungsreferenzen in PostgreSQL.\n\n## Übergabeparameter\nagentName, dataInput, dataOutput, sourceChannel, sessionId, promptVersion, workflowExecutionId, workflowId, personId, teamId; Ausgabe Log-ID und Metadaten.\n\n## Konfiguration\nKeine fachlichen Parameter außerhalb der Eingaben.\n\n## Besonderheiten\nManueller Schema-Migrationspfad; bestehende Logs bleiben erhalten.",
+        "width": 600,
+        "height": 400
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Insert Agent Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Log Schema Migration": {
+      "main": [
+        [
+          {
+            "node": "Create or Migrate Agent Log Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "binaryMode": "separate"
+  }
+}
