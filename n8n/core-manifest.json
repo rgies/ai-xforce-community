@@ -51,6 +51,7 @@
     "CREDENTIAL:n8n API",
     "CREDENTIAL:n8n API - XForce Management",
     "TABLE:Model Settings",
+    "TABLE:Personnel",
     "TABLE:Personnel - Departures",
     "TABLE:Prompts",
     "TABLE:Tasks",

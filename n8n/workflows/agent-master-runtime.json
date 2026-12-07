@@ -49,7 +49,7 @@
             {
               "id": "personnelTableId",
               "name": "personnelTableId",
-              "value": "YKo28keASDiqhCeO",
+              "value": "{{TABLE:Personnel}}",
               "type": "string"
             },
             {

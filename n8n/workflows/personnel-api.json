@@ -39,7 +39,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "id",
-          "value": "YKo28keASDiqhCeO",
+          "value": "{{TABLE:Personnel}}",
           "cachedResultName": "Personnel v2"
         },
         "returnAll": true
@@ -135,7 +135,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "id",
-          "value": "YKo28keASDiqhCeO",
+          "value": "{{TABLE:Personnel}}",
           "cachedResultName": "Personnel v2"
         },
         "returnAll": true
@@ -203,7 +203,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "id",
-          "value": "YKo28keASDiqhCeO",
+          "value": "{{TABLE:Personnel}}",
           "cachedResultName": "Personnel v2"
         },
         "matchType": "allConditions",
@@ -457,7 +457,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "id",
-          "value": "YKo28keASDiqhCeO",
+          "value": "{{TABLE:Personnel}}",
           "cachedResultName": "Personnel v2"
         },
         "matchType": "allConditions",
