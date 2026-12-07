@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 // Pure core workflow rendering. No network calls or production mutations.
 const token = /\{\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\}\}/g;
 export function renderCoreWorkflow(template, bindings) {
@@ -27,6 +28,23 @@ export function renderCoreWorkflow(template, bindings) {
     for (const lanes of Object.values(outputs)) for (const lane of lanes) for (const edge of lane ?? []) if (!names.has(edge.node)) throw new Error('Unknown target: '+edge.node);
   }
   return rendered;
+}
+export function bindNodeIds(workflow,currentNodes=[]){
+  const existing=new Map();
+  for(const node of currentNodes){
+    if(existing.has(node.name)||typeof node.id!=='string'||!node.id)throw Error('Invalid existing node identity');
+    existing.set(node.name,node);
+  }
+  const ids=new Set();
+  const nodes=workflow.nodes.map(node=>{
+    const old=existing.get(node.name);
+    if(old&&old.type!==node.type)throw Error('Node type changed; explicit migration required: '+node.name);
+    const id=old?.id??randomUUID();
+    if(ids.has(id))throw Error('Duplicate node ID');
+    ids.add(id);
+    return {...node,id};
+  });
+  return {...workflow,nodes};
 }
 export function planCoreUpdate(templates, bindings, inventory, {allowCreate=false}={}) {
   const seen = new Set();
