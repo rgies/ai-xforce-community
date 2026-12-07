@@ -7,6 +7,7 @@
 #   bash ops/workforce-instance.sh update <name>       # workflows/templates again (idempotent)
 #   bash ops/workforce-instance.sh openai-key <name>   # reads the key from stdin, never from argv
 #   bash ops/workforce-instance.sh status <name>
+#   bash ops/workforce-instance.sh check <name>        # smoke test (no LLM calls)
 #
 # Instance data (secrets, state) lives in $XFORCE_HOME/<name> (default /opt/xforce-instances).
 set -Eeuo pipefail
@@ -22,7 +23,7 @@ rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 json_get() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval('d'+sys.argv[2]))" "$1" "$2"; }
 
 cmd="${1:-}"; name="${2:-}"; shift 2 || true
-[[ "$cmd" =~ ^(create|update|openai-key|status)$ ]] || die "Befehl: create|update|openai-key|status <name> ..."
+[[ "$cmd" =~ ^(create|update|openai-key|status|check)$ ]] || die "Befehl: create|update|openai-key|status|check <name> ..."
 [[ "$name" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "Name: Kleinbuchstaben, Ziffern, Bindestrich (2-31 Zeichen)."
 DIR="$XFORCE_HOME/$name"
 compose() { docker compose --project-directory "$REPO" -f "$REPO/compose.workforce.yaml" --env-file "$DIR/.env" "$@"; }
@@ -199,6 +200,43 @@ EOF
   systemctl reload caddy && log "Caddy: $1, $3"
 }
 
+check() { # smoke test without LLM calls; exit code = number of failed checks
+  local fails=0 n8n_port portal_port portal_domain n8n_domain api token base
+  ok() { echo "  OK    $*"; }; bad() { echo "  FEHLER $*"; fails=$((fails+1)); }
+  n8n_port=$(envval N8N_HOST_PORT); portal_port=$(envval PORTAL_HOST_PORT)
+  portal_domain=$(envval PORTAL_DOMAIN); n8n_domain=$(envval N8N_DOMAIN)
+  api=$(json_get "$DIR/instance.json" "['n8nApiKey']"); token=$(json_get "$DIR/instance.state.json" "['secrets']['portalToken']")
+  base="http://127.0.0.1:$n8n_port"
+  log "Prüfe $name"
+  local running; running=$(compose ps --status running --format '{{.Service}}' | sort | tr '\n' ' ' || true)
+  [[ "$running" == "n8n portal postgres " ]] && ok "Container laufen" || bad "Container: $running"
+  local code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' "https://$portal_domain/api/health" || true) ; [[ "$code" == 200 ]] && ok "Portal https://$portal_domain" || bad "Portal https://$portal_domain -> $code"
+  code=$(curl -sS -o /dev/null -w '%{http_code}' "https://$n8n_domain/healthz" || true) ; [[ "$code" == 200 ]] && ok "n8n https://$n8n_domain" || bad "n8n https://$n8n_domain -> $code"
+  local agents
+  agents=$(curl -fsS -H "X-Internal-Token: $token" "$base/webhook/ai-xforce/directory" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(len(d.get("agents") or d.get("teamMembers") or []))' 2>/dev/null) \
+    && ok "Directory ($agents Agenten)" || bad "Directory nicht erreichbar"
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -H "X-Internal-Token: $token" "$base/webhook/ai-xforce/activity?view=live" || true); [[ "$code" == 200 ]] && ok "Activity API" || bad "Activity API -> $code"
+  local mcp; mcp=$(json_get "$DIR/instance.state.json" "['config']['MCP Path Tools']")
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$base/mcp/$mcp" || true); [[ "$code" =~ ^40[13]$ ]] && ok "MCP ohne Token abgewiesen ($code)" || bad "MCP ohne Token -> $code"
+  local wf
+  wf=$(curl -fsS -H "X-N8N-API-KEY: $api" "$base/api/v1/workflows?limit=250" | python3 -c '
+import json,sys
+m=json.load(open(sys.argv[1])); st=json.load(open(sys.argv[2]))["workflows"]
+d={w["id"]:w for w in json.load(sys.stdin)["data"]}
+ids=[st.get(w["key"]) for w in m["workflows"]]
+inactive=[w["key"] for w,i in zip(m["workflows"],ids) if not (i in d and d[i]["active"])]
+left=sum(1 for w in d.values() if w["name"].startswith("AI-XForce Setup - "))
+print(len(ids)-len(inactive), len(ids), ",".join(inactive) or "-", left)' "$REPO/n8n/install/install.json" "$DIR/instance.state.json") || wf="0 0 API-Fehler 0"
+  read -r act total inactive left <<<"$wf"
+  [[ "$act" == "$total" ]] && ok "Workflows aktiv ($act/$total)" || bad "Workflows aktiv $act/$total; inaktiv: $inactive"
+  [[ "$left" == 0 ]] || echo "  HINWEIS $left temporäre Setup-Workflows (verschwinden mit update)"
+  [[ "$(json_get "$DIR/instance.json" "['openAiApiKey']")" != not-configured || "$(json_get "$DIR/instance.json" ".get('openAiKeyConfigured',False)")" == True ]] \
+    && ok "OpenAI-Key per Skript gesetzt" || echo "  HINWEIS OpenAI-Key nicht per Skript gesetzt (Teilnehmer trägt ihn in n8n ein)"
+  [[ $fails == 0 ]] && log "$name: alles in Ordnung" || log "$name: $fails Prüfung(en) fehlgeschlagen"
+  return "$fails"
+}
+
 case "$cmd" in
   create) create "$@";;
   update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose up -d; run_installer; connect_portal;;
@@ -218,4 +256,5 @@ PY
     log "OpenAI-Key gesetzt."
     ;;
   status) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose ps;;
+  check) [[ -f "$DIR/instance.state.json" ]] || die "$name existiert nicht."; check;;
 esac

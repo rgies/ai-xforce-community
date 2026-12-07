@@ -42,6 +42,16 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 
 `update` startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten; Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
+## Prüfen
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh check ws1
+```
+
+Prüft ohne KI-Aufrufe: Container, HTTPS für Portal und n8n, Workforce-Verzeichnis, Activity API, MCP-Schutz (ohne Token abgewiesen) und ob alle Kernworkflows aktiv sind. Der Exit-Code ist die Zahl der Fehler.
+
+Leitfaden für die Administratoren einer Installation: [Erste Schritte](workforce-first-steps.md).
+
 ## Funktionsumfang und Grenzen
 
 - Chat mit KI-Mitarbeitern, Personalakten, Teams, Aufgaben (auch zeitgesteuert) und Aufgaben, die n8n-Workflows mit dem Tag `XForce Task` ausführen.
