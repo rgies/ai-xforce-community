@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash} from 'node:crypto';
 // Pure core workflow rendering. No network calls or production mutations.
 const token = /\{\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\}\}/g;
 export function renderCoreWorkflow(template, bindings) {
@@ -39,7 +39,8 @@ export function bindNodeIds(workflow,currentNodes=[]){
   const nodes=workflow.nodes.map(node=>{
     const old=existing.get(node.name);
     if(old&&old.type!==node.type)throw Error('Node type changed; explicit migration required: '+node.name);
-    const id=old?.id??randomUUID();
+    const hex=createHash('sha256').update(JSON.stringify([workflow.name,node.name,node.type])).digest('hex');
+    const id=old?.id??(hex.slice(0,8)+'-'+hex.slice(8,12)+'-5'+hex.slice(13,16)+'-8'+hex.slice(17,20)+'-'+hex.slice(20,32));
     if(ids.has(id))throw Error('Duplicate node ID');
     ids.add(id);
     return {...node,id};
@@ -53,7 +54,7 @@ export function planCoreUpdate(templates, bindings, inventory, {allowCreate=fals
     const id=Object.hasOwn(bindings.WORKFLOW ?? {},template.name)?bindings.WORKFLOW[template.name]:undefined;
     if (!id) {
       if (!allowCreate || inventory.some(w=>w.name===template.name)) throw new Error('Explicit existing workflow binding required: '+template.name);
-      return {operation:'create-inactive',name:template.name,workflow:rendered};
+      return {operation:'create-inactive',name:template.name,workflow:bindNodeIds(rendered)};
     }
     if (seen.has(id)) throw new Error('Duplicate target ID: '+id);
     seen.add(id);
@@ -61,6 +62,6 @@ export function planCoreUpdate(templates, bindings, inventory, {allowCreate=fals
     if(matches.length!==1) throw new Error('Target missing or ambiguous: '+template.name);
     const current=matches[0];
     if(!current.versionId || (current.active && current.activeVersionId!==current.versionId)) throw new Error('Unverified version or unpublished changes: '+template.name);
-    return {operation:'update-existing',id,name:template.name,expectedVersionId:current.versionId,wasActive:current.active===true,workflow:rendered};
+    return {operation:'update-existing',id,name:template.name,expectedVersionId:current.versionId,wasActive:current.active===true,workflow:bindNodeIds(rendered,current.nodes??[])};
   });
 }
