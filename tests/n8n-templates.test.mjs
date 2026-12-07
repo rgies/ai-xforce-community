@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+
+const read = (p) => JSON.parse(readFileSync(new URL("../" + p, import.meta.url), "utf8"));
+const install = read("n8n/install/install.json");
+const seed = read("n8n/seed/data-tables.json");
+const files = readdirSync(new URL("../n8n/workflows/", import.meta.url)).filter((f) => f.endsWith(".json"));
+const PH = /\{\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\}\}/g;
+
+// Values the installer derives itself (ops/n8n-install.mjs: buildConfig, ensureCredentials).
+const derivedConfig = ["Public n8n URL", "Internal n8n URL", "Company Name", "Company Description", "Team Mission",
+  "Owner Email Aliases", "Owner Phone Aliases", "Owner Person ID", "Default Model", "Allowed Models",
+  "Model Descriptions", "MCP Path Tools", "MCP Path Skills", "MCP Path Stakeholder", "MCP Path Experts"];
+const credentials = ["Portal PostgreSQL", "OpenAI", "Google Gemini", "Portal Header Auth", "Internal Agent Webhook Auth",
+  "MCP Server Auth", "Internal MCP Auth", "n8n API", "n8n API - XForce Management"];
+
+test("every workflow template is installed exactly once", () => {
+  const slugs = install.workflows.map((w) => w.slug + ".json").sort();
+  assert.deepEqual(slugs, [...files].sort());
+  assert.equal(new Set(install.workflows.map((w) => w.key)).size, install.workflows.length);
+});
+
+test("every placeholder in templates and configuration resolves", () => {
+  const known = {
+    TABLE: new Set(seed.tables.map((t) => t.key)),
+    WORKFLOW: new Set(install.workflows.map((w) => w.key)),
+    CREDENTIAL: new Set(credentials),
+    CONFIG: new Set([...derivedConfig, ...Object.keys(install.config)]),
+  };
+  const sources = [...files.map((f) => readFileSync(new URL("../n8n/workflows/" + f, import.meta.url), "utf8")),
+    JSON.stringify(install.config), JSON.stringify(seed)];
+  for (const s of sources) for (const [, kind, name] of s.matchAll(PH)) assert.ok(known[kind].has(name), `${kind}:${name}`);
+});
+
+test("templates contain no raw instance identifiers", () => {
+  for (const f of files) {
+    const s = readFileSync(new URL("../n8n/workflows/" + f, import.meta.url), "utf8");
+    const ids = [...s.matchAll(/(?<![A-Za-z0-9_-])([A-Za-z0-9]{16})(?![A-Za-z0-9_-])/g)].map((m) => m[1])
+      .filter((x) => /[A-Z]/.test(x) && /[a-z]/.test(x) && /[0-9]/.test(x));
+    assert.deepEqual(ids, [], f);
+  }
+});

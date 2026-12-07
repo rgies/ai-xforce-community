@@ -1,0 +1,51 @@
+# Komplette Installation mit n8n (Workforce-Paket)
+
+Diese Variante installiert PostgreSQL (mit pgvector), n8n und das Portal als eigenes Compose-Projekt und spielt die AI-XForce-Kernworkflows aus `n8n/workflows` ein. Sie ist für neue Server und Schulungs- oder Testinstanzen gedacht. Bestehende n8n-Installationen werden damit nicht verändert; dort nur `ops/n8n-install.mjs` gezielt verwenden (siehe `n8n/README.md`).
+
+## Server vorbereiten (einmalig)
+
+Ubuntu/Debian, root, DNS-Einträge für Portal- und n8n-Domain zeigen auf den Server, Ports 80/443 offen.
+
+```bash
+git clone https://github.com/rgies/ai-xforce-community.git /opt/ai-xforce-community
+bash /opt/ai-xforce-community/ops/server-setup.sh
+```
+
+Das Skript installiert Docker (offizielles apt-Repository) und Caddy (automatisches HTTPS). Jede Installation bekommt eine eigene Datei in `/etc/caddy/xforce`.
+
+## Installation anlegen
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh create ws1 \
+  --portal-domain ws1.example.com --n8n-domain n8n-ws1.example.com \
+  --admin-email admin@example.com --company "Beispiel GmbH"
+```
+
+Ablauf: Secrets und Ports erzeugen, Container starten, n8n-Owner aus der Konfiguration übernehmen, n8n-API-Key anlegen, Kernworkflows installieren, Portal einrichten (Datenbank, Administrator) und mit n8n verbinden, Caddy-Route schreiben. Zugangsdaten stehen danach in `/opt/xforce-instances/ws1/zugang.txt` (nur root lesbar). Portal und n8n nutzen dieselbe E-Mail und dasselbe Passwort.
+
+## OpenAI-Key
+
+Ohne Key laufen alle Workflows, die KI-Antworten schlagen aber fehl. Key setzen (Eingabe verdeckt, nicht in der Shell-Historie):
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh openai-key ws1
+```
+
+Alternativ in n8n das Credential „AI-XForce OpenAI“ bearbeiten.
+
+## Aktualisieren
+
+```bash
+git -C /opt/ai-xforce-community pull
+bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
+```
+
+`update` startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten; Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
+
+## Funktionsumfang und Grenzen
+
+- Chat mit KI-Mitarbeitern, Personalakten, Teams, Aufgaben (auch zeitgesteuert) und Aufgaben, die n8n-Workflows mit dem Tag `XForce Task` ausführen.
+- Stakeholder, Experten und Skills lassen sich im Portal anlegen, testen und bearbeiten.
+- Company Brain (lesen und schreiben) und Smart Files nutzen PostgreSQL mit pgvector.
+- E-Mail-Versand der Agenten ist nicht eingerichtet; das Tool meldet das ausdrücklich.
+- Team-Pläne (Team-Chat mit mehreren Agenten) und die Wissensansichten des Portals benötigen weitere, noch nicht im Kernpaket enthaltene Workflows.

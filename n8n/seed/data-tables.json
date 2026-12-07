@@ -1,0 +1,306 @@
+{
+  "tables": [
+    {
+      "key": "Personnel",
+      "name": "Personnel",
+      "columns": [
+        {
+          "name": "memberId",
+          "type": "number"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "emailAliases",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "type": "string"
+        },
+        {
+          "name": "responsibility",
+          "type": "string"
+        },
+        {
+          "name": "behavior",
+          "type": "string"
+        },
+        {
+          "name": "belbin",
+          "type": "string"
+        },
+        {
+          "name": "teamIds",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "string"
+        },
+        {
+          "name": "skills",
+          "type": "string"
+        },
+        {
+          "name": "stakeholders",
+          "type": "string"
+        },
+        {
+          "name": "experts",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "emailSignature",
+          "type": "string"
+        },
+        {
+          "name": "modelId",
+          "type": "string"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "key": "Personnel - Departures",
+      "name": "Personnel - Departures",
+      "columns": [
+        {
+          "name": "memberId",
+          "type": "number"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "name": "snapshot",
+          "type": "string"
+        },
+        {
+          "name": "dismissedAt",
+          "type": "date"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "key": "Tasks",
+      "name": "Tasks",
+      "columns": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "expectedOutcome",
+          "type": "string"
+        },
+        {
+          "name": "tags",
+          "type": "string"
+        },
+        {
+          "name": "assigneeType",
+          "type": "string"
+        },
+        {
+          "name": "assigneeId",
+          "type": "string"
+        },
+        {
+          "name": "teamContextId",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "priority",
+          "type": "string"
+        },
+        {
+          "name": "triggerType",
+          "type": "string"
+        },
+        {
+          "name": "createdBy",
+          "type": "string"
+        },
+        {
+          "name": "result",
+          "type": "string"
+        },
+        {
+          "name": "executionId",
+          "type": "string"
+        },
+        {
+          "name": "completionMode",
+          "type": "string"
+        },
+        {
+          "name": "runId",
+          "type": "string"
+        },
+        {
+          "name": "revision",
+          "type": "number"
+        },
+        {
+          "name": "dueAt",
+          "type": "date"
+        },
+        {
+          "name": "lastRunAt",
+          "type": "date"
+        },
+        {
+          "name": "completedAt",
+          "type": "date"
+        },
+        {
+          "name": "scheduleRule",
+          "type": "string"
+        },
+        {
+          "name": "nextRunAt",
+          "type": "date"
+        },
+        {
+          "name": "reviewerId",
+          "type": "string"
+        },
+        {
+          "name": "reviewNote",
+          "type": "string"
+        },
+        {
+          "name": "ownerName",
+          "type": "string"
+        },
+        {
+          "name": "runHistory",
+          "type": "string"
+        },
+        {
+          "name": "sourceRef",
+          "type": "string"
+        },
+        {
+          "name": "taskAuthorization",
+          "type": "string"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "key": "Teams",
+      "name": "Teams",
+      "columns": [
+        {
+          "name": "teamId",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "number"
+        },
+        {
+          "name": "mission",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "teamId": "default",
+          "name": "🌐 Team",
+          "version": 1,
+          "mission": "{{CONFIG:Team Mission}}"
+        }
+      ]
+    },
+    {
+      "key": "Prompts",
+      "name": "Prompts",
+      "columns": [
+        {
+          "name": "promptKey",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "content",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "promptKey": "master",
+          "version": "1.0",
+          "content": "{{FILE:prompts/master.md}}"
+        },
+        {
+          "promptKey": "brain.ingestion",
+          "version": "1.0",
+          "content": "{{FILE:prompts/brain-ingestion.md}}"
+        }
+      ]
+    },
+    {
+      "key": "Model Settings",
+      "name": "Agent Model Settings",
+      "columns": [
+        {
+          "name": "defaultModelId",
+          "type": "string"
+        },
+        {
+          "name": "allowedModelIds",
+          "type": "string"
+        },
+        {
+          "name": "modelDescriptions",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "defaultModelId": "{{CONFIG:Default Model}}",
+          "allowedModelIds": "{{CONFIG:Allowed Models}}",
+          "modelDescriptions": "{{CONFIG:Model Descriptions}}"
+        }
+      ]
+    }
+  ]
+}

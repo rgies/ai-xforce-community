@@ -20,4 +20,21 @@ Export only an explicit allowlist of individually reviewed published workflow gr
 
 Each export passes a round-trip check (template plus the source installation's bindings reproduces the source workflow) and a private content check before it is proposed here.
 
-Open dependencies: some core templates reference `Agent Skills`, `Agent Experts`, `Company Brain Knowledge Push` and `Email Send`. These capability workflows are not yet part of the generated core package.
+Some templates are derived instead of exported: `agent-tools`, `agent-skills`, `agent-experts`, `company-brain-knowledge-push` and `webpage-read` are pruned from reference workflows to their neutral core (same placeholders, same checks). `email-send` is a placeholder that reports that e-mail is not configured, and `example-weather-report` shows how a task can run an n8n workflow (tag `XForce Task`).
+
+## Installation
+
+`ops/n8n-install.mjs` installs or updates all templates in an n8n instance through the n8n public API (Node 18+, no dependencies). It is idempotent: identifiers and generated secrets are kept in a state file next to the instance file.
+
+1. Creates the credentials (PostgreSQL, OpenAI, header tokens for portal, agent webhooks and MCP, n8n API).
+2. Creates the data tables from `seed/data-tables.json` and fills empty tables with start rows (team, master prompt, model settings).
+3. Applies `seed/postgres.sql` (pgvector tables, MCP context, team runs, agent log, Smart Files) through a temporary webhook workflow; the installer needs no direct database access.
+4. Creates one workflow per template, renders all placeholders (`install/install.json` holds the neutral configuration), writes, tags and publishes them, and creates a starter agent.
+
+```bash
+node ops/n8n-install.mjs instance.json   # see install/instance.example.json
+```
+
+`ops/workforce-instance.sh` builds a complete installation (PostgreSQL, n8n, portal) with `compose.workforce.yaml`, runs the installer and connects the portal; see [docs/workforce-installation.md](../docs/workforce-installation.md).
+
+The MCP servers for tools, skills, experts and stakeholders require the header from the `MCP Server Auth` credential; their paths are random per installation.

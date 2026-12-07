@@ -154,7 +154,8 @@
     },
     {
       "parameters": {
-        "path": "32902174-e239-4eef-8fc6-f972c8eaa2b8"
+        "path": "{{CONFIG:MCP Path Stakeholder}}",
+        "authentication": "headerAuth"
       },
       "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
       "typeVersion": 2,
@@ -162,7 +163,13 @@
         672,
         1008
       ],
-      "name": "Stakeholder Agents"
+      "name": "Stakeholder Agents",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
     },
     {
       "parameters": {

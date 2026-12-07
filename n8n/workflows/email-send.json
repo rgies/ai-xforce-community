@@ -1,0 +1,97 @@
+{
+  "name": "✉️ Email - Send",
+  "description": "Platzhalter für den internen E-Mail-Versand der KI-Mitarbeiter; meldet, dass der Versand in dieser Installation nicht eingerichtet ist.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "callerWorkflowId",
+              "type": "string"
+            },
+            {
+              "name": "toEmail",
+              "type": "string"
+            },
+            {
+              "name": "subject",
+              "type": "string"
+            },
+            {
+              "name": "html",
+              "type": "string"
+            },
+            {
+              "name": "attachmentIds",
+              "type": "string"
+            },
+            {
+              "name": "fileContext",
+              "type": "string"
+            },
+            {
+              "name": "runtimeMailContext",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "name": "Email Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{json:{ok:false,sent:false,attachments:[],error:'E-Mail-Versand ist in dieser Installation nicht eingerichtet.'}}];"
+      },
+      "name": "Return Not Configured",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ✉️ Email - Send\n\n**Funktion:** Platzhalter für den internen E-Mail-Versand der Agent Runtime. Meldet ohne Versand, dass E-Mail in dieser Installation nicht eingerichtet ist.\n\n**Übergabeparameter:** `callerWorkflowId`, `toEmail`, `subject`, `html`, `attachmentIds`, `fileContext`, `runtimeMailContext`. Rückgabe: `ok=false`, `sent=false`, `error`.\n\n**Konfiguration:** Keine.\n\n**Besonderheiten:** Die Runtime bietet das E-Mail-Tool nur Agenten mit eingerichteter Mail-Identität an. Ein echter Versand ersetzt diesen Workflow.",
+        "height": 420,
+        "width": 520,
+        "color": 7
+      },
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "Email Input": {
+      "main": [
+        [
+          {
+            "node": "Return Not Configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Agent Master Runtime}}"
+  }
+}

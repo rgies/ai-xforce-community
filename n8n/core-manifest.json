@@ -1,13 +1,19 @@
 {
   "generatedFrom": "reference installation, tag xforce-core, published versions",
   "workflows": [
+    "agent-experts",
     "agent-history-search",
     "agent-log-write",
     "agent-master-runtime",
+    "agent-skills",
     "agent-stakeholder",
+    "agent-tools",
     "capability-catalog-get",
     "capability-status",
     "company-brain-ask",
+    "company-brain-knowledge-push",
+    "email-send",
+    "example-weather-report",
     "internal-talk",
     "model-pricing-resolve",
     "personnel-api",
@@ -24,6 +30,7 @@
     "team-member-list",
     "teams-api",
     "teams-write-api",
+    "webpage-read",
     "workforce-capabilities-get"
   ],
   "placeholders": [
@@ -33,6 +40,10 @@
     "CONFIG:Legacy Service Owner",
     "CONFIG:MCP Context Content Tools",
     "CONFIG:MCP Context Tools",
+    "CONFIG:MCP Path Experts",
+    "CONFIG:MCP Path Skills",
+    "CONFIG:MCP Path Stakeholder",
+    "CONFIG:MCP Path Tools",
     "CONFIG:Owner Email Aliases",
     "CONFIG:Owner Person ID",
     "CONFIG:Owner Phone Aliases",
@@ -51,6 +62,7 @@
     "CREDENTIAL:n8n API",
     "CREDENTIAL:n8n API - XForce Management",
     "TABLE:Model Settings",
+    "TABLE:Personnel",
     "TABLE:Personnel - Departures",
     "TABLE:Prompts",
     "TABLE:Tasks",
@@ -69,8 +81,11 @@
     "WORKFLOW:Set Global Context",
     "WORKFLOW:Smart Chat Memory Read",
     "WORKFLOW:Smart Files",
+    "WORKFLOW:Tasks API",
+    "WORKFLOW:Tasks Agent Access",
     "WORKFLOW:Team Member List",
     "WORKFLOW:Teams API",
+    "WORKFLOW:Webpage Read",
     "WORKFLOW:Workforce Capabilities Get"
   ]
 }

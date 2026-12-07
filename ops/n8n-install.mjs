@@ -1,0 +1,305 @@
+#!/usr/bin/env node
+// Installs or updates the AI-XForce core workflows in an n8n instance through the
+// n8n public API. Idempotent: IDs and generated secrets are kept in a state file,
+// so a second run updates the same tables, credentials and workflows.
+//
+// usage: node ops/n8n-install.mjs <instance.json> [--state <state.json>] [--dry-run]
+//
+// instance.json (see n8n/install/instance.example.json):
+//   n8nApiUrl, n8nApiKey, publicN8nUrl, internalN8nUrl, companyName,
+//   companyDescription, teamMission, ownerEmail, openAiApiKey, geminiApiKey?,
+//   postgres {host, port, database, user, password}, starterAgent? {...}
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const flag = (name) => args.includes(name);
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const instancePath = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--state");
+if (!instancePath) {
+  console.error("usage: node ops/n8n-install.mjs <instance.json> [--state <state.json>] [--dry-run]");
+  process.exit(2);
+}
+const dryRun = flag("--dry-run");
+const inst = JSON.parse(readFileSync(instancePath, "utf8"));
+const statePath = opt("--state") || instancePath.replace(/\.json$/, "") + ".state.json";
+const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : {};
+for (const k of ["tables", "credentials", "workflows", "secrets", "config"]) state[k] ??= {};
+
+const manifest = JSON.parse(readFileSync(join(root, "n8n/install/install.json"), "utf8"));
+const seed = JSON.parse(readFileSync(join(root, "n8n/seed/data-tables.json"), "utf8"));
+
+const need = ["n8nApiUrl", "n8nApiKey", "publicN8nUrl", "internalN8nUrl", "companyName", "ownerEmail", "openAiApiKey", "postgres"];
+for (const k of need) if (!inst[k]) fail(`instance.json: ${k} fehlt`);
+
+function fail(msg) { console.error("FEHLER: " + msg); process.exit(1); }
+function log(msg) { console.log(msg); }
+function saveState() {
+  if (dryRun) return;
+  writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n");
+  chmodSync(statePath, 0o600);
+}
+const secret = (key, make) => (state.secrets[key] ??= make());
+const token = () => randomBytes(32).toString("base64url");
+
+// ---------- n8n public API ----------
+const apiBase = inst.n8nApiUrl.replace(/\/$/, "") + "/api/v1";
+async function api(method, path, body, { allow404 = false } = {}) {
+  if (dryRun && method !== "GET") { log(`  [dry-run] ${method} ${path}`); return { id: "dry-" + randomUUID().slice(0, 8) }; }
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(apiBase + path, {
+      method,
+      headers: { "X-N8N-API-KEY": inst.n8nApiKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 404 && allow404) return null;
+    const text = await res.text();
+    if (res.ok) return text ? JSON.parse(text) : {};
+    if (attempt < 3 && (res.status >= 500 || res.status === 429)) { await sleep(1500 * attempt); continue; }
+    throw new Error(`${method} ${path} -> ${res.status}: ${text.slice(0, 600)}`);
+  }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function listAll(path) {
+  const out = [];
+  let cursor;
+  do {
+    const sep = path.includes("?") ? "&" : "?";
+    const page = await api("GET", path + (cursor ? `${sep}cursor=${encodeURIComponent(cursor)}` : ""));
+    out.push(...(page.data ?? []));
+    cursor = page.nextCursor;
+  } while (cursor);
+  return out;
+}
+
+// ---------- configuration values ----------
+function buildConfig() {
+  const c = {
+    "Public n8n URL": inst.publicN8nUrl.replace(/\/$/, ""),
+    "Internal n8n URL": inst.internalN8nUrl.replace(/\/$/, ""),
+    "Company Name": inst.companyName,
+    "Company Description": inst.companyDescription ?? "",
+    "Team Mission": inst.teamMission ?? `Wir unterstützen ${inst.companyName} mit einer zuverlässigen hybriden Zusammenarbeit von Menschen und KI-Mitarbeitern.`,
+    "Owner Email Aliases": inst.ownerEmail.toLowerCase(),
+    "Owner Phone Aliases": "",
+    "Owner Person ID": "owner",
+    "Default Model": inst.defaultModel ?? manifest.models.default,
+    "Allowed Models": JSON.stringify(inst.allowedModels ?? manifest.models.allowed),
+    "Model Descriptions": JSON.stringify(inst.modelDescriptions ?? manifest.models.descriptions),
+    "MCP Path Tools": state.config["MCP Path Tools"] ?? randomUUID(),
+    "MCP Path Skills": state.config["MCP Path Skills"] ?? randomUUID(),
+    "MCP Path Stakeholder": state.config["MCP Path Stakeholder"] ?? randomUUID(),
+    "MCP Path Experts": state.config["MCP Path Experts"] ?? randomUUID(),
+  };
+  Object.assign(c, manifest.config);           // fixed neutral values (may contain placeholders)
+  Object.assign(c, inst.config ?? {});          // explicit per-instance overrides
+  state.config = c;
+  return c;
+}
+
+const PH = /\{\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG|FILE):([^{}]+)\}\}/g;
+function renderString(s, ctx, depth = 0) {
+  return s.replace(PH, (_, kind, name) => {
+    let v;
+    if (kind === "TABLE") v = ctx.tables[name];
+    else if (kind === "WORKFLOW") v = ctx.workflows[name];
+    else if (kind === "CREDENTIAL") v = ctx.credentials[name];
+    else if (kind === "CONFIG") v = ctx.config[name];
+    else if (kind === "FILE") v = readFileSync(join(root, "n8n/seed", name), "utf8");
+    if (v === undefined) throw new Error(`Platzhalter ohne Wert: ${kind}:${name}`);
+    v = String(v);
+    return depth < 3 && PH.test(v) ? (PH.lastIndex = 0, renderString(v, ctx, depth + 1)) : v;
+  });
+}
+function render(v, ctx) {
+  if (typeof v === "string") return renderString(v, ctx);
+  if (Array.isArray(v)) return v.map((x) => render(x, ctx));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, render(x, ctx)]));
+  return v;
+}
+
+// ---------- steps ----------
+async function ensureCredentials(ctx) {
+  log("Credentials");
+  const pg = inst.postgres;
+  const mcpHeader = manifest.mcpHeaderName;
+  const values = {
+    portalToken: secret("portalToken", token),
+    agentToken: secret("agentToken", token),
+    mcpToken: secret("mcpToken", token),
+  };
+  const defs = {
+    "Portal PostgreSQL": { type: "postgres", data: { host: pg.host, port: Number(pg.port ?? 5432), database: pg.database, user: pg.user, password: pg.password, ssl: pg.ssl ?? "disable", allowUnauthorizedCerts: false, sshTunnel: false } },
+    "OpenAI": { type: "openAiApi", data: { apiKey: inst.openAiApiKey, ...(inst.openAiBaseUrl ? { url: inst.openAiBaseUrl } : {}) } },
+    "Google Gemini": { type: "googlePalmApi", data: { host: "https://generativelanguage.googleapis.com", apiKey: inst.geminiApiKey || "not-configured" } },
+    "Portal Header Auth": { type: "httpHeaderAuth", data: { name: "X-Internal-Token", value: values.portalToken } },
+    "Internal Agent Webhook Auth": { type: "httpHeaderAuth", data: { name: "X-Internal-Token", value: values.agentToken } },
+    "MCP Server Auth": { type: "httpHeaderAuth", data: { name: mcpHeader, value: values.mcpToken } },
+    "Internal MCP Auth": { type: "httpMultipleHeadersAuth", data: { headers: { values: [{ name: mcpHeader, value: values.mcpToken }, ...manifest.mcpContextHeaders] } } },
+    "n8n API": { type: "n8nApi", data: { apiKey: inst.n8nApiKey, baseUrl: ctx.config["Internal n8n URL"] + "/api/v1" } },
+    "n8n API - XForce Management": { type: "n8nApi", data: { apiKey: inst.n8nApiKey, baseUrl: ctx.config["Internal n8n URL"] + "/api/v1" } },
+  };
+  for (const [key, def] of Object.entries(defs)) {
+    if (state.credentials[key]) { ctx.credentials[key] = state.credentials[key]; continue; }
+    const name = `AI-XForce ${key}`;
+    const res = await api("POST", "/credentials", { name, type: def.type, data: def.data });
+    state.credentials[key] = ctx.credentials[key] = res.id;
+    log(`  + ${name} (${res.id})`);
+    saveState();
+  }
+}
+
+async function ensureTables(ctx) {
+  log("Datentabellen");
+  const existing = dryRun ? [] : await listAll("/data-tables?limit=250");
+  for (const t of seed.tables) {
+    let id = state.tables[t.key];
+    const found = existing.find((x) => x.id === id) ?? existing.find((x) => x.name === t.name);
+    if (found) id = found.id;
+    else {
+      id = (await api("POST", "/data-tables", { name: t.name, columns: t.columns })).id;
+      log(`  + ${t.name} (${id})`);
+    }
+    state.tables[t.key] = ctx.tables[t.key] = id;
+    saveState();
+  }
+  // seed rows only into empty tables
+  for (const t of seed.tables) {
+    if (!t.rows.length) continue;
+    const id = ctx.tables[t.key];
+    const rows = dryRun ? { data: [] } : await api("GET", `/data-tables/${id}/rows?limit=1`);
+    if ((rows.data ?? []).length) continue;
+    await api("POST", `/data-tables/${id}/rows`, { data: render(t.rows, ctx), returnType: "count" });
+    log(`  ~ ${t.name}: ${t.rows.length} Startzeile(n)`);
+  }
+}
+
+function loadTemplates() {
+  return manifest.workflows.map((w) => ({ ...w, tpl: JSON.parse(readFileSync(join(root, "n8n/workflows", w.slug + ".json"), "utf8")) }));
+}
+
+async function ensureWorkflowIds(ctx, templates) {
+  log("Workflows anlegen");
+  const existing = dryRun ? [] : await listAll("/workflows?limit=250");
+  for (const w of templates) {
+    let id = state.workflows[w.key];
+    if (!existing.some((x) => x.id === id)) {
+      const byName = existing.filter((x) => x.name === w.tpl.name && !x.isArchived);
+      if (byName.length === 1 && !id) id = byName[0].id;
+      else {
+        id = (await api("POST", "/workflows", { name: w.tpl.name, nodes: [], connections: {}, settings: { executionOrder: "v1" } })).id;
+        log(`  + ${w.tpl.name} (${id})`);
+      }
+    }
+    state.workflows[w.key] = ctx.workflows[w.key] = id;
+    saveState();
+  }
+}
+
+async function putWorkflows(ctx, templates) {
+  log("Workflows schreiben");
+  for (const w of templates) {
+    const wf = render(w.tpl, ctx);
+    const nodes = wf.nodes.map((n) => ({ id: randomUUID(), ...n, ...(needsWebhookId(n) ? { webhookId: randomUUID() } : {}) }));
+    const body = { name: wf.name, nodes, connections: wf.connections, settings: cleanSettings(wf.settings) };
+    await api("PUT", `/workflows/${ctx.workflows[w.key]}`, body);
+    log(`  = ${wf.name}`);
+  }
+}
+const needsWebhookId = (n) => /webhook|mcpTrigger|formTrigger|chatTrigger/i.test(n.type);
+const SETTINGS = ["saveExecutionProgress", "saveManualExecutions", "saveDataErrorExecution", "saveDataSuccessExecution", "executionTimeout", "errorWorkflow", "timezone", "executionOrder", "callerPolicy", "callerIds", "timeSavedPerExecution", "availableInMCP"];
+const cleanSettings = (s = {}) => Object.fromEntries(Object.entries(s).filter(([k]) => SETTINGS.includes(k)));
+
+async function ensureTags(ctx, templates) {
+  const wanted = [...new Set(templates.flatMap((w) => w.tags ?? []))];
+  if (!wanted.length) return;
+  log("Tags");
+  const existing = dryRun ? [] : await listAll("/tags?limit=250");
+  const ids = {};
+  for (const name of wanted) ids[name] = existing.find((t) => t.name === name)?.id ?? (await api("POST", "/tags", { name })).id;
+  for (const w of templates.filter((x) => x.tags?.length)) {
+    await api("PUT", `/workflows/${ctx.workflows[w.key]}/tags`, w.tags.map((name) => ({ id: ids[name] })));
+    log(`  # ${w.tpl.name}: ${w.tags.join(", ")}`);
+  }
+}
+
+async function activateWorkflows(ctx, templates) {
+  log("Workflows veröffentlichen");
+  let pending = templates.filter((w) => w.activate !== false);
+  for (let round = 1; pending.length && round <= 4; round++) {
+    const failed = [];
+    for (const w of pending) {
+      try { await api("POST", `/workflows/${ctx.workflows[w.key]}/activate`); log(`  ✓ ${w.tpl.name}`); }
+      catch (e) { failed.push(w); if (round === 4) log(`  ✗ ${w.tpl.name}: ${e.message}`); }
+    }
+    pending = failed;
+    if (pending.length) await sleep(1500);
+  }
+  if (pending.length) fail(`${pending.length} Workflow(s) konnten nicht veröffentlicht werden.`);
+}
+
+async function runSchema(ctx) {
+  log("PostgreSQL-Schema");
+  // A temporary webhook workflow runs the schema SQL with the PostgreSQL credential,
+  // so the installer needs no direct database access.
+  const path = "xforce-setup-" + randomUUID();
+  const sql = readFileSync(join(root, "n8n/seed/postgres.sql"), "utf8");
+  const wf = {
+    name: "AI-XForce Setup - Schema (temporär)",
+    nodes: [
+      { id: randomUUID(), name: "Setup", type: "n8n-nodes-base.webhook", typeVersion: 2.1, position: [0, 0], webhookId: randomUUID(), parameters: { httpMethod: "POST", path, responseMode: "lastNode", options: {} } },
+      { id: randomUUID(), name: "Schema", type: "n8n-nodes-base.postgres", typeVersion: 2.6, position: [240, 0], parameters: { operation: "executeQuery", query: sql, options: {} }, credentials: { postgres: { id: ctx.credentials["Portal PostgreSQL"], name: "AI-XForce Portal PostgreSQL" } } },
+    ],
+    connections: { Setup: { main: [[{ node: "Schema", type: "main", index: 0 }]] } },
+    settings: { executionOrder: "v1" },
+  };
+  if (dryRun) { log("  [dry-run] Schema-Workflow"); return; }
+  const id = (await api("POST", "/workflows", wf)).id;
+  try {
+    await api("POST", `/workflows/${id}/activate`);
+    await sleep(1000);
+    const res = await fetch(`${inst.n8nApiUrl.replace(/\/$/, "")}/webhook/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!res.ok) throw new Error(`Schema-Webhook ${res.status}: ${(await res.text()).slice(0, 400)}`);
+    log("  ✓ Schema angewendet");
+  } finally {
+    await api("POST", `/workflows/${id}/deactivate`).catch(() => {});
+    await api("DELETE", `/workflows/${id}`).catch(() => {});
+  }
+}
+
+async function ensureStarterAgent(ctx) {
+  const a = inst.starterAgent === false ? null : (inst.starterAgent ?? manifest.starterAgent);
+  if (!a || state.starterAgent || dryRun) return;
+  const res = await fetch(`${inst.n8nApiUrl.replace(/\/$/, "")}/webhook/ai-xforce/personnel-create`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Internal-Token": state.secrets.portalToken },
+    body: JSON.stringify(a),
+  });
+  const text = await res.text();
+  if (res.ok || /bereits vorhanden/.test(text)) { state.starterAgent = a.name; saveState(); log(`Startagent: ${a.name}`); }
+  else log(`Hinweis: Startagent nicht angelegt (${res.status}): ${text.slice(0, 300)}`);
+}
+
+async function main() {
+  const ctx = { tables: {}, workflows: {}, credentials: {}, config: buildConfig() };
+  saveState();
+  const templates = loadTemplates();
+  if (!dryRun) await api("GET", "/workflows?limit=1");   // API key check
+  await ensureCredentials(ctx);
+  await ensureTables(ctx);
+  await runSchema(ctx);
+  await ensureWorkflowIds(ctx, templates);
+  await putWorkflows(ctx, templates);
+  await ensureTags(ctx, templates);
+  await activateWorkflows(ctx, templates);
+  await ensureStarterAgent(ctx);
+  log("\nFertig. Portal-Verbindung (Einstellungen > Workforce):");
+  log(`  Webhook-Adresse: ${ctx.config["Internal n8n URL"]}/webhook/ai-xforce/directory`);
+  log(`  Header-Token:    in ${statePath} unter secrets.portalToken`);
+  if (inst.openAiApiKey === "not-configured") log("  Hinweis: OpenAI-Key fehlt. In n8n das Credential \"AI-XForce OpenAI\" mit dem eigenen Key ergänzen.");
+}
+
+main().catch((e) => fail(e.message));

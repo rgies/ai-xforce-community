@@ -1,0 +1,318 @@
+{
+  "name": "⚙️ Agent Tools",
+  "description": "Stellt die gemeinsamen MCP-Werkzeuge der KI-Mitarbeiter bereit; welche ein Agent nutzen darf, legt seine Personalakte fest.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "description": "Liest den Inhalt einer bekannten Webseite.\n\nLädt Text einer bekannten Webseite per vollständiger HTTPS-URL. Keine Websuche.",
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Webpage Read}}",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Webpage Read}}",
+          "cachedResultName": "Read Webpage (Sub-Workflow)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "url": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('url', `Vollständige URL inklusive https://`, 'string') }}"
+          },
+          "matchingColumns": [
+            "url"
+          ],
+          "schema": [
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15152,
+        9952
+      ],
+      "name": "Webpage Read"
+    },
+    {
+      "name": "Agent Tools",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        14032,
+        9504
+      ],
+      "parameters": {
+        "path": "{{CONFIG:MCP Path Tools}}",
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
+    },
+    {
+      "name": "Task_Create",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15984,
+        9952
+      ],
+      "parameters": {
+        "description": "Erstellt und plant Aufgaben für KI-Mitarbeiter oder Teams im Auftrag des verifizierten Benutzers.\n\nMit payload {\"assignments\":true} zuerst bei Bedarf das aktuelle Verzeichnis der Agenten und Teams abrufen (stabile IDs). Legt im Auftrag des verifizierten Portal-Benutzers eine Aufgabe an. Nur bei konkretem Auftrag zur Planung/Delegation. JSON-Parameter payload: {\"task\":{\"title\":\"...\",\"description\":\"...\",\"expectedOutcome\":\"...\",\"tags\":[],\"assigneeType\":\"agent|team\",\"assigneeId\":\"stabile Workflow- oder Team-ID\",\"teamContextId\":\"\" ,\"priority\":\"normal\",\"dueAt\":null,\"triggerType\":\"manual|once|recurring\",\"schedule\":null,\"completionMode\":\"review\",\"reviewerId\":\"\"}}. Für Zeitsteuerung schedule={firstAt:ISO-8601,frequency:once|daily|weekly|monthly|monthlyWeekday,timeZone:IANA,paused:boolean,optional interval und weekdays}. Kein unmittelbarer Start; Zeitsteuerung nur auf ausdrücklichen Auftrag aktivieren. Verwende bestätigte IDs; nicht raten. Persönliche Abnahme als Standard.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Tasks Agent Access}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tool": "Task_Create",
+            "payload": "={{ $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? 'none' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tool",
+              "displayName": "tool",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mcpContextHeader",
+              "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Task_Search",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15984,
+        10096
+      ],
+      "parameters": {
+        "description": "Sucht Aufgaben des Auftraggebers und zeigt deren Details und Bearbeitungsstatus.\n\nMit payload {\"assignments\":true} bei Bedarf das aktuelle kontextgebundene Agenten-/Teamverzeichnis abrufen. Sucht ausschließlich Aufgaben des verifizierten Auftraggebers, im benannten Team ausschließlich dieses Teams. payload als JSON: {\"query\":\"optional Titel/Text/Tags\",\"cursor\":123} (cursor nur aus vorherigem Treffer) oder {\"id\":123} für vollständige Aufgabendetails und Revision. Ohne Filter {}. Keine fremden persönlichen Aufgaben. Bei leerer Trefferseite mit nextCursor gezielt weiterblättern.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Tasks Agent Access}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tool": "Task_Search",
+            "payload": "={{ $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? 'none' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tool",
+              "displayName": "tool",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mcpContextHeader",
+              "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Task_Update",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15984,
+        10240
+      ],
+      "parameters": {
+        "description": "Ändert oder archiviert eine Aufgabe des verifizierten Auftraggebers.\n\nVorher mit Task_Search per ID den aktuellen vollständigen task-Datensatz und revision laden. payload als JSON {\"id\":123,\"revision\":1,\"operation\":\"edit\",\"task\":<vollständiger bearbeiteter task-Datensatz>} oder {\"id\":123,\"revision\":1,\"operation\":\"archive\"}. Pausieren durch schedule.paused=true. Nur konkret gewünschte Felder ändern, restliche Werte unverändert übernehmen. Keine Starts, keine Freigaben, keine automatische Wiederholung bei Konflikt oder unklarem Ausgang.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Tasks Agent Access}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tool": "Task_Update",
+            "payload": "={{ $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? 'none' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tool",
+              "displayName": "tool",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mcpContextHeader",
+              "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Task_Create, Task_Search und Task_Update laufen über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers. Weitere Werkzeuge werden als Sub-Workflow angebunden und per Personalakte freigegeben.",
+        "height": 520,
+        "width": 560,
+        "color": 7
+      },
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        13392,
+        9504
+      ]
+    }
+  ],
+  "connections": {
+    "Webpage Read": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task_Create": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task_Search": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task_Update": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}

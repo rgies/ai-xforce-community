@@ -1,0 +1,119 @@
+-- AI-XForce core schema for the n8n PostgreSQL database. Safe to run repeatedly.
+-- Requires the pgvector extension (image pgvector/pgvector).
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- Company Brain (shared knowledge) and agent memory; used by the n8n PGVector nodes.
+CREATE TABLE IF NOT EXISTS public.wiki_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  text text, metadata jsonb, embedding vector(1536));
+CREATE TABLE IF NOT EXISTS public.agent_memory_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  text text, metadata jsonb, embedding vector(1536));
+
+-- Short-lived context tokens that bind MCP tool calls to the verified user and agent.
+CREATE TABLE IF NOT EXISTS public.ai_xforce_mcp_context (
+  token_hash text PRIMARY KEY CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  context jsonb NOT NULL CHECK (jsonb_typeof(context)='object'),
+  expires_at timestamptz NOT NULL);
+
+-- Team plans and runs (portal team chat).
+CREATE TABLE IF NOT EXISTS public.ai_xforce_team_runs (
+  plan_id text PRIMARY KEY, owner text NOT NULL, conversation text NOT NULL,
+  revision integer NOT NULL CHECK (revision>0), request_id text NOT NULL,
+  goal text NOT NULL, plan jsonb,
+  status text NOT NULL CHECK (status IN ('planning','draft','approved','running','completed','failed','blocked','uncertain')),
+  worker_id text, current_step integer NOT NULL DEFAULT 0, results jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (owner, conversation));
+ALTER TABLE public.ai_xforce_team_runs ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'global';
+ALTER TABLE public.ai_xforce_team_runs ADD COLUMN IF NOT EXISTS chat_attachments jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+-- Agent conversation log (also migrated by "Agent Log - Write"); read before the first write.
+-- ============================================================
+-- AGENT LOG TABLE - NON-DESTRUCTIVE SETUP / MIGRATION
+-- ============================================================
+-- Safe to run repeatedly. Existing agent_logs data is preserved.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS agent_logs (
+    id SERIAL PRIMARY KEY,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    agent_name VARCHAR(100) NOT NULL,
+    prompt_version TEXT NOT NULL,
+    source_channel VARCHAR(50) NOT NULL,
+    session_id VARCHAR(100) NOT NULL,
+    workflow_execution_id VARCHAR(100),
+    workflow_id VARCHAR(100),
+    user_input TEXT,
+    agent_output TEXT,
+    processed_for_wiki BOOLEAN DEFAULT FALSE,
+    processed_for_reflection BOOLEAN DEFAULT FALSE
+);
+
+ALTER TABLE agent_logs
+    ALTER COLUMN prompt_version TYPE TEXT;
+
+-- Unterstützt Personalakten-Namen bis 100 Zeichen in der gemeinsamen Runtime.
+ALTER TABLE agent_logs ALTER COLUMN agent_name TYPE VARCHAR(100);
+
+ALTER TABLE agent_logs
+    ADD COLUMN IF NOT EXISTS workflow_execution_id VARCHAR(100);
+
+ALTER TABLE agent_logs
+    ADD COLUMN IF NOT EXISTS workflow_id VARCHAR(100);
+
+CREATE INDEX IF NOT EXISTS idx_agent_logs_workflow_execution_id
+    ON agent_logs (workflow_execution_id);
+
+CREATE INDEX IF NOT EXISTS idx_agent_logs_workflow_id_timestamp
+    ON agent_logs (workflow_id, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_agent_logs_agent_timestamp
+    ON agent_logs (agent_name, timestamp DESC);
+
+ALTER TABLE agent_logs ADD COLUMN IF NOT EXISTS person_id VARCHAR(100);
+
+ALTER TABLE agent_logs ADD COLUMN IF NOT EXISTS team_id TEXT NOT NULL DEFAULT 'global';
+CREATE INDEX IF NOT EXISTS idx_agent_logs_team_agent_timestamp ON agent_logs (team_id, agent_name, timestamp DESC);
+
+-- agent_chat_memory is created by the Postgres Chat Memory node.
+
+
+-- Smart Files (also created by "Smart Files"); read by Internal Talk and Set Global Context.
+CREATE TABLE IF NOT EXISTS public.ai_xforce_file_registry (
+ asset_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ owner_id text NOT NULL, scope_id text NOT NULL, request_id uuid NOT NULL,
+ file_name text NOT NULL, mime_type text NOT NULL,
+ size_bytes bigint NOT NULL CHECK(size_bytes > 0),
+ status text NOT NULL CHECK(status IN ('pending','ready','expired')),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ last_access_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL,
+ external_ref jsonb,
+ UNIQUE(owner_id,scope_id,request_id)
+);
+CREATE INDEX IF NOT EXISTS ai_xforce_files_scope_idx ON public.ai_xforce_file_registry(owner_id,scope_id,expires_at);
+CREATE TABLE IF NOT EXISTS public.ai_xforce_file_quota_lock (id int PRIMARY KEY CHECK(id=1));
+ALTER TABLE public.ai_xforce_file_registry ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+CREATE TABLE IF NOT EXISTS public.ai_xforce_file_leases (
+ asset_id uuid NOT NULL REFERENCES public.ai_xforce_file_registry(asset_id) ON DELETE CASCADE,
+ lease_id uuid NOT NULL, expires_at timestamptz NOT NULL,
+ PRIMARY KEY(asset_id,lease_id)
+);
+CREATE INDEX IF NOT EXISTS ai_xforce_files_cleanup_idx ON public.ai_xforce_file_registry(expires_at) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS public.ai_xforce_file_cache (
+ asset_id uuid PRIMARY KEY REFERENCES public.ai_xforce_file_registry(asset_id) ON DELETE CASCADE,
+ data bytea NOT NULL CHECK(octet_length(data)>0)
+);
+CREATE TABLE IF NOT EXISTS public.ai_xforce_file_email_links (
+ message_id text NOT NULL CHECK(length(message_id) BETWEEN 3 AND 998),
+ agent_workflow_id text NOT NULL,
+ recipient text NOT NULL,
+ owner_id text NOT NULL,
+ scope_id text NOT NULL,
+ asset_ids uuid[] NOT NULL CHECK(cardinality(asset_ids) BETWEEN 1 AND 3),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL,
+ PRIMARY KEY(message_id,agent_workflow_id,recipient)
+);
+CREATE INDEX IF NOT EXISTS ai_xforce_file_email_links_expiry ON public.ai_xforce_file_email_links(expires_at);

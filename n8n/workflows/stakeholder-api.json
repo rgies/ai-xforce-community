@@ -943,7 +943,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "id",
-          "value": "YKo28keASDiqhCeO"
+          "value": "{{TABLE:Personnel}}"
         },
         "returnAll": true
       },
@@ -987,9 +987,17 @@
               "responseFormat": "text"
             }
           }
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
     },
     {
       "name": "Check MCP Session",
@@ -1078,9 +1086,17 @@
               "responseFormat": "text"
             }
           }
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
     },
     {
       "name": "Close Persona MCP",
@@ -1120,9 +1136,17 @@
               "responseFormat": "text"
             }
           }
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:MCP Server Auth}}",
+          "name": "AI-XForce MCP Server Auth"
+        }
+      }
     },
     {
       "name": "Generate Persona",
