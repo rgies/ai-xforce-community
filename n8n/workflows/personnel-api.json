@@ -1,0 +1,1866 @@
+{
+  "name": "🔌 AI-XForce - Personnel API",
+  "description": "Liest und veröffentlicht strukturierte Personalakten über eine geschützte Schnittstelle mit Versionsprüfung und Rücklesebestätigung.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Personnel API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/personnel",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO",
+          "cachedResultName": "Personnel v2"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Format Personnel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function normalizeDescriptions(value,ids,strict=true){\n if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>100)throw Error('Ungültige Modellbeschreibungen.');\n for(const [id,d] of Object.entries(value)){if(!/^[A-Za-z0-9._-]{1,128}$/.test(id)||typeof d!=='string'||d.length>400||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(d)||strict&&!ids.includes(id))throw Error('Ungültige Modellbeschreibung.');}\n return Object.fromEntries(ids.filter(id=>Object.hasOwn(value,id)&&value[id]!=='').map(id=>[id,value[id]]));\n}\nfunction readDescriptions(row,ids){return normalizeDescriptions(row.modelDescriptions==null||row.modelDescriptions===''?{}:JSON.parse(row.modelDescriptions),ids,false);}\nfunction modelSettingsResponse(current,descriptions,usedModelIds,v2){return v2?{version:2,...current,modelDescriptions:descriptions,usedModelIds,supportedProviders:['openai','google']}:{version:1,provider:'openai',...current,usedModelIds};}\nfunction modelSettings(items,settings){\n const r=settings.filter(x=>x.id!==undefined);if(r.length!==1||!Number.isSafeInteger(r[0].id))throw Error('Modellkatalog nicht eindeutig.');\n const valid=x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===2&&typeof x.defaultModelId==='string'&&Array.isArray(x.allowedModelIds)&&x.allowedModelIds.length>0&&x.allowedModelIds.length<=100&&new Set(x.allowedModelIds).size===x.allowedModelIds.length&&x.allowedModelIds.every(y=>typeof y==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(y))&&x.allowedModelIds.includes(x.defaultModelId);\n const current={defaultModelId:r[0].defaultModelId,allowedModelIds:JSON.parse(r[0].allowedModelIds)};if(!valid(current))throw Error('Modellkatalog ungültig.');\n const usedModelIds=[...new Set(items.filter(x=>x.id!==undefined&&['{{WORKFLOW:Agent Master Runtime}}','runtime-'+x.memberId].includes(x.workflowId)&&x.modelId!=null&&x.modelId!=='').map(x=>x.modelId))].sort();\n if(usedModelIds.some(x=>typeof x!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(x)))throw Error('Modellzuordnung ungültig.');\n return {row:r[0],current,usedModelIds,valid};\n}\n// Normalisierte Personnel-Zeile; Legacy-Prompts werden nicht gelesen.\nfunction decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\n// Der bestehende Portal-Vertrag bleibt kompatibel; die leeren Legacy-Felder werden nicht gespeichert.\nfunction modelConfiguration(r){if(![\"{{WORKFLOW:Agent Master Runtime}}\",\"runtime-\"+r.memberId].includes(r.workflowId))return {};const n=$('Read Model Settings GET').isExecuted?'Read Model Settings GET':'Read Model Settings POST';const settings=$(n).all().map(i=>i.json);if(settings.length!==1)throw Error('Modellkatalog nicht eindeutig.');const {defaultModelId,allowedModelIds:raw}=settings[0],allowedModelIds=JSON.parse(raw);if(!Array.isArray(allowedModelIds)||!allowedModelIds.length||allowedModelIds.length>100||new Set(allowedModelIds).size!==allowedModelIds.length||!allowedModelIds.every(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x))||!allowedModelIds.includes(defaultModelId))throw Error('Modellkatalog ungültig.');const selectedModelId=r.modelId==null||r.modelId===''?null:r.modelId;if(selectedModelId!==null&&(typeof selectedModelId!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(selectedModelId)))throw Error('Ungültige Modell-ID.');return {modelConfiguration:{provider:'openai',selectedModelId,defaultModelId,allowedModelIds},modelDescriptions:readDescriptions(settings[0],allowedModelIds)};}\nfunction wirePersonnel(r){const p=decodePersonnel(r),s=r.emailSignature??'';if(typeof s!=='string'||s.length>2000||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(s))throw Error('Ungültige E-Mail-Signatur.');return {...p,...modelConfiguration(r),capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:\"\",masterVersion:\"\",sourceVersion:\"\",...(p.profile.employeeType==='AI'?{mailConfiguration:{addressEditable:[\"{{WORKFLOW:Agent Master Runtime}}\",'runtime-'+r.memberId].includes(r.workflowId),signature:s}}:{})};}\nfunction expectedColumns(r){return Object.fromEntries([\"name\",\"workflowId\",\"email\",\"emailAliases\",\"emailSignature\",\"modelId\",\"profile\",\"responsibility\",\"behavior\",\"belbin\",\"teamIds\",\"tools\",\"skills\",\"stakeholders\",\"experts\",\"version\"].map(k=>[k,r[k]]));}\nconst items=$input.all().map(i=>i.json).filter(r=>r.id!==undefined); const out=(status,body)=>[{json:{status,body}}]; if(['model-settings','model-settings-v2'].includes($('Personnel API').first().json.query?.view)){try{const {row,current,usedModelIds}=modelSettings(items,$('Read Model Settings GET').all().map(i=>i.json));return out(200,modelSettingsResponse(current,readDescriptions(row,current.allowedModelIds),usedModelIds,$('Personnel API').first().json.query.view==='model-settings-v2'));}catch{return out(409,{version:1,error:'Modellkatalog nicht eindeutig verfügbar.'});}} if(items.length>200)return out(409,{error:'Too many personnel records'}); try {const rows=items.map(r=>{const p=wirePersonnel(r); if(!p||p.memberId!==r.memberId||p.version!==r.version)throw Error('Invalid record'); // Leeres Legacy-Feld nur für bereits installierte ältere Portal-Versionen; keine Speicherung.\nreturn {memberId:r.memberId,profile:JSON.stringify({...p,specialTools:typeof p.specialTools==='string'?p.specialTools:'',signature:p.mailConfiguration?.signature??''})};}); if(new Set(rows.map(r=>r.memberId)).size!==rows.length)throw Error('Duplicate member');\nconst query=$('Personnel API').first().json.query??{};\nif(query.view!==undefined){\n if(!['prompt','capabilities','model'].includes(query.view)||typeof query.memberId!=='string'||!/^\\d{1,9}$/.test(query.memberId))return out(400,{error:'Ungültige Detailabfrage.'});\n const hits=rows.filter(r=>r.memberId===Number(query.memberId));if(hits.length!==1)return out(409,{error:'Personalakte nicht eindeutig.'});\n const p=JSON.parse(hits[0].profile);if(!p.workflowId||!/^[A-Za-z0-9_-]{3,80}$/.test(p.workflowId))return out(409,{error:'Kein ausführbarer Agent.'});\n return [{json:{view:query.view,memberId:p.memberId,agentName:p.profile.name,workflowId:p.workflowId,expectedVersion:p.version,capabilityPolicy:p.capabilityPolicy}}];\n}\n const dismissibleMemberIds=items.filter(r=>{const p=decodePersonnel(r);return p.profile.employeeType==='AI'&&['runtime-'+r.memberId,'{{WORKFLOW:Agent Master Runtime}}'].includes(r.workflowId)&&items.filter(x=>x.workflowId===r.workflowId).length===1&&r.email===''&&JSON.parse(r.emailAliases??'[]').length===0&&p.teamIds.length===0&&Object.values(p.capabilityPolicy.groups).every(a=>a.length===0);}).map(r=>r.memberId);\n return out(200,{version:1,rows,writeEnabled:true,runtimeComposition:'structured',createEnabled:true,dismissEnabled:true,dismissibleMemberIds});}catch{return out(409,{error:'Invalid personnel records'});}"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 2794144c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -96
+      ],
+      "parameters": {
+        "content": "## Personalakten – Lesen und Veröffentlichen\nGeschützte GET/POST-Fassade. GET liefert Personalakten ohne Sicherungsspalte; Detailabfragen lesen den operativen globalen Prompt oder die bestätigte aktive Workflow-Fähigkeitenkonfiguration. POST validiert freigegebene Profilfelder, Verantwortung, Verhalten und Belbin; Version und vollständiger Ausgangsdatensatz müssen passen. Identität, Routing, Teams, Fähigkeiten und historische Sicherungen bleiben unverändert. Veröffentlichung mit Rücklesebestätigung; validate schreibt nichts.\n\nBei bestätigter dynamischer MCP-Konfiguration werden die expliziten Freigaben aus capabilityPolicy angezeigt. Statische leere Selected-Listen gelten entsprechend der n8n-Laufzeit als All. Schreiben bleibt vorläufig gesperrt.\n\nFähigkeitenverwaltung: `publishCapabilities`/`validateCapabilities` prüfen die exakte Personalakten- und aktive Workflow-Version, den tatsächlichen Katalog und die erwarteten Freigaben. Die vorhandene CAS-Schreibstrecke ändert ausschließlich capabilityPolicy und Version; keine technische Workflow-Schreib-API. Lesekompatibilität mit älteren Portalen: editable bleibt false, policyEditable signalisiert die neue fachliche Schreibfunktion.\n\nNormalisierte Personnel-Spalten sind fachlich führend. CAS prüft die tatsächlichen Rohspalten einschließlich Routing und Version; Rücklesen bestätigt den fachlichen Datensatz. Legacy-Felder existieren nur als leere Kompatibilitätsprojektion im API-Vertrag.\n**Aufgabenwerkzeuge:** Drei lokal gebundene Fähigkeiten (`Task_Create`, `Task_Search`, `Task_Update`) werden nur bei bestätigter aktiver Integration im Agenten zur Freigabe angeboten. Remote-MCP-Auswahl filtert diese IDs aus; kein öffentliches Aufgaben-MCP.\n\n**Fähigkeitenfreigaben:** `publishCapabilities` beansprucht die gemeinsame Verzeichnissperre vor der Katalogprüfung und gibt sie nach bestätigter Antwort frei. Damit kann eine Stakeholder-Entfernung nicht mit einer gleichzeitigen Freigabe über diese API kollidieren. Lesende und sonstige Profiloperationen bleiben unverändert.\n\n**Aufgaben über MCP:** Die verifizierte zentrale Tools-Anbindung kann Aufgabenfähigkeiten aus der Personalakte freischalten. Die lokale Erkennung bleibt nur zur Übergangskompatibilität erhalten. Beschreibungen stammen nach Migration direkt aus dem MCP-Katalog.\n\n**E-Mail-Konfiguration:** Optionales Feld emailSignature (Klartext, max. 2.000 Zeichen) in Personnel v2. GET mailConfiguration enthält Schreibbarkeit der Adresse und Signatur; POST publish/validate akzeptiert zusätzlich mail:{email,signature}. Nur Runtime-Adressen sind bearbeitbar, Bestandsadressen bleiben wegen operativer IMAP-/SMTP-Zuordnung geschützt. Änderungen der Mailadresse verwenden die vorhandene Verzeichnissperre und CAS. Keine Secrets oder Zugangsdaten im Personalaktenvertrag.\n\n**Modellwahl:** Nur Universal Agents erhalten modelConfiguration mit zentralem Standard, freigegebenen IDs und optionaler individueller Auswahl. publish/validate akzeptiert optional modelId (null = Standard); CAS prüft die Rohspalte. Custom Agents bleiben unverändert.\n**Custom Agents:** GET view=model liest ausschließlich den bestätigten aktiven Workflow und projiziert das eindeutig verbundene primäre Modell. Dynamische oder mehrdeutige Konfigurationen werden gekennzeichnet, keine Auswertung beliebiger Expressions.\n\n**Zentrale Modellpflege:** GET `view=model-settings` liefert Standard, Freigabeliste und belegte Modell-IDs. POST `publishModelSettings` mit `expected` und `changes` prüft die Liste und alle Zuordnungen; eine belegte ID darf nicht entfernt werden. Modellzuordnungen und Katalogpflege teilen die vorhandene Verzeichnissperre; die Katalogspalten werden per CAS geändert. Direkte n8n-Tabellenpflege bleibt möglich.\n\n**Modellbeschreibungen und Anbieter:** GET `view=model-settings-v2` / POST `publishModelSettingsV2` erweitern den Katalog um `modelDescriptions` (optionale Texte bis 400 Zeichen je Modell), die tatsächlich angeschlossenen Anbieter OpenAI/Google und weiterhin die bestehenden Zuordnungen. Gemini-IDs beginnen mit `gemini-`; Modell-IDs bleiben eindeutig. Die Beschreibung ist reine UI-Metadaten; die vorhandene CAS- und Sperrenstrecke schützt alle drei Spalten. Die ältere v1-Katalogschnittstelle bleibt lesbar, erhält vorhandene Beschreibungen bei Änderungen und kann keine neuen Gemini-IDs hinzufügen.",
+        "color": 4,
+        "width": 832,
+        "height": 224
+      }
+    },
+    {
+      "name": "Publish Personnel API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/personnel",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Read Personnel For Change",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO",
+          "cachedResultName": "Personnel v2"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Plan Personnel Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function normalizeDescriptions(value,ids,strict=true){\n if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>100)throw Error('Ungültige Modellbeschreibungen.');\n for(const [id,d] of Object.entries(value)){if(!/^[A-Za-z0-9._-]{1,128}$/.test(id)||typeof d!=='string'||d.length>400||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(d)||strict&&!ids.includes(id))throw Error('Ungültige Modellbeschreibung.');}\n return Object.fromEntries(ids.filter(id=>Object.hasOwn(value,id)&&value[id]!=='').map(id=>[id,value[id]]));\n}\nfunction readDescriptions(row,ids){return normalizeDescriptions(row.modelDescriptions==null||row.modelDescriptions===''?{}:JSON.parse(row.modelDescriptions),ids,false);}\nfunction modelSettingsResponse(current,descriptions,usedModelIds,v2){return v2?{version:2,...current,modelDescriptions:descriptions,usedModelIds,supportedProviders:['openai','google']}:{version:1,provider:'openai',...current,usedModelIds};}\nfunction modelSettings(items,settings){\n const r=settings.filter(x=>x.id!==undefined);if(r.length!==1||!Number.isSafeInteger(r[0].id))throw Error('Modellkatalog nicht eindeutig.');\n const valid=x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===2&&typeof x.defaultModelId==='string'&&Array.isArray(x.allowedModelIds)&&x.allowedModelIds.length>0&&x.allowedModelIds.length<=100&&new Set(x.allowedModelIds).size===x.allowedModelIds.length&&x.allowedModelIds.every(y=>typeof y==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(y))&&x.allowedModelIds.includes(x.defaultModelId);\n const current={defaultModelId:r[0].defaultModelId,allowedModelIds:JSON.parse(r[0].allowedModelIds)};if(!valid(current))throw Error('Modellkatalog ungültig.');\n const usedModelIds=[...new Set(items.filter(x=>x.id!==undefined&&['{{WORKFLOW:Agent Master Runtime}}','runtime-'+x.memberId].includes(x.workflowId)&&x.modelId!=null&&x.modelId!=='').map(x=>x.modelId))].sort();\n if(usedModelIds.some(x=>typeof x!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(x)))throw Error('Modellzuordnung ungültig.');\n return {row:r[0],current,usedModelIds,valid};\n}\n// Normalisierte Personnel-Zeile; Legacy-Prompts werden nicht gelesen.\nfunction decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\n// Der bestehende Portal-Vertrag bleibt kompatibel; die leeren Legacy-Felder werden nicht gespeichert.\nfunction modelConfiguration(r){if(![\"{{WORKFLOW:Agent Master Runtime}}\",\"runtime-\"+r.memberId].includes(r.workflowId))return {};const n=$('Read Model Settings GET').isExecuted?'Read Model Settings GET':'Read Model Settings POST';const settings=$(n).all().map(i=>i.json);if(settings.length!==1)throw Error('Modellkatalog nicht eindeutig.');const {defaultModelId,allowedModelIds:raw}=settings[0],allowedModelIds=JSON.parse(raw);if(!Array.isArray(allowedModelIds)||!allowedModelIds.length||allowedModelIds.length>100||new Set(allowedModelIds).size!==allowedModelIds.length||!allowedModelIds.every(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x))||!allowedModelIds.includes(defaultModelId))throw Error('Modellkatalog ungültig.');const selectedModelId=r.modelId==null||r.modelId===''?null:r.modelId;if(selectedModelId!==null&&(typeof selectedModelId!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(selectedModelId)))throw Error('Ungültige Modell-ID.');return {modelConfiguration:{provider:'openai',selectedModelId,defaultModelId,allowedModelIds},modelDescriptions:readDescriptions(settings[0],allowedModelIds)};}\nfunction wirePersonnel(r){const p=decodePersonnel(r),s=r.emailSignature??'';if(typeof s!=='string'||s.length>2000||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(s))throw Error('Ungültige E-Mail-Signatur.');return {...p,...modelConfiguration(r),capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:\"\",masterVersion:\"\",sourceVersion:\"\",...(p.profile.employeeType==='AI'?{mailConfiguration:{addressEditable:[\"{{WORKFLOW:Agent Master Runtime}}\",'runtime-'+r.memberId].includes(r.workflowId),signature:s}}:{})};}\nfunction expectedColumns(r){return Object.fromEntries([\"name\",\"workflowId\",\"email\",\"emailAliases\",\"emailSignature\",\"modelId\",\"profile\",\"responsibility\",\"behavior\",\"belbin\",\"teamIds\",\"tools\",\"skills\",\"stakeholders\",\"experts\",\"version\"].map(k=>[k,r[k]]));}\nfunction plan(rows,input) {\n  const fail=(status,error)=>({write:false,status,body:{version:1,error}});\n  const obj=v=>v&&typeof v===\"object\"&&!Array.isArray(v);\n  const own=(v,ks)=>obj(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.prototype.hasOwnProperty.call(v,k));\n  const keys=[\"jobTitle\",\"summary\",\"image\",\"color\",\"symbol\",\"contactPerson\",\"language\",\"timezone\"];\n  const roles=[\"Beobachter\",\"Spezialist\",\"Erfinder\",\"Teamarbeiter\",\"Wegbereiter\",\"Koordinator\",\"Umsetzer\",\"Macher\",\"Perfektionist\"];\n  const version=v=>typeof v===\"string\"&&/^\\d{1,8}\\.\\d{1,8}$/.test(v);\n  const projection=(p,mail=false,model=false)=>({profile:Object.fromEntries(keys.map(k=>[k,p.profile[k]])),belbin:Object.fromEntries(roles.map(k=>[k,p.belbin[k]])),responsibility:p.responsibility,behavior:p.behavior,...(mail?{mail:p.mail??{email:p.profile.email,signature:p.mailConfiguration?.signature??\"\"}}:{}),...(model?{modelId:Object.hasOwn(p,\"modelId\")?p.modelId:p.modelConfiguration?.selectedModelId??null}:{})});\n  const canonical=(x,mail=false,model=false)=>JSON.stringify(projection(x,mail,model));\n  const shape=x=>obj(x)&&own(x,[\"profile\",\"belbin\",\"responsibility\",\"behavior\",...(Object.hasOwn(x,\"mail\")?[\"mail\"]:[]),...(Object.hasOwn(x,\"modelId\")?[\"modelId\"]:[])])&&(!Object.hasOwn(x,\"mail\")||own(x.mail,[\"email\",\"signature\"])&&typeof x.mail.email===\"string\"&&typeof x.mail.signature===\"string\")&&(!Object.hasOwn(x,\"modelId\")||x.modelId===null||typeof x.modelId===\"string\"&&/^[A-Za-z0-9._-]{1,128}$/.test(x.modelId))&&own(x.profile,keys)&&own(x.belbin,roles)&&keys.every(k=>typeof x.profile[k]===\"string\")&&roles.every(k=>Number.isInteger(x.belbin[k])&&x.belbin[k]>=0&&x.belbin[k]<=5)&&typeof x.responsibility===\"string\"&&typeof x.behavior===\"string\";\n  const limits={jobTitle:120,summary:1000,image:1400000,color:40,symbol:16,contactPerson:120,language:50,timezone:80};\n  const textOk=(s,max,multiline=false)=>s.length<=max&&!(multiline?/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/:/[\\u0000-\\u001f\\u007f]/).test(s);\n  function valid(x,ai) {\n    if(!shape(x)||keys.some(k=>!textOk(x.profile[k],limits[k],k===\"summary\"))||!x.profile.jobTitle.trim()||!x.profile.language.trim()||!x.profile.timezone.trim())return false;\n    const image=x.profile.image;\n    if(image&&!/^data:image\\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(image)&&!(image.length<=2048&&/^https:\\/\\/[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:[/?#][^\\s\\\\]*)?$/i.test(image)))return false;\n    try{new Intl.DateTimeFormat(\"de-DE\",{timeZone:x.profile.timezone});}catch{return false;}\n    if(!textOk(x.responsibility,20000,true)||!textOk(x.behavior,20000,true)||ai&&(!x.responsibility.trim()||!x.behavior.trim()))return false;\n    return true;\n  }\n  try{\n    if(input.action===\"publishCapabilities\"||input.action===\"validateCapabilities\"){\n      const categoryKeys=[\"Tools\",\"Skills\",\"Stakeholder\",\"Experts\"],reserved=[\"Agent_History_Search\",\"Internal_Message_Send\",\"Company_Brain_Knowledge_Push\"];\n      function policy(x){if(!own(x,[\"version\",\"groups\"])||x.version!==1||!own(x.groups,categoryKeys))return null;\n        if(!categoryKeys.every(k=>Array.isArray(x.groups[k])&&x.groups[k].length<=1000&&x.groups[k].every(t=>typeof t===\"string\"&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!==\"Capability_Status\"&&(k!==\"Tools\"||!reserved.includes(t)))&&new Set(x.groups[k]).size===x.groups[k].length))return null;\n        return {version:1,groups:Object.fromEntries(categoryKeys.map(k=>[k,x.groups[k].slice().sort()]))};}\n      if(!own(input,[\"action\",\"memberId\",\"expectedVersion\",\"expectedWorkflowVersion\",\"expected\",\"changes\"])||!Number.isSafeInteger(input.memberId)||input.memberId<1||!version(input.expectedVersion)||typeof input.expectedWorkflowVersion!==\"string\"||!/^[A-Za-z0-9_-]{1,128}$/.test(input.expectedWorkflowVersion))return fail(400,\"Ungültige Fähigkeitenanfrage.\");\n      const expected=policy(input.expected),changes=policy(input.changes);if(!expected||!changes)return fail(400,\"Ungültige Fähigkeitenfreigaben.\");\n      const found=rows.filter(r=>r.memberId===input.memberId);if(found.length!==1)return fail(409,\"Personalakte nicht eindeutig.\");\n      const r=found[0],p=wirePersonnel(r),current=policy(p.capabilityPolicy);\n      if(p.memberId!==r.memberId||p.version!==r.version||p.version!==input.expectedVersion||!version(p.version)||p.profile?.employeeType!==\"AI\"||typeof p.workflowId!==\"string\"||!/^[A-Za-z0-9_-]{3,80}$/.test(p.workflowId)||!current||JSON.stringify(current)!==JSON.stringify(expected))return fail(409,\"Personalakte oder Freigaben wurden geändert. Bitte neu laden.\");\n      const changed=JSON.stringify(current)!==JSON.stringify(changes);\n      const [major,minor]=p.version.split(\".\").map(Number);if(changed&&minor>=99999999)return fail(409,\"Versionsgrenze erreicht.\");\n      const nextVersion=changed?major+\".\"+(minor+1):p.version;\n      const next=changed?{...p,capabilityPolicy:changes,version:nextVersion}:p;\n      return {write:false,capabilityChange:true,action:input.action,changed,workflowId:p.workflowId,expectedWorkflowVersion:input.expectedWorkflowVersion,capabilityPolicy:current,newPolicy:changes,rowId:r.id,memberId:r.memberId,expectedProfile:JSON.stringify(p),expectedRow:expectedColumns(r),expectedVersion:r.version,nextProfile:JSON.stringify(next),nextVersion};\n    }\n    if(!own(input,[\"action\",\"memberId\",\"expectedVersion\",\"expected\",\"changes\"])||![\"validate\",\"publish\"].includes(input.action)||!Number.isSafeInteger(input.memberId)||!version(input.expectedVersion)||!shape(input.expected)||!shape(input.changes))return fail(400,\"Ungültige Änderungsanfrage.\");\n    const found=rows.filter(r=>r.memberId===input.memberId);\n    if(found.length!==1)return fail(409,\"Personalakte nicht eindeutig.\");\n    const r=found[0],p=wirePersonnel(r);\n    if(p.memberId!==r.memberId||p.version!==r.version||!version(p.version)||!obj(p.profile)||![\"AI\",\"Human\"].includes(p.profile.employeeType))return fail(409,\"Personalakte inkonsistent.\");\n    const withMail=Object.hasOwn(input.expected,'mail');if(withMail!==Object.hasOwn(input.changes,'mail')||withMail&&!p.mailConfiguration)return fail(400,\"E-Mail-Konfiguration nicht unterstützt.\");\n    const withModel=Object.hasOwn(input.expected,\"modelId\");if(withModel!==Object.hasOwn(input.changes,\"modelId\")||withModel&&(!p.modelConfiguration||input.changes.modelId!==null&&!p.modelConfiguration.allowedModelIds.includes(input.changes.modelId)))return fail(400,\"Modell nicht freigegeben oder nicht bearbeitbar.\");\n    if(p.version!==input.expectedVersion||canonical(p,withMail,withModel)!==canonical(input.expected,withMail,withModel))return fail(409,\"Personalakte wurde geändert. Bitte neu laden und vergleichen.\");\n    if(!valid(input.changes,p.profile.employeeType===\"AI\"))return fail(400,\"Ungültige Profil-, Rollen- oder Persönlichkeitswerte.\");\n    const result=(record,changed)=>({write:false,status:200,body:{version:1,ok:true,changed,record:{memberId:r.memberId,profile:JSON.stringify(record)}}});\n    if(withMail){const m=input.changes.mail;if(!textOk(m.signature,2000,true)||m.email.length>254||m.email!==m.email.trim().toLowerCase()||(m.email&&!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/.test(m.email))||(!p.mailConfiguration.addressEditable&&m.email!==r.email))return fail(400,\"Ungültige E-Mail-Konfiguration oder Bestandsadresse schreibgeschützt.\");\n      if(m.email!==r.email&&m.email&&(rows.some(x=>x.memberId!==r.memberId&&(String(x.email||'').trim().toLowerCase()===m.email||JSON.parse(x.emailAliases??'[]').some(a=>String(a).trim().toLowerCase()===m.email)))||JSON.parse(r.emailAliases??'[]').some(a=>String(a).trim().toLowerCase()===m.email)))return fail(400,\"E-Mail-Adresse bereits zugeordnet.\");\n    }\n    if(canonical(p,withMail,withModel)===canonical(input.changes,withMail,withModel))return result(p,false);\n    const [major,minor]=p.version.split(\".\").map(Number);if(minor>=99999999)return fail(409,\"Versionsgrenze erreicht.\");\n    const nextVersion=major+\".\"+(minor+1);\n    const next={...p,profile:{...p.profile,...input.changes.profile,...(withMail?{email:input.changes.mail.email}:{})},belbin:{...input.changes.belbin},responsibility:input.changes.responsibility,behavior:input.changes.behavior,version:nextVersion,...(withModel?{modelConfiguration:{...p.modelConfiguration,selectedModelId:input.changes.modelId}}:{}),...(withMail?{mailConfiguration:{...p.mailConfiguration,signature:input.changes.mail.signature}}:{})};\n    if(input.action===\"validate\")return result(next,true);\n    return {write:true,rowId:r.id,memberId:r.memberId,expectedProfile:JSON.stringify(p),expectedRow:expectedColumns(r),expectedVersion:r.version,nextProfile:JSON.stringify(next),nextVersion};\n  }catch{return fail(409,\"Personalakte konnte nicht eindeutig validiert werden.\");}\n}\nconst input=$('Publish Personnel API').first().json.body??{};\nif($input.all().some(i=>i.json.error!==undefined)||$('Read Model Settings POST').all().some(i=>i.json.error!==undefined))return [{json:{write:false,status:503,body:{version:1,error:'Personalakten oder Modellkatalog konnten nicht gelesen werden.'}}}];\nif(['publishModelSettings','publishModelSettingsV2'].includes(input.action)){\n const v2=input.action==='publishModelSettingsV2';\n const out=(status,body)=>[{json:{write:false,status,body:{version:v2?2:1,...body}}}];\n try{\n const {row,current,usedModelIds,valid}=modelSettings($input.all().map(i=>i.json),$('Read Model Settings POST').all().map(i=>i.json));\n const baseDescriptions=readDescriptions(row,current.allowedModelIds);\n const basic=x=>({defaultModelId:x?.defaultModelId,allowedModelIds:x?.allowedModelIds});\n if(Object.keys(input).length!==3||!input.expected||!input.changes||Object.keys(input.expected).length!==(v2?3:2)||Object.keys(input.changes).length!==(v2?3:2)||!valid(basic(input.expected))||!valid(basic(input.changes)))return out(400,{error:'Ungültige Modellkonfiguration.'});\n let expectedDescriptions=baseDescriptions,changesDescriptions;\n try{if(v2){expectedDescriptions=normalizeDescriptions(input.expected.modelDescriptions,input.expected.allowedModelIds);changesDescriptions=normalizeDescriptions(input.changes.modelDescriptions,input.changes.allowedModelIds);}else{if(input.changes.allowedModelIds.some(x=>x.startsWith('gemini-')&&!current.allowedModelIds.includes(x)))return out(400,{error:'Für Gemini ist die aktualisierte Modellpflege erforderlich.'});changesDescriptions=normalizeDescriptions(baseDescriptions,input.changes.allowedModelIds,false);}}catch{return out(400,{error:'Ungültige Modellbeschreibungen.'});}\n const equal=(a,b)=>a.defaultModelId===b.defaultModelId&&JSON.stringify(a.allowedModelIds)===JSON.stringify(b.allowedModelIds);\n if(!equal(input.expected,current)||JSON.stringify(expectedDescriptions)!==JSON.stringify(baseDescriptions))return out(409,{error:'Modellkatalog wurde geändert. Bitte neu laden.'});\n if(usedModelIds.some(x=>!input.changes.allowedModelIds.includes(x)))return out(409,{error:'Ein Modell wird noch in einer Personalakte verwendet.'});\n if(equal(input.changes,current)&&JSON.stringify(changesDescriptions)===JSON.stringify(baseDescriptions))return out(200,modelSettingsResponse(current,baseDescriptions,usedModelIds,v2));\n return [{json:{modelWrite:true,rowId:row.id,expectedDefault:row.defaultModelId,expectedRaw:row.allowedModelIds,expectedDescriptions:row.modelDescriptions??null,changes:basic(input.changes),nextDescriptions:changesDescriptions,usedModelIds,v2}}];\n }catch{return out(409,{error:'Modellkonfiguration nicht eindeutig verfügbar.'});}\n}\nreturn [{json:plan($input.all().map(i=>i.json).filter(r=>r.id!==undefined),input)}];"
+      }
+    },
+    {
+      "name": "Write Required",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "write",
+              "leftValue": "={{ $json.write }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Write Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO",
+          "cachedResultName": "Personnel v2"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.rowId }}"
+            },
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $json.memberId }}"
+            },
+            {
+              "keyName": "name",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.name ?? '' }}"
+            },
+            {
+              "keyName": "workflowId",
+              "condition": "={{ $json.expectedRow.workflowId === null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.workflowId ?? '' }}"
+            },
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.email ?? '' }}"
+            },
+            {
+              "keyName": "emailAliases",
+              "condition": "={{ $json.expectedRow.emailAliases === null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.emailAliases ?? '' }}"
+            },
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.profile ?? '' }}"
+            },
+            {
+              "keyName": "responsibility",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.responsibility ?? '' }}"
+            },
+            {
+              "keyName": "behavior",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.behavior ?? '' }}"
+            },
+            {
+              "keyName": "belbin",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.belbin ?? '' }}"
+            },
+            {
+              "keyName": "teamIds",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.teamIds ?? '' }}"
+            },
+            {
+              "keyName": "tools",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.tools ?? '' }}"
+            },
+            {
+              "keyName": "skills",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.skills ?? '' }}"
+            },
+            {
+              "keyName": "stakeholders",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.stakeholders ?? '' }}"
+            },
+            {
+              "keyName": "experts",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.experts ?? '' }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRow.version ?? '' }}"
+            },
+            {
+              "keyName": "emailSignature",
+              "condition": "={{ $json.expectedRow.emailSignature == null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.emailSignature ?? '' }}"
+            },
+            {
+              "keyName": "modelId",
+              "condition": "={{ $json.expectedRow.modelId == null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedRow.modelId ?? '' }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "profile": "={{ JSON.stringify(Object.fromEntries(Object.entries(JSON.parse($json.nextProfile).profile).filter(([k])=>!['name','email'].includes(k)))) }}",
+            "responsibility": "={{ JSON.parse($json.nextProfile).responsibility }}",
+            "behavior": "={{ JSON.parse($json.nextProfile).behavior }}",
+            "belbin": "={{ JSON.stringify(JSON.parse($json.nextProfile).belbin) }}",
+            "teamIds": "={{ JSON.stringify(JSON.parse($json.nextProfile).teamIds) }}",
+            "tools": "={{ JSON.stringify(JSON.parse($json.nextProfile).capabilityPolicy?.groups.Tools ?? []) }}",
+            "skills": "={{ JSON.stringify(JSON.parse($json.nextProfile).capabilityPolicy?.groups.Skills ?? []) }}",
+            "stakeholders": "={{ JSON.stringify(JSON.parse($json.nextProfile).capabilityPolicy?.groups.Stakeholder ?? []) }}",
+            "experts": "={{ JSON.stringify(JSON.parse($json.nextProfile).capabilityPolicy?.groups.Experts ?? []) }}",
+            "version": "={{ $json.nextVersion }}",
+            "email": "={{ JSON.parse($json.nextProfile).profile.email }}",
+            "emailSignature": "={{ JSON.parse($json.nextProfile).mailConfiguration?.signature ?? $json.expectedRow.emailSignature ?? '' }}",
+            "modelId": "={{ JSON.parse($json.nextProfile).modelConfiguration ? JSON.parse($json.nextProfile).modelConfiguration.selectedModelId : ($json.expectedRow.modelId ?? null) }}"
+          },
+          "schema": [
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "responsibility",
+              "displayName": "responsibility",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "behavior",
+              "displayName": "behavior",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "belbin",
+              "displayName": "belbin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamIds",
+              "displayName": "teamIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tools",
+              "displayName": "tools",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "skills",
+              "displayName": "skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stakeholders",
+              "displayName": "stakeholders",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "experts",
+              "displayName": "experts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "emailSignature",
+              "displayName": "emailSignature",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "modelId",
+              "displayName": "modelId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Read Published Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO",
+          "cachedResultName": "Personnel v2"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Personnel Change').first().json.rowId }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Confirm Personnel Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function normalizeDescriptions(value,ids,strict=true){\n if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>100)throw Error('Ungültige Modellbeschreibungen.');\n for(const [id,d] of Object.entries(value)){if(!/^[A-Za-z0-9._-]{1,128}$/.test(id)||typeof d!=='string'||d.length>400||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(d)||strict&&!ids.includes(id))throw Error('Ungültige Modellbeschreibung.');}\n return Object.fromEntries(ids.filter(id=>Object.hasOwn(value,id)&&value[id]!=='').map(id=>[id,value[id]]));\n}\nfunction readDescriptions(row,ids){return normalizeDescriptions(row.modelDescriptions==null||row.modelDescriptions===''?{}:JSON.parse(row.modelDescriptions),ids,false);}\nfunction modelSettingsResponse(current,descriptions,usedModelIds,v2){return v2?{version:2,...current,modelDescriptions:descriptions,usedModelIds,supportedProviders:['openai','google']}:{version:1,provider:'openai',...current,usedModelIds};}\n// Normalisierte Personnel-Zeile; Legacy-Prompts werden nicht gelesen.\nfunction decodePersonnel(r) {\n  const f=JSON.parse(r.profile);\n  const fields=[\"jobTitle\",\"employeeType\",\"summary\",\"image\",\"color\",\"symbol\",\"whatsapp\",\"contactPerson\",\"language\",\"timezone\"];\n  if(!f||typeof f!==\"object\"||Array.isArray(f)||Object.keys(f).length!==fields.length||!fields.every(k=>typeof f[k]===\"string\")||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!==\"string\"||!r.name.trim()||typeof r.email!==\"string\"||typeof r.responsibility!==\"string\"||typeof r.behavior!==\"string\"||typeof r.version!==\"string\"||!/^\\d{1,8}\\.\\d{1,8}$/.test(r.version)||![\"AI\",\"Human\"].includes(f.employeeType)||(f.employeeType===\"AI\"?!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId??\"\"):r.workflowId!==null))throw Error(\"Ungültige Personnel-Zeile.\");\n  const array=k=>{if(typeof r[k]!==\"string\")throw Error(\"Fehlendes Feld \"+k);const a=JSON.parse(r[k]);if(!Array.isArray(a)||!a.every(t=>typeof t===\"string\")||new Set(a).size!==a.length)throw Error(\"Ungültiges Feld \"+k);return a;};\n  const groups={Tools:array(\"tools\"),Skills:array(\"skills\"),Stakeholder:array(\"stakeholders\"),Experts:array(\"experts\")};\n  if(f.employeeType===\"Human\"&&Object.values(groups).some(a=>a.length))throw Error(\"Menschliche Personalakte enthält MCP-Freigaben.\");\n  return {memberId:r.memberId,workflowId:r.workflowId,profile:{name:r.name,...f,email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,teamIds:array(\"teamIds\"),...(f.employeeType===\"AI\"?{capabilityPolicy:{version:1,groups}}:{})};\n}\n// Der bestehende Portal-Vertrag bleibt kompatibel; die leeren Legacy-Felder werden nicht gespeichert.\nfunction modelConfiguration(r){if(![\"{{WORKFLOW:Agent Master Runtime}}\",\"runtime-\"+r.memberId].includes(r.workflowId))return {};const n=$('Read Model Settings GET').isExecuted?'Read Model Settings GET':'Read Model Settings POST';const settings=$(n).all().map(i=>i.json);if(settings.length!==1)throw Error('Modellkatalog nicht eindeutig.');const {defaultModelId,allowedModelIds:raw}=settings[0],allowedModelIds=JSON.parse(raw);if(!Array.isArray(allowedModelIds)||!allowedModelIds.length||allowedModelIds.length>100||new Set(allowedModelIds).size!==allowedModelIds.length||!allowedModelIds.every(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x))||!allowedModelIds.includes(defaultModelId))throw Error('Modellkatalog ungültig.');const selectedModelId=r.modelId==null||r.modelId===''?null:r.modelId;if(selectedModelId!==null&&(typeof selectedModelId!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(selectedModelId)))throw Error('Ungültige Modell-ID.');return {modelConfiguration:{provider:'openai',selectedModelId,defaultModelId,allowedModelIds},modelDescriptions:readDescriptions(settings[0],allowedModelIds)};}\nfunction wirePersonnel(r){const p=decodePersonnel(r),s=r.emailSignature??'';if(typeof s!=='string'||s.length>2000||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(s))throw Error('Ungültige E-Mail-Signatur.');return {...p,...modelConfiguration(r),capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:\"\",masterVersion:\"\",sourceVersion:\"\",...(p.profile.employeeType==='AI'?{mailConfiguration:{addressEditable:[\"{{WORKFLOW:Agent Master Runtime}}\",'runtime-'+r.memberId].includes(r.workflowId),signature:s}}:{})};}\nfunction expectedColumns(r){return Object.fromEntries([\"name\",\"workflowId\",\"email\",\"emailAliases\",\"emailSignature\",\"modelId\",\"profile\",\"responsibility\",\"behavior\",\"belbin\",\"teamIds\",\"tools\",\"skills\",\"stakeholders\",\"experts\",\"version\"].map(k=>[k,r[k]]));}\ntry{const p=$('Plan Personnel Change').first().json;const written=$('Write Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const ok=written.length===1&&written[0].id===p.rowId&&rows.length===1&&rows[0].id===p.rowId&&rows[0].memberId===p.memberId&&rows[0].version===p.nextVersion&&JSON.stringify(wirePersonnel(rows[0]))===p.nextProfile&&JSON.stringify(wirePersonnel(written[0]))===p.nextProfile&&rows[0].emailAliases===p.expectedRow.emailAliases;return [{json:{status:ok?200:409,body:ok?{version:1,ok:true,changed:true,record:{memberId:p.memberId,profile:p.nextProfile}}:{version:1,error:'Änderung nicht eindeutig bestätigt. Bitte neu laden, nicht automatisch erneut speichern.'}}}];}catch{return [{json:{status:409,body:{version:1,error:'Änderung nicht eindeutig bestätigt. Bitte neu laden, nicht automatisch erneut speichern.'}}}];}"
+      }
+    },
+    {
+      "name": "Prompt Detail",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Prompt Detail",
+              "leftValue": "={{ $json.view || '' }}",
+              "rightValue": "prompt",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Capabilities Detail",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        64
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Capabilities Detail",
+              "leftValue": "={{ ['capabilities','model'].includes($json.view) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Operative Prompt",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        -192
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Set Global Context}}",
+          "cachedResultName": "🌎 Set Global Context"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ $json.agentName }}",
+            "sourceChannel": "MCP",
+            "chatInput": "",
+            "dataInput": "",
+            "sessionId": "",
+            "userContext": "",
+            "teamId": "global",
+            "agentWorkflowId": "={{ $json.workflowId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "userContext",
+              "displayName": "userContext",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "agentWorkflowId",
+              "displayName": "agentWorkflowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Format Prompt Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const expected=$('Format Personnel').first().json;const result=$input.first().json;const ok=result.agentName===expected.agentName&&result.promptVersion===expected.expectedVersion&&typeof result.systemPrompt==='string'&&result.systemPrompt.length<=200000;return [{json:{status:ok?200:409,body:ok?{version:1,memberId:expected.memberId,promptVersion:result.promptVersion,masterVersion:result.systemPromptVersion,content:result.systemPrompt}:{error:'Operativer Prompt konnte nicht eindeutig geladen werden.'}}}];"
+      }
+    },
+    {
+      "name": "Read Live Agent Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1120,
+        -48
+      ],
+      "parameters": {
+        "url": "={{CONFIG:Public n8n URL}}/api/v1/workflows/{{ $json.workflowId === 'runtime-'+$json.memberId ? '{{WORKFLOW:Agent Master Runtime}}' : $json.workflowId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Format Capabilities Detail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -48
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const expected=$('Plan Personnel Change').isExecuted?$('Plan Personnel Change').first().json:$('Format Personnel').first().json;const w=$input.first().json;\nconst out=(status,body)=>[{json:{status,body}}];\nconst isRuntime=expected.workflowId===\"{{WORKFLOW:Agent Master Runtime}}\"||expected.workflowId==='runtime-'+expected.memberId;const physicalWorkflowId=isRuntime?\"{{WORKFLOW:Agent Master Runtime}}\":expected.workflowId;\nif(w.id!==physicalWorkflowId||!Array.isArray(w.nodes)||!w.active||!w.activeVersionId)return out(409,{error:'Aktiver Workflow nicht eindeutig verfügbar.'});\nif(w.versionId!==w.activeVersionId&&!w.activeVersion?.nodes)return out(409,{error:'Workflow besitzt unveröffentlichte Änderungen; aktive Fähigkeiten nicht eindeutig.'});\nconst graph=w.versionId===w.activeVersionId?w:w.activeVersion;\nif(!Array.isArray(graph.nodes)||!graph.connections)return out(409,{error:'Aktive Workflow-Fassung nicht verfügbar.'});\nconst byName=new Map(graph.nodes.map(n=>[n.name,n]));\n// Nur das primäre, eindeutig verbundene Agentenmodell lesen; keine Expressions ausführen.\nif(expected.view==='model'){\n const modelNodes=graph.nodes.filter(n=>!n.disabled&&(graph.connections[n.name]?.ai_languageModel??[]).flat().some(c=>{const target=byName.get(c.node);return target&&!target.disabled&&String(target.type).endsWith('.agent');}));\n const result=(status,provider=null,modelId=null)=>out(200,{version:1,memberId:expected.memberId,model:{status,provider,modelId}});\n if(modelNodes.length!==1)return result(modelNodes.length>1?'ambiguous':'unavailable');\n const m=modelNodes[0],t=String(m.type).toLowerCase();const provider=t.includes('openai')?'OpenAI':t.includes('anthropic')?'Anthropic':t.includes('google')||t.includes('gemini')?'Google':t.includes('ollama')?'Ollama':t.includes('mistral')?'Mistral':t.includes('azure')?'Azure':t.includes('groq')?'Groq':t.includes('openrouter')?'OpenRouter':null;\n const raw=m.parameters?.model?.value??m.parameters?.modelId?.value??m.parameters?.model??m.parameters?.modelId??m.parameters?.modelName;\n if(typeof raw==='string'&&raw.startsWith('='))return result('dynamic',provider);\n if(typeof raw!=='string'||!/^[A-Za-z0-9._:/-]{1,128}$/.test(raw))return result('unavailable',provider);\n return result('static',provider,raw);\n}\nconst connected=graph.nodes.filter(n=>!n.disabled&&(graph.connections[n.name]?.ai_tool??[]).flat().some(c=>{const target=byName.get(c.node);return target&&!target.disabled&&String(target.type).endsWith('.agent');}));\nconst mcp=connected.filter(n=>String(n.type).includes('mcpClientTool'));\nconst keys=['Tools','Skills','Stakeholder','Experts'];\nconst dynamic=n=>typeof n.parameters?.includeTools==='string'&&n.parameters.includeTools.includes('capabilityPolicy.groups.');\nconst isDynamic=mcp.some(dynamic);\nconst policy=expected.capabilityPolicy;\nconst endpoints={\"Tools\":\"{{CONFIG:Public n8n URL}}/mcp/710f9496-9c93-4081-af45-c084d36ebd33\",\"Skills\":\"{{CONFIG:Public n8n URL}}/mcp/b3899374-ed33-4792-b95e-a792192d61e2\",\"Stakeholder\":\"{{CONFIG:Public n8n URL}}/mcp/32902174-e239-4eef-8fc6-f972c8eaa2b8\",\"Experts\":\"{{CONFIG:Public n8n URL}}/mcp/0ca8ed1e-2361-43ba-9e00-f72203a05a76\"};\nconst statusPath=\"ai-xforce-capability-status\";\nconst reserved=['Agent_History_Search','Internal_Message_Send','Company_Brain_Knowledge_Push'];\nconst localTaskTools=['Task_Create','Task_Search','Task_Update'];\nconst hasLocalTasks=localTaskTools.every(name=>connected.some(n=>n.name===name&&n.type==='@n8n/n8n-nodes-langchain.toolWorkflow'));\nconst remoteTaskAuth='multipleHeadersAuth';\nconst hasMcpTasks=!connected.some(n=>localTaskTools.includes(n.name))&&mcp.some(n=>n.name==='Tools'&&n.parameters?.authentication===remoteTaskAuth&&n.credentials?.httpMultipleHeadersAuth?.id==='{{CREDENTIAL:Internal MCP Auth}}');\nconst hasCoreBrain=connected.some(n=>n.name==='Company Brain Ask'&&n.type==='@n8n/n8n-nodes-langchain.toolWorkflow'&&n.parameters?.workflowId?.value==='{{WORKFLOW:Company Brain Ask}}');\nconst exactDynamic=(n,k)=>{const field=\"$('Set System Context').first().json.capabilityPolicy.groups.\"+k;const origin=endpoints[k],statusUrl=origin.replace(/\\/mcp\\/[^/]+$/,'/mcp/'+statusPath);const remote=k==='Tools'?field+(hasLocalTasks?(hasCoreBrain?\".filter(t=>!['Task_Create','Task_Search','Task_Update','Company_Brain_Ask'].includes(t))\":\".filter(t=>!['Task_Create','Task_Search','Task_Update'].includes(t))\"):(hasCoreBrain?\".filter(t=>t!=='Company_Brain_Ask')\":\"\")):field;return n.name===k&&n.parameters.include==='selected'&&n.parameters.includeTools===`={{ ${remote}.length ? ${remote} : ['Capability_Status'] }}`&&n.parameters.endpointUrl===`={{ ${remote}.length ? ${JSON.stringify(origin)} : ${JSON.stringify(statusUrl)} }}`;};\nif(isDynamic){\n  const valid=policy?.version===1&&policy.groups&&Object.keys(policy.groups).length===4&&keys.every(k=>Array.isArray(policy.groups[k])&&policy.groups[k].length<=1000&&policy.groups[k].every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=='Capability_Status'&&(k!=='Tools'||!reserved.includes(t)))&&new Set(policy.groups[k]).size===policy.groups[k].length);\n  if(!valid||(!hasLocalTasks&&!hasMcpTasks&&policy.groups.Tools.some(t=>localTaskTools.includes(t)))||mcp.length!==4||!keys.every(k=>mcp.some(n=>exactDynamic(n,k))))return out(409,{error:'Dynamische Fähigkeiten nicht eindeutig bestätigt.'});\n}\nconst connectedTo=(source,target)=>(graph.connections[source]?.main??[]).flat().some(c=>c.node===target);\nconst context=byName.get('Set System Context');const contextId=context?.parameters?.workflowId?.value;\nconst config=byName.get('Configuration');const runtimeContext=config?.parameters?.assignments?.assignments?.find(a=>a.name==='contextWorkflowId')?.value;\nconst contextOk=isRuntime?contextId===\"={{ $('Configuration').first().json.contextWorkflowId }}\"&&runtimeContext==='{{WORKFLOW:Set Global Context}}'&&connectedTo('Set System Context','Prepare Agent')&&(connectedTo('Prepare Agent','AI Agent')||(byName.get('Smart Chat Memory')?.parameters?.workflowId?.value===\"={{ $('Configuration').first().json.smartMemoryWorkflowId }}\"&&config?.parameters?.assignments?.assignments?.find(a=>a.name==='smartMemoryWorkflowId')?.value==='{{WORKFLOW:Smart Chat Memory Read}}'&&connectedTo('Prepare Agent','Smart Chat Memory')&&connectedTo('Smart Chat Memory','AI Agent')))&&typeof byName.get('Prepare Agent')?.parameters?.jsCode==='string'&&byName.get('Prepare Agent').parameters.jsCode.includes('Ungültige Runtime-Fähigkeiten.'):contextId==='{{WORKFLOW:Set Global Context}}'&&(connectedTo('Set System Context','AI Agent')||(byName.get('Smart Chat Memory')?.parameters?.workflowId?.value==='{{WORKFLOW:Smart Chat Memory Read}}'&&connectedTo('Set System Context','Smart Chat Memory')&&connectedTo('Smart Chat Memory','AI Agent')));\nconst managed=isDynamic&&w.versionId===w.activeVersionId&&contextOk;\nif(expected.capabilityChange&&(!managed||expected.expectedWorkflowVersion!==w.activeVersionId))return out(409,{error:'Aktive dynamische Workflow-Fassung wurde geändert. Bitte neu laden.'});\nconst categories=mcp.map(n=>({id:n.id,name:n.name,mode:isDynamic?'selected':n.parameters?.include==='selected'&&Array.isArray(n.parameters?.includeTools)&&n.parameters.includeTools.length?'selected':n.parameters?.include==='except'?'except':'all',selected:isDynamic?policy.groups[n.name]:Array.isArray(n.parameters?.includeTools)?n.parameters.includeTools:[],excluded:isDynamic?[]:Array.isArray(n.parameters?.excludeTools)?n.parameters.excludeTools:[],catalogStatus:'live-config'}));\nconst integratedTools=connected.filter(n=>!String(n.type).includes('mcpClientTool')&&!localTaskTools.includes(n.name)).map(n=>({id:n.id,name:n.name}));\n// Nur statische, bereits definierte Beschreibungstexte lesen; keine Expressions ausführen.\nconst localDescriptions=Object.fromEntries(connected.filter(n=>localTaskTools.includes(n.name)).flatMap(n=>{const d=n.parameters?.description;if(typeof d!=='string')return [];try{const literal=d.startsWith('=')?d.match(/\\?\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*:/)?.[1]:null;const value=d.startsWith('=')?(literal?JSON.parse(literal):''):d;return typeof value==='string'&&value.trim()&&value.length<=4000?[[n.name,value.trim()]]:[];}catch{return [];}}));\nconst body={version:1,memberId:expected.memberId,workflowVersion:w.activeVersionId,capabilities:categories,integratedTools,editable:false,localTaskToolsAvailable:hasLocalTasks,mcpTaskToolsAvailable:hasMcpTasks};\nreturn [{json:{status:200,body,catalogRequired:managed,localDescriptions,capabilityChange:expected.capabilityChange===true}}];"
+      }
+    },
+    {
+      "name": "Capability Change?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Capability Change?",
+              "leftValue": "={{ $json.capabilityChange === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Catalog Required?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        -48
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Catalog Required?",
+              "leftValue": "={{ $json.catalogRequired === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Capability Catalog",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1792,
+        -160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Capability Catalog Get}}",
+          "cachedResultName": "🔎 Capability Catalog - Get"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Finalize Capability Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const detail=$('Format Capabilities Detail').first().json;const catalog=$input.first().json;\nconst keys=['Tools','Skills','Stakeholder','Experts'],reserved=['Agent_History_Search','Internal_Message_Send','Company_Brain_Knowledge_Push'];\nconst valid=catalog?.version===1&&catalog.complete===true&&catalog.groups&&Object.keys(catalog.groups).length===4&&keys.every(k=>Array.isArray(catalog.groups[k])&&catalog.groups[k].length<=1000&&catalog.groups[k].every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=='Capability_Status'&&(k!=='Tools'||!reserved.includes(t)))&&new Set(catalog.groups[k]).size===catalog.groups[k].length);\nconst out=(status,body)=>[{json:{status,body,write:false}}];\nif(!valid){if(detail.capabilityChange)return out(409,{version:1,error:'Fähigkeitenkatalog nicht vollständig verfügbar.'});return out(200,{...detail.body,policyEditable:false,catalogError:'Fähigkeitenkatalog nicht vollständig verfügbar.'});}\nconst available={...catalog.groups,Tools:catalog.groups.Tools.filter(t=>detail.body.localTaskToolsAvailable||detail.body.mcpTaskToolsAvailable||!['Task_Create','Task_Search','Task_Update'].includes(t))};\nif(!detail.capabilityChange){const expected=$('Format Personnel').first().json;return out(200,{...detail.body,policyEditable:true,personnelVersion:expected.expectedVersion,catalog:available,descriptions:Object.fromEntries(keys.map(k=>[k,Object.fromEntries(available[k].flatMap(name=>{const d=k==='Tools'&&Object.hasOwn(detail.localDescriptions??{},name)?detail.localDescriptions[name]:Object.hasOwn(catalog.descriptions?.[k]??{},name)?catalog.descriptions[k][name]:null;return typeof d==='string'&&d.trim()&&d.length<=4000?[[name,d.trim()]]:[];}))]))});}\nconst p=$('Plan Personnel Change').first().json;\nif(!p.capabilityChange||detail.body.memberId!==p.memberId||detail.body.workflowVersion!==p.expectedWorkflowVersion)return out(409,{version:1,error:'Workflow nicht eindeutig bestätigt.'});\nif(!keys.every(k=>p.newPolicy.groups[k].every(t=>available[k].includes(t))))return out(400,{version:1,error:'Unbekannte oder nicht freigabefähige Fähigkeit.'});\nif(p.action==='validateCapabilities'||!p.changed)return out(200,{version:1,ok:true,changed:p.changed,record:{memberId:p.memberId,profile:p.nextProfile}});\nreturn [{json:{write:true,rowId:p.rowId,memberId:p.memberId,expectedProfile:p.expectedProfile,expectedRow:p.expectedRow,expectedVersion:p.expectedVersion,nextProfile:p.nextProfile,nextVersion:p.nextVersion}}];"
+      }
+    },
+    {
+      "name": "Capability Write Required?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Capability Write Required?",
+              "leftValue": "={{ $json.write === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Capability Publication?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1032,
+        -592
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ['publishModelSettings','publishModelSettingsV2'].includes($('Publish Personnel API').first().json.body?.action) || $('Publish Personnel API').first().json.body?.action === 'publishCapabilities' || ($('Publish Personnel API').first().json.body?.action === 'publish' && ($('Publish Personnel API').first().json.body?.changes?.mail !== undefined || $('Publish Personnel API').first().json.body?.changes?.modelId !== undefined)) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Read Stakeholder Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -792,
+        -792
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan Stakeholder Lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -552,
+        -792
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.teamId==='default');const r=rows[0];if(rows.length!==1||!Number.isSafeInteger(r.version)||r.version<1||r.version>=2147483646)return [{json:{valid:false,status:409,body:{version:1,ok:false,error:'Verzeichnis beschäftigt oder inkonsistent.'}}}];return [{json:{valid:true,lockId:r.id,lockVersion:r.version}}];"
+      }
+    },
+    {
+      "name": "Stakeholder Lock Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -312,
+        -792
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Claim Stakeholder Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -72,
+        -792
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Stakeholder Lock').first().json.lockId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "default"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Stakeholder Lock').first().json.lockVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "version": "={{ -$('Plan Stakeholder Lock').first().json.lockVersion }}"
+          },
+          "schema": [
+            {
+              "id": "version",
+              "displayName": "version",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Verify Stakeholder Lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        168,
+        -792
+      ],
+      "parameters": {
+        "jsCode": "const p=$('Plan Stakeholder Lock').first().json,r=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const valid=r.length===1&&r[0].id===p.lockId&&r[0].version===-p.lockVersion;return [{json:valid?{valid:true}:{valid:false,status:409,body:{version:1,ok:false,error:'Verzeichnissperre nicht bestätigt. Bitte Stand prüfen.'}}}];"
+      }
+    },
+    {
+      "name": "Stakeholder Lock Acquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        408,
+        -792
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Prepare Stakeholder Lock Release",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        600
+      ],
+      "parameters": {
+        "jsCode": "const j=$input.first().json;const acquired=$('Verify Stakeholder Lock').isExecuted&&$('Verify Stakeholder Lock').first().json.valid===true;return [{json:{...j,releaseStakeholderLock:acquired}}];"
+      }
+    },
+    {
+      "name": "Release Stakeholder Lock?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        192,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.releaseStakeholderLock === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Release Stakeholder Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        432,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Stakeholder Lock').first().json.lockId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "default"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ -$('Plan Stakeholder Lock').first().json.lockVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "version": "={{ $('Plan Stakeholder Lock').first().json.lockVersion + 1 }}"
+          },
+          "schema": [
+            {
+              "id": "version",
+              "displayName": "version",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Confirm Stakeholder Lock Release",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        600
+      ],
+      "parameters": {
+        "jsCode": "const p=$('Plan Stakeholder Lock').first().json;const r=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const original=$('Prepare Stakeholder Lock Release').first().json;if(r.length!==1||r[0].id!==p.lockId||r[0].version!==p.lockVersion+1)return [{json:{status:503,body:{version:1,error:'Freigabe der Verzeichnissperre nicht bestätigt. Manuelle Prüfung erforderlich.'}}}];return [{json:{status:original.status,body:original.body}}];"
+      }
+    },
+    {
+      "name": "Read Model Settings GET",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        -160
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Model Settings}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read Model Settings POST",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        160
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Model Settings}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Model Write Required?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        920
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "model-write",
+              "leftValue": "={{ $json.modelWrite === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Write Model Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        920
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Model Settings}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.rowId }}"
+            },
+            {
+              "keyName": "defaultModelId",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedDefault }}"
+            },
+            {
+              "keyName": "allowedModelIds",
+              "condition": "eq",
+              "keyValue": "={{ $json.expectedRaw }}"
+            },
+            {
+              "keyName": "modelDescriptions",
+              "condition": "={{ $json.expectedDescriptions == null ? 'isEmpty' : 'eq' }}",
+              "keyValue": "={{ $json.expectedDescriptions ?? '' }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "defaultModelId": "={{ $json.changes.defaultModelId }}",
+            "allowedModelIds": "={{ JSON.stringify($json.changes.allowedModelIds) }}",
+            "modelDescriptions": "={{ JSON.stringify($json.nextDescriptions) }}"
+          },
+          "schema": [
+            {
+              "id": "defaultModelId",
+              "displayName": "defaultModelId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "allowedModelIds",
+              "displayName": "allowedModelIds",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "modelDescriptions",
+              "displayName": "modelDescriptions",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "options": {}
+        },
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Confirm Model Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        920
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function normalizeDescriptions(value,ids,strict=true){\n if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>100)throw Error('Ungültige Modellbeschreibungen.');\n for(const [id,d] of Object.entries(value)){if(!/^[A-Za-z0-9._-]{1,128}$/.test(id)||typeof d!=='string'||d.length>400||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(d)||strict&&!ids.includes(id))throw Error('Ungültige Modellbeschreibung.');}\n return Object.fromEntries(ids.filter(id=>Object.hasOwn(value,id)&&value[id]!=='').map(id=>[id,value[id]]));\n}\nfunction readDescriptions(row,ids){return normalizeDescriptions(row.modelDescriptions==null||row.modelDescriptions===''?{}:JSON.parse(row.modelDescriptions),ids,false);}\nfunction modelSettingsResponse(current,descriptions,usedModelIds,v2){return v2?{version:2,...current,modelDescriptions:descriptions,usedModelIds,supportedProviders:['openai','google']}:{version:1,provider:'openai',...current,usedModelIds};}\nconst p=$('Plan Personnel Change').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);const ok=r.length===1&&r[0].id===p.rowId&&r[0].defaultModelId===p.changes.defaultModelId&&r[0].allowedModelIds===JSON.stringify(p.changes.allowedModelIds)&&r[0].modelDescriptions===JSON.stringify(p.nextDescriptions);return [{json:{status:ok?200:409,body:ok?modelSettingsResponse(p.changes,p.nextDescriptions,p.usedModelIds,p.v2):{version:p.v2?2:1,error:'Modellkatalog wurde geändert oder Schreiben nicht bestätigt. Bitte Stand prüfen.'}}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Format Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel For Change": {
+      "main": [
+        [
+          {
+            "node": "Plan Personnel Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Required": {
+      "main": [
+        [
+          {
+            "node": "Write Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Capability Change?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Published Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Published Personnel": {
+      "main": [
+        [
+          {
+            "node": "Confirm Personnel Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Personnel": {
+      "main": [
+        [
+          {
+            "node": "Prompt Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt Detail": {
+      "main": [
+        [
+          {
+            "node": "Read Operative Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Capabilities Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capabilities Detail": {
+      "main": [
+        [
+          {
+            "node": "Read Live Agent Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Operative Prompt": {
+      "main": [
+        [
+          {
+            "node": "Format Prompt Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Live Agent Workflow": {
+      "main": [
+        [
+          {
+            "node": "Format Capabilities Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capability Change?": {
+      "main": [
+        [
+          {
+            "node": "Read Live Agent Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Capabilities Detail": {
+      "main": [
+        [
+          {
+            "node": "Catalog Required?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catalog Required?": {
+      "main": [
+        [
+          {
+            "node": "Read Capability Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Capability Catalog": {
+      "main": [
+        [
+          {
+            "node": "Finalize Capability Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize Capability Request": {
+      "main": [
+        [
+          {
+            "node": "Capability Write Required?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capability Write Required?": {
+      "main": [
+        [
+          {
+            "node": "Write Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capability Publication?": {
+      "main": [
+        [
+          {
+            "node": "Read Stakeholder Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Model Settings POST",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Stakeholder Lock": {
+      "main": [
+        [
+          {
+            "node": "Plan Stakeholder Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Stakeholder Lock": {
+      "main": [
+        [
+          {
+            "node": "Stakeholder Lock Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stakeholder Lock Valid?": {
+      "main": [
+        [
+          {
+            "node": "Claim Stakeholder Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Stakeholder Lock": {
+      "main": [
+        [
+          {
+            "node": "Verify Stakeholder Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Stakeholder Lock": {
+      "main": [
+        [
+          {
+            "node": "Stakeholder Lock Acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stakeholder Lock Acquired?": {
+      "main": [
+        [
+          {
+            "node": "Read Model Settings POST",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Personnel Change": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Prompt Detail": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Stakeholder Lock Release": {
+      "main": [
+        [
+          {
+            "node": "Release Stakeholder Lock?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Stakeholder Lock?": {
+      "main": [
+        [
+          {
+            "node": "Release Stakeholder Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Stakeholder Lock": {
+      "main": [
+        [
+          {
+            "node": "Confirm Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Stakeholder Lock Release": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Personnel API": {
+      "main": [
+        [
+          {
+            "node": "Read Model Settings GET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Model Settings GET": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Personnel API": {
+      "main": [
+        [
+          {
+            "node": "Capability Publication?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Model Settings POST": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel For Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Personnel Change": {
+      "main": [
+        [
+          {
+            "node": "Model Write Required?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Model Write Required?": {
+      "main": [
+        [
+          {
+            "node": "Write Model Settings",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Model Settings": {
+      "main": [
+        [
+          {
+            "node": "Confirm Model Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Model Settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "3ed9baff-7bda-4d2a-89b1-bd715d1243f5",
+      "name": "Read Capability Lock",
+      "nodeIds": [
+        "c2e6121f-f54e-4cd5-a27b-f20e7d0499d2",
+        "e299843e-7f57-42a1-8616-67d91aa25993"
+      ]
+    },
+    {
+      "id": "69e5c717-f666-4e00-9481-b545d510d3bd",
+      "name": "Claim Capability Lock",
+      "nodeIds": [
+        "250eedd7-4b1d-47e8-93e2-06ff2ecd14f8",
+        "9fcb020f-4c8e-434e-ba96-5de69cd039dc"
+      ]
+    },
+    {
+      "id": "82db758a-8d37-49d2-a0c7-c20c009a1a07",
+      "name": "Release Capability Lock",
+      "nodeIds": [
+        "9742dd38-789a-4662-b685-3a8d41fe4ece",
+        "f9dc1f49-9bb1-40e0-bba8-ffde6baaea13"
+      ]
+    },
+    {
+      "id": "8d6fb06d-85f5-4a2b-8c3f-5a8c665585dc",
+      "name": "Model Catalog Publication",
+      "nodeIds": [
+        "969f09e7-0f7c-4ad2-8ce3-946876fd0cde",
+        "66735f24-6ac1-4185-a327-17eaa5836d9a"
+      ],
+      "description": "CAS-Schreiben und Bestätigung des zentralen Modellkatalogs."
+    }
+  ]
+}

@@ -1,0 +1,818 @@
+{
+  "name": "🔌 AI-XForce - Runtime Personnel Create",
+  "description": "Geschützte Anlage neuer KI-Mitarbeiter für die gemeinsame Runtime mit Verzeichnissperre und Rückleseprüfung.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Create Runtime Agent",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        224
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/personnel-create",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        224
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$json.body??$json;if(!b||Object.keys(b).sort().join(',')!=='behavior,jobTitle,name,responsibility,summary'||!['name','jobTitle','summary','responsibility','behavior'].every(k=>typeof b[k]==='string'))throw Error('Ungültige Eingabe.');const name=b.name.trim(),jobTitle=b.jobTitle.trim(),summary=b.summary.trim(),responsibility=b.responsibility.trim(),behavior=b.behavior.trim();const single=s=>!/[\\u0000-\\u001f\\u007f<>]/.test(s);const multi=s=>!/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(s);if(!name||name.length>100||!single(name)||!jobTitle||jobTitle.length>120||!single(jobTitle)||summary.length>1000||!multi(summary)||!responsibility||responsibility.length>20000||!multi(responsibility)||!behavior||behavior.length>20000||!multi(behavior))throw Error('Ungültige Personalaktenwerte.');return [{json:{name,jobTitle,summary,responsibility,behavior}}];"
+      }
+    },
+    {
+      "name": "Read Directory Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        224
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan Lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        224
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.teamId==='default');const r=rows[0];if(rows.length!==1||!Number.isSafeInteger(r.version)||r.version<1||r.version>=2147483646)return [{json:{valid:false,status:409,body:{version:1,error:'Verzeichnis beschäftigt oder inkonsistent.'}}}];return [{json:{valid:true,lockId:r.id,lockVersion:r.version}}];"
+      }
+    },
+    {
+      "name": "Valid Lock",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        224
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Claim Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        144
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Lock').first().json.lockId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "default"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Lock').first().json.lockVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "version": "={{ -$('Plan Lock').first().json.lockVersion }}"
+          },
+          "schema": [
+            {
+              "id": "version",
+              "displayName": "version",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Verify Lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        144
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p=$('Plan Lock').first().json,r=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const valid=r.length===1&&r[0].id===p.lockId&&r[0].version===-p.lockVersion;return [{json:{valid,status:409,body:{version:1,error:'Verzeichnis beschäftigt. Bitte Stand prüfen.'}}}];"
+      }
+    },
+    {
+      "name": "Lock Acquired",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        144
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Personnel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];if(rows.length>=200||rows.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(rows.map(r=>r.memberId)).size!==rows.length)return fail('Personalaktenverzeichnis inkonsistent.');if(rows.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name bereits vorhanden.');if(archived.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(archived.map(r=>r.memberId)).size!==archived.length||archived.some(r=>rows.some(a=>a.memberId===r.memberId)))return fail('Personalaktenarchiv inkonsistent.');if(archived.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name eines ehemaligen Mitarbeiters ist reserviert.');const memberId=Math.max(0,...rows.map(r=>r.memberId),...archived.map(r=>r.memberId))+1;if(memberId>999999999||rows.some(r=>r.workflowId==='runtime-'+memberId))return fail('Keine freie Mitarbeiter-ID.');const profile={jobTitle:q.jobTitle,employeeType:'AI',summary:q.summary,image:'',color:'blue',symbol:'🤖',whatsapp:'',contactPerson:'',language:'Deutsch',timezone:'Europe/Berlin'};const belbin=Object.fromEntries(['Beobachter','Spezialist','Erfinder','Teamarbeiter','Wegbereiter','Koordinator','Umsetzer','Macher','Perfektionist'].map(k=>[k,2]));const row={memberId,name:q.name,workflowId:'runtime-'+memberId,email:'',emailAliases:'[]',profile:JSON.stringify(profile),responsibility:q.responsibility,behavior:q.behavior,belbin:JSON.stringify(belbin),teamIds:'[]',tools:'[]',skills:'[]',stakeholders:'[]',experts:'[]',version:'1.0'};return [{json:{valid:true,row}}];"
+      }
+    },
+    {
+      "name": "Valid New Personnel",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Insert Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "memberId": "={{ $json.row.memberId }}",
+            "name": "={{ $json.row.name }}",
+            "workflowId": "={{ $json.row.workflowId }}",
+            "email": "={{ $json.row.email }}",
+            "emailAliases": "={{ $json.row.emailAliases }}",
+            "profile": "={{ $json.row.profile }}",
+            "responsibility": "={{ $json.row.responsibility }}",
+            "behavior": "={{ $json.row.behavior }}",
+            "belbin": "={{ $json.row.belbin }}",
+            "teamIds": "={{ $json.row.teamIds }}",
+            "tools": "={{ $json.row.tools }}",
+            "skills": "={{ $json.row.skills }}",
+            "stakeholders": "={{ $json.row.stakeholders }}",
+            "experts": "={{ $json.row.experts }}",
+            "version": "={{ $json.row.version }}"
+          },
+          "schema": [
+            {
+              "id": "memberId",
+              "displayName": "memberId",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflowId",
+              "displayName": "workflowId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "emailAliases",
+              "displayName": "emailAliases",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "responsibility",
+              "displayName": "responsibility",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "behavior",
+              "displayName": "behavior",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "belbin",
+              "displayName": "belbin",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamIds",
+              "displayName": "teamIds",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tools",
+              "displayName": "tools",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "skills",
+              "displayName": "skills",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stakeholders",
+              "displayName": "stakeholders",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "experts",
+              "displayName": "experts",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read Back Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YKo28keASDiqhCeO"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Verify Insert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const expected=$('Prepare Personnel').first().json.row;const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const hits=rows.filter(r=>r.memberId===expected.memberId||r.name.toLowerCase()===expected.name.toLowerCase()||r.workflowId===expected.workflowId);if(hits.length!==1||Object.keys(expected).some(k=>hits[0][k]!==expected[k]))throw Error('Anlage nicht eindeutig bestätigt. Verzeichnissperre vor manueller Freigabe prüfen.');const r=hits[0];const record={memberId:r.memberId,workflowId:r.workflowId,teamIds:[],profile:{name:r.name,...JSON.parse(r.profile),email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:''};return [{json:{status:201,body:{version:1,ok:true,record}}}];"
+      }
+    },
+    {
+      "name": "Release Lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3136,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Teams}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Lock').first().json.lockId }}"
+            },
+            {
+              "keyName": "teamId",
+              "condition": "eq",
+              "keyValue": "default"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ -$('Plan Lock').first().json.lockVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "version": "={{ $('Plan Lock').first().json.lockVersion + 1 }}"
+          },
+          "schema": [
+            {
+              "id": "version",
+              "displayName": "version",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Confirm Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p=$('Plan Lock').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);if(r.length!==1||r[0].id!==p.lockId||r[0].version!==p.lockVersion+1)throw Error('Verzeichnisfreigabe nicht bestätigt.');const prepared=$('Prepare Personnel').first().json;return [{json:prepared.valid?$('Verify Insert').first().json:{status:prepared.status,body:prepared.body}}];"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        3584,
+        272
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 682504c4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        416,
+        48
+      ],
+      "parameters": {
+        "content": "## Teammitglied einstellen\nGeschützte Anlage für den Runtime-Prototyp mit gemeinsamer Verzeichnissperre. IDs und Namen entlassener Mitarbeiter bleiben durch das Personnel-Departures-Archiv reserviert. Keine zusätzlichen Agentenworkflows, Teams, E-Mail-Adressen oder MCP-Freigaben bei Anlage. Bei unklarer Mutation Sperre vor manueller Freigabe prüfen.",
+        "width": 1056,
+        "height": 304
+      }
+    },
+    {
+      "name": "Read Departures",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1900,
+        -120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel - Departures}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Create Runtime Agent": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Directory Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Directory Lock": {
+      "main": [
+        [
+          {
+            "node": "Plan Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Lock": {
+      "main": [
+        [
+          {
+            "node": "Valid Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Lock": {
+      "main": [
+        [
+          {
+            "node": "Claim Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Lock": {
+      "main": [
+        [
+          {
+            "node": "Verify Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Lock": {
+      "main": [
+        [
+          {
+            "node": "Lock Acquired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock Acquired": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Personnel": {
+      "main": [
+        [
+          {
+            "node": "Valid New Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid New Personnel": {
+      "main": [
+        [
+          {
+            "node": "Insert Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Back Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Back Personnel": {
+      "main": [
+        [
+          {
+            "node": "Verify Insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Insert": {
+      "main": [
+        [
+          {
+            "node": "Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Lock": {
+      "main": [
+        [
+          {
+            "node": "Confirm Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Result": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Departures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Departures": {
+      "main": [
+        [
+          {
+            "node": "Prepare Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}

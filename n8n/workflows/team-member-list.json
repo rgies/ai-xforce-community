@@ -1,33 +1,28 @@
 {
-  "name": "Team Member List",
+  "name": "👥 Team Member List",
+  "description": null,
   "active": false,
   "nodes": [
     {
-      "name": "When Executed by Another Workflow",
+      "parameters": {
+        "inputSource": "passthrough"
+      },
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.2,
       "position": [
         -432,
         48
       ],
-      "parameters": {
-        "inputSource": "passthrough"
-      }
+      "name": "When Executed by Another Workflow"
     },
     {
-      "name": "Get Team Members",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1.1,
-      "position": [
-        -192,
-        48
-      ],
       "parameters": {
         "operation": "get",
         "dataTableId": {
           "__rl": true,
           "mode": "id",
-          "value": "{{TABLE:Personnel}}"
+          "value": "YKo28keASDiqhCeO",
+          "cachedResultName": "Personnel v2"
         },
         "matchType": "allConditions",
         "filters": {
@@ -40,19 +35,27 @@
         },
         "returnAll": true
       },
-      "alwaysOutputData": true
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -192,
+        48
+      ],
+      "name": "Get Team Members"
     },
     {
-      "name": "Format Team Member List",
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json ?? {});\n\nconst teamMembers = rows\n  .filter(row => String(row.name ?? '').trim() !== '')\n  .map(row => ({\n    name: String(row.name ?? '').trim(),\n    workflowId: row.workflowId === null || row.workflowId === undefined || String(row.workflowId).trim() === ''\n      ? null\n      : String(row.workflowId).trim(),\n    email: row.email === null || row.email === undefined\n      ? ''\n      : String(row.email).trim()\n  }));\n\nreturn [{\n  json: {\n    teamMemberCount: teamMembers.length,\n    teamMembers\n  }\n}];"
+      },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         64,
         48
       ],
-      "parameters": {
-        "jsCode": "const rows = $input.all().map(item => item.json ?? {});\n\nconst teamMembers = rows\n  .filter(row => String(row.name ?? '').trim() !== '')\n  .map(row => ({\n    name: String(row.name ?? '').trim(),\n    workflowId: row.workflowId === null || row.workflowId === undefined || String(row.workflowId).trim() === ''\n      ? null\n      : String(row.workflowId).trim(),\n    email: row.email === null || row.email === undefined\n      ? ''\n      : String(row.email).trim()\n  }));\n\nreturn [{\n  json: {\n    teamMemberCount: teamMembers.length,\n    teamMembers\n  }\n}];"
-      }
+      "name": "Format Team Member List",
+      "notesInFlow": true,
+      "notes": "Returns only name, workflowId and email. Human team members may have workflowId = null."
     }
   ],
   "connections": {
@@ -80,6 +83,9 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
-  }
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
 }
