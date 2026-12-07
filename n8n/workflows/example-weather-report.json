@@ -1,0 +1,93 @@
+{
+  "name": "🧪 Example - Weather Report",
+  "description": "Beispiel für einen Aufgaben-Workflow: liefert das aktuelle Wetter in Berlin als Aufgabenergebnis.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "Task Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=52.52&longitude=13.41&current=temperature_2m,wind_speed_10m",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Read Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const d=$input.first().json;\nconst c=d.current;\nif(!c||typeof c.temperature_2m!=='number')return [{json:{taskResult:'Wetterdaten sind gerade nicht verfügbar.'}}];\nconst text=`Wetter in Berlin (${c.time}): ${c.temperature_2m} °C, Wind ${c.wind_speed_10m} km/h.`;\nreturn [{json:{taskResult:text}}];"
+      },
+      "name": "Format Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🧪 Example - Weather Report\n\n**Funktion:** Beispiel für einen Workflow, den eine Portal-Aufgabe ausführen kann. Liest das aktuelle Wetter in Berlin bei Open-Meteo und gibt es als `taskResult` zurück.\n\n**Übergabeparameter:** Eingang `taskId`, `runId` (von der Tasks API). Rückgabe: `taskResult` (Text).\n\n**Konfiguration:** Koordinaten in der URL von „Read Weather“.\n\n**Besonderheiten:** Aufgaben-Workflows brauchen den Tag `XForce Task`, genau einen Sub-Workflow-Einstieg mit „Accept all data“ und eine veröffentlichte Version. Sie dürfen keinen Schedule Trigger enthalten.",
+        "height": 440,
+        "width": 520,
+        "color": 7
+      },
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "Task Input": {
+      "main": [
+        [
+          {
+            "node": "Read Weather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Weather": {
+      "main": [
+        [
+          {
+            "node": "Format Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Tasks API}}"
+  }
+}

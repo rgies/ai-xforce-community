@@ -1,0 +1,169 @@
+{
+  "workflows": [
+    {
+      "slug": "webpage-read",
+      "key": "Webpage Read"
+    },
+    {
+      "slug": "email-send",
+      "key": "Email Send"
+    },
+    {
+      "slug": "agent-log-write",
+      "key": "Agent Log Write"
+    },
+    {
+      "slug": "agent-history-search",
+      "key": "Agent History Search"
+    },
+    {
+      "slug": "smart-chat-memory-read",
+      "key": "Smart Chat Memory Read"
+    },
+    {
+      "slug": "smart-files",
+      "key": "Smart Files"
+    },
+    {
+      "slug": "model-pricing-resolve",
+      "key": "Model Pricing Resolve"
+    },
+    {
+      "slug": "company-brain-ask",
+      "key": "Company Brain Ask"
+    },
+    {
+      "slug": "company-brain-knowledge-push",
+      "key": "Company Brain Knowledge Push"
+    },
+    {
+      "slug": "capability-status",
+      "key": "Capability Status"
+    },
+    {
+      "slug": "agent-skills",
+      "key": "Agent Skills"
+    },
+    {
+      "slug": "agent-experts",
+      "key": "Agent Experts"
+    },
+    {
+      "slug": "agent-stakeholder",
+      "key": "Agent Stakeholder"
+    },
+    {
+      "slug": "tasks-agent-access",
+      "key": "Tasks Agent Access"
+    },
+    {
+      "slug": "agent-tools",
+      "key": "Agent Tools"
+    },
+    {
+      "slug": "set-global-context",
+      "key": "Set Global Context"
+    },
+    {
+      "slug": "team-member-list",
+      "key": "Team Member List"
+    },
+    {
+      "slug": "teams-api",
+      "key": "Teams API"
+    },
+    {
+      "slug": "workforce-capabilities-get",
+      "key": "Workforce Capabilities Get"
+    },
+    {
+      "slug": "capability-catalog-get",
+      "key": "Capability Catalog Get"
+    },
+    {
+      "slug": "internal-talk",
+      "key": "Internal Talk"
+    },
+    {
+      "slug": "agent-master-runtime",
+      "key": "Agent Master Runtime"
+    },
+    {
+      "slug": "portal-api",
+      "key": "Portal API"
+    },
+    {
+      "slug": "personnel-api",
+      "key": "Personnel API"
+    },
+    {
+      "slug": "runtime-personnel-create",
+      "key": "Runtime Personnel Create"
+    },
+    {
+      "slug": "teams-write-api",
+      "key": "Teams Write API"
+    },
+    {
+      "slug": "stakeholder-api",
+      "key": "Stakeholder API"
+    },
+    {
+      "slug": "tasks-api",
+      "key": "Tasks API"
+    },
+    {
+      "slug": "tasks-schedule",
+      "key": "Tasks Schedule"
+    },
+    {
+      "slug": "smart-files-portal-api",
+      "key": "Smart Files Portal API"
+    },
+    {
+      "slug": "example-weather-report",
+      "key": "Example Weather Report",
+      "tags": [
+        "XForce Task"
+      ]
+    }
+  ],
+  "mcpHeaderName": "X-XForce-MCP-Token",
+  "mcpContextHeaders": [
+    {
+      "name": "x-xforce-context",
+      "value": "={{ $('Set System Context').first().json.mcpContextHeader }}"
+    }
+  ],
+  "models": {
+    "default": "gpt-6.1-terra",
+    "allowed": [
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6-luna"
+    ],
+    "descriptions": {
+      "gpt-6.2-sol": "Stärkstes Modell, für Planung, Orchestrierung und komplexes Reasoning.",
+      "gpt-6.1-terra": "Ausgewogen, für Agenten/Tool-Use.",
+      "gpt-6-luna": "Günstig, für einfache Massenaufgaben."
+    }
+  },
+  "config": {
+    "Image Work Tools": "[]",
+    "MCP Context Tools": "[\"Task_Create\",\"Task_Search\",\"Task_Update\"]",
+    "MCP Context Content Tools": "[]",
+    "Shared Non-Isolated Sources": "externe Systeme",
+    "Workspace Channel Key": "workspace",
+    "Legacy Service Owner": "(kein Altdienst)",
+    "External API Workflow ID": "",
+    "Task Agent Access Caller IDs": "{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Agent Tools}}",
+    "Smart Files Caller IDs 1": "{{WORKFLOW:Set Global Context}},{{WORKFLOW:Email Send}},{{WORKFLOW:Internal Talk}},{{WORKFLOW:Smart Files Portal API}}"
+  },
+  "starterAgent": {
+    "name": "Alex",
+    "jobTitle": "KI-Assistent",
+    "summary": "Allgemeiner KI-Mitarbeiter für Fragen, Texte, Recherche und Aufgaben.",
+    "responsibility": "Unterstütze die Benutzer bei Fragen, Texten, Analysen und Aufgaben. Nutze nur die freigegebenen Fähigkeiten und erfinde keine Fakten.",
+    "behavior": "Antworte klar, freundlich und knapp. Frage nur nach, wenn eine zwingend nötige Information fehlt."
+  }
+}

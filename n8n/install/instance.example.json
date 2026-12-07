@@ -1,0 +1,25 @@
+{
+  "n8nApiUrl": "http://127.0.0.1:5678",
+  "n8nApiKey": "<n8n API key>",
+  "publicN8nUrl": "https://n8n.example.com",
+  "internalN8nUrl": "http://n8n:5678",
+  "companyName": "Beispiel GmbH",
+  "companyDescription": "Kurze Beschreibung des Unternehmens für den Agentenkontext.",
+  "ownerEmail": "admin@example.com",
+  "openAiApiKey": "not-configured",
+  "postgres": {
+    "host": "postgres",
+    "port": 5432,
+    "database": "n8n",
+    "user": "xforce_n8n",
+    "password": "<password>"
+  },
+  "config": {},
+  "starterAgent": {
+    "name": "Alex",
+    "jobTitle": "KI-Assistent",
+    "summary": "Allgemeiner KI-Mitarbeiter.",
+    "responsibility": "Unterstütze die Benutzer bei Fragen und Aufgaben.",
+    "behavior": "Antworte klar und knapp."
+  }
+}

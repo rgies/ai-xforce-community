@@ -1,0 +1,120 @@
+{
+  "name": "🌐 Webpage - Read",
+  "description": "Liest den Textinhalt einer bekannten Webseite für KI-Mitarbeiter.",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "url": "=https://r.jina.ai/{{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "text/plain"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          }
+        }
+      },
+      "name": "Jina Reader API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        336,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7f093122-3850-482a-bc91-2dc06a7b21dc",
+              "name": "content",
+              "value": "={{ $json.data }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Format Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "url"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        336
+      ],
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "content": "## 🌐 Webpage - Read\n\n**Funktion:** Lädt den Text einer Webseite über den öffentlichen Reader-Dienst r.jina.ai und gibt ihn als `content` zurück.\n\n**Übergabeparameter:** `url` (vollständige HTTPS-URL). Rückgabe: `content`.\n\n**Konfiguration:** Keine.\n\n**Besonderheiten:** Keine Websuche, nur bekannte URLs. Der Seiteninhalt wird an den externen Reader-Dienst übertragen.",
+        "height": 520,
+        "width": 560,
+        "color": 7
+      },
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -528,
+        336
+      ]
+    }
+  ],
+  "connections": {
+    "Jina Reader API": {
+      "main": [
+        [
+          {
+            "node": "Format Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Jina Reader API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

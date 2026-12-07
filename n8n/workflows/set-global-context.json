@@ -1649,7 +1649,7 @@
         "operation": "executeQuery",
         "query": "WITH t AS MATERIALIZED (SELECT 'v1.'||gen_random_uuid()::text AS token), issued AS (INSERT INTO public.ai_xforce_mcp_context (token_hash,context,expires_at) SELECT encode(sha256(convert_to(token,'UTF8')),'hex'),$1::jsonb,now()+interval '20 minutes' FROM t RETURNING token_hash) SELECT t.token AS \"mcpContextHeader\" FROM t JOIN issued ON issued.token_hash=encode(sha256(convert_to(t.token,'UTF8')),'hex');",
         "options": {
-          "queryReplacement": "={{ [JSON.stringify({version:1,purpose:'agent-task',callerWorkflowId:$json.agentWorkflowId,agentName:$json.agentName,contextExecutionId:String($execution.id),sourceChannel:$json.sourceChannel,sessionId:$json.sessionId,userContext:$json.portalUser,capabilityPolicy:{version:1,groups:{Tools:$json.capabilityPolicy.groups.Tools.filter(t=>{{CONFIG:MCP Context Tools}}.includes(t))}},teamId:$json.teamId,smartFiles:$json.smartFiles??null,imageWorkContext:$json.imageWorkContext??null})] }}"
+          "queryReplacement": "={{ [JSON.stringify({version:1,purpose:'agent-task',callerWorkflowId:$json.agentWorkflowId,agentName:$json.agentName,contextExecutionId:String($execution.id),sourceChannel:$json.sourceChannel,sessionId:$json.sessionId,userContext:$json.portalUser,capabilityPolicy:{version:1,groups:{Tools:$json.capabilityPolicy.groups.Tools.filter(t=>{{CONFIG:MCP Context Tools}}.includes(t)) } },teamId:$json.teamId,smartFiles:$json.smartFiles??null,imageWorkContext:$json.imageWorkContext??null})] }}"
         }
       },
       "name": "Issue MCP Context",
