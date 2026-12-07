@@ -306,7 +306,7 @@ async function main() {
   log("\nFertig. Portal-Verbindung (Einstellungen > Workforce):");
   log(`  Webhook-Adresse: ${ctx.config["Internal n8n URL"]}/webhook/ai-xforce/directory`);
   log(`  Header-Token:    in ${statePath} unter secrets.portalToken`);
-  if (inst.openAiApiKey === "not-configured") log("  Hinweis: OpenAI-Key fehlt. In n8n das Credential \"AI-XForce OpenAI\" mit dem eigenen Key ergänzen.");
+  if (inst.openAiApiKey === "not-configured" && !inst.openAiKeyConfigured) log("  Hinweis: OpenAI-Key fehlt. In n8n das Credential \"AI-XForce OpenAI\" mit dem eigenen Key ergänzen.");
 }
 
 main().catch((e) => fail(e.message));
