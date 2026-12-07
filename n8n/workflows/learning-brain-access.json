@@ -1,0 +1,204 @@
+{
+  "name": "🧠 Learning Brain - Access",
+  "description": "Erfasst organisationale Learnings mit Quellenbezug und Evidenzstatus und stellt sie über Volltextsuche und Detailabruf bereit. Initialisierung und Regressionstest sind integriert.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action"
+            },
+            {
+              "name": "payload",
+              "type": "object"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items=$input.all(); if(items.length!==1) throw new Error('Genau ein Auftrag erforderlich'); const p=items[0].json; const action=p.action; if(!['capture','capture_explicit','search','get'].includes(action)) throw new Error('Aktion capture, search oder get erforderlich'); if(['capture','capture_explicit'].includes(action) && (!p.payload || typeof p.payload!=='object' || Array.isArray(p.payload))) throw new Error('Strukturierter Learning-Datensatz erforderlich'); const payload=(p.payload && typeof p.payload==='object' && !Array.isArray(p.payload))?p.payload:{}; if(action==='capture_explicit'){const clean=(v,max,required=true)=>{if(typeof v!=='string'||(required&&!v.trim())||v.length>max||/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,}/i.test(v))throw Error('Ungültiger oder nicht anonymisierter Learning-Inhalt');return v.trim();};if(payload.approved!==true)throw Error('Explizite Beauftragung erforderlich');const category=payload.category??'general';if(!['system','collaboration','method','customer','experiment','general'].includes(category)||!['observation','hypothesis'].includes(payload.evidence_status??'hypothesis'))throw Error('Ungültige Kategorie oder Evidenzstatus');return [{json:{action:'capture',explicit:true,title:clean(payload.title,200),observation:clean(payload.observation,12000),insight:clean(payload.insight,12000),recommendation:clean(payload.recommendation??'',12000,false),source:clean(payload.source,1000),category,evidence_status:payload.evidence_status??'hypothesis',validation_evidence:''}}];}return [{json:{...payload,action,limit:payload.limit??10,offset:payload.offset??0}}];"
+      }
+    },
+    {
+      "name": "Access Learning Brain",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH p AS (SELECT $1::jsonb AS j)\nSELECT learning_brain_access(CASE WHEN j->'explicit'='true'::jsonb AND j->>'action'='capture' THEN (j-'explicit')||jsonb_build_object('client_key','explicit:'||md5((j-'explicit')::text)) ELSE j END) AS result FROM p;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json.result; return [{json:typeof r==='string'?JSON.parse(r):r}];"
+      }
+    },
+    {
+      "name": "Initialize Database",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        280
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Initialize Learning Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        280
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "BEGIN;\nCREATE TABLE IF NOT EXISTS learning_brain_records (\n id uuid PRIMARY KEY DEFAULT gen_random_uuid(),\n client_key text NOT NULL UNIQUE CHECK(length(client_key) BETWEEN 1 AND 200),\n title text NOT NULL CHECK(length(btrim(title)) BETWEEN 1 AND 200),\n observation text NOT NULL CHECK(length(btrim(observation)) BETWEEN 1 AND 12000),\n insight text NOT NULL CHECK(length(btrim(insight)) BETWEEN 1 AND 12000),\n recommendation text NOT NULL DEFAULT '' CHECK(length(recommendation)<=12000),\n source text NOT NULL CHECK(length(btrim(source)) BETWEEN 1 AND 1000),\n category text NOT NULL DEFAULT 'general' CHECK(length(category)<=100),\n evidence_status text NOT NULL DEFAULT 'observation' CHECK(evidence_status IN ('observation','hypothesis','validated','refuted')),\n validation_evidence text NOT NULL DEFAULT '' CHECK(length(validation_evidence)<=12000),\n created_at timestamptz NOT NULL DEFAULT now(),\n CHECK(evidence_status NOT IN ('validated','refuted') OR length(btrim(validation_evidence))>0)\n);\nCREATE INDEX IF NOT EXISTS learning_brain_records_fts_idx ON learning_brain_records USING gin(to_tsvector('german',title||' '||observation||' '||insight||' '||recommendation||' '||category));\nCREATE INDEX IF NOT EXISTS learning_brain_records_created_idx ON learning_brain_records(created_at DESC,id);\nCREATE OR REPLACE FUNCTION learning_brain_access(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE r learning_brain_records%ROWTYPE; k text; a text:=p->>'action'; q text:=btrim(coalesce(p->>'query','')); lim int:=least(50,greatest(1,coalesce((p->>'limit')::int,10))); off int:=greatest(0,coalesce((p->>'offset')::int,0)); cat text:=nullif(btrim(coalesce(p->>'category','')),''); st text:=nullif(btrim(coalesce(p->>'evidence_status','')),''); payload jsonb; inserted boolean;\nBEGIN\n IF a='capture' THEN\n  k:=btrim(coalesce(p->>'client_key',''));\n  INSERT INTO learning_brain_records(client_key,title,observation,insight,recommendation,source,category,evidence_status,validation_evidence)\n  VALUES(k,p->>'title',p->>'observation',p->>'insight',coalesce(p->>'recommendation',''),p->>'source',coalesce(cat,'general'),coalesce(st,'observation'),coalesce(p->>'validation_evidence',''))\n  ON CONFLICT(client_key) DO NOTHING RETURNING * INTO r;\n  inserted:=FOUND;\n  IF NOT inserted THEN\n   SELECT * INTO STRICT r FROM learning_brain_records WHERE client_key=k;\n   IF (r.title,r.observation,r.insight,r.recommendation,r.source,r.category,r.evidence_status,r.validation_evidence) IS DISTINCT FROM\n    (p->>'title',p->>'observation',p->>'insight',coalesce(p->>'recommendation',''),p->>'source',coalesce(cat,'general'),coalesce(st,'observation'),coalesce(p->>'validation_evidence','')) THEN\n    RAISE EXCEPTION 'client_key bereits mit anderem Inhalt belegt';\n   END IF;\n  END IF;\n  RETURN jsonb_build_object('stored',true,'created',inserted,'record',to_jsonb(r));\n ELSIF a='get' THEN\n  SELECT * INTO r FROM learning_brain_records WHERE id=(p->>'record_id')::uuid;\n  IF NOT FOUND THEN RETURN jsonb_build_object('found',false); END IF;\n  RETURN jsonb_build_object('found',true,'record',to_jsonb(r));\n ELSIF a='search' THEN\n  IF length(q)>1000 OR off>100000 THEN RAISE EXCEPTION 'Ungültige Suchparameter'; END IF;\n  IF st IS NOT NULL AND st NOT IN ('observation','hypothesis','validated','refuted') THEN RAISE EXCEPTION 'Ungültiger Evidenzstatus'; END IF;\n  WITH matched AS (\n   SELECT id,title,left(insight,500) AS insight_excerpt,source,category,evidence_status,created_at,\n    CASE WHEN q='' THEN 0::real ELSE ts_rank_cd(to_tsvector('german',title||' '||observation||' '||insight||' '||recommendation||' '||category),websearch_to_tsquery('german',q)) END AS rank\n   FROM learning_brain_records\n   WHERE (cat IS NULL OR category=cat) AND (st IS NULL OR evidence_status=st)\n   AND (q='' OR to_tsvector('german',title||' '||observation||' '||insight||' '||recommendation||' '||category) @@ websearch_to_tsquery('german',q)\n   OR strpos(lower(title||' '||observation||' '||insight||' '||recommendation||' '||category),lower(q))>0)\n  ), paged AS (SELECT * FROM matched ORDER BY rank DESC,created_at DESC,id LIMIT lim OFFSET off)\n  SELECT jsonb_build_object('total_count',(SELECT count(*) FROM matched),'items',coalesce((SELECT jsonb_agg(to_jsonb(paged) ORDER BY rank DESC,created_at DESC,id) FROM paged),'[]'::jsonb),'limit',lim,'offset',off,'has_more',(SELECT count(*) FROM matched)>off+lim) INTO payload;\n  RETURN payload;\n ELSE RAISE EXCEPTION 'Unbekannte Aktion';\n END IF;\nEND; $fn$;\nCOMMIT;\nSELECT true AS initialized;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Verify Learning Brain",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        280
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DO $test$\nDECLARE p jsonb; a jsonb; b jsonb; c jsonb; d jsonb; key text:='regression-'||gen_random_uuid()::text;\nBEGIN\n BEGIN\n  p:=jsonb_build_object('action','capture','client_key',key,'title','Lernregression '||key,'observation','Synthetische Testbeobachtung','insight','Test-Erkenntnis','source','Regressionstest','category',key,'evidence_status','hypothesis');\n  a:=learning_brain_access(p); b:=learning_brain_access(p);\n  IF (a->>'created') IS DISTINCT FROM 'true' OR (b->>'created') IS DISTINCT FROM 'false' OR a#>>'{record,id}' IS DISTINCT FROM b#>>'{record,id}' THEN RAISE EXCEPTION 'Capture oder Idempotenz fehlerhaft'; END IF;\n  c:=learning_brain_access(jsonb_build_object('action','search','query','Lernregression','category',key,'evidence_status','hypothesis'));\n  IF (c->>'total_count') IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'Suche fehlerhaft'; END IF;\n  d:=learning_brain_access(jsonb_build_object('action','get','record_id',a#>>'{record,id}'));\n  IF d#>>'{record,insight}' IS DISTINCT FROM 'Test-Erkenntnis' THEN RAISE EXCEPTION 'Detailabruf fehlerhaft'; END IF;\n  BEGIN\n   PERFORM learning_brain_access(p||jsonb_build_object('insight','Abweichung'));\n   RAISE EXCEPTION 'Idempotenzkonflikt nicht erkannt' USING ERRCODE='P7101';\n  EXCEPTION WHEN raise_exception THEN\n   IF SQLERRM <> 'client_key bereits mit anderem Inhalt belegt' THEN RAISE; END IF;\n  END;\n  BEGIN\n   PERFORM learning_brain_access(p||jsonb_build_object('client_key',key||'-validation','evidence_status','validated'));\n   RAISE EXCEPTION 'Validierungsnachweis fehlt';\n  EXCEPTION WHEN check_violation THEN NULL;\n  END;\n  RAISE EXCEPTION 'Regression erfolgreich; Testdaten zurückrollen' USING ERRCODE='P7100';\n EXCEPTION WHEN SQLSTATE 'P7100' THEN NULL;\n END;\n IF EXISTS(SELECT 1 FROM learning_brain_records WHERE client_key=key) THEN RAISE EXCEPTION 'Testdaten nicht zurückgerollt'; END IF;\nEND; $test$;\nSELECT jsonb_build_object('schema_ready',to_regclass('learning_brain_records') IS NOT NULL,'capture',true,'idempotency',true,'conflict_guard',true,'search',true,'get',true,'evidence_guard',true,'test_data_rolled_back',true) AS result;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 508ac42a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ],
+      "parameters": {
+        "content": "## Learning Brain Access\nInterner Zugriff: capture, search, get. capture_explicit nimmt ausdrücklich beauftragte, anonymisierte Erkenntnisse als Beobachtung oder Hypothese auf; deterministischer Schlüssel verhindert identische Doppelanlage. Keine automatische Validierung. Ursprüngliche Quellen und Evidenzstatus bleiben erhalten.",
+        "color": 4,
+        "width": 760,
+        "height": 240
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Access Learning Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Access Learning Brain": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Database": {
+      "main": [
+        [
+          {
+            "node": "Initialize Learning Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Learning Schema": {
+      "main": [
+        [
+          {
+            "node": "Verify Learning Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}

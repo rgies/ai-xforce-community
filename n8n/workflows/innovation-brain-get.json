@@ -1,0 +1,161 @@
+{
+  "name": "🧠 Innovation Brain - Get",
+  "description": null,
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "idea_id"
+            }
+          ]
+        }
+      },
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "816d001c-b6b2-4d35-a1f9-35cf1b0141d2",
+              "name": "includeHistory",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        304,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j=$('Configuration').first().json;const id=String(j.idea_id||'');if(!/^[0-9a-f-]{36}$/i.test(id))throw new Error('Ungültige idea_id');return [{json:{idea_id:id,includeHistory:j.includeHistory}}];"
+      },
+      "name": "Validate Idea ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT jsonb_build_object('idea',to_jsonb(i),'original_capture',(SELECT to_jsonb(c) FROM innovation_captures c WHERE c.id=i.origin_capture_id),'versions',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY v.version),'[]'::jsonb) FROM innovation_versions v WHERE v.idea_id=i.id),'links',(SELECT coalesce(jsonb_agg(to_jsonb(l)),'[]'::jsonb) FROM innovation_links l WHERE l.idea_id=i.id OR l.related_idea_id=i.id)) AS result FROM innovation_ideas i WHERE i.id=$1::uuid;",
+        "options": {
+          "queryReplacement": "={{ $json.idea_id }}"
+        }
+      },
+      "name": "Load Idea History",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        768,
+        320
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let v=$json.result;if(typeof v==='string')v=JSON.parse(v);if(!v?.idea)return [{json:{found:false,idea_id:$('Validate Idea ID').first().json.idea_id}}];return [{json:{found:true,...v}}];"
+      },
+      "name": "Return Idea",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🧠 Innovation Brain – Get\nLädt die aktuelle Idee, die unveränderte Rohfassung, sämtliche Versionen und Beziehungen. Auch archivierte Ideen bleiben explizit abrufbar; keine automatische Löschung.",
+        "height": 170,
+        "width": 580
+      },
+      "name": "Workflow Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Idea ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Idea ID": {
+      "main": [
+        [
+          {
+            "node": "Load Idea History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Idea History": {
+      "main": [
+        [
+          {
+            "node": "Return Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}
