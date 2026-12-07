@@ -1,0 +1,157 @@
+{
+  "name": "🧠 Company Brain - Get",
+  "description": "Liest vollständiges Company-Brain-Wissen anhand kanonischer UUID oder numerischer ID samt Original und Versionshistorie.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "record_id"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "includeHistory",
+              "value": true,
+              "type": "boolean",
+              "id": "include-history-switch"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const id=String($json.record_id||'').trim();if(!/^(?:[0-9]+|[0-9a-f]{8}-[0-9a-f-]{27,})$/i.test(id))throw new Error('record_id muss numerische ID oder UUID sein');return [{json:{record_id:id}}];"
+      }
+    },
+    {
+      "name": "GetKnowledge",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH linked AS (\n SELECT m.id::text AS managed_id,to_jsonb(m) AS managed FROM company_brain_managed m\n WHERE m.id::text=$1::text OR m.legacy_wiki_id::text=$1::text OR m.id::text=(SELECT w.metadata->>'managed_id' FROM wiki_entries w WHERE w.id::text=$1::text LIMIT 1) LIMIT 1\n), key AS (SELECT coalesce((SELECT managed_id FROM linked),$1::text) AS managed_id)\nSELECT jsonb_build_object(\n 'record_id',(SELECT managed_id FROM key),\n 'lookup_id',$1::text,\n 'entries',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',w.id::text,'content',w.text,'metadata',w.metadata) ORDER BY w.id),'[]'::jsonb)\n            FROM wiki_entries w WHERE w.id::text=$1::text OR w.metadata->>'managed_id'=(SELECT managed_id FROM key)),\n 'managed',(SELECT managed FROM linked),\n 'versions',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY v.version),'[]'::jsonb)\n             FROM company_brain_versions v WHERE v.record_id::text=(SELECT managed_id FROM key))\n) AS result;",
+        "options": {
+          "queryReplacement": "={{ $json.record_id }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "ReturnKnowledge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "jsCode": "let x=$json.result;if(typeof x==='string')x=JSON.parse(x);if(!x)throw new Error('Kein Datenbankergebnis');const rows=Array.isArray(x.entries)?x.entries:[];const found=!!x.managed||rows.length>0;const active=rows.find(r=>r.metadata?.status==='active');return [{json:{found,record_id:x.record_id,managed:!!x.managed,current:x.managed?{...x.managed,content:x.managed.current_text,metadata:active?.metadata??{source:x.managed.source,status:x.managed.status}}:active||rows.at(-1)||null,original_capture:x.managed?.raw_text||rows[0]?.content||null,versions:Array.isArray(x.versions)&&x.versions.length?x.versions:rows,version:x.managed?.current_version||Number(active?.metadata?.version||1),status:x.managed?.status||active?.metadata?.status||'archived'}}];"
+      }
+    },
+    {
+      "name": "Sticky Note 250d5d65",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## Company Brain – Get\n**Funktion:** Lädt einen Wissenseintrag samt Original und Historie; bei verwaltetem Wissen den vollständigen aktuellen Sachtext, nicht ein Indexfragment.\n**Übergabeparameter:** record_id (UUID oder numerische ID); Rückgabe found, record_id, current, original_capture, versions, version, status.\n**Konfiguration:** Keine neuen Parameter.\n**Besonderheiten:** Index- und Legacy-IDs werden auf kanonische UUID aufgelöst, sofern ein verwalteter Eintrag existiert. Archivierte Einträge bleiben lesbar; keine Änderung."
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate": {
+      "main": [
+        [
+          {
+            "node": "GetKnowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetKnowledge": {
+      "main": [
+        [
+          {
+            "node": "ReturnKnowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}

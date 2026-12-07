@@ -1,0 +1,260 @@
+{
+  "name": "🔌 AI-XForce - Knowledge API",
+  "description": "Geschützte Wissensabfrage für das AI-XForce-Portal über den vorhandenen Company-Brain-Subworkflow. Verändert keine Wissenseinträge oder Agenten.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "POST Knowledge Question",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/knowledge",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const maxQuestionLength = 8000;\nconst maxAnswerLength = 100000;\nconst question = $json.body?.question;\nconst valid = typeof question === \"string\" && question.length <= maxQuestionLength && question.trim().length > 0;\nreturn [{json:{valid,question:valid ? question.trim() : \"\",maxAnswerLength}}];"
+      }
+    },
+    {
+      "name": "Valid Question",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e779db4f-bafb-4f6c-b98a-eb67b2e1f186",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Ask Company Brain",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Company Brain Ask}}"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $json.question }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Format Brain Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const answer = $json.answer;\nconst maxAnswerLength = $(\"Configuration\").first().json.maxAnswerLength;\nif (typeof answer !== \"string\" || !answer.trim() || answer.length > maxAnswerLength) throw new Error(\"Ungültige Company-Brain-Antwort\");\nreturn [{json:{version:1,answer}}];"
+      }
+    },
+    {
+      "name": "Respond Knowledge JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Respond Invalid Question",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        150
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"Ungültige Frage.\"}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Sticky Note ef81c552",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -390
+      ],
+      "parameters": {
+        "content": "## Wissen – Company Brain\n**Funktion:** Geschützte Wissensabfrage aus dem AI-XForce-Portal; validiert die Frage und ruft Company Brain – Ask auf.\n**Übergabeparameter:** POST-Body `question` (Pflichtfeld); Erfolg: `version: 1`, `answer`; ungültige Frage: HTTP 400 mit `error`.\n**Konfiguration:** `maxQuestionLength` 8000 Zeichen, `maxAnswerLength` 100000 Zeichen im Node Configuration. Header-Auth und Subworkflow-Zuordnung sind installationsspezifisch.\n**Besonderheiten:** Jede Anfrage ist eigenständig und kann Embedding-/LLM-Kosten erzeugen. Kein Schreiben in das Company Brain, keine Agentenausführung. Ungültige Subworkflow-Antworten führen zum Fehler.",
+        "color": 5,
+        "width": 700,
+        "height": 370
+      }
+    }
+  ],
+  "connections": {
+    "POST Knowledge Question": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Valid Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Question": {
+      "main": [
+        [
+          {
+            "node": "Ask Company Brain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Company Brain": {
+      "main": [
+        [
+          {
+            "node": "Format Brain Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Brain Answer": {
+      "main": [
+        [
+          {
+            "node": "Respond Knowledge JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": []
+}
