@@ -29,7 +29,7 @@ Some templates are derived instead of exported: `agent-tools`, `agent-skills`, `
 1. Creates the credentials (PostgreSQL, OpenAI, optional OpenAI Admin for billing costs, header tokens for portal, agent webhooks and MCP, n8n API).
 2. Creates the data tables from `seed/data-tables.json` and fills empty tables with start rows (team, master prompt, model settings).
 3. Applies `seed/postgres.sql` (pgvector tables, MCP context, team runs, agent log, Smart Files), `seed/company-brain.sql` and `seed/brains.sql` (Innovation and Learning Brain) through a temporary webhook workflow that is deleted afterwards; the installer needs no direct database access.
-4. Creates one workflow per template, renders all placeholders (`install/install.json` holds the neutral configuration), writes, tags and publishes them, and creates a starter agent.
+4. Creates one workflow per template, renders all placeholders (for `keepTools` workflows — skills, experts, stakeholders — the tools maintained through the portal are kept on update) (`install/install.json` holds the neutral configuration), writes, tags and publishes them, and creates a starter agent.
 
 ```bash
 node ops/n8n-install.mjs instance.json   # see install/instance.example.json

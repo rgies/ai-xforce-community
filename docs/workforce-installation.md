@@ -40,7 +40,7 @@ git -C /opt/ai-xforce-community pull
 bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 ```
 
-`update` startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten; Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
+`update` startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten, ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
 ## Prüfen
 
