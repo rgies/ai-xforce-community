@@ -1,0 +1,2990 @@
+{
+  "name": "Tasks API",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Task API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/tasks",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "Portal Header Auth"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$input.first()?.json?.body??{};\nif(b.serviceContext!==undefined)throw Error('Dienstkontext nicht unterstützt.');\nconst c=b.userContext;\nif(!c||!['admin','user'].includes(c.role)||c.type!=='human'||c.channel!=='PortalChat'||typeof c.personId!=='string'||!/^portal:[a-f0-9]{40}$/.test(c.personId)||typeof c.displayName!=='string'||!c.displayName.trim()||c.displayName.length>120||/[\\u0000-\\u001f\\u007f]/.test(c.displayName))throw Error('Geprüfter Benutzerkontext erforderlich.');\n\nconst validGrantIds=v=>Array.isArray(v)&&v.length<=200&&v.every(x=>typeof x==='string'&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(x))&&new Set(v).size===v.length;\nconst validActor=a=>!!a&&typeof a==='object'&&/^portal:[a-f0-9]{40}$/.test(a.personId??'')&&typeof a.displayName==='string'&&!!a.displayName.trim()&&a.displayName.length<=120&&['admin','user'].includes(a.role)&&validGrantIds(a.teamIds);\nconst savedAuth=r=>{if(!r?.taskAuthorization)return null;try{const a=JSON.parse(r.taskAuthorization);return a.version===1&&validActor(a.delegation)&&(!a.run||validActor(a.run))?a:false;}catch{return false;}};\nconst actorContext=a=>({personId:a.personId,displayName:a.displayName,role:a.role,type:'human',channel:'PortalChat'});\nconst taskTeam=r=>r.assigneeType==='team'?r.assigneeId:r.teamContextId;\n\nconst access=b.taskAccess;\nif(access!==undefined&&(!access||access.version!==1||!['portal','scheduler','agent'].includes(access.source)||!validGrantIds(access.teamIds)||Object.keys(access).sort().join(',')!=='source,teamIds,version'))throw Error('Ungültiger Aufgaben-Berechtigungskontext.');\nif(!access&&c.role!=='admin')throw Error('Kompatibler Aufgaben-Berechtigungskontext erforderlich.');\nif(access&&((access.source==='agent')!==(b.agentScope!==undefined)))throw Error('Interne Agenten- und Portal-Kontexte nicht vermischen.');\nconst scope=b.agentScope;\nif(scope!==undefined&&(!scope||typeof scope!=='object'||Array.isArray(scope)||Object.keys(scope).sort().join(',')!=='callerWorkflowId,teamId'||!(/^[A-Za-z0-9_-]{3,80}$/).test(scope.callerWorkflowId??'')||!(/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/).test(scope.teamId??'')||!['list','detail','createV3','editV3','cancel','agentDirectory'].includes(b.action)))throw Error('Ungültiger Agenten-Aufgabenaufruf.');\nif(access?.source==='agent'&&c.role==='user'&&scope.teamId!=='global'&&!access.teamIds.includes(scope.teamId))throw Error('Aufrufendes Team nicht freigegeben.');\nif(scope!==undefined&&b.query!==undefined&&(typeof b.query!=='string'||b.query.length>200))throw Error('Ungültige Suchanfrage.');\nif(b.action==='agentDirectory'&&!scope)throw Error('Interner Agentenkontext erforderlich.');\nconst rawAction=b.action;const action=['createV2','createV3'].includes(rawAction)?'create':['editV2','editV3'].includes(rawAction)?'edit':rawAction;if(!['list','detail','create','edit','complete','cancel','reopen','delete','start','scheduledStart','teamStatus','approve','reviewResult','agentDirectory','workflowDirectory'].includes(action))throw Error('Ungültige Aktion.');\nif(action==='list'&&b.cursor!==undefined&&(!Number.isSafeInteger(b.cursor)||b.cursor<1||b.cursor>2147483647))throw Error('Ungültiger Cursor.');\nif(access?.source==='scheduler'&&!['scheduledStart','teamStatus','reviewResult'].includes(action))throw Error('Unzulässige Scheduler-Aktion.');\nif(access?.source==='portal'&&['scheduledStart','reviewResult','agentDirectory'].includes(action))throw Error('Interne Aktion nicht zulässig.');\nif(access?.source==='portal'&&action==='delete'&&c.role!=='admin')throw Error('Administratorrechte erforderlich.');\nif(action==='workflowDirectory'&&(access?.source!=='portal'||c.role!=='admin'))throw Error('Administratorrechte für Workflow-Aufgaben erforderlich.');\nconst ctx={personId:c.personId,displayName:c.displayName.trim(),role:c.role,type:'human',channel:'PortalChat'};\nif(c.personalContext!==undefined){const p=c.personalContext;if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Ungültiger persönlicher Kontext.');const o={};for(const [k,max] of Object.entries({addressName:50,profession:80,bio:500,preferences:300})){if(p[k]===undefined&&k!=='addressName')continue;if(typeof p[k]!=='string'||p[k].length>max||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(p[k]))throw Error('Ungültiger persönlicher Kontext.');if(p[k].trim())o[k]=p[k].trim();}if(!o.addressName)throw Error('Namensansprache fehlt.');ctx.personalContext=o;}\nconst uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);\nif(!['list','create','agentDirectory','workflowDirectory'].includes(action)&&(!Number.isSafeInteger(b.id)||b.id<1||b.id>2147483647||(action!=='detail'&&(!Number.isSafeInteger(b.revision)||b.revision<1))))throw Error('Aufgaben-ID oder Revision fehlt.');\nif(['start','scheduledStart'].includes(action)&&!uuid(b.runId))throw Error('Ausführungs-ID fehlt.');\nif(action==='approve'&&(!Number.isSafeInteger(b.planRevision)||b.planRevision<1))throw Error('Planversion fehlt.');\nreturn [{json:{action,rawAction,id:b.id??0,revision:b.revision??0,runId:b.runId??'',planRevision:b.planRevision??0,input:b.task??{},owner:c.personId,userContext:ctx,baseUrl:'{{CONFIG:Internal Webhook Base URL}}',taskAccess:access??null,actor:{personId:ctx.personId,displayName:ctx.displayName,role:ctx.role,teamIds:access?.teamIds??[],...(ctx.personalContext&&access?.source!=='scheduler'&&['create','edit','start'].includes(action)?{personalContext:ctx.personalContext}:{})},agentScope:scope??null,query:scope?String(b.query??'').trim().toLowerCase():'',listLimit:scope?51:201,cursor:b.cursor??2147483647}}];"
+      }
+    },
+    {
+      "name": "Read Owned Tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "={{ $json.taskAccess && $json.taskAccess.source !== 'agent' ? 'id' : 'createdBy' }}",
+              "condition": "={{ $json.taskAccess && $json.taskAccess.source !== 'agent' ? 'gte' : 'eq' }}",
+              "keyValue": "={{ $json.taskAccess && $json.taskAccess.source !== 'agent' ? 1 : $json.owner }}"
+            },
+            {
+              "keyName": "id",
+              "condition": "={{ $json.action === 'list' ? 'lt' : 'eq' }}",
+              "keyValue": "={{ $json.action === 'list' ? $json.cursor : $json.id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": "={{ $json.action === 'list' ? $json.listLimit : 1 }}",
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "DESC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction readRule(raw){try{return typeof raw==='string'&&raw?JSON.parse(raw):null}catch{return null}}\nfunction wallParts(ms,zone){const f=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});const p=Object.fromEntries(f.formatToParts(new Date(ms)).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]));return [p.year,p.month,p.day,p.hour,p.minute,p.second];}\nfunction wallMs(p){return Date.UTC(p[0],p[1]-1,p[2],p[3]||0,p[4]||0,p[5]||0);}\nfunction epochForWall(p,zone){const target=wallMs(p),offsets=new Set([-86400000,0,86400000].map(d=>wallMs(wallParts(target+d,zone))-(target+d)));const valid=[...offsets].map(o=>target-o).filter(t=>wallMs(wallParts(t,zone))===target);return valid.length?Math.min(...valid):null;}\nfunction nextSlot(rule,after){\n const first=Date.parse(rule.firstAt);if(!Number.isFinite(first)||rule.paused)return null;\n if(first>after)return new Date(first).toISOString();if(rule.frequency==='once')return null;\n const p=wallParts(first,rule.timeZone),now=wallParts(after,rule.timeZone),day=86400000,step=rule.interval??1;\n if(!Number.isInteger(step)||step<1||step>365)return null;\n const anchor=wallMs(p.slice(0,3)),today=wallMs(now.slice(0,3)),weekday=new Date(anchor).getUTCDay();\n const candidate=d=>{const target=[d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),p[3],p[4],p[5]];const ms=epochForWall(target,rule.timeZone);return ms!==null&&ms>after&&ms>=first?new Date(ms).toISOString():null;};\n if(rule.frequency==='weekly'){\n  const week=anchor-((weekday+6)%7)*day,days=(rule.weekdays??[weekday]).map(d=>(d+6)%7).sort((a,b)=>a-b);\n  let i=Math.max(0,Math.floor((today-week)/(7*day*step)));\n  for(let k=0;k<16;k++,i++)for(const d of days){const ms=week+(i*step*7+d)*day;if(ms<anchor)continue;const result=candidate(new Date(ms));if(result)return result;}\n }else if(rule.frequency==='daily'){\n  let i=Math.max(0,Math.floor((today-anchor)/(day*step)));\n  for(let k=0;k<16;k++,i++){const result=candidate(new Date(anchor+i*step*day));if(result)return result;}\n }else if(['monthly','monthlyWeekday'].includes(rule.frequency)){\n  const ordinal=Math.floor((p[2]-1)/7),delta=(now[0]-p[0])*12+now[1]-p[1];\n  let i=Math.max(0,Math.floor(delta/step));\n  for(let k=0;k<48;k++,i++){\n   const start=new Date(Date.UTC(p[0],p[1]-1+i*step,1)),m=start.getUTCMonth();\n   const date=rule.frequency==='monthlyWeekday'?1+(weekday-start.getUTCDay()+7)%7+ordinal*7:p[2];\n   const d=new Date(Date.UTC(start.getUTCFullYear(),m,date));if(d.getUTCMonth()!==m)continue;\n   const result=candidate(d);if(result)return result;\n  }\n }\n return null;\n}\nfunction finish(r,now){let history;try{history=JSON.parse(r.runHistory||'[]');if(!Array.isArray(history))history=[];}catch{history=[];}if(r.runId&&!history.some(h=>h.runId===r.runId)){history.push({runId:r.runId,startedAt:r.lastRunAt,finishedAt:now,executionId:r.executionId||'',resultPreview:String(r.result||'').slice(0,600),reviewNote:String(r.reviewNote||'').slice(0,600)});}const runHistory=JSON.stringify(history.slice(-20));if(r.triggerType==='manualRepeat')return {...r,status:'open',nextRunAt:null,completedAt:null,runId:'',runHistory};const rule=readRule(r.scheduleRule);if(r.triggerType==='recurring'&&rule){const nextRunAt=nextSlot(rule,Math.max(Date.parse(now),Date.parse(r.nextRunAt)||0));return {...r,status:'open',nextRunAt,completedAt:null,runId:'',runHistory};}return {...r,status:'done',nextRunAt:null,completedAt:now,runHistory};}\nfunction successful(r,now){if(r.completionMode==='auto')return finish(r,now);if(r.completionMode==='agent')return {...r,status:'agentReview',reviewNote:''};return {...r,status:'review'};}\nconst c=$('Configuration').first().json;\nconst rawRows=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.id));\n\nconst validGrantIds=v=>Array.isArray(v)&&v.length<=200&&v.every(x=>typeof x==='string'&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(x))&&new Set(v).size===v.length;\nconst validActor=a=>!!a&&typeof a==='object'&&/^portal:[a-f0-9]{40}$/.test(a.personId??'')&&typeof a.displayName==='string'&&!!a.displayName.trim()&&a.displayName.length<=120&&['admin','user'].includes(a.role)&&validGrantIds(a.teamIds);\nconst savedAuth=r=>{if(!r?.taskAuthorization)return null;try{const a=JSON.parse(r.taskAuthorization);return a.version===1&&validActor(a.delegation)&&(!a.run||validActor(a.run))?a:false;}catch{return false;}};\nconst actorContext=a=>({personId:a.personId,displayName:a.displayName,role:a.role,type:'human',channel:'PortalChat',taskTeamIds:a.teamIds});\nconst taskTeam=r=>r.assigneeType==='team'?r.assigneeId:r.teamContextId;\n\nconst projectTask=(r,c)=>{const {createdBy,ownerName,taskAuthorization,...safe}=r;const own=createdBy===c.owner;return {...safe,...(c.taskAccess?.source==='portal'?{ownerName:typeof ownerName==='string'?ownerName:'',mine:own,canManage:own||c.userContext.role==='admin',canDelete:c.userContext.role==='admin'&&['done','cancelled'].includes(r.status)}:{})};};\nconst a=c.taskAccess,actor=c.actor;\nconst sameActor=(x,y)=>!!x&&!!y&&x.personId===y.personId&&x.role===y.role&&x.displayName===y.displayName&&JSON.stringify([...x.teamIds].sort())===JSON.stringify([...y.teamIds].sort());\nconst legacyActor=r=>({personId:r.createdBy,displayName:r.ownerName||'Unbekannter Auftraggeber',role:'admin',teamIds:[]});\nconst selectedActor=(r,kind)=>{const s=savedAuth(r);if(s===false)return null;if(!s)return legacyActor(r);return kind==='scheduledStart'?s.delegation:s.run;};\nconst canRead=r=>(r.assigneeType!=='workflow'||(actor?.role==='admin'&&['portal','scheduler'].includes(a?.source)))&&(a?.source==='portal'?(actor.role==='admin'||r.createdBy===c.owner||!!taskTeam(r)&&actor.teamIds.includes(taskTeam(r))):a?.source==='scheduler'?sameActor(selectedActor(r,c.action),actor):r.createdBy===c.owner);\nconst rows=rawRows.filter(canRead);\nconst response=(status,body)=>[{json:{route:'respond',status,body:{version:1,...body}}}];\nconst publicRow=r=>projectTask(r,c);\nconst scope=c.agentScope;\nconst inScope=t=>!scope||scope.teamId==='global'||(t.assigneeType==='team'?t.assigneeId===scope.teamId:t.teamContextId===scope.teamId);\nconst matches=t=>!c.query||[t.title,t.description,t.tags].some(v=>typeof v==='string'&&v.toLowerCase().includes(c.query));\nif(c.action==='list'){const scanned=a?.source==='portal'?rawRows:rows;return response(200,{tasks:scanned.slice(0,c.listLimit-1).filter(t=>canRead(t)&&inScope(t)&&matches(t)).map(r=>({...publicRow(r),description:r.description?.slice(0,240)??'',expectedOutcome:'',result:'',runHistory:'[]'})),automationAvailable:true,manualRepeatAvailable:true,extendedScheduleAvailable:true,permanentDeleteAvailable:!a||actor.role==='admin',...(a?.source==='portal'?{taskAccessVersion:1,...(actor.role==='admin'?{workflowTasksAvailable:true}:{})}:{}),nextCursor:scanned.length>=c.listLimit?scanned[c.listLimit-2].id:null});}\nif(c.action==='workflowDirectory'){if(a?.source!=='portal'||actor?.role!=='admin')return response(403,{error:'Administratorrechte erforderlich.'});return [{json:{route:'check',next:'workflowDirectory'}}];}\nif(c.action==='agentDirectory')return [{json:{route:'check',next:'agentDirectory'}}];\nconst r=rows.find(x=>x.id===c.id&&inScope(x));\nif(['start','scheduledStart'].includes(c.action)&&!r?.taskAuthorization&&r?.ownerName==='Trello Follow-up Service')return response(409,{error:'Historischer Dienstauftrag ist nicht mehr ausführbar.'});\nif(c.action==='detail')return r?response(200,{task:publicRow(r)}):response(404,{error:'Aufgabe nicht gefunden.'});\nif(r&&a?.source==='portal'&&actor.role!=='admin'&&r.createdBy!==c.owner)return response(403,{error:'Nur der Auftraggeber darf diese Aufgabe ändern.'});\nif(r&&savedAuth(r)===false)return response(409,{error:'Gespeicherte Ausführungslegitimation ungültig. Manuelle Klärung erforderlich.'});\nif(r&&!a&&r.taskAuthorization)return response(409,{error:'Aufgabe erfordert kompatiblen Berechtigungsvertrag.'});\nif(r&&a?.source==='scheduler'&&!sameActor(selectedActor(r,c.action),actor))return response(403,{error:'Gespeicherte Ausführungslegitimation stimmt nicht überein.'});\nif(c.action!=='create'&&(!r||r.revision!==c.revision))return response(409,{error:'Aufgabe oder Revision nicht mehr aktuell.'});\nconst now=new Date().toISOString();\nconst text=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||(required&&!v.trim())||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(v))throw Error('Ungültige Aufgabenfelder.');return v.trim();};\nconst team=v=>typeof v==='string'&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(v);\nfunction fields(t){const type=t.assigneeType,id=t.assigneeId,ctx=t.teamContextId??'';if(!['agent','team','workflow'].includes(type)||(type!=='team'?(typeof id!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(id)):!team(id))||(type!=='agent'&&ctx!=='')||(type==='agent'&&ctx!==''&&!team(ctx))||(type==='workflow'&&(a?.source!=='portal'||actor?.role!=='admin')))throw Error('Ungültige Zuordnung.');if(!Array.isArray(t.tags)||t.tags.length>12)throw Error('Ungültige Tags.');const tags=[...new Map(t.tags.map(x=>{const s=text(x,40,true);return [s.toLowerCase(),s];})).values()];const due=t.dueAt??null;if(due!==null&&(typeof due!=='string'||!Number.isFinite(Date.parse(due))))throw Error('Ungültiger Termin.');return {title:text(t.title,150,true),description:text(t.description??'',4000),expectedOutcome:text(t.expectedOutcome??'',2000),tags:JSON.stringify(tags),assigneeType:type,assigneeId:id,teamContextId:ctx,priority:t.priority==='high'?'high':'normal',dueAt:due===null?null:new Date(due).toISOString()};}\n\nfunction automation(t,old){\n const triggerType=t.triggerType??old?.triggerType??'manual',completionMode=t.completionMode??old?.completionMode??'review';\n if(!['manual','manualRepeat','once','recurring'].includes(triggerType)||!['review','auto','agent'].includes(completionMode))throw Error('Ungültige Ausführung oder Abnahme.');\n const reviewerId=completionMode==='agent'?(t.reviewerId??old?.reviewerId??''):'';\n if(completionMode==='agent'&&(!/^[A-Za-z0-9_-]{3,80}$/.test(reviewerId)||!(t.expectedOutcome??'').trim()))throw Error('Freigeber und erwartetes Ergebnis erforderlich.');\n let scheduleRule='',nextRunAt=null;\n if(['once','recurring'].includes(triggerType)){\n  const s=t.schedule??readRule(old?.scheduleRule);\n  if(!s||typeof s.firstAt!=='string'||!Number.isFinite(Date.parse(s.firstAt))||typeof s.timeZone!=='string'||s.timeZone.length>80||typeof s.paused!=='boolean'||(triggerType==='once'?s.frequency!=='once':!['daily','weekly','monthly','monthlyWeekday'].includes(s.frequency)))throw Error('Ungültige Zeitsteuerung.');\n  try{wallParts(Date.parse(s.firstAt),s.timeZone)}catch{throw Error('Ungültige Zeitzone.');}\n  const rule={firstAt:new Date(s.firstAt).toISOString(),frequency:s.frequency,timeZone:s.timeZone,paused:s.paused};\n  const extended=x=>x&&(x.frequency==='monthlyWeekday'||x.interval!==undefined||x.weekdays!==undefined);\n  if((extended(s)||extended(readRule(old?.scheduleRule)))&&!['createV3','editV3'].includes(c.rawAction))throw Error('Erweiterte Zeitsteuerung erfordert eine kompatible Portalversion.');\n  if(s.interval!==undefined){if(s.frequency==='once'||!Number.isInteger(s.interval)||s.interval<1||s.interval>365)throw Error('Ungültiges Wiederholungsintervall.');if(s.interval!==1)rule.interval=s.interval;}\n  if(s.weekdays!==undefined){const days=s.weekdays;if(s.frequency!=='weekly'||!Array.isArray(days)||!days.length||days.length>7||days.some(d=>!Number.isInteger(d)||d<0||d>6)||new Set(days).size!==days.length)throw Error('Ungültige Wochentage.');const anchor=new Date(wallMs(wallParts(Date.parse(s.firstAt),s.timeZone).slice(0,3))).getUTCDay();if(!days.includes(anchor))throw Error('Der Wochentag des ersten Starts muss ausgewählt bleiben.');rule.weekdays=[...days].sort((a,b)=>a-b);}\n  scheduleRule=JSON.stringify(rule);\n  if(!rule.paused){\n   if(old&&old.scheduleRule===scheduleRule&&old.triggerType===triggerType&&old.nextRunAt)nextRunAt=old.nextRunAt;\n   else if(triggerType==='once'){if(Date.parse(rule.firstAt)<=Date.now())throw Error('Einmaliger Start muss in der Zukunft liegen.');nextRunAt=rule.firstAt;}\n   else nextRunAt=nextSlot(rule,Date.now());\n   if(!nextRunAt)throw Error('Kein gültiger Starttermin. Bitte Zeitpunkt ändern.');\n  }\n }\n return {triggerType,completionMode,reviewerId,scheduleRule,nextRunAt,ownerName:old&&a?(old.ownerName||(old.createdBy===c.owner?c.userContext.displayName:'Unbekannter Auftraggeber')):c.userContext.displayName};\n}\nif(c.action==='create'||c.action==='edit'){if(r&&(()=>{const s=readRule(r.scheduleRule);return s&&(s.frequency==='monthlyWeekday'||s.interval!==undefined||s.weekdays!==undefined)})()&&c.rawAction!=='editV3')return response(409,{error:'Erweiterte Zeitsteuerung erfordert eine kompatible Portalversion.'});if(r&& !['open','waiting'].includes(r.status))return response(409,{error:'Nur offene oder wartende Aufgaben bearbeiten.'});let f;try{f={...fields(c.input),...automation(c.input,r)}}catch(e){return response(400,{error:e.message})}\nif(!inScope(f))return response(403,{error:'Aufgabe liegt außerhalb des aktuellen Teamkontexts.'});\nconst changed=r&&(r.assigneeType!==f.assigneeType||r.assigneeId!==f.assigneeId||r.teamContextId!==f.teamContextId);const row=r?{...r,...f,...(a?{taskAuthorization:JSON.stringify({version:1,delegation:actor,run:changed?null:(savedAuth(r)?.run??null)})}:{}),...(changed?{runId:'',executionId:'',lastRunAt:null,status:'open',...(r.status==='waiting'&&['once','recurring'].includes(f.triggerType)?{scheduleRule:JSON.stringify({...readRule(f.scheduleRule),paused:true}),nextRunAt:null}:{})}:{}),revision:r.revision+1}:{...f,createdBy:c.owner,status:'open',revision:1,result:'',runId:'',executionId:'',lastRunAt:null,completedAt:null,reviewNote:'',runHistory:'[]',...(a?{taskAuthorization:JSON.stringify({version:1,delegation:actor,run:null})}:{})};\nreturn [{json:{route:'check',next:r?'update':'insert',row,old:r??null}}];}\nif(c.action==='teamStatus'){\n if(a&&r.taskAuthorization&&!selectedActor(r,'teamStatus'))return response(409,{error:'Ausführungsidentität fehlt.'});\n if(r.assigneeType!=='team'||!r.runId||!['running','approval','uncertain','review','waiting','agentReview','reviewing','done'].includes(r.status))return response(400,{error:'Kein Teamlauf vorhanden.'});\n return [{json:{route:'teamStatus',row:r,old:r,request:{action:'status',sessionId:'00000000'+r.runId.replace(/-/g,''),teamId:r.assigneeId,userContext:a?actorContext(selectedActor(r,'teamStatus')??legacyActor(r)):c.userContext,...(a?{taskExecution:true}:{})}}}];\n}\n\nif(c.action==='reviewResult'){\n if(a&&r.taskAuthorization&&!selectedActor(r,'reviewResult'))return response(409,{error:'Ausführungsidentität fehlt.'});\n if(r.status!=='agentReview'||r.completionMode!=='agent'||!r.runId)return response(409,{error:'Keine offene KI-Ergebnisfreigabe.'});\n const message=JSON.stringify({title:String(r.title??''),description:String(r.description??''),expectedOutcome:String(r.expectedOutcome??''),result:String(r.result??'')});\n if(!r.expectedOutcome?.trim()||!r.result?.trim()||message.length>8000)return [{json:{route:'update',old:r,row:{...r,status:'review',reviewNote:'Automatische KI-Prüfung nicht möglich: Ergebnis oder Kriterien fehlen bzw. überschreiten das Prüflimit. Persönliche Abnahme erforderlich.',revision:r.revision+1}}}];\n return [{json:{route:'check',next:'launch',kind:'review',old:r,row:{...r,status:'reviewing',revision:r.revision+1},reviewMessage:message}}];\n}\nif(['start','scheduledStart','approve'].includes(c.action)){\n if(['start','scheduledStart'].includes(c.action)&&!['open','waiting'].includes(r.status))return response(409,{error:'Aufgabe kann nicht erneut gestartet werden.'});\n if(c.action==='scheduledStart'&&(r.status!=='open'||!['once','recurring'].includes(r.triggerType)||!r.nextRunAt||Date.parse(r.nextRunAt)>Date.now()||readRule(r.scheduleRule)?.paused!==false||!r.ownerName))return response(409,{error:'Aufgabe ist nicht planmäßig startbereit.'});\n if(c.action==='approve'&&(r.status!=='approval'||r.assigneeType!=='team'||!r.runId||(r.taskAuthorization&&!selectedActor(r,'approve'))))return response(409,{error:'Keine offene Teamfreigabe.'});\n const starting=c.action!=='approve';const runId=starting?c.runId:r.runId;\n const previous=savedAuth(r);\n const runActor=starting?(c.action==='scheduledStart'&&a?(selectedActor(r,'scheduledStart')??actor):actor):(selectedActor(r,'approve')??legacyActor(r));\n const row={...r,...(a?{taskAuthorization:JSON.stringify({version:1,delegation:previous?.delegation??(c.action==='start'?actor:legacyActor(r)),run:runActor})}:{}),revision:r.revision+1,status:'running',runId,lastRunAt:starting?now:r.lastRunAt,executionId:String($execution.id),result:'',reviewNote:'',completedAt:null,ownerName:a?(r.ownerName||(r.createdBy===c.owner?c.userContext.displayName:'Unbekannter Auftraggeber')):c.userContext.displayName};\n return [{json:{route:'check',next:'launch',row,old:r,kind:c.action==='approve'?'approve':r.assigneeType}}];}\nif(c.action==='complete'||c.action==='cancel'){\n if(!['open','waiting','review'].includes(r.status))return response(409,{error:'Laufende oder unklare Ausführung zuerst klären.'});\n const row=c.action==='complete'&&r.status==='review'&&r.runId?finish(r,now):{...r,status:c.action==='complete'?'done':'cancelled',nextRunAt:null,completedAt:now};return [{json:{route:'update',old:r,row:{...row,revision:r.revision+1}}}];}\nif(c.action==='delete'){\n if(scope||a?.source==='scheduler'||(a&&actor.role!=='admin')||!['done','cancelled'].includes(r.status))return response(409,{error:'Nur eigene archivierte Aufgaben dürfen endgültig gelöscht werden.'});\n return [{json:{route:'delete',old:r,row:r}}];}\nif(c.action==='reopen'){\n if(!['done','cancelled'].includes(r.status))return response(409,{error:'Aufgabe ist nicht archiviert.'});\n return [{json:{route:'update',old:r,row:{...r,status:'open',completedAt:null,nextRunAt:null,runId:'',scheduleRule:r.scheduleRule?JSON.stringify({...readRule(r.scheduleRule),paused:true}):'',revision:r.revision+1}}}];}\nreturn response(400,{error:'Ungültige Aktion.'});"
+      }
+    },
+    {
+      "name": "Route Task Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        352
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "respond",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "respond"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "check",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "update",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "update"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "teamStatus",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "teamStatus"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "delete",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "delete"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Respond Task JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Read Directory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1120,
+        288
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuration').first().json.baseUrl + '/directory' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 180000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "Portal Header Auth"
+        }
+      }
+    },
+    {
+      "name": "Read Teams",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1344,
+        288
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuration').first().json.baseUrl + '/teams' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 180000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "Portal Header Auth"
+        }
+      }
+    },
+    {
+      "name": "Validate Assignment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        288
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p=$('Prepare Action').first().json;const d=$('Read Directory').first().json;const t=$('Read Teams').first().json;const r=p.row;const response=(error)=>{const c=$('Configuration').first().json;if(c.action==='scheduledStart'&&p.old&&error!=='Aktuelles Verzeichnis nicht verfügbar.')return [{json:{route:'update',old:p.old,row:{...p.old,status:'waiting',nextRunAt:null,reviewNote:error,revision:p.old.revision+1}}}];return [{json:{route:'respond',status:409,body:{version:1,error}}}];};if(d.version!==1||!Array.isArray(d.agents)||t.version!==1||!Array.isArray(t.teams))return response('Aktuelles Verzeichnis nicht verfügbar.');const c=$('Configuration').first().json;\n\nconst needsCatalog=p.next==='workflowDirectory'||(r?.assigneeType==='workflow'&&p.kind!=='review');\nif(needsCatalog){\n if(c.actor?.role!=='admin'||!['portal','scheduler'].includes(c.taskAccess?.source)||c.agentScope)return response('Administratorrechte für Workflow-Aufgaben erforderlich.');\n const pages=$input.all().map(i=>i.json);\n if(!pages.length||pages.some(pg=>!Array.isArray(pg.data))||pages[pages.length-1].nextCursor)return [{json:{route:'respond',status:503,body:{version:1,error:'Workflow-Katalog nicht vollständig verfügbar.'}}}];\n const tag='XForce Task';\n const eligible=pg=>{const nodes=pg?.activeVersion?.nodes;\n  if(pg.active!==true||pg.isArchived===true||typeof pg.id!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(pg.id)||pg.id===$workflow.id||typeof pg.name!=='string'||!pg.name.trim()||!pg.activeVersionId||pg.activeVersionId!==pg.versionId||pg.activeVersion?.versionId!==pg.activeVersionId||!Array.isArray(nodes)||!Array.isArray(pg.tags)||!pg.tags.some(t=>t.name===tag))return false;\n  const entry=nodes.filter(n=>!n.disabled&&n.type==='n8n-nodes-base.executeWorkflowTrigger');\n  if(entry.length!==1||entry[0].parameters?.inputSource!=='passthrough'||nodes.some(n=>!n.disabled&&n.type==='n8n-nodes-base.scheduleTrigger'))return false;\n  const s=pg.settings??{};return s.callerPolicy!=='none'&&(s.callerPolicy!=='workflowsFromAList'||String(s.callerIds??'').split(',').map(x=>x.trim()).includes($workflow.id));};\n const workflows=[...new Map(pages.flatMap(pg=>pg.data).filter(eligible).map(pg=>[pg.id,{id:pg.id,name:pg.name.trim().slice(0,200)}])).values()].sort((a,b)=>a.name.localeCompare(b.name,'de'));\n if(p.next==='workflowDirectory')return [{json:{route:'respond',status:200,body:{version:1,workflowTasksAvailable:true,workflows}}}];\n if(!workflows.some(x=>x.id===r.assigneeId))return response('Workflow nicht freigegeben oder nicht ausführbar. Tag XForce Task, veröffentlichte Version und Subworkflow-Einstieg prüfen.');\n}\n\nconst liveIds=new Set(d.agents.map(x=>x.id));\nconst grantedTeams=c.taskAccess&&c.actor.role==='user'?t.teams.filter(x=>c.actor.teamIds.includes(x.id)):t.teams;\nconst runtimeId=id=>id==='{{WORKFLOW:Agent Master Runtime}}'||/^runtime-[1-9][0-9]{0,8}$/.test(id);\nconst runtimeAllowed=c.actor?.role==='admin';\nconst scopedIds=c.taskAccess&&c.actor.role==='user'?new Set(grantedTeams.flatMap(x=>x.agentIds).filter(x=>liveIds.has(x))):liveIds;\nconst ids=new Set([...scopedIds].filter(id=>!runtimeId(id)||runtimeAllowed));\nconst scope=$('Configuration').first().json.agentScope;if(scope&&(!ids.has(scope.callerWorkflowId)||(scope.teamId!=='global'&&!t.teams.some(team=>team.id===scope.teamId&&team.agentIds.includes(scope.callerWorkflowId)))))return response('Aufrufender Agent oder Teamkontext nicht verfügbar.');if(p.next==='agentDirectory'){if(!scope)return response('Interner Agentenkontext erforderlich.');const teams=grantedTeams.filter(x=>scope.teamId==='global'||x.id===scope.teamId);const permitted=scope.teamId==='global'?ids:new Set(teams.flatMap(x=>x.agentIds));return [{json:{route:'respond',status:200,body:{version:1,agents:d.agents.filter(a=>permitted.has(a.id)).map(a=>({id:a.id,name:a.name})),teams:teams.map(a=>({id:a.id,name:a.name,agentIds:a.agentIds.filter(id=>ids.has(id))}))}}}];}const team=grantedTeams.find(x=>x.id===(r.assigneeType==='team'?r.assigneeId:r.teamContextId));const reviewerAllowed=!!r.reviewerId&&ids.has(r.reviewerId)&&(r.assigneeType==='workflow'?r.reviewerId!==r.assigneeId:r.assigneeType==='agent'?r.reviewerId!==r.assigneeId:!!team&&!team.agentIds.includes(r.reviewerId));if(p.kind==='review'){if(!reviewerAllowed)return [{json:{route:'update',old:p.old,row:{...p.old,status:'review',reviewNote:'Freigeber nicht verfügbar oder nicht unabhängig. Persönliche Abnahme erforderlich.',revision:p.old.revision+1}}}];return [{json:{...p,route:p.next}}];}if(r.assigneeType==='agent'&&runtimeId(r.assigneeId)&&(!runtimeAllowed||r.teamContextId))return response('Runtime-Aufgaben benötigen einen globalen Admin-Kontext.');if(r.assigneeType==='team'&&team?.agentIds.some(runtimeId))return response('Runtime-Mitarbeiter sind noch nicht für Teamplan-Ausführungen freigegeben.');if(r.completionMode==='agent'&&!reviewerAllowed)return response('Wähle einen verfügbaren, unabhängigen Freigeber außerhalb der ausführenden Zuordnung.');if(r.assigneeType==='agent'&&(!ids.has(r.assigneeId)||(r.teamContextId&&(!team||!team.agentIds.includes(r.assigneeId)))))return response('Agent oder Teamkontext nicht mehr verfügbar.');if(r.assigneeType==='team'&&(!team||team.agentIds.filter(id=>ids.has(id)).length<2))return response('Team nicht mehr verfügbar oder weniger als zwei aktive KI-Mitarbeiter. Einzelagent mit Teamkontext auswählen.');return [{json:{...p,route:p.next}}];"
+      }
+    },
+    {
+      "name": "Route Validated Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1792,
+        256
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "respond",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "respond"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "insert",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "insert"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "update",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "update"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "launch",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "launch"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Insert Task",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.row.title }}",
+            "description": "={{ $json.row.description }}",
+            "expectedOutcome": "={{ $json.row.expectedOutcome }}",
+            "tags": "={{ $json.row.tags }}",
+            "assigneeType": "={{ $json.row.assigneeType }}",
+            "assigneeId": "={{ $json.row.assigneeId }}",
+            "teamContextId": "={{ $json.row.teamContextId }}",
+            "status": "={{ $json.row.status }}",
+            "priority": "={{ $json.row.priority }}",
+            "triggerType": "={{ $json.row.triggerType }}",
+            "createdBy": "={{ $json.row.createdBy }}",
+            "result": "={{ $json.row.result }}",
+            "executionId": "={{ $json.row.executionId }}",
+            "completionMode": "={{ $json.row.completionMode }}",
+            "runId": "={{ $json.row.runId }}",
+            "revision": "={{ $json.row.revision }}",
+            "dueAt": "={{ $json.row.dueAt }}",
+            "lastRunAt": "={{ $json.row.lastRunAt }}",
+            "completedAt": "={{ $json.row.completedAt }}",
+            "scheduleRule": "={{ $json.row.scheduleRule ?? '' }}",
+            "nextRunAt": "={{ $json.row.nextRunAt ?? null }}",
+            "reviewerId": "={{ $json.row.reviewerId ?? '' }}",
+            "reviewNote": "={{ $json.row.reviewNote ?? '' }}",
+            "ownerName": "={{ $json.row.ownerName ?? '' }}",
+            "runHistory": "={{ $json.row.runHistory ?? '' }}",
+            "sourceRef": "={{ $json.row.sourceRef ?? '' }}",
+            "taskAuthorization": "={{ $json.row.taskAuthorization ?? '' }}"
+          },
+          "schema": [
+            {
+              "id": "title",
+              "type": "string",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "type": "string",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedOutcome",
+              "type": "string",
+              "displayName": "expectedOutcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "type": "string",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeType",
+              "type": "string",
+              "displayName": "assigneeType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeId",
+              "type": "string",
+              "displayName": "assigneeId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamContextId",
+              "type": "string",
+              "displayName": "teamContextId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "type": "string",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "type": "string",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triggerType",
+              "type": "string",
+              "displayName": "triggerType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "createdBy",
+              "type": "string",
+              "displayName": "createdBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "type": "string",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executionId",
+              "type": "string",
+              "displayName": "executionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completionMode",
+              "type": "string",
+              "displayName": "completionMode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "type": "string",
+              "displayName": "runId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "type": "number",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "type": "date",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastRunAt",
+              "type": "date",
+              "displayName": "lastRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "type": "date",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduleRule",
+              "type": "string",
+              "displayName": "scheduleRule",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "type": "date",
+              "displayName": "nextRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewerId",
+              "type": "string",
+              "displayName": "reviewerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewNote",
+              "type": "string",
+              "displayName": "reviewNote",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerName",
+              "type": "string",
+              "displayName": "ownerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runHistory",
+              "type": "string",
+              "displayName": "runHistory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sourceRef",
+              "type": "string",
+              "displayName": "sourceRef",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "taskAuthorization",
+              "type": "string",
+              "displayName": "taskAuthorization",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "optimizeBulk": false
+        }
+      }
+    },
+    {
+      "name": "Format Created",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first()?.json??{};if(!r.id)return [{json:{status:409,body:{version:1,error:'Aufgabe wurde zwischenzeitlich geändert.'}}}];const projectTask=(r,c)=>{const {createdBy,ownerName,taskAuthorization,...safe}=r;const own=createdBy===c.owner;return {...safe,...(c.taskAccess?.source==='portal'?{ownerName:typeof ownerName==='string'?ownerName:'',mine:own,canManage:own||c.userContext.role==='admin',canDelete:c.userContext.role==='admin'&&['done','cancelled'].includes(r.status)}:{})};};const task=projectTask(r,$('Configuration').first().json);return [{json:{status:200,body:{version:1,task}}}];"
+      }
+    },
+    {
+      "name": "Respond Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2464,
+        240
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Update Task",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        432
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.revision }}"
+            },
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.createdBy }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.status }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.row.title }}",
+            "description": "={{ $json.row.description }}",
+            "expectedOutcome": "={{ $json.row.expectedOutcome }}",
+            "tags": "={{ $json.row.tags }}",
+            "assigneeType": "={{ $json.row.assigneeType }}",
+            "assigneeId": "={{ $json.row.assigneeId }}",
+            "teamContextId": "={{ $json.row.teamContextId }}",
+            "status": "={{ $json.row.status }}",
+            "priority": "={{ $json.row.priority }}",
+            "triggerType": "={{ $json.row.triggerType }}",
+            "createdBy": "={{ $json.row.createdBy }}",
+            "result": "={{ $json.row.result }}",
+            "executionId": "={{ $json.row.executionId }}",
+            "completionMode": "={{ $json.row.completionMode }}",
+            "runId": "={{ $json.row.runId }}",
+            "revision": "={{ $json.row.revision }}",
+            "dueAt": "={{ $json.row.dueAt }}",
+            "lastRunAt": "={{ $json.row.lastRunAt }}",
+            "completedAt": "={{ $json.row.completedAt }}",
+            "scheduleRule": "={{ $json.row.scheduleRule ?? '' }}",
+            "nextRunAt": "={{ $json.row.nextRunAt ?? null }}",
+            "reviewerId": "={{ $json.row.reviewerId ?? '' }}",
+            "reviewNote": "={{ $json.row.reviewNote ?? '' }}",
+            "ownerName": "={{ $json.row.ownerName ?? '' }}",
+            "runHistory": "={{ $json.row.runHistory ?? '' }}",
+            "taskAuthorization": "={{ $json.row.taskAuthorization ?? '' }}"
+          },
+          "schema": [
+            {
+              "id": "title",
+              "type": "string",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "type": "string",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedOutcome",
+              "type": "string",
+              "displayName": "expectedOutcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "type": "string",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeType",
+              "type": "string",
+              "displayName": "assigneeType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeId",
+              "type": "string",
+              "displayName": "assigneeId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamContextId",
+              "type": "string",
+              "displayName": "teamContextId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "type": "string",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "type": "string",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triggerType",
+              "type": "string",
+              "displayName": "triggerType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "createdBy",
+              "type": "string",
+              "displayName": "createdBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "type": "string",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executionId",
+              "type": "string",
+              "displayName": "executionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completionMode",
+              "type": "string",
+              "displayName": "completionMode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "type": "string",
+              "displayName": "runId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "type": "number",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "type": "date",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastRunAt",
+              "type": "date",
+              "displayName": "lastRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "type": "date",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduleRule",
+              "type": "string",
+              "displayName": "scheduleRule",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "type": "date",
+              "displayName": "nextRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewerId",
+              "type": "string",
+              "displayName": "reviewerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewNote",
+              "type": "string",
+              "displayName": "reviewNote",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerName",
+              "type": "string",
+              "displayName": "ownerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runHistory",
+              "type": "string",
+              "displayName": "runHistory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "taskAuthorization",
+              "type": "string",
+              "displayName": "taskAuthorization",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Format Updated",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        432
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first()?.json??{};if(!r.id)return [{json:{status:409,body:{version:1,error:'Aufgabe wurde zwischenzeitlich geändert.'}}}];const c=$('Configuration').first().json;if(c.action==='delete'){if(r.id!==c.id)return [{json:{status:409,body:{version:1,error:'Löschung nicht bestätigt.'}}}];return [{json:{status:200,body:{version:1,deletedId:r.id}}}];}const projectTask=(r,c)=>{const {createdBy,ownerName,taskAuthorization,...safe}=r;const own=createdBy===c.owner;return {...safe,...(c.taskAccess?.source==='portal'?{ownerName:typeof ownerName==='string'?ownerName:'',mine:own,canManage:own||c.userContext.role==='admin',canDelete:c.userContext.role==='admin'&&['done','cancelled'].includes(r.status)}:{})};};const task=projectTask(r,$('Configuration').first().json);return [{json:{status:200,body:{version:1,task}}}];"
+      }
+    },
+    {
+      "name": "Respond Updated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2464,
+        432
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Claim Task",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        624
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.revision }}"
+            },
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.createdBy }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.status }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.row.title }}",
+            "description": "={{ $json.row.description }}",
+            "expectedOutcome": "={{ $json.row.expectedOutcome }}",
+            "tags": "={{ $json.row.tags }}",
+            "assigneeType": "={{ $json.row.assigneeType }}",
+            "assigneeId": "={{ $json.row.assigneeId }}",
+            "teamContextId": "={{ $json.row.teamContextId }}",
+            "status": "={{ $json.row.status }}",
+            "priority": "={{ $json.row.priority }}",
+            "triggerType": "={{ $json.row.triggerType }}",
+            "createdBy": "={{ $json.row.createdBy }}",
+            "result": "={{ $json.row.result }}",
+            "executionId": "={{ $json.row.executionId }}",
+            "completionMode": "={{ $json.row.completionMode }}",
+            "runId": "={{ $json.row.runId }}",
+            "revision": "={{ $json.row.revision }}",
+            "dueAt": "={{ $json.row.dueAt }}",
+            "lastRunAt": "={{ $json.row.lastRunAt }}",
+            "completedAt": "={{ $json.row.completedAt }}",
+            "scheduleRule": "={{ $json.row.scheduleRule ?? '' }}",
+            "nextRunAt": "={{ $json.row.nextRunAt ?? null }}",
+            "reviewerId": "={{ $json.row.reviewerId ?? '' }}",
+            "reviewNote": "={{ $json.row.reviewNote ?? '' }}",
+            "ownerName": "={{ $json.row.ownerName ?? '' }}",
+            "runHistory": "={{ $json.row.runHistory ?? '' }}",
+            "taskAuthorization": "={{ $json.row.taskAuthorization ?? '' }}"
+          },
+          "schema": [
+            {
+              "id": "title",
+              "type": "string",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "type": "string",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedOutcome",
+              "type": "string",
+              "displayName": "expectedOutcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "type": "string",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeType",
+              "type": "string",
+              "displayName": "assigneeType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeId",
+              "type": "string",
+              "displayName": "assigneeId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamContextId",
+              "type": "string",
+              "displayName": "teamContextId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "type": "string",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "type": "string",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triggerType",
+              "type": "string",
+              "displayName": "triggerType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "createdBy",
+              "type": "string",
+              "displayName": "createdBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "type": "string",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executionId",
+              "type": "string",
+              "displayName": "executionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completionMode",
+              "type": "string",
+              "displayName": "completionMode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "type": "string",
+              "displayName": "runId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "type": "number",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "type": "date",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastRunAt",
+              "type": "date",
+              "displayName": "lastRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "type": "date",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduleRule",
+              "type": "string",
+              "displayName": "scheduleRule",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "type": "date",
+              "displayName": "nextRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewerId",
+              "type": "string",
+              "displayName": "reviewerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewNote",
+              "type": "string",
+              "displayName": "reviewNote",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerName",
+              "type": "string",
+              "displayName": "ownerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runHistory",
+              "type": "string",
+              "displayName": "runHistory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "taskAuthorization",
+              "type": "string",
+              "displayName": "taskAuthorization",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Launch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        624
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p=$('Validate Assignment').first().json;const r=$input.first().json;const c=$('Configuration').first().json;if(!r.id||r.id!==p.row.id||r.revision!==p.row.revision||r.runId!==p.row.runId||r.status!==(p.kind==='review'?'reviewing':'running'))return [{json:{route:'respond',status:409,body:{version:1,error:'Aufgabe wurde bereits beansprucht oder geändert.'}}}];\nconst validGrantIds=v=>Array.isArray(v)&&v.length<=200&&v.every(x=>typeof x==='string'&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(x))&&new Set(v).size===v.length;\nconst validActor=a=>!!a&&typeof a==='object'&&/^portal:[a-f0-9]{40}$/.test(a.personId??'')&&typeof a.displayName==='string'&&!!a.displayName.trim()&&a.displayName.length<=120&&['admin','user'].includes(a.role)&&validGrantIds(a.teamIds);\nconst savedAuth=r=>{if(!r?.taskAuthorization)return null;try{const a=JSON.parse(r.taskAuthorization);return a.version===1&&validActor(a.delegation)&&(!a.run||validActor(a.run))?a:false;}catch{return false;}};\nconst actorContext=a=>({personId:a.personId,displayName:a.displayName,role:a.role,type:'human',channel:'PortalChat',taskTeamIds:a.teamIds});\nconst taskTeam=r=>r.assigneeType==='team'?r.assigneeId:r.teamContextId;\nconst projectTask=(r,c)=>{const {createdBy,ownerName,taskAuthorization,...safe}=r;const own=createdBy===c.owner;return {...safe,...(c.taskAccess?.source==='portal'?{ownerName:typeof ownerName==='string'?ownerName:'',mine:own,canManage:own||c.userContext.role==='admin',canDelete:c.userContext.role==='admin'&&['done','cancelled'].includes(r.status)}:{})};};const task=projectTask(r,c);\nconst saved=savedAuth(r);\nconst runActor=saved&&saved.run;\nif(c.taskAccess&&!runActor)return [{json:{route:'respond',status:409,body:{version:1,error:'Gespeicherte Ausführungsidentität fehlt.'}}}];\nconst executionUser=c.taskAccess?{...actorContext(runActor),...(runActor.personalContext?{personalContext:runActor.personalContext}:runActor.personId===c.owner&&c.userContext.personalContext&&c.action==='start'?{personalContext:c.userContext.personalContext}:{})}:c.userContext;const sessionId='00000000'+r.runId.replace(/-/g,'');const goal=['Aufgabe: '+r.title,r.description,'Erwartetes Ergebnis: '+r.expectedOutcome].filter(Boolean).join('\\n\\n');const request=p.kind==='review'?{agentId:r.reviewerId,purpose:'task_review',message:p.reviewMessage,sessionId:'00000001'+r.runId.replace(/-/g,''),teamId:'global',userContext:{...executionUser,personalContext:undefined}}:p.kind==='workflow'?{taskId:r.id,runId:r.runId}:p.kind==='agent'?{agentId:r.assigneeId,message:goal,sessionId,teamId:r.teamContextId||'global',userContext:executionUser}:p.kind==='approve'?{action:'approve',planId:r.runId,revision:c.planRevision,sessionId,teamId:r.assigneeId,userContext:executionUser,...(c.taskAccess?{taskExecution:true}:{})}:{action:'plan',requestId:r.runId,goal,sessionId,teamId:r.assigneeId,userContext:executionUser,...(c.taskAccess?{taskExecution:true}:{})};return [{json:{route:'launch',status:202,body:{version:1,task},request,kind:p.kind,row:r}}];"
+      }
+    },
+    {
+      "name": "Route Claim Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2464,
+        624
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "respond",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "respond"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "launch",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "launch"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Respond Claim Conflict",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2688,
+        576
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Respond Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2688,
+        768
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Call Existing Execution API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3124,
+        800
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuration').first().json.baseUrl + (['agent','review'].includes($('Prepare Launch').first().json.kind) ? '/chat-v2' : '/team') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Prepare Launch').first().json.request }}",
+        "options": {
+          "timeout": 180000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "Portal Header Auth"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "name": "Prepare Outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3348,
+        768
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction readRule(raw){try{return typeof raw==='string'&&raw?JSON.parse(raw):null}catch{return null}}\nfunction wallParts(ms,zone){const f=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});const p=Object.fromEntries(f.formatToParts(new Date(ms)).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]));return [p.year,p.month,p.day,p.hour,p.minute,p.second];}\nfunction wallMs(p){return Date.UTC(p[0],p[1]-1,p[2],p[3]||0,p[4]||0,p[5]||0);}\nfunction epochForWall(p,zone){const target=wallMs(p),offsets=new Set([-86400000,0,86400000].map(d=>wallMs(wallParts(target+d,zone))-(target+d)));const valid=[...offsets].map(o=>target-o).filter(t=>wallMs(wallParts(t,zone))===target);return valid.length?Math.min(...valid):null;}\nfunction nextSlot(rule,after){\n const first=Date.parse(rule.firstAt);if(!Number.isFinite(first)||rule.paused)return null;\n if(first>after)return new Date(first).toISOString();if(rule.frequency==='once')return null;\n const p=wallParts(first,rule.timeZone),now=wallParts(after,rule.timeZone),day=86400000,step=rule.interval??1;\n if(!Number.isInteger(step)||step<1||step>365)return null;\n const anchor=wallMs(p.slice(0,3)),today=wallMs(now.slice(0,3)),weekday=new Date(anchor).getUTCDay();\n const candidate=d=>{const target=[d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),p[3],p[4],p[5]];const ms=epochForWall(target,rule.timeZone);return ms!==null&&ms>after&&ms>=first?new Date(ms).toISOString():null;};\n if(rule.frequency==='weekly'){\n  const week=anchor-((weekday+6)%7)*day,days=(rule.weekdays??[weekday]).map(d=>(d+6)%7).sort((a,b)=>a-b);\n  let i=Math.max(0,Math.floor((today-week)/(7*day*step)));\n  for(let k=0;k<16;k++,i++)for(const d of days){const ms=week+(i*step*7+d)*day;if(ms<anchor)continue;const result=candidate(new Date(ms));if(result)return result;}\n }else if(rule.frequency==='daily'){\n  let i=Math.max(0,Math.floor((today-anchor)/(day*step)));\n  for(let k=0;k<16;k++,i++){const result=candidate(new Date(anchor+i*step*day));if(result)return result;}\n }else if(['monthly','monthlyWeekday'].includes(rule.frequency)){\n  const ordinal=Math.floor((p[2]-1)/7),delta=(now[0]-p[0])*12+now[1]-p[1];\n  let i=Math.max(0,Math.floor(delta/step));\n  for(let k=0;k<48;k++,i++){\n   const start=new Date(Date.UTC(p[0],p[1]-1+i*step,1)),m=start.getUTCMonth();\n   const date=rule.frequency==='monthlyWeekday'?1+(weekday-start.getUTCDay()+7)%7+ordinal*7:p[2];\n   const d=new Date(Date.UTC(start.getUTCFullYear(),m,date));if(d.getUTCMonth()!==m)continue;\n   const result=candidate(d);if(result)return result;\n  }\n }\n return null;\n}\nfunction finish(r,now){let history;try{history=JSON.parse(r.runHistory||'[]');if(!Array.isArray(history))history=[];}catch{history=[];}if(r.runId&&!history.some(h=>h.runId===r.runId)){history.push({runId:r.runId,startedAt:r.lastRunAt,finishedAt:now,executionId:r.executionId||'',resultPreview:String(r.result||'').slice(0,600),reviewNote:String(r.reviewNote||'').slice(0,600)});}const runHistory=JSON.stringify(history.slice(-20));if(r.triggerType==='manualRepeat')return {...r,status:'open',nextRunAt:null,completedAt:null,runId:'',runHistory};const rule=readRule(r.scheduleRule);if(r.triggerType==='recurring'&&rule){const nextRunAt=nextSlot(rule,Math.max(Date.parse(now),Date.parse(r.nextRunAt)||0));return {...r,status:'open',nextRunAt,completedAt:null,runId:'',runHistory};}return {...r,status:'done',nextRunAt:null,completedAt:now,runHistory};}\nfunction successful(r,now){if(r.completionMode==='auto')return finish(r,now);if(r.completionMode==='agent')return {...r,status:'agentReview',reviewNote:''};return {...r,status:'review'};}\nconst p=$('Prepare Launch').first().json;const r=p.row;const a=$input.first().json;const now=new Date().toISOString();if(p.kind==='review'){let verdict=null;try{if(a.version===2&&a.agentId===r.reviewerId&&(a.teamId??'global')==='global'&&a.mode==='review'&&typeof a.reply==='string'&&a.reply.length<=2000){const v=JSON.parse(a.reply);if(v&&Object.keys(v).sort().join(',')==='decision,reason'&&['approved','rejected'].includes(v.decision)&&typeof v.reason==='string'&&v.reason.trim()&&v.reason.length<=1000)verdict=v;}}catch{}const reviewed={...r,reviewNote:verdict?((verdict.decision==='approved'?'Freigegeben: ':'Abgelehnt: ')+verdict.reason):'KI-Freigabe nicht eindeutig bestätigt. Persönliche Abnahme erforderlich.'};const row=verdict?.decision==='approved'?finish(reviewed,now):{...reviewed,status:'review'};return [{json:{old:r,row:{...row,revision:r.revision+1}}}];}let status='uncertain',result='Ausführung nicht eindeutig bestätigt. Nicht erneut starten.';if(p.kind==='workflow'){if(a.taskWorkflowSuccess===true&&typeof a.taskResult==='string'&&a.taskResult.trim()){status='review';result=a.taskResult.slice(0,60000);}else result='Workflow-Ausführung nicht erfolgreich bestätigt. Execution prüfen; nicht automatisch erneut starten.';}else if(p.kind==='agent'&&a.version===2&&a.agentId===r.assigneeId&&(a.teamId??'global')===(r.teamContextId||'global')&&a.mode==='operational'&&typeof a.reply==='string'&&a.reply.trim()){status='review';result=a.reply.slice(0,60000);}else if(p.kind==='team'&&a.version===1&&a.run?.planId===r.runId&&a.run?.teamId===r.assigneeId&&a.run?.status==='draft'){status='approval';result='Teamplan liegt zur Freigabe vor.';}else if(p.kind==='approve'&&a.version===1&&a.run?.planId===r.runId&&['approved','running'].includes(a.run?.status)){status='running';result='Teamplan freigegeben.';}const row=status==='review'?successful({...r,result},now):{...r,status,result};return [{json:{old:r,row:{...row,revision:r.revision+1}}}];"
+      }
+    },
+    {
+      "name": "Save Outcome",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3572,
+        768
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.revision }}"
+            },
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.createdBy }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.status }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.row.title }}",
+            "description": "={{ $json.row.description }}",
+            "expectedOutcome": "={{ $json.row.expectedOutcome }}",
+            "tags": "={{ $json.row.tags }}",
+            "assigneeType": "={{ $json.row.assigneeType }}",
+            "assigneeId": "={{ $json.row.assigneeId }}",
+            "teamContextId": "={{ $json.row.teamContextId }}",
+            "status": "={{ $json.row.status }}",
+            "priority": "={{ $json.row.priority }}",
+            "triggerType": "={{ $json.row.triggerType }}",
+            "createdBy": "={{ $json.row.createdBy }}",
+            "result": "={{ $json.row.result }}",
+            "executionId": "={{ $json.row.executionId }}",
+            "completionMode": "={{ $json.row.completionMode }}",
+            "runId": "={{ $json.row.runId }}",
+            "revision": "={{ $json.row.revision }}",
+            "dueAt": "={{ $json.row.dueAt }}",
+            "lastRunAt": "={{ $json.row.lastRunAt }}",
+            "completedAt": "={{ $json.row.completedAt }}",
+            "scheduleRule": "={{ $json.row.scheduleRule ?? '' }}",
+            "nextRunAt": "={{ $json.row.nextRunAt ?? null }}",
+            "reviewerId": "={{ $json.row.reviewerId ?? '' }}",
+            "reviewNote": "={{ $json.row.reviewNote ?? '' }}",
+            "ownerName": "={{ $json.row.ownerName ?? '' }}",
+            "runHistory": "={{ $json.row.runHistory ?? '' }}",
+            "taskAuthorization": "={{ $json.row.taskAuthorization ?? '' }}"
+          },
+          "schema": [
+            {
+              "id": "title",
+              "type": "string",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "type": "string",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedOutcome",
+              "type": "string",
+              "displayName": "expectedOutcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "type": "string",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeType",
+              "type": "string",
+              "displayName": "assigneeType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeId",
+              "type": "string",
+              "displayName": "assigneeId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamContextId",
+              "type": "string",
+              "displayName": "teamContextId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "type": "string",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "type": "string",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triggerType",
+              "type": "string",
+              "displayName": "triggerType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "createdBy",
+              "type": "string",
+              "displayName": "createdBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "type": "string",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executionId",
+              "type": "string",
+              "displayName": "executionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completionMode",
+              "type": "string",
+              "displayName": "completionMode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "type": "string",
+              "displayName": "runId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "type": "number",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "type": "date",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastRunAt",
+              "type": "date",
+              "displayName": "lastRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "type": "date",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduleRule",
+              "type": "string",
+              "displayName": "scheduleRule",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "type": "date",
+              "displayName": "nextRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewerId",
+              "type": "string",
+              "displayName": "reviewerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewNote",
+              "type": "string",
+              "displayName": "reviewNote",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerName",
+              "type": "string",
+              "displayName": "ownerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runHistory",
+              "type": "string",
+              "displayName": "runHistory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "taskAuthorization",
+              "type": "string",
+              "displayName": "taskAuthorization",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      }
+    },
+    {
+      "name": "Read Team Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1120,
+        928
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuration').first().json.baseUrl + '/team' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.request }}",
+        "options": {
+          "timeout": 180000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "Portal Header Auth"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "name": "Prepare Team State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        928
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction readRule(raw){try{return typeof raw==='string'&&raw?JSON.parse(raw):null}catch{return null}}\nfunction wallParts(ms,zone){const f=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});const p=Object.fromEntries(f.formatToParts(new Date(ms)).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]));return [p.year,p.month,p.day,p.hour,p.minute,p.second];}\nfunction wallMs(p){return Date.UTC(p[0],p[1]-1,p[2],p[3]||0,p[4]||0,p[5]||0);}\nfunction epochForWall(p,zone){const target=wallMs(p),offsets=new Set([-86400000,0,86400000].map(d=>wallMs(wallParts(target+d,zone))-(target+d)));const valid=[...offsets].map(o=>target-o).filter(t=>wallMs(wallParts(t,zone))===target);return valid.length?Math.min(...valid):null;}\nfunction nextSlot(rule,after){\n const first=Date.parse(rule.firstAt);if(!Number.isFinite(first)||rule.paused)return null;\n if(first>after)return new Date(first).toISOString();if(rule.frequency==='once')return null;\n const p=wallParts(first,rule.timeZone),now=wallParts(after,rule.timeZone),day=86400000,step=rule.interval??1;\n if(!Number.isInteger(step)||step<1||step>365)return null;\n const anchor=wallMs(p.slice(0,3)),today=wallMs(now.slice(0,3)),weekday=new Date(anchor).getUTCDay();\n const candidate=d=>{const target=[d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),p[3],p[4],p[5]];const ms=epochForWall(target,rule.timeZone);return ms!==null&&ms>after&&ms>=first?new Date(ms).toISOString():null;};\n if(rule.frequency==='weekly'){\n  const week=anchor-((weekday+6)%7)*day,days=(rule.weekdays??[weekday]).map(d=>(d+6)%7).sort((a,b)=>a-b);\n  let i=Math.max(0,Math.floor((today-week)/(7*day*step)));\n  for(let k=0;k<16;k++,i++)for(const d of days){const ms=week+(i*step*7+d)*day;if(ms<anchor)continue;const result=candidate(new Date(ms));if(result)return result;}\n }else if(rule.frequency==='daily'){\n  let i=Math.max(0,Math.floor((today-anchor)/(day*step)));\n  for(let k=0;k<16;k++,i++){const result=candidate(new Date(anchor+i*step*day));if(result)return result;}\n }else if(['monthly','monthlyWeekday'].includes(rule.frequency)){\n  const ordinal=Math.floor((p[2]-1)/7),delta=(now[0]-p[0])*12+now[1]-p[1];\n  let i=Math.max(0,Math.floor(delta/step));\n  for(let k=0;k<48;k++,i++){\n   const start=new Date(Date.UTC(p[0],p[1]-1+i*step,1)),m=start.getUTCMonth();\n   const date=rule.frequency==='monthlyWeekday'?1+(weekday-start.getUTCDay()+7)%7+ordinal*7:p[2];\n   const d=new Date(Date.UTC(start.getUTCFullYear(),m,date));if(d.getUTCMonth()!==m)continue;\n   const result=candidate(d);if(result)return result;\n  }\n }\n return null;\n}\nfunction finish(r,now){let history;try{history=JSON.parse(r.runHistory||'[]');if(!Array.isArray(history))history=[];}catch{history=[];}if(r.runId&&!history.some(h=>h.runId===r.runId)){history.push({runId:r.runId,startedAt:r.lastRunAt,finishedAt:now,executionId:r.executionId||'',resultPreview:String(r.result||'').slice(0,600),reviewNote:String(r.reviewNote||'').slice(0,600)});}const runHistory=JSON.stringify(history.slice(-20));if(r.triggerType==='manualRepeat')return {...r,status:'open',nextRunAt:null,completedAt:null,runId:'',runHistory};const rule=readRule(r.scheduleRule);if(r.triggerType==='recurring'&&rule){const nextRunAt=nextSlot(rule,Math.max(Date.parse(now),Date.parse(r.nextRunAt)||0));return {...r,status:'open',nextRunAt,completedAt:null,runId:'',runHistory};}return {...r,status:'done',nextRunAt:null,completedAt:now,runHistory};}\nfunction successful(r,now){if(r.completionMode==='auto')return finish(r,now);if(r.completionMode==='agent')return {...r,status:'agentReview',reviewNote:''};return {...r,status:'review'};}\nconst p=$('Prepare Action').first().json,r=p.row,a=$input.first().json;const reply=(status,body)=>[{json:{route:'respond',status,body:{version:1,...body}}}];if(a.version!==1||!a.run||a.run.planId!==r.runId||a.run.teamId!==r.assigneeId)return reply(409,{error:'Teamlauf nicht eindeutig bestätigt. Nicht erneut starten.'});const run=a.run;const status=run.status==='draft'?'approval':['planning','approved','running'].includes(run.status)?'running':['completed','done','succeeded'].includes(run.status)?'review':['blocked','failed'].includes(run.status)?'waiting':'uncertain';const projectTask=(r,c)=>{const {createdBy,ownerName,taskAuthorization,...safe}=r;const own=createdBy===c.owner;return {...safe,...(c.taskAccess?.source==='portal'?{ownerName:typeof ownerName==='string'?ownerName:'',mine:own,canManage:own||c.userContext.role==='admin',canDelete:c.userContext.role==='admin'&&['done','cancelled'].includes(r.status)}:{})};};const task=projectTask(r,$('Configuration').first().json);if(['review','agentReview','reviewing','done'].includes(r.status)&&status==='review')return reply(200,{task,run});if(status==='approval'&&r.status==='running'&&Date.now()-Date.parse(r.updatedAt??r.lastRunAt??'')<300000)return reply(200,{task,run});if(status===r.status)return reply(200,{task,run});const result=status==='review'?(Array.isArray(run.results)?run.results.map(x=>'### Schritt '+x.step+'\\n\\n'+String(x.output??'')).join('\\n\\n'): '').slice(0,60000):status==='waiting'?'Teamlauf beendet mit Fehler oder Blockade.':r.result;const row=status==='review'?successful({...r,result},new Date().toISOString()):{...r,status,result};return [{json:{route:'update',old:r,row:{...row,revision:r.revision+1},run}}];"
+      }
+    },
+    {
+      "name": "Route Team State",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1568,
+        928
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "respond",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "respond"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "update",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "update"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Respond Team Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1792,
+        800
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Sync Team Status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        992
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.revision }}"
+            },
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.createdBy }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.status }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.row.title }}",
+            "description": "={{ $json.row.description }}",
+            "expectedOutcome": "={{ $json.row.expectedOutcome }}",
+            "tags": "={{ $json.row.tags }}",
+            "assigneeType": "={{ $json.row.assigneeType }}",
+            "assigneeId": "={{ $json.row.assigneeId }}",
+            "teamContextId": "={{ $json.row.teamContextId }}",
+            "status": "={{ $json.row.status }}",
+            "priority": "={{ $json.row.priority }}",
+            "triggerType": "={{ $json.row.triggerType }}",
+            "createdBy": "={{ $json.row.createdBy }}",
+            "result": "={{ $json.row.result }}",
+            "executionId": "={{ $json.row.executionId }}",
+            "completionMode": "={{ $json.row.completionMode }}",
+            "runId": "={{ $json.row.runId }}",
+            "revision": "={{ $json.row.revision }}",
+            "dueAt": "={{ $json.row.dueAt }}",
+            "lastRunAt": "={{ $json.row.lastRunAt }}",
+            "completedAt": "={{ $json.row.completedAt }}",
+            "scheduleRule": "={{ $json.row.scheduleRule ?? '' }}",
+            "nextRunAt": "={{ $json.row.nextRunAt ?? null }}",
+            "reviewerId": "={{ $json.row.reviewerId ?? '' }}",
+            "reviewNote": "={{ $json.row.reviewNote ?? '' }}",
+            "ownerName": "={{ $json.row.ownerName ?? '' }}",
+            "runHistory": "={{ $json.row.runHistory ?? '' }}",
+            "taskAuthorization": "={{ $json.row.taskAuthorization ?? '' }}"
+          },
+          "schema": [
+            {
+              "id": "title",
+              "type": "string",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "type": "string",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedOutcome",
+              "type": "string",
+              "displayName": "expectedOutcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "type": "string",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeType",
+              "type": "string",
+              "displayName": "assigneeType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigneeId",
+              "type": "string",
+              "displayName": "assigneeId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "teamContextId",
+              "type": "string",
+              "displayName": "teamContextId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "type": "string",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "type": "string",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triggerType",
+              "type": "string",
+              "displayName": "triggerType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "createdBy",
+              "type": "string",
+              "displayName": "createdBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "type": "string",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executionId",
+              "type": "string",
+              "displayName": "executionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completionMode",
+              "type": "string",
+              "displayName": "completionMode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "type": "string",
+              "displayName": "runId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "type": "number",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "type": "date",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastRunAt",
+              "type": "date",
+              "displayName": "lastRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "type": "date",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduleRule",
+              "type": "string",
+              "displayName": "scheduleRule",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "type": "date",
+              "displayName": "nextRunAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewerId",
+              "type": "string",
+              "displayName": "reviewerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewNote",
+              "type": "string",
+              "displayName": "reviewNote",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerName",
+              "type": "string",
+              "displayName": "ownerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runHistory",
+              "type": "string",
+              "displayName": "runHistory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "taskAuthorization",
+              "type": "string",
+              "displayName": "taskAuthorization",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Format Team Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        992
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first()?.json??{};if(!r.id)return [{json:{status:409,body:{version:1,error:'Aufgabe wurde zwischenzeitlich geändert.'}}}];const projectTask=(r,c)=>{const {createdBy,ownerName,taskAuthorization,...safe}=r;const own=createdBy===c.owner;return {...safe,...(c.taskAccess?.source==='portal'?{ownerName:typeof ownerName==='string'?ownerName:'',mine:own,canManage:own||c.userContext.role==='admin',canDelete:c.userContext.role==='admin'&&['done','cancelled'].includes(r.status)}:{})};};const task=projectTask(r,$('Configuration').first().json);return [{json:{status:200,body:{version:1,task,run:r.runId?$('Prepare Team State').first().json.run:null}}}];"
+      }
+    },
+    {
+      "name": "Respond Synced Team",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2240,
+        992
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Delete Archived Task",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        760
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.revision }}"
+            },
+            {
+              "keyName": "createdBy",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.createdBy }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $json.old.status }}"
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      }
+    },
+    {
+      "name": "Needs Workflow Catalog",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1524,
+        108
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Prepare Action').first().json.next === 'workflowDirectory' || ($('Prepare Action').first().json.row?.assigneeType === 'workflow' && $('Prepare Action').first().json.kind !== 'review') ? 'yes' : 'no' }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Task Workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1724,
+        28
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.baseUrl.replace('/webhook/ai-xforce','') + '/api/v1/workflows?active=true&tags=XForce%20Task&limit=100' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Is Workflow Run",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3080,
+        948
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Prepare Launch').first().json.kind }}",
+              "rightValue": "workflow",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Workflow Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3224,
+        1100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p=$('Prepare Launch').first().json;return [{json:{taskId:p.row.id,runId:p.row.runId}}];"
+      }
+    },
+    {
+      "name": "Execute Task Workflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        3444,
+        1100
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Prepare Launch').first().json.row.assigneeId }}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Normalize Workflow Outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3664,
+        1060
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows=$input.all().map(i=>i.json);if(rows.some(r=>r.error))return [{json:{taskWorkflowSuccess:false}}];const result=rows.map(r=>typeof r.taskResult==='string'?r.taskResult.trim():'').filter(Boolean).join('\\n\\n').slice(0,60000);return [{json:{taskWorkflowSuccess:true,taskResult:result||'Workflow erfolgreich ausgeführt. Kein expliziter Ergebnistext bereitgestellt.'}}];"
+      }
+    },
+    {
+      "name": "Normalize Workflow Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3664,
+        1250
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{taskWorkflowSuccess:false}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Task API": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Owned Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Owned Tasks": {
+      "main": [
+        [
+          {
+            "node": "Prepare Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Action": {
+      "main": [
+        [
+          {
+            "node": "Route Task Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Task Action": {
+      "main": [
+        [
+          {
+            "node": "Respond Task JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Directory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Team Run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Archived Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Directory": {
+      "main": [
+        [
+          {
+            "node": "Read Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Assignment": {
+      "main": [
+        [
+          {
+            "node": "Route Validated Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Validated Action": {
+      "main": [
+        [
+          {
+            "node": "Respond Task JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Task": {
+      "main": [
+        [
+          {
+            "node": "Format Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Created": {
+      "main": [
+        [
+          {
+            "node": "Respond Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Task": {
+      "main": [
+        [
+          {
+            "node": "Format Updated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Updated": {
+      "main": [
+        [
+          {
+            "node": "Respond Updated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Task": {
+      "main": [
+        [
+          {
+            "node": "Prepare Launch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Launch": {
+      "main": [
+        [
+          {
+            "node": "Route Claim Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Claim Result": {
+      "main": [
+        [
+          {
+            "node": "Respond Claim Conflict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Existing Execution API": {
+      "main": [
+        [
+          {
+            "node": "Prepare Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Outcome": {
+      "main": [
+        [
+          {
+            "node": "Save Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Team Run": {
+      "main": [
+        [
+          {
+            "node": "Prepare Team State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Team State": {
+      "main": [
+        [
+          {
+            "node": "Route Team State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Team State": {
+      "main": [
+        [
+          {
+            "node": "Respond Team Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync Team Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync Team Status": {
+      "main": [
+        [
+          {
+            "node": "Format Team Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Team Update": {
+      "main": [
+        [
+          {
+            "node": "Respond Synced Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Archived Task": {
+      "main": [
+        [
+          {
+            "node": "Format Updated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Teams": {
+      "main": [
+        [
+          {
+            "node": "Needs Workflow Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Workflow Catalog": {
+      "main": [
+        [
+          {
+            "node": "Read Task Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validate Assignment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Task Workflows": {
+      "main": [
+        [
+          {
+            "node": "Validate Assignment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Workflow Run": {
+      "main": [
+        [
+          {
+            "node": "Prepare Workflow Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Existing Execution API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Workflow Input": {
+      "main": [
+        [
+          {
+            "node": "Execute Task Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Task Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalize Workflow Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalize Workflow Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Workflow Outcome": {
+      "main": [
+        [
+          {
+            "node": "Prepare Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Prepare Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Accepted": {
+      "main": [
+        [
+          {
+            "node": "Is Workflow Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  }
+}
