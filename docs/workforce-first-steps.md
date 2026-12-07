@@ -1,0 +1,50 @@
+# Erste Schritte mit deiner AI-XForce-Installation
+
+Du bist Administrator deiner eigenen Installation: einem Portal für die Zusammenarbeit mit KI-Mitarbeitern und einer n8n-Instanz, in der die KI-Mitarbeiter laufen. Die Adressen und Zugangsdaten bekommst du von der Person, die die Installation eingerichtet hat.
+
+## 1. Anmelden
+
+- **Portal:** Adresse öffnen, mit E-Mail und Passwort anmelden. Passwort unter *Profil → Passwort ändern* neu setzen.
+- **n8n:** Gleiche E-Mail und gleiches Startpasswort. Die beiden Passwörter sind danach unabhängig voneinander.
+
+## 2. OpenAI-Key eintragen
+
+Ohne Key antworten die KI-Mitarbeiter nicht. Der Key gehört dir, und die Kosten fallen in deinem OpenAI-Konto an. Ein Ausgabenlimit im OpenAI-Konto ist sinnvoll.
+
+1. In n8n *Overview → Credentials* öffnen.
+2. **AI-XForce OpenAI** auswählen, den Key bei *API Key* eintragen und speichern. Die anderen Felder bleiben unverändert.
+
+## 3. Erster Chat
+
+Im Portal *Chat* öffnen und den Start-Mitarbeiter **Alex** auswählen. Stelle eine Frage, z. B. „Was kannst du für mich tun?“.
+
+## 4. KI-Mitarbeiter und Teams
+
+- *Teams → Personalakten → ＋ Neues Teammitglied* stellt einen KI-Mitarbeiter ein. In seiner Personalakte legst du Rolle, Persönlichkeit, Modell und Fähigkeiten fest.
+- *Teams → ＋ Neues Team* legt ein Team mit Mission und Mitgliedern an. Im Chat kannst du anschließend das Team als Kontext wählen.
+- Unter *Teams* stehen außerdem **Experten**, **Skills** (Arbeitsmethoden) und **Stakeholder** (simulierte Ansprechpartner). Alle drei lassen sich anlegen und direkt testen.
+- *Entlassen* in der Personalakte archiviert einen KI-Mitarbeiter. Seine Chats und Arbeitsergebnisse bleiben erhalten.
+
+## 5. Aufgaben
+
+*Aufgaben* verteilt Arbeit an KI-Mitarbeiter, einmalig oder zeitgesteuert. Eine Aufgabe kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
+
+- das Tag `XForce Task`,
+- den Trigger *When Executed by Another Workflow* mit *Input data mode: Accept all data*,
+- ein Ergebnis im Feld `taskResult`.
+
+## 6. Wissen
+
+Unter *Wissen* liegt das **Company Brain**, das gemeinsame Wissen deiner KI-Mitarbeiter. Dort erfasst du Inhalte, durchsuchst sie und stellst Fragen. KI-Mitarbeiter nutzen es auch selbst.
+
+## 7. Steuerung
+
+- *Einstellungen → System Prompt*: Grundregeln für alle KI-Mitarbeiter.
+- *Aktivität*: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten pro Ausführung.
+- *Einstellungen → Benutzer*: weitere Personen einladen.
+
+## Grenzen
+
+- Die KI-Mitarbeiter versenden keine E-Mails. Das Werkzeug meldet, dass E-Mail nicht eingerichtet ist.
+- Die Monatskosten laut OpenAI-Rechnung erscheinen nur mit einem OpenAI-Admin-Key (Credential **AI-XForce OpenAI Admin**, Wert `Bearer <Admin-Key>`). Kosten pro Ausführung siehst du auch ohne ihn.
+- Mitgelieferte Workflows (Name beginnt meist mit 🔌, ⚡ oder ⚙️) werden bei einem Update überschrieben. Eigene Änderungen deshalb in einer Kopie oder in eigenen Workflows vornehmen.
