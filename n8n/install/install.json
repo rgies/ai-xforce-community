@@ -33,6 +33,22 @@
       "key": "Company Brain Ask"
     },
     {
+      "slug": "company-brain-capture",
+      "key": "Company Brain - Capture"
+    },
+    {
+      "slug": "company-brain-curate",
+      "key": "Company Brain - Curate"
+    },
+    {
+      "slug": "company-brain-get",
+      "key": "Company Brain - Get"
+    },
+    {
+      "slug": "company-brain-raw-search",
+      "key": "Company Brain Raw Search"
+    },
+    {
       "slug": "company-brain-knowledge-push",
       "key": "Company Brain Knowledge Push"
     },
@@ -121,6 +137,26 @@
       "key": "Smart Files Portal API"
     },
     {
+      "slug": "prompt-api",
+      "key": "Prompt API"
+    },
+    {
+      "slug": "knowledge-api",
+      "key": "Knowledge API"
+    },
+    {
+      "slug": "knowledge-assistant",
+      "key": "Knowledge Assistant"
+    },
+    {
+      "slug": "knowledge-graph-api",
+      "key": "Knowledge Graph API"
+    },
+    {
+      "slug": "runtime-personnel-dismiss",
+      "key": "Runtime Personnel Dismiss"
+    },
+    {
       "slug": "example-weather-report",
       "key": "Example Weather Report",
       "tags": [
@@ -165,5 +201,9 @@
     "summary": "Allgemeiner KI-Mitarbeiter für Fragen, Texte, Recherche und Aufgaben.",
     "responsibility": "Unterstütze die Benutzer bei Fragen, Texten, Analysen und Aufgaben. Nutze nur die freigegebenen Fähigkeiten und erfinde keine Fakten.",
     "behavior": "Antworte klar, freundlich und knapp. Frage nur nach, wenn eine zwingend nötige Information fehlt."
-  }
+  },
+  "schemaFiles": [
+    "postgres.sql",
+    "company-brain.sql"
+  ]
 }

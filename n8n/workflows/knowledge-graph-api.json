@@ -1,0 +1,172 @@
+{
+  "name": "🔌 AI-XForce - Knowledge Graph API",
+  "description": "Liefert aktive Wissensknoten und begrenzte semantische Verbindungen für die Wissenslandkarte. Ausschließlich lesend, ohne Modellaufrufe.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "GET Knowledge Graph",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/knowledge-graph",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{json:{maxNodes:250,maxNeighbors:5,minSimilarity:0.45}}];"
+      }
+    },
+    {
+      "name": "Read Knowledge Graph",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH active AS MATERIALIZED (\n SELECT DISTINCT ON (coalesce(nullif(w.metadata->>'managed_id',''),w.id::text))\n coalesce(nullif(w.metadata->>'managed_id',''),w.id::text) AS id,\n left(regexp_replace(btrim(w.text),'[[:space:]]+',' ','g'),120) AS label,\n left(coalesce(w.metadata->>'source',''),300) AS source,\n left(coalesce(w.metadata->>'update_date',''),80) AS updated,\n w.embedding\n FROM wiki_entries w\n LEFT JOIN company_brain_managed m ON m.id::text=w.metadata->>'managed_id' OR m.legacy_wiki_id::text=w.id::text\n WHERE w.metadata->>'status'='active' AND coalesce(m.status,'active')='active' AND nullif(btrim(w.text),'') IS NOT NULL\n ORDER BY coalesce(nullif(w.metadata->>'managed_id',''),w.id::text),w.id DESC\n), shown AS MATERIALIZED (\n SELECT * FROM active ORDER BY updated DESC,id LIMIT $1::int\n), nearest AS (\n SELECT a.id AS source,b.id AS target,b.similarity FROM shown a CROSS JOIN LATERAL (\n SELECT s.id,1-(a.embedding <=> s.embedding) AS similarity FROM shown s\n WHERE s.id<>a.id AND a.embedding IS NOT NULL AND s.embedding IS NOT NULL\n ORDER BY a.embedding <=> s.embedding,s.id LIMIT $2::int\n ) b WHERE b.similarity >= $3::float8 AND b.similarity <= 1\n), edges AS (\n SELECT least(source,target) AS source,greatest(source,target) AS target,max(similarity) AS similarity FROM nearest GROUP BY 1,2\n)\nSELECT jsonb_build_object('version',1,'total',(SELECT count(*) FROM active),\n'nodes',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'label',label,'source',source,'updated',updated) ORDER BY id) FROM shown),'[]'::jsonb),\n'edges',coalesce((SELECT jsonb_agg(jsonb_build_object('source',source,'target',target,'similarity',similarity) ORDER BY source,target) FROM edges),'[]'::jsonb)) AS graph;",
+        "options": {
+          "queryReplacement": "={{ [$json.maxNodes,$json.maxNeighbors,$json.minSimilarity] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Format Graph",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const g=$json.graph; if(!g||g.version!==1||!Array.isArray(g.nodes)||!Array.isArray(g.edges)) throw Error(\"Ungültige Graphdaten\"); return [{json:g}];"
+      }
+    },
+    {
+      "name": "Respond Graph JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Sticky Note f823740d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        384,
+        192
+      ],
+      "parameters": {
+        "content": "## Company Brain – Wissenslandkarte\nGeschützte, rein lesende Übersicht aktiver Wissenseinträge. Vorhandene PGVector-Embeddings liefern Kosinusähnlichkeit, keine fachlich bestätigten Beziehungen. Configuration begrenzt auf 250 Knoten und fünf Nachbarn je Knoten (ab 0,45); Gesamtzahl zeigt eine mögliche Kürzung. Keine LLM-Aufrufe, keine Änderungen, keine Vektoren im Ergebnis."
+      }
+    }
+  ],
+  "connections": {
+    "GET Knowledge Graph": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Knowledge Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Knowledge Graph": {
+      "main": [
+        [
+          {
+            "node": "Format Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Graph": {
+      "main": [
+        [
+          {
+            "node": "Respond Graph JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 20
+  },
+  "nodeGroups": []
+}

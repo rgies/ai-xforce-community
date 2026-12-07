@@ -166,14 +166,17 @@ async function ensureTables(ctx) {
     state.tables[t.key] = ctx.tables[t.key] = id;
     saveState();
   }
-  // seed rows only into empty tables
+  // Seed rows: tables with a seedKey get every missing key; others only when empty.
   for (const t of seed.tables) {
     if (!t.rows.length) continue;
     const id = ctx.tables[t.key];
-    const rows = dryRun ? { data: [] } : await api("GET", `/data-tables/${id}/rows?limit=1`);
-    if ((rows.data ?? []).length) continue;
-    await api("POST", `/data-tables/${id}/rows`, { data: render(t.rows, ctx), returnType: "count" });
-    log(`  ~ ${t.name}: ${t.rows.length} Startzeile(n)`);
+    const existing = dryRun ? [] : await listAll(`/data-tables/${id}/rows?limit=250`);
+    const rows = t.seedKey
+      ? t.rows.filter((r) => !existing.some((e) => e[t.seedKey] === r[t.seedKey]))
+      : existing.length ? [] : t.rows;
+    if (!rows.length) continue;
+    await api("POST", `/data-tables/${id}/rows`, { data: render(rows, ctx), returnType: "count" });
+    log(`  ~ ${t.name}: ${rows.length} Startzeile(n)`);
   }
 }
 
@@ -243,12 +246,16 @@ async function activateWorkflows(ctx, templates) {
 
 async function runSchema(ctx) {
   log("PostgreSQL-Schema");
-  // A temporary webhook workflow runs the schema SQL with the PostgreSQL credential,
+  // A temporary webhook workflow runs each schema file with the PostgreSQL credential,
   // so the installer needs no direct database access.
+  for (const file of manifest.schemaFiles ?? ["postgres.sql"]) await runSqlFile(ctx, file);
+}
+
+async function runSqlFile(ctx, file) {
   const path = "xforce-setup-" + randomUUID();
-  const sql = readFileSync(join(root, "n8n/seed/postgres.sql"), "utf8");
+  const sql = readFileSync(join(root, "n8n/seed", file), "utf8");
   const wf = {
-    name: "AI-XForce Setup - Schema (temporär)",
+    name: `AI-XForce Setup - ${file} (temporär)`,
     nodes: [
       { id: randomUUID(), name: "Setup", type: "n8n-nodes-base.webhook", typeVersion: 2.1, position: [0, 0], webhookId: randomUUID(), parameters: { httpMethod: "POST", path, responseMode: "lastNode", options: {} } },
       { id: randomUUID(), name: "Schema", type: "n8n-nodes-base.postgres", typeVersion: 2.6, position: [240, 0], parameters: { operation: "executeQuery", query: sql, options: {} }, credentials: { postgres: { id: ctx.credentials["Portal PostgreSQL"], name: "AI-XForce Portal PostgreSQL" } } },
@@ -256,14 +263,14 @@ async function runSchema(ctx) {
     connections: { Setup: { main: [[{ node: "Schema", type: "main", index: 0 }]] } },
     settings: { executionOrder: "v1" },
   };
-  if (dryRun) { log("  [dry-run] Schema-Workflow"); return; }
+  if (dryRun) { log(`  [dry-run] ${file}`); return; }
   const id = (await api("POST", "/workflows", wf)).id;
   try {
     await api("POST", `/workflows/${id}/activate`);
     await sleep(1000);
     const res = await fetch(`${inst.n8nApiUrl.replace(/\/$/, "")}/webhook/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    if (!res.ok) throw new Error(`Schema-Webhook ${res.status}: ${(await res.text()).slice(0, 400)}`);
-    log("  ✓ Schema angewendet");
+    if (!res.ok) throw new Error(`Schema ${file}: ${res.status} ${(await res.text()).slice(0, 400)}`);
+    log(`  ✓ ${file}`);
   } finally {
     await api("POST", `/workflows/${id}/deactivate`).catch(() => {});
     await api("DELETE", `/workflows/${id}`).catch(() => {});

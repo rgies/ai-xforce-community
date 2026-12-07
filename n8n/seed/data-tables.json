@@ -245,7 +245,8 @@
           "version": 1,
           "mission": "{{CONFIG:Team Mission}}"
         }
-      ]
+      ],
+      "seedKey": "teamId"
     },
     {
       "key": "Prompts",
@@ -274,8 +275,19 @@
           "promptKey": "brain.ingestion",
           "version": "1.0",
           "content": "{{FILE:prompts/brain-ingestion.md}}"
+        },
+        {
+          "promptKey": "brain.extraction",
+          "version": "1.0",
+          "content": "{{FILE:prompts/brain-extraction.md}}"
+        },
+        {
+          "promptKey": "brain.initialData",
+          "version": "1.0",
+          "content": "{{FILE:prompts/brain-initial-data.md}}"
         }
-      ]
+      ],
+      "seedKey": "promptKey"
     },
     {
       "key": "Model Settings",
