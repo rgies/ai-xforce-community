@@ -210,7 +210,12 @@ case "$cmd" in
     api=$(json_get "$DIR/instance.json" "['n8nApiKey']"); cred=$(json_get "$DIR/instance.state.json" "['credentials']['OpenAI']")
     curl -fsS -o /dev/null -X PATCH -H "X-N8N-API-KEY: $api" -H 'Content-Type: application/json' \
       --data-binary @- "http://127.0.0.1:$port/api/v1/credentials/$cred" <<<"$(KEY="$key" python3 -c 'import json,os;print(json.dumps({"data":{"apiKey":os.environ["KEY"]}}))')" \
-      && log "OpenAI-Key gesetzt." || die "Key konnte nicht gesetzt werden."
+      || die "Key konnte nicht gesetzt werden."
+    python3 - "$DIR/instance.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1])); d["openAiKeyConfigured"]=True; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
+PY
+    log "OpenAI-Key gesetzt."
     ;;
   status) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose ps;;
 esac
