@@ -17,7 +17,7 @@ export async function stageCoreUpdates({plan,client,backupDir,approvedHashes}){
   snapshots.push({id:p.id,workflow:current});
  }
  await mkdir(backupDir,{mode:0o700});
- await writeFile(join(backupDir,'workflows.json'),JSON.stringify(snapshots,null=2),{mode:0o600,flag:'wx',flush:true});
+ await writeFile(join(backupDir,'workflows.json'),JSON.stringify(snapshots,null,2),{mode:0o600,flag:'wx',flush:true});
  const staged=[];
  try{
   for(const p of plan){
