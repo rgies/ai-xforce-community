@@ -93,6 +93,8 @@ function buildConfig() {
     "MCP Path Skills": state.config["MCP Path Skills"] ?? randomUUID(),
     "MCP Path Stakeholder": state.config["MCP Path Stakeholder"] ?? randomUUID(),
     "MCP Path Experts": state.config["MCP Path Experts"] ?? randomUUID(),
+    "Email Sender": inst.emailSender ?? "",
+    "Email Approval Recipient": inst.emailApprovalRecipient ?? inst.ownerEmail,
   };
   Object.assign(c, manifest.config);           // fixed neutral values (may contain placeholders)
   Object.assign(c, inst.config ?? {});          // explicit per-instance overrides
@@ -134,6 +136,7 @@ async function ensureCredentials(ctx) {
   const defs = {
     "Portal PostgreSQL": { type: "postgres", data: { host: pg.host, port: Number(pg.port ?? 5432), database: pg.database, user: pg.user, password: pg.password, ssl: pg.ssl ?? "disable", allowUnauthorizedCerts: false, sshTunnel: false } },
     "OpenAI": { type: "openAiApi", data: { apiKey: inst.openAiApiKey, ...(inst.openAiBaseUrl ? { url: inst.openAiBaseUrl } : {}) } },
+    "SMTP": { type: "smtp", data: { user: "", password: "", host: "smtp.not-configured.invalid", port: 587, secure: false } },
     "OpenAI Admin": { type: "httpHeaderAuth", data: { name: "Authorization", value: "Bearer " + (inst.openAiAdminKey || "not-configured") } },
     "Google Gemini": { type: "googlePalmApi", data: { host: "https://generativelanguage.googleapis.com", apiKey: inst.geminiApiKey || "not-configured" } },
     "Portal Header Auth": { type: "httpHeaderAuth", data: { name: "X-Internal-Token", value: values.portalToken } },

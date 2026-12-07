@@ -42,6 +42,16 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 
 `update` startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten; Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
+## E-Mail
+
+KI-Mitarbeiter können E-Mails über einen SMTP-Zugang pro Installation senden. Empfänger ist immer der Freigabeempfänger der Installation (Standard: `--admin-email`); der Agent kann ihn nicht wählen. Absender ist die angegebene Adresse mit dem Namen des KI-Mitarbeiters.
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh smtp ws1
+```
+
+Fragt Server, Port, Benutzer, Passwort (verdeckt) und Absenderadresse ab und spielt die Workflows neu ein. Das Werkzeug *Send email* bekommt nur ein KI-Mitarbeiter mit E-Mail-Adresse in der Personalakte und nur im Admin-Chat. Anhänge werden nicht versendet. Ohne SMTP meldet das Werkzeug „nicht eingerichtet“.
+
 ## Prüfen
 
 ```bash
@@ -59,5 +69,5 @@ Leitfaden für die Administratoren einer Installation: [Erste Schritte](workforc
 - Company Brain (lesen und schreiben) und Smart Files nutzen PostgreSQL mit pgvector.
 - Innovation Brain (Ideen erfassen, durchsuchen, befragen, versioniert pflegen) und Learning Brain (Erkenntnisse erfassen und befragen, Messpläne) unter *Wissen*. Lernmuster, Artikelentwürfe und Verbesserungsvorschläge bleiben leer, weil die automatische Auswertung (Curator/Transfer) nicht im Kernpaket ist.
 - Activity Center: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Einzelkosten. Die OpenAI-Rechnungskosten (Monatsbudget) brauchen einen OpenAI-Admin-Key im Credential „AI-XForce OpenAI Admin“ (Header `Authorization`, Wert `Bearer <Admin-Key>`); ohne ihn zeigt das Portal „Providerkosten nicht verfügbar“.
-- E-Mail-Versand der Agenten ist nicht eingerichtet; das Tool meldet das ausdrücklich.
+- E-Mail der Agenten: siehe [E-Mail](#e-mail).
 - Team-Pläne (Team-Chat mit mehreren Agenten) benötigen weitere, noch nicht im Kernpaket enthaltene Workflows.
