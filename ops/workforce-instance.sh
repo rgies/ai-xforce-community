@@ -51,11 +51,16 @@ create() {
       *) die "Unbekannte Option $1";;
     esac
   done
+  local n8n_port portal_port admin_pw hash
+  if [[ -f "$DIR/.env" && -f "$DIR/zugang.txt" && -f "$DIR/instance.json" ]]; then
+    log "Setze unvollständige Installation $name fort"
+    finish
+    return
+  fi
   [[ -n "$portal_domain" && -n "$n8n_domain" && -n "$admin_email" && -n "$company" ]] || die "--portal-domain, --n8n-domain, --admin-email und --company sind erforderlich."
-  [[ -e "$DIR/.env" ]] && die "$DIR existiert bereits. Für Aktualisierungen: update $name"
+  [[ -e "$DIR/.env" ]] && die "$DIR ist unvollständig angelegt. Bitte prüfen oder entfernen."
   install -d -m 700 "$DIR"
 
-  local n8n_port portal_port admin_pw hash
   n8n_port=$(free_port 5700); portal_port=$(free_port 3100)
   admin_pw="$(rand 20)"
   log "Erzeuge Passwort-Hash für den n8n-Owner"
@@ -95,12 +100,24 @@ inst=json.load(open(sys.argv[1])); env=dict(l.split("=",1) for l in open(sys.arg
 inst["postgres"]["password"]=env["N8N_DB_PASSWORD"]; json.dump(inst,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
 PY
   chmod 600 "$DIR"/*
+  finish
+}
+
+envval() { grep "^$1=" "$DIR/.env" | cut -d= -f2-; }
+
+finish() {
+  local n8n_port portal_port portal_domain n8n_domain admin_email admin_pw
+  n8n_port=$(envval N8N_HOST_PORT); portal_port=$(envval PORTAL_HOST_PORT)
+  portal_domain=$(envval PORTAL_DOMAIN); n8n_domain=$(envval N8N_DOMAIN); admin_email=$(envval N8N_OWNER_EMAIL)
+  admin_pw=$(sed -n 's/^Passwort (Portal und n8n): //p' "$DIR/zugang.txt")
+  [[ -n "$admin_pw" ]] || die "Passwort in $DIR/zugang.txt nicht gefunden."
 
   log "Starte Container ($name)"
   compose up -d
   wait_http "http://127.0.0.1:$n8n_port/healthz/readiness" 120 || die "n8n startet nicht (compose logs n8n)."
   wait_http "http://127.0.0.1:$portal_port/api/health" 120 || die "Portal startet nicht (compose logs portal)."
 
+  if [[ -z "$(json_get "$DIR/instance.json" "['n8nApiKey']")" ]]; then
   log "Lege n8n-API-Key an"
   local jar; jar=$(mktemp); trap 'rm -f "$jar"' RETURN
   curl -fsS -c "$jar" -H 'Content-Type: application/json' \
@@ -115,9 +132,13 @@ PY
 import json,sys
 d=json.load(open(sys.argv[1])); d["n8nApiKey"]=sys.argv[2]; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
 PY
+  fi
 
   run_installer
 
+  if [[ "$(compose exec -T portal node -e "const f=require('fs'),p='/app/data/portal-config.json';process.stdout.write(f.existsSync(p)&&JSON.parse(f.readFileSync(p,'utf8')).stage==='complete'?'yes':'no')")" == yes ]]; then
+    log "Portal ist bereits eingerichtet"
+  else
   log "Richte Portal ein"
   curl -sS -o /dev/null "http://127.0.0.1:$portal_port/api/setup/status" || true
   local token
@@ -140,6 +161,7 @@ PY
     --data-binary @- "http://127.0.0.1:$portal_port/api/setup/complete" <<<"$body")
   [[ "$code" == 201 ]] || die "Portal-Einrichtung fehlgeschlagen (HTTP $code): $(cat "$DIR/setup-response.json")"
   rm -f "$DIR/setup-response.json"
+  fi
   connect_portal
 
   write_caddy "$portal_domain" "$portal_port" "$n8n_domain" "$n8n_port"
@@ -149,7 +171,7 @@ PY
 
 run_installer() {
   log "Installiere AI-XForce-Workflows"
-  docker run --rm --network host -v "$REPO:/xforce:ro" -v "$DIR:/inst" --entrypoint node "$N8N_IMAGE" \
+  docker run --rm --user 0:0 --network host -v "$REPO:/xforce:ro" -v "$DIR:/inst" --entrypoint node "$N8N_IMAGE" \
     /xforce/ops/n8n-install.mjs /inst/instance.json --state /inst/instance.state.json
 }
 
