@@ -20,7 +20,7 @@ Export only an explicit allowlist of individually reviewed published workflow gr
 
 Each export passes a round-trip check (template plus the source installation's bindings reproduces the source workflow) and a private content check before it is proposed here.
 
-Some templates are derived instead of exported: `agent-tools`, `agent-skills`, `agent-experts`, `company-brain-knowledge-push`, `webpage-read`, `innovation-brain-capture` and `innovation-brain-curate` are pruned or adjusted from reference workflows to their neutral core (same placeholders, same checks). `email-send` is a placeholder that reports that e-mail is not configured, and `example-weather-report` shows how a task can run an n8n workflow (tag `XForce Task`).
+Some templates are derived instead of exported: `agent-tools`, `agent-skills`, `agent-experts`, `company-brain-knowledge-push`, `webpage-read`, `innovation-brain-capture` and `innovation-brain-curate` are pruned or adjusted from reference workflows to their neutral core (same placeholders, same checks). `email-send` is written for the core package (one SMTP credential per installation, fixed approval recipient, no attachments), and `example-weather-report` shows how a task can run an n8n workflow (tag `XForce Task`).
 
 ## Installation
 

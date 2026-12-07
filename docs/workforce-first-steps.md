@@ -45,6 +45,6 @@ Unter *Wissen* liegt das **Company Brain**, das gemeinsame Wissen deiner KI-Mita
 
 ## Grenzen
 
-- Die KI-Mitarbeiter versenden keine E-Mails. Das Werkzeug meldet, dass E-Mail nicht eingerichtet ist.
+- E-Mails: Ist ein SMTP-Zugang eingerichtet und steht in der Personalakte eine E-Mail-Adresse, kann ein KI-Mitarbeiter dir im Chat Ergebnisse per E-Mail schicken (nur an dich als Administrator, ohne Anhänge). Ohne SMTP meldet das Werkzeug, dass E-Mail nicht eingerichtet ist.
 - Die Monatskosten laut OpenAI-Rechnung erscheinen nur mit einem OpenAI-Admin-Key (Credential **AI-XForce OpenAI Admin**, Wert `Bearer <Admin-Key>`). Kosten pro Ausführung siehst du auch ohne ihn.
 - Mitgelieferte Workflows (Name beginnt meist mit 🔌, ⚡ oder ⚙️) werden bei einem Update überschrieben. Eigene Änderungen deshalb in einer Kopie oder in eigenen Workflows vornehmen.

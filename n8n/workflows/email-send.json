@@ -1,7 +1,6 @@
 {
   "name": "✉️ Email - Send",
-  "description": "Platzhalter für den internen E-Mail-Versand der KI-Mitarbeiter; meldet, dass der Versand in dieser Installation nicht eingerichtet ist.",
-  "active": false,
+  "description": "Versendet E-Mails der KI-Mitarbeiter über den SMTP-Zugang der Installation an den Freigabeempfänger.",
   "nodes": [
     {
       "parameters": {
@@ -43,36 +42,205 @@
       "typeVersion": 1.1,
       "position": [
         0,
-        0
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "senderEmail",
+              "name": "senderEmail",
+              "value": "{{CONFIG:Email Sender}}",
+              "type": "string"
+            },
+            {
+              "id": "approvalRecipient",
+              "name": "approvalRecipient",
+              "value": "{{CONFIG:Email Approval Recipient}}",
+              "type": "string"
+            },
+            {
+              "id": "maxSubjectChars",
+              "name": "maxSubjectChars",
+              "value": 200,
+              "type": "number"
+            },
+            {
+              "id": "maxHtmlChars",
+              "name": "maxHtmlChars",
+              "value": 200000,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "language": "javaScript",
-        "jsCode": "return [{json:{ok:false,sent:false,attachments:[],error:'E-Mail-Versand ist in dieser Installation nicht eingerichtet.'}}];"
+        "jsCode": "const c=$('Configuration').first().json;\nconst fail=e=>[{json:{valid:false,error:e}}];\nconst sender=String(c.senderEmail||'').trim(),recipient=String(c.approvalRecipient||'').trim();\nconst mail=/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/;\nif(!mail.test(sender)||!mail.test(recipient))return fail('E-Mail-Versand ist in dieser Installation nicht eingerichtet.');\nlet ctx;try{ctx=JSON.parse(c.runtimeMailContext||'null');}catch{ctx=null;}\nif(!ctx||typeof ctx!=='object'||ctx.role!=='admin'||ctx.sourceChannel!=='PortalChat'||typeof ctx.workflowId!=='string'||ctx.workflowId!==c.callerWorkflowId)return fail('Versand nur aus einem bestätigten Admin-Chat möglich.');\nif(typeof ctx.email!=='string'||!mail.test(ctx.email))return fail('Für diesen KI-Mitarbeiter ist keine E-Mail-Adresse hinterlegt.');\nif(String(c.toEmail||'').trim())return fail('Der Empfänger wird vom System gesetzt und ist nicht wählbar.');\nif(String(c.attachmentIds||'').trim())return fail('Anhänge werden per E-Mail in dieser Installation nicht unterstützt. Bitte ohne Anhang senden.');\nconst subject=String(c.subject||'').trim(),html=String(c.html||'').trim();\nif(!subject||subject.length>Number(c.maxSubjectChars)||/[\\r\\n]/.test(subject))return fail('Ungültiger Betreff.');\nif(!html||html.length>Number(c.maxHtmlChars))return fail('Ungültiger E-Mail-Text.');\nconst name=String(ctx.agentName||'KI-Mitarbeiter').replace(/[\"<>\\\\\\r\\n]/g,'').trim().slice(0,80)||'KI-Mitarbeiter';\nreturn [{json:{valid:true,workflowId:ctx.workflowId,fromEmail:'\"'+name+'\" <'+sender+'>',toEmail:recipient,subject,html}}];"
       },
-      "name": "Return Not Configured",
+      "name": "Validate Request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
-        0
+        440,
+        300
       ]
     },
     {
       "parameters": {
-        "content": "## ✉️ Email - Send\n\n**Funktion:** Platzhalter für den internen E-Mail-Versand der Agent Runtime. Meldet ohne Versand, dass E-Mail in dieser Installation nicht eingerichtet ist.\n\n**Übergabeparameter:** `callerWorkflowId`, `toEmail`, `subject`, `html`, `attachmentIds`, `fileContext`, `runtimeMailContext`. Rückgabe: `ok=false`, `sent=false`, `error`.\n\n**Konfiguration:** Keine.\n\n**Besonderheiten:** Die Runtime bietet das E-Mail-Tool nur Agenten mit eingerichteter Mail-Identität an. Ein echter Versand ersetzt diesen Workflow.",
-        "height": 420,
-        "width": 520,
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Is Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ $json.workflowId }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 2
+      },
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v=$('Validate Request').first().json;\nconst rows=$input.all().map(i=>i.json).filter(r=>r&&r.workflowId===v.workflowId);\nconst sig=rows.length===1&&typeof rows[0].emailSignature==='string'?rows[0].emailSignature.trim().slice(0,2000):'';\nconst esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nreturn [{json:{...v,html:v.html+(sig?'<p>'+esc(sig).replace(/\\r?\\n/g,'<br>')+'</p>':'')}}];"
+      },
+      "name": "Compose Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.fromEmail }}",
+        "toEmail": "={{ $json.toEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "smtp": {
+          "id": "{{CREDENTIAL:SMTP}}",
+          "name": "AI-XForce SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v=$('Compose Message').first().json,r=$input.first().json;\nif(r.error||!r.messageId&&!r.accepted)return [{json:{ok:false,sent:false,attachments:[],error:'Versand fehlgeschlagen. SMTP-Zugang prüfen; nicht automatisch wiederholen.'}}];\nreturn [{json:{ok:true,sent:true,attachments:[],recipient:v.toEmail,subject:v.subject}}];"
+      },
+      "name": "Return Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v=$input.first().json;return [{json:{ok:false,sent:false,attachments:[],error:v.error}}];"
+      },
+      "name": "Return Rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ✉️ Email - Send\n\n**Funktion:** Versendet E-Mails der KI-Mitarbeiter über den SMTP-Zugang der Installation. Empfänger ist immer der Freigabeempfänger der Installation; Absendername ist der KI-Mitarbeiter, Absenderadresse die konfigurierte Adresse. Die Signatur aus der Personalakte wird angehängt.\n\n**Übergabeparameter:** `callerWorkflowId`, `toEmail` (muss leer sein), `subject`, `html`, `attachmentIds` (muss leer sein), `fileContext`, `runtimeMailContext` (Admin-Chat, Agentenname und -adresse). Rückgabe: `ok`, `sent`, `attachments`, `recipient` bzw. `error`.\n\n**Konfiguration:** `senderEmail` (Absenderadresse), `approvalRecipient` (Empfänger), `maxSubjectChars`, `maxHtmlChars`. SMTP-Zugang im Credential „AI-XForce SMTP“.\n\n**Besonderheiten:** Nur von der Agent Runtime aufrufbar. Ohne gültige Absender-/Empfängeradresse meldet der Workflow „nicht eingerichtet“. Anhänge werden abgelehnt. SMTP-Fehler werden gemeldet, nie automatisch wiederholt.",
+        "height": 520,
+        "width": 560,
         "color": 7
       },
       "name": "Documentation",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -620,
-        -120
+        -640,
+        0
       ]
     }
   ],
@@ -81,7 +249,80 @@
       "main": [
         [
           {
-            "node": "Return Not Configured",
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Is Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Compose Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Message": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
             "type": "main",
             "index": 0
           }
@@ -93,5 +334,6 @@
     "executionOrder": "v1",
     "callerPolicy": "workflowsFromAList",
     "callerIds": "{{WORKFLOW:Agent Master Runtime}}"
-  }
+  },
+  "active": false
 }

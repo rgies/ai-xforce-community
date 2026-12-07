@@ -6,6 +6,7 @@
 #        --admin-email <mail> --company "<Firma>" [--description "<Text>"] [--image-tag <tag>]
 #   bash ops/workforce-instance.sh update <name>       # workflows/templates again (idempotent)
 #   bash ops/workforce-instance.sh openai-key <name>   # reads the key from stdin, never from argv
+#   bash ops/workforce-instance.sh smtp <name>         # SMTP access for agent e-mail (password hidden)
 #   bash ops/workforce-instance.sh status <name>
 #   bash ops/workforce-instance.sh check <name>        # smoke test (no LLM calls)
 #
@@ -23,7 +24,7 @@ rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 json_get() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval('d'+sys.argv[2]))" "$1" "$2"; }
 
 cmd="${1:-}"; name="${2:-}"; shift 2 || true
-[[ "$cmd" =~ ^(create|update|openai-key|status|check)$ ]] || die "Befehl: create|update|openai-key|status|check <name> ..."
+[[ "$cmd" =~ ^(create|update|openai-key|smtp|status|check)$ ]] || die "Befehl: create|update|openai-key|smtp|status|check <name> ..."
 [[ "$name" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "Name: Kleinbuchstaben, Ziffern, Bindestrich (2-31 Zeichen)."
 DIR="$XFORCE_HOME/$name"
 compose() { docker compose --project-directory "$REPO" -f "$REPO/compose.workforce.yaml" --env-file "$DIR/.env" "$@"; }
@@ -254,6 +255,26 @@ import json,sys
 d=json.load(open(sys.argv[1])); d["openAiKeyConfigured"]=True; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
 PY
     log "OpenAI-Key gesetzt."
+    ;;
+  smtp)
+    [[ -f "$DIR/instance.state.json" ]] || die "$name existiert nicht."
+    read -r -p "SMTP-Server: " host; read -r -p "Port [587]: " sport; sport=${sport:-587}
+    read -r -p "Benutzer: " user; read -r -s -p "Passwort: " pass; echo
+    read -r -p "Absenderadresse: " from
+    [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$sport" =~ ^[0-9]+$ && "$from" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$ ]] || die "Ungültige Eingabe."
+    port=$(envval N8N_HOST_PORT)
+    api=$(json_get "$DIR/instance.json" "['n8nApiKey']"); cred=$(json_get "$DIR/instance.state.json" "['credentials']['SMTP']")
+    curl -fsS -o /dev/null -X PATCH -H "X-N8N-API-KEY: $api" -H 'Content-Type: application/json' \
+      --data-binary @- "http://127.0.0.1:$port/api/v1/credentials/$cred" <<<"$(H="$host" P="$sport" U="$user" W="$pass" python3 -c '
+import json,os;p=int(os.environ["P"])
+print(json.dumps({"data":{"host":os.environ["H"],"port":p,"user":os.environ["U"],"password":os.environ["W"],"secure":p==465}}))')" \
+      || die "SMTP-Zugang konnte nicht gesetzt werden."
+    python3 - "$DIR/instance.json" "$from" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1])); d["emailSender"]=sys.argv[2]; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
+PY
+    run_installer
+    log "SMTP gesetzt. Empfänger der Agenten-Mails: $(json_get "$DIR/instance.json" ".get('emailApprovalRecipient') or d['ownerEmail']")"
     ;;
   status) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose ps;;
   check) [[ -f "$DIR/instance.state.json" ]] || die "$name existiert nicht."; check;;
