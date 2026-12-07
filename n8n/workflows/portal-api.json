@@ -402,7 +402,7 @@
         -300
       ],
       "parameters": {
-        "content": "## Portal API\nNur authentifizierter globaler Admin-Chat an registrierte Universal Agents. Nicht installierte Funktionen werden nicht beworben.\nGET Teams und Personnel: lesend, Schreibfunktionen nicht freigegeben.\n\n## Aufgaben\nManuelle Einzelagenten-Aufträge im globalen Admin-Kontext. Eigentümer- und Revisionsprüfung in der vorhandenen Tasks-Datentabelle; Startbestätigung vor Ausführung, Ergebnis zur menschlichen Abnahme.\n\n## Systemprompts\nMaster und Brain-Ingestion aus der vorhandenen Prompts-Tabelle lesen; Veröffentlichung nur bei unveränderter Ausgangsversion und Inhalt.",
+        "content": "## Portal API\nNur authentifizierter globaler Admin-Chat an registrierte Universal Agents. Nicht installierte Funktionen werden nicht beworben.\nGET Teams und Personnel: lesend, Schreibfunktionen nicht freigegeben.\n\n## Aufgaben\nManuelle Einzelagenten-Aufträge im globalen Admin-Kontext. Eigentümer- und Revisionsprüfung in der vorhandenen Tasks-Datentabelle; Startbestätigung vor Ausführung, Ergebnis zur menschlichen Abnahme.\n\n## Systemprompts\nMaster und Brain-Ingestion aus der vorhandenen Prompts-Tabelle lesen; Veröffentlichung nur bei unveränderter Ausgangsversion und Inhalt.\n\nAufgaben: Der integrierte Minuten-Trigger prüft fällige, ausdrücklich delegierte Aufgaben. Der bestehende revisionsgesicherte Start verhindert Mehrfachausführung. Serien bleiben nach Abnahme aktiv; unklare Ausführungen werden nicht wiederholt.",
         "width": 420,
         "height": 200
       }
@@ -1068,7 +1068,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const b=$json.body||{},u=b.userContext||{},a=b.action;const id=x=>Number.isSafeInteger(x)&&x>0&&x<=2147483647;const txt=(x,m,r=false)=>typeof x==='string'&&x.length<=m&&(!r||!!x.trim());if(!['list','detail','create','edit','start','complete','cancel','reopen'].includes(a)||u.role!=='admin'||u.type!=='human'||u.channel!=='PortalChat'||!/^portal:[a-f0-9]{40}$/.test(u.personId||'')||!txt(u.displayName,120,true))throw Error('Unsupported task context');if(!['list','create'].includes(a)&&(!id(b.id)||(a!=='detail'&&!id(b.revision)))||b.cursor!=null&&!id(b.cursor)||a==='start'&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.runId||''))throw Error('Invalid identity');if(['create','edit'].includes(a)){const t=b.task;if(!t||t.assigneeType!=='agent'||!/^runtime-[1-9][0-9]{0,8}$/.test(t.assigneeId||'')||t.teamContextId||t.triggerType!=='manual'||t.completionMode!=='review'||t.schedule||!['normal','high'].includes(t.priority)||!txt(t.title,150,true)||!txt(t.description,4000)||!txt(t.expectedOutcome,2000)||!Array.isArray(t.tags)||t.tags.length>12||!t.tags.every(x=>txt(x,40,true))||t.dueAt!=null&&!Number.isFinite(Date.parse(t.dueAt)))throw Error('Unsupported task fields');}return [{json:b}];"
+        "jsCode": "function parseRule(raw){try{return JSON.parse(raw||'null')}catch{return null}}\nfunction localParts(ms,zone){const f=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});const s=Object.fromEntries(f.formatToParts(ms).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));return [s.year,s.month,s.day,s.hour,s.minute,s.second]}\nfunction wall(p){return Date.UTC(p[0],p[1]-1,p[2],p[3]||0,p[4]||0,p[5]||0)}\nconst b=$json.body||{},u=b.userContext||{},raw=b.action;\nconst a=['createV2','createV3'].includes(raw)?'create':['editV2','editV3'].includes(raw)?'edit':raw;\nconst id=x=>Number.isSafeInteger(x)&&x>0&&x<=2147483647;\nconst txt=(x,m,r=false)=>typeof x==='string'&&x.length<=m&&(!r||!!x.trim());\nif(!['list','detail','create','edit','start','scheduledStart','complete','cancel','reopen'].includes(a)||u.role!=='admin'||u.type!=='human'||u.channel!=='PortalChat'||!/^portal:[a-f0-9]{40}$/.test(u.personId||'')||!txt(u.displayName,120,true))throw Error('Unsupported task context');\nif(!['list','create'].includes(a)&&(!id(b.id)||(a!=='detail'&&!id(b.revision)))||b.cursor!=null&&!id(b.cursor)||['start','scheduledStart'].includes(a)&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.runId||''))throw Error('Invalid identity');\nif(['create','edit'].includes(a)){\n const t=b.task;if(!t||t.assigneeType!=='agent'||!/^runtime-[1-9][0-9]{0,8}$/.test(t.assigneeId||'')||t.teamContextId||!['manual','manualRepeat','once','recurring'].includes(t.triggerType)||!['review','auto'].includes(t.completionMode)||t.reviewerId||!['normal','high'].includes(t.priority)||!txt(t.title,150,true)||!txt(t.description,4000)||!txt(t.expectedOutcome,2000)||!Array.isArray(t.tags)||t.tags.length>12||!t.tags.every(x=>txt(x,40,true))||t.dueAt!=null&&!Number.isFinite(Date.parse(t.dueAt)))throw Error('Unsupported task fields');\n const timed=['once','recurring'].includes(t.triggerType),s=t.schedule;\n if(!timed&&s!=null)throw Error('Unexpected schedule');\n if(timed){\n  if(!s||typeof s.firstAt!=='string'||!Number.isFinite(Date.parse(s.firstAt))||typeof s.timeZone!=='string'||s.timeZone.length>80||typeof s.paused!=='boolean'||(t.triggerType==='once'?s.frequency!=='once':!['daily','weekly','monthly','monthlyWeekday'].includes(s.frequency)))throw Error('Invalid schedule');\n  const parts=localParts(Date.parse(s.firstAt),s.timeZone);\n  if(s.interval!==undefined&&(s.frequency==='once'||!Number.isInteger(s.interval)||s.interval<1||s.interval>365))throw Error('Invalid interval');\n  if(s.weekdays!==undefined&&(s.frequency!=='weekly'||!Array.isArray(s.weekdays)||!s.weekdays.length||s.weekdays.length>7||new Set(s.weekdays).size!==s.weekdays.length||s.weekdays.some(d=>!Number.isInteger(d)||d<0||d>6)||!s.weekdays.includes(new Date(wall(parts.slice(0,3))).getUTCDay())))throw Error('Invalid weekdays');\n  t.schedule={firstAt:new Date(s.firstAt).toISOString(),frequency:s.frequency,timeZone:s.timeZone,paused:s.paused,...(s.interval>1?{interval:s.interval}:{}),...(s.weekdays?{weekdays:[...s.weekdays].sort((a,b)=>a-b)}:{})};\n }\n}\nreturn [{json:{...b,action:a}}];"
       },
       "id": "dd92a3d1-2c8a-4eab-9e71-000000000002",
       "position": [
@@ -1132,7 +1132,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const b=$('Validate Task Request').first().json,u=b.userContext,a=b.action,dir=$('Read Task Agent Directory').first().json.teamMembers||[];const rows=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.id)&&r.createdBy===u.personId);const reply=(body,code=200)=>[{json:{kind:'reply',body,code}}];const err=(code,error)=>reply({error},code);if(a==='list'){const rr=rows.filter(r=>!b.cursor||r.id<b.cursor).sort((x,y)=>y.id-x.id);return reply({version:1,tasks:rr.slice(0,100),nextCursor:rr.length>100?rr[99].id:null,automationAvailable:false,permanentDeleteAvailable:false,workflowTasksAvailable:false});}const r=rows.find(x=>x.id===b.id);if(a!=='create'&&!r)return err(404,'Task not found');if(a==='detail')return reply({version:1,task:r});if(a!=='create'&&r.revision!==b.revision)return err(409,'Task revision changed');const select=id=>dir.find(x=>x.workflowId===id&&typeof x.name==='string'&&x.name.trim());const draft=t=>({title:t.title,description:t.description,expectedOutcome:t.expectedOutcome,tags:JSON.stringify(t.tags),assigneeType:'agent',assigneeId:t.assigneeId,teamContextId:'',priority:t.priority,dueAt:t.dueAt||null,triggerType:'manual',completionMode:'review',reviewerId:'',scheduleRule:'',nextRunAt:null});if(['create','edit'].includes(a)&&!select(b.task.assigneeId))return err(400,'Agent unavailable');if(a==='create')return [{json:{kind:'create',next:{...draft(b.task),status:'open',revision:1,createdBy:u.personId,ownerName:u.displayName,sourceRef:'',taskAuthorization:'',runHistory:'[]',reviewNote:'',result:'',executionId:'',runId:'',lastRunAt:null,completedAt:null}}}];const next={...r,revision:r.revision+1};if(a==='edit'){if(!['open','waiting'].includes(r.status))return err(409,'Task cannot edit');Object.assign(next,draft(b.task));}else if(a==='start'){if(!['open','waiting'].includes(r.status)||!select(r.assigneeId))return err(409,'Task cannot start');Object.assign(next,{status:'running',runId:b.runId,lastRunAt:new Date().toISOString(),result:'',executionId:'',reviewNote:''});}else if(a==='complete'||a==='cancel'){if(!['open','waiting','review'].includes(r.status))return err(409,'Task cannot close');Object.assign(next,{status:a==='complete'?'done':'cancelled',completedAt:new Date().toISOString()});}else if(a==='reopen'){if(!['done','cancelled','review'].includes(r.status))return err(409,'Task cannot reopen');Object.assign(next,{status:'open',completedAt:null});}return [{json:{kind:'update',next,previous:r,agentName:select(r.assigneeId)?.name||''}}];"
+        "jsCode": "function parseRule(raw){try{return JSON.parse(raw||'null')}catch{return null}}\nfunction localParts(ms,zone){const f=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});const s=Object.fromEntries(f.formatToParts(ms).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));return [s.year,s.month,s.day,s.hour,s.minute,s.second]}\nfunction wall(p){return Date.UTC(p[0],p[1]-1,p[2],p[3]||0,p[4]||0,p[5]||0)}\nfunction nextAt(rule,after){\n const first=Date.parse(rule?.firstAt);if(!Number.isFinite(first)||rule.paused)return null;\n if(first>after)return new Date(first).toISOString();if(rule.frequency==='once')return null;\n const zone=rule.timeZone,p=localParts(first,zone),now=localParts(after,zone),anchor=wall(p.slice(0,3)),today=wall(now.slice(0,3)),day=86400000,step=rule.interval||1,weekday=new Date(anchor).getUTCDay();\n const candidate=ms=>{const d=new Date(ms),target=wall([d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),...p.slice(3)]);const offsets=[...new Set([-day,0,day].map(delta=>wall(localParts(target+delta,zone))-(target+delta)))];const valid=offsets.map(o=>target-o).filter(t=>wall(localParts(t,zone))===target&&t>=first&&t>after);return valid.length?new Date(Math.min(...valid)).toISOString():null;};\n if(rule.frequency==='daily'){let i=Math.max(0,Math.floor((today-anchor)/(step*day)));for(let k=0;k<16;k++,i++){const t=candidate(anchor+i*step*day);if(t)return t}}\n if(rule.frequency==='weekly'){const monday=anchor-(weekday+6)%7*day,days=(rule.weekdays||[weekday]).map(d=>(d+6)%7).sort((a,b)=>a-b);let i=Math.max(0,Math.floor((today-monday)/(7*step*day)));for(let k=0;k<16;k++,i++)for(const d of days){const t=candidate(monday+(i*7*step+d)*day);if(t)return t}}\n if(['monthly','monthlyWeekday'].includes(rule.frequency)){let i=Math.max(0,Math.floor(((now[0]-p[0])*12+now[1]-p[1])/step));for(let k=0;k<48;k++,i++){const start=new Date(Date.UTC(p[0],p[1]-1+i*step,1)),m=start.getUTCMonth();const date=rule.frequency==='monthly'?p[2]:1+(weekday-start.getUTCDay()+7)%7+Math.floor((p[2]-1)/7)*7,d=new Date(Date.UTC(start.getUTCFullYear(),m,date));if(d.getUTCMonth()!==m)continue;const t=candidate(d.getTime());if(t)return t}}\n return null;\n}\nfunction finish(row,now){\n let h;try{h=JSON.parse(row.runHistory||'[]')}catch{h=[]}if(!Array.isArray(h))h=[];\n if(row.runId&&!h.some(x=>x.runId===row.runId))h.push({runId:row.runId,startedAt:row.lastRunAt,finishedAt:now,executionId:row.executionId||'',resultPreview:String(row.result||'').slice(0,600),reviewNote:String(row.reviewNote||'').slice(0,600)});\n const runHistory=JSON.stringify(h.slice(-20));\n if(row.triggerType==='manualRepeat')return {...row,status:'open',completedAt:null,nextRunAt:null,runId:'',runHistory};\n if(row.triggerType==='recurring'){let nextRunAt=null;try{nextRunAt=nextAt(parseRule(row.scheduleRule),Math.max(Date.parse(now),Date.parse(row.nextRunAt)||0))}catch{}return {...row,status:nextRunAt?'open':'waiting',completedAt:null,nextRunAt,runId:'',runHistory}}\n return {...row,status:'done',completedAt:now,nextRunAt:null,runHistory};\n}\n\nconst b=$('Validate Task Request').first().json,u=b.userContext,a=b.action,dir=$('Read Task Agent Directory').first().json.teamMembers||[];\nconst rows=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.id)&&r.createdBy===u.personId);\nconst reply=(body,code=200)=>[{json:{kind:'reply',body,code}}],err=(code,error)=>reply({error},code);\nconst publicRow=({taskAuthorization,...r})=>r;\nif(a==='list'){const rr=rows.filter(r=>!b.cursor||r.id<b.cursor).sort((x,y)=>y.id-x.id);return reply({version:1,tasks:rr.slice(0,100).map(publicRow),nextCursor:rr.length>100?rr[99].id:null,automationAvailable:true,limitedAgentTasks:true,manualRepeatAvailable:true,extendedScheduleAvailable:true,permanentDeleteAvailable:false,workflowTasksAvailable:false});}\nconst r=rows.find(x=>x.id===b.id);if(a!=='create'&&!r)return err(404,'Task not found');if(a==='detail')return reply({version:1,task:publicRow(r)});if(a!=='create'&&r.revision!==b.revision)return err(409,'Task revision changed');\nconst select=id=>dir.find(x=>x.workflowId===id&&typeof x.name==='string'&&x.name.trim());\nconst actor={personId:u.personId,displayName:u.displayName,role:'admin',type:'human',channel:'PortalChat'};\nconst saved=JSON.stringify(actor),now=new Date().toISOString();\nfunction draft(t){\n const rule=t.schedule||null,scheduleRule=rule?JSON.stringify(rule):'';\n let nextRunAt=null;\n if(rule&&!rule.paused){nextRunAt=r?.scheduleRule===scheduleRule&&r.nextRunAt?r.nextRunAt:nextAt(rule,Date.parse(now));if(!nextRunAt)throw Error('No future schedule slot')}\n return {title:t.title,description:t.description,expectedOutcome:t.expectedOutcome,tags:JSON.stringify(t.tags),assigneeType:'agent',assigneeId:t.assigneeId,teamContextId:'',priority:t.priority,dueAt:t.dueAt||null,triggerType:t.triggerType,completionMode:t.completionMode,reviewerId:'',scheduleRule,nextRunAt,taskAuthorization:rule?saved:\"\"};\n}\nif(['create','edit'].includes(a)&&!select(b.task.assigneeId))return err(400,'Agent unavailable');\nlet fields;if(['create','edit'].includes(a)){try{fields=draft(b.task)}catch(e){return err(400,e.message)}}\nif(a==='create')return [{json:{kind:'create',next:{...fields,status:'open',revision:1,createdBy:u.personId,ownerName:u.displayName,sourceRef:'',runHistory:'[]',reviewNote:'',result:'',executionId:'',runId:'',lastRunAt:null,completedAt:null}}}];\nlet next={...r,revision:r.revision+1};\nif(a==='edit'){if(!['open','waiting'].includes(r.status))return err(409,'Task cannot edit');Object.assign(next,fields);}\nelse if(a==='start'||a==='scheduledStart'){\n if(!['open','waiting'].includes(r.status))return err(409,'Task cannot start');\n if(a==='scheduledStart'){\n  const rule=parseRule(r.scheduleRule);\n  if(r.status!=='open'||!['once','recurring'].includes(r.triggerType)||rule?.paused!==false||!r.nextRunAt||Date.parse(r.nextRunAt)>Date.parse(now)||r.taskAuthorization!==saved)return err(409,'Task is not authorized or due');\n  if(!select(r.assigneeId))return [{json:{kind:'update',next:{...next,status:'waiting',nextRunAt:null,reviewNote:'KI-Mitarbeiter nicht mehr verfügbar.'},previous:r,agentName:''}}];\n }else if(!select(r.assigneeId))return err(409,'Task cannot start');\n Object.assign(next,{status:'running',runId:b.runId,lastRunAt:now,result:'',executionId:'',reviewNote:''});\n}\nelse if(a==='complete'||a==='cancel'){\n if(!['open','waiting','review'].includes(r.status))return err(409,'Task cannot close');\n next=a==='complete'&&r.status==='review'&&r.runId?{...finish(next,now)}:{...next,status:a==='complete'?'done':'cancelled',completedAt:now,nextRunAt:null};\n}else if(a==='reopen'){\n if(!['done','cancelled','review'].includes(r.status))return err(409,'Task cannot reopen');\n const rule=parseRule(r.scheduleRule);Object.assign(next,{status:'open',completedAt:null,nextRunAt:null,runId:'',scheduleRule:rule?JSON.stringify({...rule,paused:true}):''});\n}\nreturn [{json:{kind:'update',next,previous:r,agentName:select(r.assigneeId)?.name||''}}];"
       },
       "id": "dd92a3d1-2c8a-4eab-9e71-000000000005",
       "position": [
@@ -1563,7 +1563,8 @@
             "lastRunAt": "={{ $json.next.lastRunAt }}",
             "completedAt": "={{ $json.next.completedAt }}",
             "scheduleRule": "={{ $json.next.scheduleRule }}",
-            "nextRunAt": "={{ $json.next.nextRunAt }}"
+            "nextRunAt": "={{ $json.next.nextRunAt }}",
+            "taskAuthorization": "={{ $json.next.taskAuthorization }}"
           },
           "schema": [
             {
@@ -1772,6 +1773,15 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true
+            },
+            {
+              "id": "taskAuthorization",
+              "displayName": "taskAuthorization",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
             }
           ]
         },
@@ -1789,7 +1799,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const p=$('Plan Task Operation').first().json,b=$('Validate Task Request').first().json;const r=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.id)&&r.revision===p.next.revision&&r.createdBy===b.userContext.personId&&(p.kind==='create'||r.id===p.previous.id));if(r.length!==1)return [{json:{body:{error:'Task write conflict'},code:409,start:false}}];return [{json:{body:{version:1,task:r[0]},code:200,start:b.action==='start'&&r[0].status==='running'&&r[0].runId===b.runId}}];"
+        "jsCode": "const p=$('Plan Task Operation').first().json,b=$('Validate Task Request').first().json;const r=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.id)&&r.revision===p.next.revision&&r.createdBy===b.userContext.personId&&(p.kind==='create'||r.id===p.previous.id));if(r.length!==1)return [{json:{body:{error:'Task write conflict'},code:409,start:false}}];const {taskAuthorization,...task}=r[0];return [{json:{body:{version:1,task},code:200,start:['start','scheduledStart'].includes(b.action)&&task.status==='running'&&task.runId===b.runId}}];"
       },
       "id": "dd92a3d1-2c8a-4eab-9e71-000000000010",
       "position": [
@@ -1983,7 +1993,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const p=$('Plan Task Operation').first().json,b=$('Validate Task Request').first().json,r=p.next,x=$json;const answer=typeof x.output==='string'?x.output:typeof x.text==='string'?x.text:typeof x.response==='string'?x.response:'';const ok=!!answer.trim()&&!x.error;return [{json:{id:r.id,oldRevision:r.revision,owner:r.createdBy,runId:b.runId,status:ok?'review':'uncertain',result:ok?answer.slice(0,60000):'',reviewNote:ok?'':'Ausführung nicht bestätigt; vor erneutem Start prüfen.',revision:r.revision+1}}];"
+        "jsCode": "function parseRule(raw){try{return JSON.parse(raw||'null')}catch{return null}}\nfunction localParts(ms,zone){const f=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});const s=Object.fromEntries(f.formatToParts(ms).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));return [s.year,s.month,s.day,s.hour,s.minute,s.second]}\nfunction wall(p){return Date.UTC(p[0],p[1]-1,p[2],p[3]||0,p[4]||0,p[5]||0)}\nfunction nextAt(rule,after){\n const first=Date.parse(rule?.firstAt);if(!Number.isFinite(first)||rule.paused)return null;\n if(first>after)return new Date(first).toISOString();if(rule.frequency==='once')return null;\n const zone=rule.timeZone,p=localParts(first,zone),now=localParts(after,zone),anchor=wall(p.slice(0,3)),today=wall(now.slice(0,3)),day=86400000,step=rule.interval||1,weekday=new Date(anchor).getUTCDay();\n const candidate=ms=>{const d=new Date(ms),target=wall([d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),...p.slice(3)]);const offsets=[...new Set([-day,0,day].map(delta=>wall(localParts(target+delta,zone))-(target+delta)))];const valid=offsets.map(o=>target-o).filter(t=>wall(localParts(t,zone))===target&&t>=first&&t>after);return valid.length?new Date(Math.min(...valid)).toISOString():null;};\n if(rule.frequency==='daily'){let i=Math.max(0,Math.floor((today-anchor)/(step*day)));for(let k=0;k<16;k++,i++){const t=candidate(anchor+i*step*day);if(t)return t}}\n if(rule.frequency==='weekly'){const monday=anchor-(weekday+6)%7*day,days=(rule.weekdays||[weekday]).map(d=>(d+6)%7).sort((a,b)=>a-b);let i=Math.max(0,Math.floor((today-monday)/(7*step*day)));for(let k=0;k<16;k++,i++)for(const d of days){const t=candidate(monday+(i*7*step+d)*day);if(t)return t}}\n if(['monthly','monthlyWeekday'].includes(rule.frequency)){let i=Math.max(0,Math.floor(((now[0]-p[0])*12+now[1]-p[1])/step));for(let k=0;k<48;k++,i++){const start=new Date(Date.UTC(p[0],p[1]-1+i*step,1)),m=start.getUTCMonth();const date=rule.frequency==='monthly'?p[2]:1+(weekday-start.getUTCDay()+7)%7+Math.floor((p[2]-1)/7)*7,d=new Date(Date.UTC(start.getUTCFullYear(),m,date));if(d.getUTCMonth()!==m)continue;const t=candidate(d.getTime());if(t)return t}}\n return null;\n}\nfunction finish(row,now){\n let h;try{h=JSON.parse(row.runHistory||'[]')}catch{h=[]}if(!Array.isArray(h))h=[];\n if(row.runId&&!h.some(x=>x.runId===row.runId))h.push({runId:row.runId,startedAt:row.lastRunAt,finishedAt:now,executionId:row.executionId||'',resultPreview:String(row.result||'').slice(0,600),reviewNote:String(row.reviewNote||'').slice(0,600)});\n const runHistory=JSON.stringify(h.slice(-20));\n if(row.triggerType==='manualRepeat')return {...row,status:'open',completedAt:null,nextRunAt:null,runId:'',runHistory};\n if(row.triggerType==='recurring'){let nextRunAt=null;try{nextRunAt=nextAt(parseRule(row.scheduleRule),Math.max(Date.parse(now),Date.parse(row.nextRunAt)||0))}catch{}return {...row,status:nextRunAt?'open':'waiting',completedAt:null,nextRunAt,runId:'',runHistory}}\n return {...row,status:'done',completedAt:now,nextRunAt:null,runHistory};\n}\n\nconst p=$('Plan Task Operation').first().json,b=$('Validate Task Request').first().json,r=p.next,x=$json;const answer=typeof x.output==='string'?x.output:typeof x.text==='string'?x.text:typeof x.response==='string'?x.response:'';const ok=!!answer.trim()&&!x.error;\nlet next={...r,status:ok?'review':'uncertain',result:ok?answer.slice(0,60000):'',reviewNote:ok?'':'Ausführung nicht bestätigt; vor erneutem Start prüfen.',revision:r.revision+1};\nif(ok&&r.completionMode==='auto')next=finish(next,new Date().toISOString());\nreturn [{json:{...next,id:r.id,oldRevision:r.revision,owner:r.createdBy,claimRunId:b.runId}}];"
       },
       "id": "dd92a3d1-2c8a-4eab-9e71-000000000015",
       "position": [
@@ -2024,7 +2034,7 @@
             {
               "keyName": "runId",
               "condition": "eq",
-              "keyValue": "={{ $json.runId }}"
+              "keyValue": "={{ $json.claimRunId }}"
             },
             {
               "keyName": "status",
@@ -2039,7 +2049,11 @@
             "status": "={{ $json.status }}",
             "result": "={{ $json.result }}",
             "reviewNote": "={{ $json.reviewNote }}",
-            "revision": "={{ $json.revision }}"
+            "revision": "={{ $json.revision }}",
+            "runHistory": "={{ $json.runHistory }}",
+            "nextRunAt": "={{ $json.nextRunAt }}",
+            "completedAt": "={{ $json.completedAt }}",
+            "runId": "={{ $json.runId }}"
           },
           "schema": [
             {
@@ -2073,6 +2087,42 @@
               "id": "revision",
               "displayName": "revision",
               "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runHistory",
+              "displayName": "runHistory",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nextRunAt",
+              "displayName": "nextRunAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completedAt",
+              "displayName": "completedAt",
+              "type": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runId",
+              "displayName": "runId",
+              "type": "string",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -2302,6 +2352,113 @@
         2060,
         4850
       ]
+    },
+    {
+      "name": "Tasks Every Minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        4700
+      ],
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000169",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read Open Scheduled Tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        480,
+        4700
+      ],
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000170",
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "open"
+            },
+            {
+              "keyName": "nextRunAt",
+              "condition": "lt",
+              "keyValue": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 50,
+        "orderBy": true,
+        "orderByColumn": "nextRunAt",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Scheduled Task Requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        4700
+      ],
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000171",
+      "parameters": {
+        "jsCode": "const now=Date.now(),rows=$input.all().map(i=>i.json);\nreturn rows.filter(r=>Number.isSafeInteger(r.id)&&r.status==='open'&&['once','recurring'].includes(r.triggerType)&&r.nextRunAt&&Date.parse(r.nextRunAt)<=now).sort((a,b)=>Date.parse(a.nextRunAt)-Date.parse(b.nextRunAt)).slice(0,50).flatMap(r=>{\n try{const u=JSON.parse(r.taskAuthorization),s=JSON.parse(r.scheduleRule);\n if(s.paused!==false||u.personId!==r.createdBy||u.role!=='admin'||u.type!=='human'||u.channel!=='PortalChat'||!/^portal:[a-f0-9]{40}$/.test(u.personId))return [];\n const key=r.id.toString(16).padStart(8,'0'),rev=r.revision.toString(16).padStart(8,'0'),slot=Date.parse(r.nextRunAt).toString(16).padStart(12,'0');if(!Number.isSafeInteger(r.revision)||r.revision<1||slot.length!==12)return [];const runId=key+'-'+rev.slice(0,4)+'-4'+rev.slice(4,7)+'-8'+rev.slice(7)+'00-'+slot;\n return [{json:{action:'scheduledStart',id:r.id,revision:r.revision,runId,userContext:u}}];\n }catch{return []}\n});"
+      }
+    },
+    {
+      "name": "Dispatch Scheduled Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        4700
+      ],
+      "id": "dd92a3d1-2c8a-4eab-9e71-000000000172",
+      "parameters": {
+        "method": "POST",
+        "url": "{{N8N_INTERNAL_URL}}/webhook/ai-xforce/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:portalHeaderAuth}}",
+          "name": "{{CREDENTIAL_NAME:portalHeaderAuth}}"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -2954,6 +3111,39 @@
         [
           {
             "node": "Respond Prompt JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tasks Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Read Open Scheduled Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Open Scheduled Tasks": {
+      "main": [
+        [
+          {
+            "node": "Prepare Scheduled Task Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Scheduled Task Requests": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Scheduled Task",
             "type": "main",
             "index": 0
           }

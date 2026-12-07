@@ -17,3 +17,21 @@ Export only an explicit allowlist of individually reviewed published workflow gr
 ## Offline preflight
 
 `node ops/render-n8n.mjs --dry-run bindings.json` validates target workflow IDs, table IDs, credential IDs/names and internal n8n URL without contacting a server. `--render bindings.json NEW_DIRECTORY` writes only inactive templates to a new protected directory. The bindings file stays local, never commit it. Optional task and webpage tools are removed until their dependencies have been packaged and tested. SMTP and Gemini are omitted unless locally configured. Seed prompts and model settings are in schema/bootstrap.json; personnel and knowledge remain empty. Provisioning of actual target IDs, database bootstrap, import and activation are separate steps and still require integration validation.
+
+## Community task scheduling (development branch)
+
+The existing portal facade now contains a single native minute trigger for due
+individual Universal Agent tasks; no additional workflow or data table is
+needed. It uses the existing protected task endpoint and an explicit stored
+owner delegation, rechecks the current agent directory and claims the row by
+revision before running. No provisioning API key is used by the scheduler.
+Manual-repeat and recurring tasks reopen only after confirmed completion;
+uncertain results are not retried. The next slot preserves local wall-clock
+time and skips nonexistent dates/times. History is bounded to 20 receipts.
+
+The limited-agent capability deliberately does **not** advertise workflow
+assignment, team execution, independent AI review or permanent deletion.
+These remain release blockers under the full task workspace acceptance
+requirement. Unit tests are not evidence of successful native n8n execution.
+Validate first on the isolated demo, including scheduled claim, revision
+conflict, rejected assignment, review, completion and failed execution.

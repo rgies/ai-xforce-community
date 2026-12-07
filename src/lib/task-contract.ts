@@ -6,7 +6,7 @@ export type TaskSchedule={firstAt:string;frequency:"once"|"daily"|"weekly"|"mont
 export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string;executionId:string;resultPreview:string;reviewNote:string};
 export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:"agent"|"team"|"workflow";assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string};
 export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean};
-export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;taskAccessVersion?:1};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;taskAccessVersion?:1;limitedAgentTasks?:boolean};
 export type TaskWorkflow={id:string;name:string};
 export type TaskAgent={id:string;name:string;image?:string;jobTitle?:string};
 export type TaskTeam={id:string;name:string;agentIds:string[];mission?:string};
@@ -83,7 +83,7 @@ export function parseTaskList(value:unknown,requireAccess=false):TaskList{
  if(requireAccess&&o.taskAccessVersion!==1)throw Error("Aufgabenberechtigungen nicht bestätigt.");
  const scoped=o.taskAccessVersion===1;
  const tasks=o.tasks.map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Aufgaben-ID.");
- return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{})};
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,...(o.limitedAgentTasks===true?{limitedAgentTasks:true}:{}),...(scoped?{taskAccessVersion:1 as const}:{})};
 }
 export function parseTaskWorkflowDirectory(value:unknown):TaskWorkflow[]{
  const o=record(value);if(o.version!==1||o.workflowTasksAvailable!==true||!Array.isArray(o.workflows)||o.workflows.length>1000)throw Error("Workflow-Verzeichnis nicht bestätigt.");
