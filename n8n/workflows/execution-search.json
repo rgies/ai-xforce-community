@@ -1,37 +1,12 @@
 {
   "name": "🔎 Execution - Search",
   "active": false,
-  "nodeCount": 35,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "parentFolderId": null,
   "description": "Sucht und analysiert n8n-Ausführungen mit qualifizierter Token-, Cache- und Kostenmessung.",
-  "scopes": [
-    "execution:delete",
-    "execution:list",
-    "execution:read",
-    "execution:reveal",
-    "workflow:create",
-    "workflow:delete",
-    "workflow:disableRedaction",
-    "workflow:enableRedaction",
-    "workflow:execute",
-    "workflow:execute-chat",
-    "workflow:export",
-    "workflow:import",
-    "workflow:list",
-    "workflow:move",
-    "workflow:publish",
-    "workflow:read",
-    "workflow:share",
-    "workflow:unpublish",
-    "workflow:unshare",
-    "workflow:update"
-  ],
-  "canExecute": true,
   "connections": {
     "When Executed by Another Workflow": {
       "main": [
@@ -1544,8 +1519,5 @@
       ],
       "description": "Begrenzte Einzelabrufe innerhalb einer gemeinsamen Kostenanalyse."
     }
-  ],
-  "activeVersion": {
-    "sameAsDraft": true
-  }
+  ]
 }

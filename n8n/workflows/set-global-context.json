@@ -1,37 +1,12 @@
 {
   "name": "🌎 Set Global Context",
   "active": false,
-  "nodeCount": 49,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "parentFolderId": null,
   "description": "Komponiert den globalen und individuellen Agentenkontext aus den n8n-Datenquellen und ergänzt verifizierten Team-, Benutzer- und Erinnerungskontext.",
-  "scopes": [
-    "execution:delete",
-    "execution:list",
-    "execution:read",
-    "execution:reveal",
-    "workflow:create",
-    "workflow:delete",
-    "workflow:disableRedaction",
-    "workflow:enableRedaction",
-    "workflow:execute",
-    "workflow:execute-chat",
-    "workflow:export",
-    "workflow:import",
-    "workflow:list",
-    "workflow:move",
-    "workflow:publish",
-    "workflow:read",
-    "workflow:share",
-    "workflow:unpublish",
-    "workflow:unshare",
-    "workflow:update"
-  ],
-  "canExecute": true,
   "connections": {
     "Has Agent Name": {
       "main": [
@@ -1719,8 +1694,5 @@
       ]
     }
   ],
-  "nodeGroups": [],
-  "activeVersion": {
-    "sameAsDraft": true
-  }
+  "nodeGroups": []
 }
