@@ -44,7 +44,7 @@
     },
     {
       "parameters": {
-        "url": "{{CONFIG:Public n8n URL}}/api/v1/workflows/{{WORKFLOW:Agent Stakeholder}}",
+        "url": "{{CONFIG:n8n API Base URL}}/workflows/{{WORKFLOW:Agent Stakeholder}}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "n8nApi",
         "options": {}
@@ -65,7 +65,7 @@
     },
     {
       "parameters": {
-        "url": "{{CONFIG:Public n8n URL}}/api/v1/workflows/{{WORKFLOW:Agent Experts}}",
+        "url": "{{CONFIG:n8n API Base URL}}/workflows/{{WORKFLOW:Agent Experts}}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "n8nApi",
         "options": {}
@@ -86,7 +86,7 @@
     },
     {
       "parameters": {
-        "url": "={{CONFIG:Public n8n URL}}/api/v1/workflows/{{ $('Configuration').first().json.externalApiWorkflowId }}",
+        "url": "={{CONFIG:n8n API Base URL}}/workflows/{{ $('Configuration').first().json.externalApiWorkflowId }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "n8nApi",
         "options": {}

@@ -372,29 +372,29 @@
     {
       "id": "5df0f8a0-01a6-4fd3-a40e-2992249a6685",
       "name": "Evaluation",
-      "nodeIds": [
-        "816e0c32-bc89-4e7b-80df-a3126f49b90b",
-        "af61ccec-2cd4-4979-bf35-2da28759576e",
-        "e9252c1c-9acf-4fc1-8993-4985f6027b43",
-        "e6df29c2-4eb5-41e9-ab70-408c6b9c57f5"
+      "nodeNames": [
+        "Read Existing Task",
+        "Validate Task Completion",
+        "Record Evaluation",
+        "Return Evaluation"
       ],
       "description": "Prüft die vorhandene Aufgabe und speichert Messung und Learning."
     },
     {
       "id": "6e2d04b7-dfac-4f08-ac43-b4cd45570ef7",
       "name": "Plan and Read",
-      "nodeIds": [
-        "78491cc9-73e3-4d06-a844-1727bbae2d71",
-        "afc29b31-dbfd-4847-9a78-478d4dbb935a"
+      "nodeNames": [
+        "Plan or Read Experiment",
+        "Return Plan or Summary"
       ],
       "description": "Messplan, Detail oder Kennzahlen ohne Modellaufruf."
     },
     {
       "id": "b91d471c-24aa-4911-b418-0895b76ddbee",
       "name": "Database Setup",
-      "nodeIds": [
-        "833224b2-f2a1-4622-85a0-f4d521716d7f",
-        "ca553c28-d9e9-45b9-8581-2f6f6b59164b"
+      "nodeNames": [
+        "Initialize Experiment Schema",
+        "Verify Experiment Schema"
       ],
       "description": "Initialisiert und testet den Lernkreislauf transaktional."
     }

@@ -770,20 +770,20 @@
     {
       "id": "c686b97c-2533-44aa-9d60-adb2e4572828",
       "name": "Knowledge Actions",
-      "nodeIds": [
-        "5df83be0-a481-42d1-98e3-c14b6d444641",
-        "12bd4e88-5845-4f65-ba56-5d57be0b44ab",
-        "1add49de-5824-455d-bbac-74347f9bba0b",
-        "fc727d81-0ad7-427b-9a1b-69ffa0ce9324",
-        "555a3954-6139-4dff-919b-94ba9f5f99e7",
-        "6b7e55a4-d002-49f6-ad24-3e0fc2e93dff",
-        "88093735-333f-4c27-8170-8cdf5183232c",
-        "58046963-3923-43cd-8d41-b336b754cc1c",
-        "7e6f2e62-d764-49c1-89b3-535def166244",
-        "a1235748-0d00-4655-b8fa-da5af64178ab",
-        "6327bd2c-4cf3-4b73-ad50-7854f724b554",
-        "d1a84a9c-08f8-4cce-b206-1c9b37b8aff1",
-        "e9b27755-772c-4d5b-b208-c2db9e911e1b"
+      "nodeNames": [
+        "Configuration",
+        "Route Knowledge Action",
+        "Search Knowledge",
+        "Format Knowledge Result",
+        "Respond Result",
+        "Get Knowledge",
+        "Capture Knowledge",
+        "Curate Knowledge",
+        "Respond Invalid Action",
+        "Search Plan Candidates",
+        "Prepare Plan Context",
+        "Plan Knowledge Change",
+        "Validate Knowledge Plan"
       ],
       "description": "Validiert Wissensaufträge, plant semantische Änderungen lesend und delegiert bestätigte Aktionen."
     }

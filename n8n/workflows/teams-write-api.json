@@ -1296,52 +1296,52 @@
     {
       "id": "38e9f425-ab18-45aa-a602-fa7cd95d4b62",
       "name": "Prepare",
-      "nodeIds": [
-        "0ee54105-9b10-41af-81c6-956cb6c39f59",
-        "ef4c6ba2-ec13-40c5-b265-981de09e6f08",
-        "893f53c6-bc33-48ee-bb5c-c8f2d84ed9d8",
-        "d5d6f242-5963-4b42-bbed-33810e6a49e2"
+      "nodeNames": [
+        "Configuration",
+        "Read Teams",
+        "Read Personnel",
+        "Plan Change"
       ]
     },
     {
       "id": "48cb5c33-0e80-4774-afaf-4f4279716f3d",
       "name": "Lock",
-      "nodeIds": [
-        "b9d9943f-f50a-483a-a026-cd2c68dbce51",
-        "f2093c59-c2d7-4a6e-b277-14c886ff1c83"
+      "nodeNames": [
+        "Claim Directory Lock",
+        "Verify Lock"
       ]
     },
     {
       "id": "838b37d3-0e9f-4270-bb3c-9ffbbc92c357",
       "name": "Memberships",
-      "nodeIds": [
-        "ce1c0bc5-0604-4388-8960-46e725c481fa",
-        "4a5011aa-ec3f-45db-9962-d1bf01ff1144",
-        "881deb1a-0678-4de6-ac3c-ddfd26c1f3ea",
-        "99f9d742-373c-4dd2-911d-56cec6d99ca2"
+      "nodeNames": [
+        "Prepare Personnel Updates",
+        "Has Personnel Updates",
+        "Write Personnel",
+        "Verify Personnel Updates"
       ]
     },
     {
       "id": "3e79326e-9889-49ac-acd3-8e3b5151c1ea",
       "name": "Team Mutation",
-      "nodeIds": [
-        "b70cd16f-e07d-45bb-b36e-05431354dac3",
-        "bc28c7e6-3921-435c-8299-40dbd64b4676",
-        "e3ed4148-1c68-4b72-94f2-ef6b9ec6824d",
-        "f5cd4070-8baa-4c29-bdda-50e7c682eec4",
-        "6ec4a864-ac3b-4672-9d28-46c2ac21255e",
-        "6cea542b-0d90-4fd0-b448-a22bcc7f8e53",
-        "c2d241a2-0f83-41d6-a545-a94d7f61c6a0",
-        "f2792220-3567-4043-9947-d929d921a4f1",
-        "9662c344-0b58-4bae-af2d-a60bb097f28f"
+      "nodeNames": [
+        "Choose Team Mutation",
+        "Create Team",
+        "Insert Team",
+        "Delete Team",
+        "Remove Team",
+        "Standard Team",
+        "Update Team",
+        "Read Team Mutation",
+        "Verify Team Mutation"
       ]
     },
     {
       "id": "d9e55f16-4e15-41d7-8385-19c181777ed8",
       "name": "Commit",
-      "nodeIds": [
-        "bad1e43e-1d75-408b-b450-3bec8c979a95",
-        "37038e1b-0797-4c4e-99b5-32763fb1bb93"
+      "nodeNames": [
+        "Release Directory Lock",
+        "Confirm Result"
       ]
     }
   ]

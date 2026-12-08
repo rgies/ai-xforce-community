@@ -325,11 +325,11 @@
     {
       "id": "f394d41e-e99a-481f-81a3-265efda662ef",
       "name": "File contract",
-      "nodeIds": [
-        "efc827bb-4941-45de-9768-a7242f77a9fa",
-        "0bf1e70a-b570-495d-bbe3-bf5f33d3a793",
-        "be5bef8f-c111-4b3b-88a8-757d81a0fdff",
-        "6eb71d10-7dce-4247-b140-0ec500b589cf"
+      "nodeNames": [
+        "Configuration",
+        "Validate File Request",
+        "Call Smart Files",
+        "Format File Response"
       ],
       "description": "Prüft Portal-Kontext und delegiert an den bestehenden Smart-Files-Core."
     }

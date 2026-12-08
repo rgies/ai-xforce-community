@@ -24,7 +24,7 @@ Some templates are derived instead of exported: `agent-tools`, `agent-skills`, `
 
 ## Template origin
 
-Templates are exported from the reference installation and are not edited by hand here; changes to core workflows start in the reference installation. Exceptions written for the core: `email-send`, `example-weather-report`. A daily drift check in the reference installation reports differences.
+Templates are exported from the reference installation and are not edited by hand here; changes to core workflows start in the reference installation. Exceptions written for the core: `email-send`, `example-weather-report`. A daily drift check in the reference installation reports differences. Templates carry no node ids: canvas groups (`nodeGroups`) list node names, which the installer maps to the generated ids. Calls to the n8n API use `{{CONFIG:n8n API Base URL}}` (internal address).
 
 ## Installation
 
