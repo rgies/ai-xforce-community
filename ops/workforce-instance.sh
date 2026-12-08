@@ -240,7 +240,7 @@ print(len(ids)-len(inactive), len(ids), ",".join(inactive) or "-", left)' "$REPO
 
 case "$cmd" in
   create) create "$@";;
-  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose up -d; run_installer; connect_portal;;
+  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; compose pull -q portal; compose up -d; run_installer; connect_portal;;
   openai-key)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
     read -r -s -p "OpenAI-API-Key: " key; echo
