@@ -1,4 +1,7 @@
-# Architekturprinzip: AI-XForce als installationsneutrales Add-on
+# Architekturprinzipien
+
+## Lieferumfang
+Dieses Repository liefert drei installationsneutrale Bausteine: das **Portal** (Docker-Image über GHCR), das **n8n-Kernpaket** (`n8n/`: Workflow-Vorlagen mit Platzhaltern, Seeds, Schema) und die **Installer** (`ops/n8n-install.mjs` für das Kernpaket, `ops/workforce-instance.sh` mit `compose.workforce.yaml` für Komplettinstallationen, `ops/install.sh` für das Portal als Add-on). Die Kern-Workflows stammen aus einer Referenzinstallation und werden dort exportiert; installationsspezifische Werte setzt der Installer ein.
 
 ## Verantwortungsgrenzen
 1. **Portal:** Next.js/React/TypeScript, Better Auth für Login und Rollen, geschützte serverseitige Portal-API, eigene PostgreSQL-Tabellen ausschließlich im Schema `ai_portal`.
@@ -47,7 +50,6 @@ Separater Menüpunkt Chat; Agentendropdown über dem Nachrichtenfeld, @-Schnella
 ## KISS – bewusst nicht enthalten
 - Kein direkter technischer n8n-REST-Zugriff oder Zugriff auf interne n8n-Datenbanktabellen aus dem Portal.
 - Keine zusätzlichen generischen CRUD-Endpunkte oder duplizierten Agenten-/Expertenkataloge.
-- Keine Agenten-Provisionierung oder Verwaltung von Personalakten, Stakeholdern und Skills, bevor die konkrete Roadmap-Funktion umgesetzt ist.
 - Chat-Anhänge: Bild-Thumbnails öffnen vor dem Senden und im Verlauf einen nativen modalen Bilddialog mit Originalgröße, Download und Navigation zwischen gespeicherten Bildern derselben Nachricht. Bestehende eigentümergebundene Inline-Datei-API bzw. lokale Object-URLs bleiben die einzige Bildquelle; abgelaufene temporäre Dateien zeigen einen Fehler. Keine neuen Berechtigungen, APIs, Datenhaltung, Bibliotheken oder LLM-Aufrufe.
 
 Der aktuelle Stand von Features, Berechtigungen und Deployment wird aus Code, offenen PRs und Live-System geprüft; siehe [Entwicklungsleitfaden](../AGENTS.md).
