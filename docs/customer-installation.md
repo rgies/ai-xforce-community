@@ -1,6 +1,8 @@
-# Interaktiver Kundeninstaller
+# Portal als Add-on zu einer vorhandenen AI-Workforce
 
-AI-XForce ist ein eigenständig deploybarer Zusatzcontainer zu einer vorhandenen PostgreSQL-Instanz. Für Login, Benutzerverwaltung und Portal-Setup ist n8n nicht erforderlich. Für Agentenverzeichnis und Chat wird optional die geschützte fachliche n8n-Fassade nach [Workforce-Integration](workforce-integration.md) bereitgestellt und konfiguriert. Der Installer verändert bestehende n8n-Workflows nicht.
+Diese Anleitung gilt, wenn bereits eine AI-Workforce in n8n läuft und nur das Portal ergänzt wird. Für eine vollständige neue Installation (Portal, n8n, PostgreSQL und Kern-Workflows) gilt [Workforce-Installation](workforce-installation.md).
+
+Das Portal ist ein eigenständig deploybarer Zusatzcontainer zu einer vorhandenen PostgreSQL-Instanz. Für Login, Benutzerverwaltung und Portal-Setup ist n8n nicht erforderlich. Für Agentenverzeichnis und Chat wird optional die geschützte fachliche n8n-Fassade nach [Workforce-Integration](workforce-integration.md) bereitgestellt und konfiguriert. Der Installer verändert bestehende n8n-Workflows nicht.
 
 ## Kundenablauf
 
@@ -94,3 +96,87 @@ Vor Updates die lokale Konfiguration und das Schema `ai_portal` einschließlich 
 Auf dem Zielserver in der geschützten lokalen `.env` (`chmod 600 .env`) die Variablen `SMTP_HOST`, `SMTP_PORT` (Standard 587, 465 für implizites TLS), `SMTP_USER`, `SMTP_PASSWORD` und `SMTP_FROM` (reine Absenderadresse) des eigenen Mailservers eintragen. TLS/STARTTLS mit gültigem Zertifikat ist erforderlich. Absender und SMTP-Zugang müssen beim Anbieter freigegeben sein. Keine Zugangsdaten in GitHub oder Chat übermitteln. Ausgehende SMTP-Verbindungen des Containers müssen zulässig sein. Danach den Portal-Service mit dem normalen Deployment aktualisieren. Ohne vollständige Konfiguration bleibt der Login verfügbar, Passwort-Reset verweist an den Administrator. Ein generischer SMTP-Fehler erscheint nur im Serverlog; ein akzeptierter Reset-Auftrag garantiert keine E-Mail-Zustellung. Reverse-Proxy-Logs für Reset-URLs so konfigurieren, dass Token/Querystrings nicht protokolliert werden; clientseitige IP-Header am Proxy absichern.
 
 Abnahme mit einem eigenen Testkonto: Link empfangen, falsches Bestätigungspasswort ablehnen, Passwort ändern, alte Sessions und altes Passwort ablehnen, neues Passwort akzeptieren, denselben Link erneut ablehnen. Unbekannte Adresse muss dieselbe Bestätigung erhalten. Kein Schema-Update für diese Funktion erforderlich; normale Auth-Tabellen müssen bereits eingerichtet sein.
+
+## Manuelle Installation ohne Assistent
+
+1. Vorhandene Docker-Netzwerke, PostgreSQL-Endpunkt, Reverse Proxy und DNS ermitteln.
+   PostgreSQL kann aus dem Portal-Container erreichbar sein, ohne n8n umzubauen.
+2. Bestehende DB sichern; eine separate PostgreSQL-Rolle mit minimalen Rechten auf
+   `ai_portal` vorbereiten. Kein Superuser oder n8n-Produktionsnutzer.
+3. Dieses Repository in ein **eigenes Installationsverzeichnis** auf dem Zielhost
+   auschecken. Eine lokale `.env` aus `.env.example` erstellen und URL,
+   Image-Tag und eindeutigen Compose-Projektnamen angeben. Die `.env` bleibt
+   auf dem Zielhost und wird nicht committet.
+4. Das Basis-Compose erstellt nur ein **eigenes internes Docker-Netzwerk**.
+   Bei PostgreSQL auf einem extern erreichbaren Host reicht dessen DNS-/TCP-Adresse.
+   Bei vorhandenen PostgreSQL-Docker-Containern das optionale
+   `compose.shared-network.yaml` für deren Docker-Netzwerk ergänzen.
+   Den vorhandenen Reverse Proxy auf `PORTAL_NETWORK_ALIAS:3000` im gemeinsam
+   erreichbaren Docker-Netz richten oder `compose.host-port.yaml` verwenden.
+   HTTPS ist erforderlich (HTTP nur localhost).
+5. Falls GHCR privat ist, auf dem Zielhost mit `read:packages` anmelden.
+   Danach `bash ops/deploy.sh` ausführen. Das Skript lädt das aktuellste Image
+   und startet nur den **eigenen** Compose-Service.
+6. `https://<deine-domain>/setup` aufrufen; einmaliges Setup-Token lokal aus
+   den Containerlogs lesen: `docker compose --env-file .env logs portal`.
+   Token und DB-Passwort niemals in Tickets, Screenshots oder Chats versenden.
+7. DB-Verbindung prüfen, Erstadmin erstellen und `/login` testen.
+   Backup des `portal_config`-Volumes und des `ai_portal`-Schemas einrichten.
+
+Das Setup übernimmt **keine** DNS-, Reverse-Proxy-, Docker-Netzwerk- oder
+PostgreSQL-Rollen-Administration. Bei Datenbankausfall wird es nicht erneut aktiviert.
+
+### Installationsparameter
+
+| Variable | Zweck |
+| --- | --- |
+| `IMAGE_TAG` | Docker-Image-Version; Standard `latest` (zuletzt erfolgreich gebautes `main`-Image) |
+| `PORTAL_IMAGE` | OCI-Image, optional auch eine Registry-Spiegelung |
+| `PORTAL_PROJECT_NAME` | Eindeutiger Compose-Projektname pro Installation (Standard: `ai-xforce-web`) |
+| `PORTAL_DOCKER_NETWORK` | Optional: vorhandenes Netzwerk mit PostgreSQL-Zugriff |
+| `PORTAL_PROXY_NETWORK` | Optional: separates Netzwerk des Reverse Proxys |
+| `PORTAL_NETWORK_ALIAS` | Eindeutiger Alias für externe Docker-Netzwerke |
+| `BETTER_AUTH_URL` | Exakte öffentliche HTTPS-Origin dieser Installation |
+| `PORTAL_BRAND_LABEL` | Optional: Kennung über der Wortmarke auf Login-Seiten (Standard `AI WORKFORCE`, max. 60 Zeichen); wird zur Laufzeit gelesen |
+
+PostgreSQL-Host, Port, Datenbank, Benutzer und Kennwort werden im Setup-Assistenten
+abgefragt. Keine Datenbankpasswörter in `.env` oder GitHub Actions.
+
+**Docker-Varianten:**
+- PostgreSQL über erreichbare DNS-/TCP-Adresse, kein Docker-Proxynetz nötig:
+  nur `compose.yaml` (es erstellt ein eigenes internes Bridge-Netzwerk).
+- PostgreSQL und Reverse Proxy im selben vorhandenen Docker-Netzwerk:
+  `PORTAL_DOCKER_NETWORK` eintragen und
+  `PORTAL_COMPOSE_OVERRIDE=compose.shared-network.yaml bash ops/deploy.sh`.
+- PostgreSQL- und Proxy-Netzwerk unterschiedlich:
+  zusätzlich `PORTAL_PROXY_NETWORK` eintragen und
+  `PORTAL_COMPOSE_OVERRIDE=compose.shared-network.yaml:compose.proxy-network.yaml bash ops/deploy.sh`.
+- Reverse Proxy direkt auf dem Host:
+  `PORTAL_COMPOSE_OVERRIDE=compose.host-port.yaml`; nur Loopback-Port 3180.
+  Ein externer DB-Container benötigt ggf. gleichzeitig den Shared-Network-Override.
+
+Alle Override-Dateien sind **generische Beispiele**. Kundenspezifische
+Serverkonfigurationen, Domains und Caddyfiles bleiben außerhalb dieses Repositories.
+
+## Chat-Historie und Backup
+
+Bei der ersten authentifizierten Chat-Anfrage werden **zwei Tabellen** im
+bereits vorhandenen Portal-Schema `ai_portal` angelegt:
+`ai_portal.conversations` und `ai_portal.messages`.
+Der Portal-Datenbankbenutzer braucht dafür CREATE **im eigenen Schema**.
+An n8n-Tabellen oder n8n-Workflows wird nichts geändert.
+
+- Nur der angemeldete Besitzer kann Gespräche lesen, fortsetzen und löschen.
+- Benutzer-Nachrichten werden vor dem Agentenaufruf gespeichert; eine eindeutige
+  `requestId` verhindert die erneute Ausführung derselben Anfrage.
+- Agentenantworten werden gespeichert. Bei Timeout bleibt der Status
+  `uncertain`; es gibt **keine** automatische Wiederholung.
+- Beim Fortsetzen bleibt die `conversationId` und damit die bestehende
+  n8n-Memory-Identität stabil.
+- Löschen entfernt die Portal-Historie, **nicht** die n8n-Logs oder das
+  Agenten-Gedächtnis.
+- Frühere Nachrichten, die vor diesem Update nur im geöffneten Browser
+  existierten, können nicht nachträglich rekonstruiert werden.
+
+**Backup:** Das Schema `ai_portal` mit der Chat-Historie muss in der
+PostgreSQL-Sicherung enthalten sein. Ein n8n-Workflow-Backup genügt nicht.
