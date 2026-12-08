@@ -107,6 +107,12 @@ PY
 
 envval() { grep "^$1=" "$DIR/.env" | cut -d= -f2-; }
 
+openai_hint() {
+  log "OpenAI-Key setzen oder ändern:"
+  echo "  bash $REPO/ops/workforce-instance.sh openai-key $name"
+  echo "  (oder in n8n unter Credentials „AI-XForce OpenAI“ den API Key eintragen)"
+}
+
 finish() {
   local n8n_port portal_port portal_domain n8n_domain admin_email admin_pw
   n8n_port=$(envval N8N_HOST_PORT); portal_port=$(envval PORTAL_HOST_PORT)
@@ -169,6 +175,7 @@ PY
   write_caddy "$portal_domain" "$portal_port" "$n8n_domain" "$n8n_port"
   log "Fertig: $name"
   cat "$DIR/zugang.txt"
+  openai_hint
 }
 
 run_installer() {
@@ -240,7 +247,7 @@ print(len(ids)-len(inactive), len(ids), ",".join(inactive) or "-", left)' "$REPO
 
 case "$cmd" in
   create) create "$@";;
-  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; compose pull -q portal; compose up -d; run_installer; connect_portal;;
+  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; compose pull -q portal; compose up -d; run_installer; connect_portal; openai_hint;;
   openai-key)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
     read -r -s -p "OpenAI-API-Key: " key; echo

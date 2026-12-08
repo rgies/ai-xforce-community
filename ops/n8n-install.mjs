@@ -151,7 +151,6 @@ async function ensureCredentials(ctx) {
     const name = `AI-XForce ${key}`;
     const res = await api("POST", "/credentials", { name, type: def.type, data: def.data });
     state.credentials[key] = ctx.credentials[key] = res.id;
-    if (key === "OpenAI") ctx.openAiCreated = true;
     log(`  + ${name} (${res.id})`);
     saveState();
   }
@@ -353,8 +352,6 @@ async function main() {
   log("\nFertig. Portal-Verbindung (Einstellungen > Workforce):");
   log(`  Webhook-Adresse: ${ctx.config["Internal n8n URL"]}/webhook/ai-xforce/directory`);
   log(`  Header-Token:    in ${statePath} unter secrets.portalToken`);
-  // The key may be set later in n8n, which the installer cannot see: remind only on the first install.
-  if (ctx.openAiCreated && inst.openAiApiKey === "not-configured" && !inst.openAiKeyConfigured) log("  Hinweis: OpenAI-Key fehlt. In n8n das Credential \"AI-XForce OpenAI\" mit dem eigenen Key ergänzen.");
 }
 
 main().catch((e) => fail(e.message));
