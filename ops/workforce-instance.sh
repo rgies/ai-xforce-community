@@ -203,6 +203,8 @@ $1 {
 	reverse_proxy 127.0.0.1:$2
 }
 $3 {
+	# Prometheus metrics stay internal (portal reads them via the Docker network).
+	respond /metrics* 404
 	reverse_proxy 127.0.0.1:$4
 }
 EOF
@@ -228,6 +230,7 @@ check() { # smoke test without LLM calls; exit code = number of failed checks
   code=$(curl -sS -o /dev/null -w '%{http_code}' -H "X-Internal-Token: $token" "$base/webhook/ai-xforce/activity?view=live" || true); [[ "$code" == 200 ]] && ok "Activity API" || bad "Activity API -> $code"
   local mcp; mcp=$(json_get "$DIR/instance.state.json" "['config']['MCP Path Tools']")
   code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$base/mcp/$mcp" || true); [[ "$code" =~ ^40[13]$ ]] && ok "MCP ohne Token abgewiesen ($code)" || bad "MCP ohne Token -> $code"
+  code=$(curl -sS -o /dev/null -w '%{http_code}' "https://$n8n_domain/metrics" || true); [[ "$code" == 404 ]] && ok "n8n-Metriken nicht öffentlich" || bad "n8n-Metriken öffentlich erreichbar ($code)"
   local wf
   wf=$(curl -fsS -H "X-N8N-API-KEY: $api" "$base/api/v1/workflows?limit=250" | python3 -c '
 import json,sys
@@ -248,7 +251,8 @@ print(len(ids)-len(inactive), len(ids), ",".join(inactive) or "-", left)' "$REPO
 
 case "$cmd" in
   create) create "$@";;
-  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; compose pull -q portal; compose up -d; run_installer; connect_portal; openai_hint;;
+  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; compose pull -q portal; compose up -d; run_installer; connect_portal
+    write_caddy "$(envval PORTAL_DOMAIN)" "$(envval PORTAL_HOST_PORT)" "$(envval N8N_DOMAIN)" "$(envval N8N_HOST_PORT)"; openai_hint;;
   openai-key)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
     read -r -s -p "OpenAI-API-Key: " key; echo
