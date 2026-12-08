@@ -1107,38 +1107,38 @@
     {
       "id": "f3a2745a-c3c6-410b-8bd5-d89a5fb3980e",
       "name": "Workspace Read",
-      "nodeIds": [
-        "389eb9e8-e3c3-45f1-8ee7-1bdbcbfe609f",
-        "68c0c654-b769-44ef-af31-53085b44db52",
-        "259f0a15-6417-4491-ad3a-44b78819763d",
-        "f5488c78-d7ad-4075-a333-1785aa6f7a31"
+      "nodeNames": [
+        "Configuration",
+        "Read Knowledge Workspace",
+        "Format Workspace",
+        "Respond Workspace JSON"
       ],
       "description": "Leseprojektion vorhandener Datensätze."
     },
     {
       "id": "7714e190-2b94-4116-919c-6953e24a0c07",
       "name": "Learning Experiment",
-      "nodeIds": [
-        "97740ddd-6f2f-4473-9c8d-796abd048448",
-        "8d6a14c6-47c6-4b37-9682-5c7b90d82753",
-        "53aa00e5-3bcd-40bf-bf58-01d7fc0a6a36"
+      "nodeNames": [
+        "Validate Experiment Request",
+        "Execute Learning Experiment",
+        "Respond Experiment JSON"
       ],
       "description": "Messplanung und Evaluation."
     },
     {
       "id": "2b610c54-39b3-4594-85db-97374b79054d",
       "name": "Brain Dialog",
-      "nodeIds": [
-        "e2259f82-80da-4ebb-acb9-cc33a4f5e828",
-        "1cec544c-3412-4435-a6a6-7d8b9e5e7031",
-        "a75e5f30-8ab4-4f45-890e-bffe7526c955",
-        "6d7ca0ff-21a3-4ddd-9510-a80f8ea1791a",
-        "e0c6e55f-af7e-479a-b04a-30e24494057f",
-        "98c2f817-155e-4b40-8a91-7aef7c8ca447",
-        "aed16429-a7a4-40f8-92aa-e5c8d4a1f645",
-        "84fab2b1-7253-462a-bd29-7d767b8b0b14",
-        "797db3d5-884d-45a5-97c4-0316faa1e580",
-        "6c423839-9824-48cd-bc57-1580feb32eff"
+      "nodeNames": [
+        "Validate Brain Dialog",
+        "Route Brain Dialog",
+        "Ask Innovation Brain",
+        "Capture Innovation Idea",
+        "Get Innovation Idea",
+        "Curate Innovation Idea",
+        "Ask Learning Brain",
+        "Access Learning Brain",
+        "Format Brain Dialog",
+        "Respond Brain Dialog"
       ],
       "description": "Geschützter Dialog mit bestehenden Brain-Workflows."
     }

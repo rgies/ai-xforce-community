@@ -694,7 +694,7 @@
         -48
       ],
       "parameters": {
-        "url": "={{CONFIG:Public n8n URL}}/api/v1/workflows/{{ $json.workflowId === 'runtime-'+$json.memberId ? '{{WORKFLOW:Agent Master Runtime}}' : $json.workflowId }}",
+        "url": "={{CONFIG:n8n API Base URL}}/workflows/{{ $json.workflowId === 'runtime-'+$json.memberId ? '{{WORKFLOW:Agent Master Runtime}}' : $json.workflowId }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "n8nApi",
         "options": {
@@ -1832,33 +1832,33 @@
     {
       "id": "3ed9baff-7bda-4d2a-89b1-bd715d1243f5",
       "name": "Read Capability Lock",
-      "nodeIds": [
-        "c2e6121f-f54e-4cd5-a27b-f20e7d0499d2",
-        "e299843e-7f57-42a1-8616-67d91aa25993"
+      "nodeNames": [
+        "Read Stakeholder Lock",
+        "Plan Stakeholder Lock"
       ]
     },
     {
       "id": "69e5c717-f666-4e00-9481-b545d510d3bd",
       "name": "Claim Capability Lock",
-      "nodeIds": [
-        "250eedd7-4b1d-47e8-93e2-06ff2ecd14f8",
-        "9fcb020f-4c8e-434e-ba96-5de69cd039dc"
+      "nodeNames": [
+        "Claim Stakeholder Lock",
+        "Verify Stakeholder Lock"
       ]
     },
     {
       "id": "82db758a-8d37-49d2-a0c7-c20c009a1a07",
       "name": "Release Capability Lock",
-      "nodeIds": [
-        "9742dd38-789a-4662-b685-3a8d41fe4ece",
-        "f9dc1f49-9bb1-40e0-bba8-ffde6baaea13"
+      "nodeNames": [
+        "Release Stakeholder Lock",
+        "Confirm Stakeholder Lock Release"
       ]
     },
     {
       "id": "8d6fb06d-85f5-4a2b-8c3f-5a8c665585dc",
       "name": "Model Catalog Publication",
-      "nodeIds": [
-        "969f09e7-0f7c-4ad2-8ce3-946876fd0cde",
-        "66735f24-6ac1-4185-a327-17eaa5836d9a"
+      "nodeNames": [
+        "Write Model Settings",
+        "Confirm Model Settings"
       ],
       "description": "CAS-Schreiben und Bestätigung des zentralen Modellkatalogs."
     }

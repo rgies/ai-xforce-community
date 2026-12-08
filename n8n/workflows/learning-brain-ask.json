@@ -348,21 +348,21 @@
     {
       "id": "09819263-d756-41e4-83ab-129d1120de56",
       "name": "Evidence Retrieval",
-      "nodeIds": [
-        "08ca91d7-f51e-451e-91d5-729210feed08",
-        "1666b6db-364e-40cd-a0ac-a12ee8830a6c",
-        "bb0b3b0d-2ca6-47cf-bcbd-88e3c3f0adb5"
+      "nodeNames": [
+        "Configuration",
+        "Retrieve Learning Evidence",
+        "Prepare Evidence"
       ],
       "description": "Sucht belegte Erkenntnisse mit begrenztem Kontext."
     },
     {
       "id": "6ce58697-847d-4253-a5b7-0295df7e2a04",
       "name": "Grounded Answer",
-      "nodeIds": [
-        "f4c1295f-eb0d-4b66-8684-c5b988e83f66",
-        "00620c64-0041-4522-b1fd-bac2fdac9b15",
-        "c99f0dc7-b7e1-462f-9cf6-9c36e6f9a71b",
-        "2d2c0973-11bd-4d01-aabd-7f1ed51c039c"
+      "nodeNames": [
+        "Get Answer Prompt",
+        "Validate Answer Prompt",
+        "Answer From Learnings",
+        "Return Learning Answer"
       ],
       "description": "Beantwortet die Frage aus den gelieferten Quellen."
     }

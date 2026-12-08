@@ -49,3 +49,14 @@ test("templates carry no instance metadata at the top level", () => {
     assert.deepEqual(extra, [], `${f}: ${extra.join(", ")}`);
   }
 });
+
+test("canvas groups name existing nodes (node ids are not part of a template)", () => {
+  for (const f of readdirSync(new URL("../n8n/workflows/", import.meta.url)).filter((x) => x.endsWith(".json"))) {
+    const wf = JSON.parse(readFileSync(new URL(`../n8n/workflows/${f}`, import.meta.url), "utf8"));
+    const names = new Set(wf.nodes.map((n) => n.name));
+    for (const g of wf.nodeGroups ?? []) {
+      assert.equal(g.nodeIds, undefined, `${f}: ${g.name} uses nodeIds`);
+      assert.ok(g.nodeNames?.length && g.nodeNames.every((n) => names.has(n)), `${f}: ${g.name}`);
+    }
+  }
+});

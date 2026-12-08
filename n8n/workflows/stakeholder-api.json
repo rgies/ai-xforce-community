@@ -34,7 +34,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const skill=$('List Skills').isExecuted||$('Change Skills').isExecuted;const expert=$('List Experts').isExecuted||$('Change Experts').isExecuted;const write=$('Change Stakeholders').isExecuted||$('Change Experts').isExecuted||$('Change Skills').isExecuted;const input=$input.first().json;return [{json:{apiBase:'{{CONFIG:Public n8n URL}}/api/v1',workflowId:skill?'{{WORKFLOW:Agent Skills}}':expert?'{{WORKFLOW:Agent Experts}}':'{{WORKFLOW:Agent Stakeholder}}',triggerName:skill?'Agent Skills':expert?'Expert Agents':'Stakeholder Agents',expert,skill,referenceField:skill?'skills':expert?'experts':'stakeholders',mcpBase:'{{CONFIG:Public n8n URL}}/mcp/',lockTableId:'{{TABLE:Teams}}',writeEnabled:true,write,request:write?input.body??{}:{},generate:write&&input.body?.action==='generate',test:write&&input.body?.action==='test',deletion:write&&input.body?.action==='delete'}}];"
+        "jsCode": "const skill=$('List Skills').isExecuted||$('Change Skills').isExecuted;const expert=$('List Experts').isExecuted||$('Change Experts').isExecuted;const write=$('Change Stakeholders').isExecuted||$('Change Experts').isExecuted||$('Change Skills').isExecuted;const input=$input.first().json;return [{json:{apiBase:'{{CONFIG:n8n API Base URL}}',workflowId:skill?'{{WORKFLOW:Agent Skills}}':expert?'{{WORKFLOW:Agent Experts}}':'{{WORKFLOW:Agent Stakeholder}}',triggerName:skill?'Agent Skills':expert?'Expert Agents':'Stakeholder Agents',expert,skill,referenceField:skill?'skills':expert?'experts':'stakeholders',mcpBase:'{{CONFIG:Public n8n URL}}/mcp/',lockTableId:'{{TABLE:Teams}}',writeEnabled:true,write,request:write?input.body??{}:{},generate:write&&input.body?.action==='generate',test:write&&input.body?.action==='test',deletion:write&&input.body?.action==='delete'}}];"
       }
     },
     {
@@ -1852,92 +1852,92 @@
     {
       "id": "e803b9c7-bb33-48d4-a81d-41086e12408c",
       "name": "Read Active Catalog",
-      "nodeIds": [
-        "bb9ddd1e-6389-4d7b-9b38-7ca286692cd2",
-        "1ee2b3d6-a1b9-41c0-9a20-24498cceff03"
+      "nodeNames": [
+        "Read Stakeholder Workflow",
+        "Project Stakeholders"
       ]
     },
     {
       "id": "7db4cdd7-9709-4a3e-9d0b-542bdeae57f1",
       "name": "Confirm and Release",
-      "nodeIds": [
-        "5a25bed7-192d-469c-9b81-83d0e1260b48",
-        "3e042781-46ae-4e4a-81e6-1f2f818ed3f2"
+      "nodeNames": [
+        "Release Directory Lock",
+        "Confirm Release"
       ]
     },
     {
       "id": "e01afc16-f630-4700-98a0-89d2dd2f42ec",
       "name": "Read Lock State",
-      "nodeIds": [
-        "5fb56204-9ab9-4282-87e5-df7de36b28ad",
-        "649a1eaf-2d38-47f5-a639-4b25aa64a436"
+      "nodeNames": [
+        "Read Directory Lock",
+        "Plan Lock"
       ]
     },
     {
       "id": "948dac9f-13f4-404b-9f10-ec2c26e6cd37",
       "name": "Acquire Lock",
-      "nodeIds": [
-        "59fe86ec-c4a0-4867-9bcc-2acbb7fef59d",
-        "02662de2-ea59-48d4-9274-4c6448742fa7"
+      "nodeNames": [
+        "Claim Directory Lock",
+        "Verify Lock"
       ]
     },
     {
       "id": "75be20f3-ebcd-48d1-9c3d-a4a73174902e",
       "name": "Stage Change",
-      "nodeIds": [
-        "892e2d04-33a1-406f-9739-8dca2a31a71d",
-        "6ece2466-c392-416b-8784-733214f18980"
+      "nodeNames": [
+        "Save Draft",
+        "Check Draft"
       ]
     },
     {
       "id": "61f49257-2f3e-414a-9f28-50633496adb8",
       "name": "Publish and Verify",
-      "nodeIds": [
-        "da95ec7c-8b9b-4de4-b4f2-392f24bfb83b",
-        "858b4e7e-232a-4036-864e-21269d34dccd",
-        "040536ec-8fd0-4625-ad3b-df3ee56d6aa9"
+      "nodeNames": [
+        "Publish Version",
+        "Read Published",
+        "Verify Publication"
       ]
     },
     {
       "id": "393056a2-7933-44ee-a53b-14a4cc04cd33",
       "name": "Validate Test Target",
-      "nodeIds": [
-        "d2cde23c-69b7-410a-8d4f-a2c2075f3498",
-        "9f36c733-2739-4539-8d96-7e966a132095"
+      "nodeNames": [
+        "Read Test Workflow",
+        "Prepare Persona Test"
       ]
     },
     {
       "id": "98b42e92-f85a-41c9-8566-a94b54ed96b6",
       "name": "Initialize MCP Session",
-      "nodeIds": [
-        "0ec6cc9e-c3c7-49a9-b847-83777d066a6f",
-        "65ba76cf-753b-4afa-8f65-bc689ca27ddf"
+      "nodeNames": [
+        "Initialize Persona MCP",
+        "Check MCP Session"
       ]
     },
     {
       "id": "75fa4e7a-8d8a-4c2e-8e33-afbad658d34a",
       "name": "Execute Persona Test",
-      "nodeIds": [
-        "e240f309-4527-4a48-bc2b-a126c85f5e9f",
-        "a78ad269-af68-4892-9512-2cd5072f9b2a",
-        "4bf072dd-5b87-4bb8-b38e-cce218539e3b"
+      "nodeNames": [
+        "Call Persona MCP",
+        "Close Persona MCP",
+        "Format Test Result"
       ]
     },
     {
       "id": "7c95661c-70b3-45b8-b70a-e3a8ad15f019",
       "name": "Generate Persona Draft",
-      "nodeIds": [
-        "79fde5a3-cc22-4fe4-bdd6-94f4eb104ca3",
-        "47eeae8d-584a-4ae7-908b-8387cf67f345",
-        "ead14d76-2151-4fc1-ac00-39fbb05d85f1"
+      "nodeNames": [
+        "Generate Persona",
+        "Persona Model",
+        "Parse Persona Draft"
       ]
     },
     {
       "id": "44fe56af-7367-4ad8-91b2-6bc72a0dc750",
       "name": "Determine Mutation Type",
-      "nodeIds": [
-        "b182ad31-916b-4e6f-ab09-f06b811dc92a",
-        "1b97e520-526e-43ee-8194-a3a7c187018a"
+      "nodeNames": [
+        "Read Mutation Base",
+        "Is Deletion"
       ]
     }
   ]

@@ -212,7 +212,11 @@ async function putWorkflows(ctx, templates) {
     let wf = render(w.tpl, ctx);
     if (w.keepTools && !dryRun) wf = keepLiveTools(wf, await api("GET", `/workflows/${ctx.workflows[w.key]}`));
     const nodes = wf.nodes.map((n) => ({ id: randomUUID(), ...n, ...(needsWebhookId(n) ? { webhookId: randomUUID() } : {}) }));
-    const body = { name: wf.name, nodes, connections: wf.connections, settings: cleanSettings(wf.settings) };
+    // Templates name the nodes of a canvas group; n8n stores their ids.
+    const ids = new Map(nodes.map((n) => [n.name, n.id]));
+    const nodeGroups = (wf.nodeGroups ?? []).map(({ nodeNames = [], ...g }) => ({ ...g, nodeIds: nodeNames.map((n) => ids.get(n)).filter(Boolean) }))
+      .filter((g) => g.nodeIds.length);
+    const body = { name: wf.name, nodes, connections: wf.connections, nodeGroups, settings: cleanSettings(wf.settings) };
     await api("PUT", `/workflows/${ctx.workflows[w.key]}`, body);
     log(`  = ${wf.name}`);
   }

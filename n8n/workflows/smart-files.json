@@ -502,46 +502,46 @@
     {
       "id": "77d0d7ef-186f-4055-baf3-4641523e40af",
       "name": "Input validation",
-      "nodeIds": [
-        "ea5d55f1-b0fa-415e-a00c-b8db5ed4ba97",
-        "69879907-513f-4064-8507-90fa9b436420",
-        "3c2e1f43-d273-442a-908a-8c8a321f88b3"
+      "nodeNames": [
+        "Configuration",
+        "Validate Input",
+        "Route Operation"
       ],
       "description": "Zentrale Limits und Validierung."
     },
     {
       "id": "b3520027-66d5-4313-896a-1ec758e67ade",
       "name": "Register file",
-      "nodeIds": [
-        "addf0eac-e701-46fc-8c5f-254976a06c0b",
-        "e9f45ccd-9095-4cc8-98ba-13f57d9a4124"
+      "nodeNames": [
+        "Store Asset",
+        "Registration Result"
       ],
       "description": "Atomare Speicherung von Metadaten und Originalbytes."
     },
     {
       "id": "56dd6db7-8140-4c75-baef-02402a61854e",
       "name": "Resolve file",
-      "nodeIds": [
-        "bc3488b3-7933-4a93-9ea3-4bb1206e88ad",
-        "a234bc03-2f8a-4714-baac-c892a3e62d81"
+      "nodeNames": [
+        "Resolve Scoped Asset",
+        "Binary Result"
       ],
       "description": "Kontextprüfung und Rückgabe nativer Binärdaten."
     },
     {
       "id": "3f7fad69-9372-401a-a7d5-bde1e4c6391b",
       "name": "External reference",
-      "nodeIds": [
-        "52ef7c59-480e-4c1f-b885-d1bfed899fe6",
-        "d8c7aa50-9756-4044-a0ed-28bead0ac76a"
+      "nodeNames": [
+        "Register External Reference",
+        "External Reference Result"
       ],
       "description": "Bestätigte externe Referenz."
     },
     {
       "id": "9584e1a1-07e1-4779-8492-3ae24c90f757",
       "name": "Lifecycle",
-      "nodeIds": [
-        "9a100b39-08a4-4d03-a5b6-b4370ee1c3fb",
-        "8472e4ef-57c9-48fc-b1d4-f2a8d6bd698b"
+      "nodeNames": [
+        "Cleanup Configuration",
+        "Delete Expired Cache"
       ],
       "description": "Transaktionale Löschung abgelaufener Cache-Daten."
     }
