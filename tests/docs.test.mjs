@@ -27,3 +27,17 @@ test("every workforce-instance.sh command is documented", () => {
   const doc = read("docs/workforce-installation.md");
   for (const c of commands) assert.match(doc, new RegExp(`workforce-instance\\.sh ${c}\\b`), `Befehl ${c} fehlt in docs/workforce-installation.md`);
 });
+
+test("every core webhook is listed in the contract table", () => {
+  const doc = read("docs/workforce-integration.md");
+  const dir = join(root, "n8n/workflows");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    const wf = JSON.parse(read(`n8n/workflows/${f}`));
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.webhook")) {
+      const path = String(n.parameters.path ?? "").replace(/^ai-xforce\//, "");
+      if (path.startsWith("{{")) continue;
+      assert.match(doc, new RegExp("`[^`]*\\/" + path.replace(/[-/]/g, "\\$&") + "[`,]"), `Webhook /${path} (${f}) fehlt in docs/workforce-integration.md`);
+      assert.ok(doc.includes("`" + f.slice(0, -5) + "`"), `Workflow ${f} fehlt in docs/workforce-integration.md`);
+    }
+  }
+});
