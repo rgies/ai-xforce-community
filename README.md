@@ -9,7 +9,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 | Baustein | Inhalt |
 | --- | --- |
 | Portal (`src/`, Image `ghcr.io/rgies/ai-xforce-community`) | Next.js, Login und Rollen (Better Auth), eigene Tabellen im Schema `ai_portal` |
-| n8n-Kernpaket (`n8n/`) | 51 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
+| n8n-Kernpaket (`n8n/`) | 52 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
 | Installer (`ops/`) | `n8n-install.mjs` installiert das Kernpaket in eine n8n-Instanz; `workforce-instance.sh` baut komplette Installationen (Portal + n8n + PostgreSQL) mit `compose.workforce.yaml`; `install.sh` ergänzt nur das Portal |
 
 ## Funktionsumfang
@@ -19,6 +19,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Teams** mit Mission und Mitgliedern; **Experten**, **Skills** und **Stakeholder** anlegen und testen
 - **Aufgaben:** einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; n8n-Workflows als Aufgaben (Tag `XForce Task`)
 - **Wissen:** Company Brain (fragen, erfassen, pflegen, Wissensgraph), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Erkenntnisse und Messpläne)
+- **Gedächtnis:** Gesprächsverlauf je Sitzung und Langzeitgedächtnis je KI-Mitarbeiter, Person und Team (stündlich aus den Agentenprotokollen gebildet, ausdrückliche „Merk dir“-Bitten bleiben ein Jahr)
 - **Aktivität:** laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten
 - **Steuerung:** System-Prompt mit Entwürfen und Historie, Benutzer und Teamfreigaben, n8n-Verbindung, optionale Passwort-Wiederherstellung per SMTP
 - **E-Mail der KI-Mitarbeiter** über einen SMTP-Zugang je Installation (Empfänger ist der Administrator)
