@@ -11,7 +11,7 @@ git clone https://github.com/rgies/ai-xforce-community.git /opt/ai-xforce-commun
 bash /opt/ai-xforce-community/ops/server-setup.sh
 ```
 
-Das Skript installiert Docker (offizielles apt-Repository) und Caddy (automatisches HTTPS). Jede Installation bekommt eine eigene Datei in `/etc/caddy/xforce`.
+Das Skript installiert Docker (offizielles apt-Repository) und Caddy (automatisches HTTPS). Jede Installation bekommt eine eigene Datei in `/etc/caddy/xforce`; sie leitet alles außer den n8n-Metriken (`/metrics`, bleiben intern) weiter und wird bei `update` neu geschrieben.
 
 ## Installation anlegen
 
@@ -58,7 +58,7 @@ Fragt Server, Port, Benutzer, Passwort (verdeckt) und Absenderadresse ab und spi
 bash /opt/ai-xforce-community/ops/workforce-instance.sh check ws1
 ```
 
-`bash /opt/ai-xforce-community/ops/workforce-instance.sh status ws1` zeigt nur den Zustand der Container. `check` prüft ohne KI-Aufrufe: Container, HTTPS für Portal und n8n, Workforce-Verzeichnis, Activity API, MCP-Schutz (ohne Token abgewiesen) und ob alle Kernworkflows aktiv sind. Der Exit-Code ist die Zahl der Fehler.
+`bash /opt/ai-xforce-community/ops/workforce-instance.sh status ws1` zeigt nur den Zustand der Container. `check` prüft ohne KI-Aufrufe: Container, HTTPS für Portal und n8n, Workforce-Verzeichnis, Activity API, MCP-Schutz (ohne Token abgewiesen), dass `/metrics` öffentlich nicht erreichbar ist, und ob alle Kernworkflows aktiv sind. Der Exit-Code ist die Zahl der Fehler.
 
 ## Fehlersuche
 
