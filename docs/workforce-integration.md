@@ -33,6 +33,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | `GET /knowledge-workspace` | Innovation- und Learning-Brain-Listen | `knowledge-workspace-api` | `src/app/api/workforce/knowledge/workspace/route.ts` |
 | `POST /knowledge-dialog` | Innovation/Learning Brain fragen und pflegen | `knowledge-workspace-api` | `src/app/api/workforce/knowledge/dialog/route.ts` |
 | `POST /knowledge-experiments` | Learning-Messpläne und Auswertung | `knowledge-workspace-api` | `src/lib/learning-experiment-gateway.ts` |
+| `POST /memory` | Langzeitgedächtnis je KI-Mitarbeiter: Kennzahlen, Liste, Suche, Anlegen, Ändern, Löschen, Anheften (nur eigene Daten) | `memory-api` | – (Reiter „Erinnerung“ folgt) |
 | `GET /activity` | Live, Historie, Arbeitsprotokoll, Traces, Kosten (nur Admins) | `activity-api` | `src/lib/activity-server.ts` |
 
 Agenten nutzen zusätzlich MCP-Server (Tools, Skills, Experten, Stakeholder) mit eigenem Header-Token; sie sind keine Portal-Schnittstelle. Der Pfad `ai-xforce-capability-status` liefert nur ein Statussignal für gesperrte Kategorien und ist ungeschützt.

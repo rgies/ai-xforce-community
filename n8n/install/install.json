@@ -120,6 +120,10 @@
       "key": "Agent Memory Consolidate"
     },
     {
+      "slug": "memory-api",
+      "key": "Memory API"
+    },
+    {
       "slug": "portal-api",
       "key": "Portal API"
     },

@@ -1,6 +1,279 @@
 {
   "name": "🧠 Agent Memory - Consolidate",
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
   "description": "Bildet aus den Agentenprotokollen stündlich das Langzeitgedächtnis der KI-Mitarbeiter, getrennt nach Agent, Person und Team.",
+  "connections": {
+    "Hourly Memory Consolidation": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Init Memory Processing State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init Memory Processing State": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Expired Memories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Expired Memories": {
+      "main": [
+        [
+          {
+            "node": "Load Unprocessed Agent Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Unprocessed Agent Logs": {
+      "main": [
+        [
+          {
+            "node": "Prepare Memory Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Memory Batches": {
+      "main": [
+        [
+          {
+            "node": "Extract Agent Memories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model - Memory Extractor": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Agent Memories",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser - Memory": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Extract Agent Memories",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Agent Memories": {
+      "main": [
+        [
+          {
+            "node": "Flatten Memory Entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Memory Entry": {
+      "main": [
+        [
+          {
+            "node": "Find Similar Memory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Store One Memory at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI - Memory Store": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Store Agent Memory",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Store Agent Memory",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten Memory Entries": {
+      "main": [
+        [
+          {
+            "node": "Store One Memory at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store One Memory at a Time": {
+      "main": [
+        [
+          {
+            "node": "Collect Processed Log IDs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Memory Entry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Agent Memory": {
+      "main": [
+        [
+          {
+            "node": "Store One Memory at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Processed Log IDs": {
+      "main": [
+        [
+          {
+            "node": "Mark Logs Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Similar Memory": {
+      "main": [
+        [
+          {
+            "node": "Match Similar Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI - Memory Match": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Find Similar Memory",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Similar Memory": {
+      "main": [
+        [
+          {
+            "node": "Is Known Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Known Memory": {
+      "main": [
+        [
+          {
+            "node": "Refresh Known Memory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Store Agent Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh Known Memory": {
+      "main": [
+        [
+          {
+            "node": "Store One Memory at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
   "nodes": [
     {
       "parameters": {
@@ -58,6 +331,12 @@
               "name": "minImportance",
               "value": 3,
               "type": "number"
+            },
+            {
+              "id": "3f2c1d7e-5b8a-4c11-9e6d-2a7b9c0d1e21",
+              "name": "dedupMaxDistance",
+              "value": 0.1,
+              "type": "number"
             }
           ]
         },
@@ -74,7 +353,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "CREATE TABLE IF NOT EXISTS agent_memory_processed_logs (\n    log_id BIGINT PRIMARY KEY,\n    processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\nSELECT TRUE AS ready;",
+        "query": "CREATE TABLE IF NOT EXISTS agent_memory_processed_logs (\n    log_id BIGINT PRIMARY KEY,\n    processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\nDO $$\nBEGIN\n  IF to_regclass('public.agent_memory_entries') IS NOT NULL THEN\n    UPDATE public.agent_memory_entries\n    SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('memory_id', id::text)\n    WHERE COALESCE(metadata->>'memory_id', '') = '';\n  END IF;\nEND $$;\n\nSELECT TRUE AS ready;",
         "options": {}
       },
       "typeVersion": 2.6,
@@ -210,7 +489,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const batches = $('Prepare Memory Batches').all();\nconst outputs = $input.all();\nif(outputs.length!==batches.length)throw Error('Memory extractor batch count mismatch');\nconst minImportance = Number($('Set Config').first().json.minImportance || 3);\n\nfunction addDays(date, days) {\n  const d = new Date(date);\n  d.setUTCDate(d.getUTCDate() + days);\n  return d.toISOString().slice(0, 10);\n}\n\nconst now = new Date();\nconst result = [];\n\nfor (let i = 0; i < outputs.length; i++) {\n  const batch = batches[i]?.json ?? {};\n  if (!batch.teamId || !Array.isArray(outputs[i]?.json?.output?.entries)) throw Error('Invalid memory extraction result');\n  const rawEntries = outputs[i].json.output.entries;\n  const validLogIds = new Set((batch.logIds || []).map(Number));\n  const entries = Array.isArray(rawEntries) ? rawEntries : [];\n  let kept = 0;\n\n  for (const entry of entries) {\n    const memory = String(entry?.memory || '').trim();\n    const rawMemoryType = String(entry?.memoryType || 'context').trim().toLowerCase();\n\n    if (!memory) continue;\n\n    const allowedTypes = [\n      'explicit_memory',\n      'preference',\n      'decision',\n      'relationship',\n      'experience',\n      'open_loop',\n      'context'\n    ];\n\n    if (!allowedTypes.includes(rawMemoryType)) continue;\n\n    const isExplicit = rawMemoryType === 'explicit_memory';\n\n    const importance = isExplicit\n      ? 5\n      : Math.max(1, Math.min(5, Number(entry?.importance || 0)));\n\n    if (!isExplicit && importance < minImportance) continue;\n\n    const requestedRetention = String(entry?.retention || 'medium').trim().toLowerCase();\n\n    const retention = isExplicit\n      ? 'long'\n      : (['short', 'medium', 'long'].includes(requestedRetention)\n          ? requestedRetention\n          : 'medium');\n\n    const ids = (Array.isArray(entry?.sourceLogIds) ? entry.sourceLogIds : [])\n      .map(Number)\n      .filter(id => validLogIds.has(id));\n\n    const sourceLogIds = ids.length ? ids : (batch.logIds || []);\n\n    const retentionDays =\n      retention === 'short' ? 90 :\n      retention === 'long' ? 365 :\n      180;\n\n    result.push({\n      json: {\n        skipStore: false,\n        memory,\n        memoryType: rawMemoryType,\n        importance,\n        retention,\n        expiresAt: addDays(now, retentionDays),\n        createdAt: now.toISOString(),\n        agentName: batch.agentName,\n        personId: batch.personId,\n        teamId: batch.teamId,\n        sourceLogIds,\n        sourceChannels: batch.sourceChannels || [],\n        batchLogIds: batch.logIds || [],\n        status: 'active',\n        schemaVersion: 'agent-memory-v1.2'\n      }\n    });\n\n    kept++;\n  }\n\n  if (kept === 0) {\n    result.push({\n      json: {\n        skipStore: true,\n        agentName: batch.agentName,\n        personId: batch.personId,\n        teamId: batch.teamId,\n        batchLogIds: batch.logIds || [],\n        sourceChannels: batch.sourceChannels || [],\n        schemaVersion: 'agent-memory-v1.2'\n      }\n    });\n  }\n}\n\nreturn result;"
+        "jsCode": "const batches = $('Prepare Memory Batches').all();\nconst outputs = $input.all();\nif(outputs.length!==batches.length)throw Error('Memory extractor batch count mismatch');\nconst minImportance = Number($('Set Config').first().json.minImportance || 3);\n\nfunction addDays(date, days) {\n  const d = new Date(date);\n  d.setUTCDate(d.getUTCDate() + days);\n  return d.toISOString().slice(0, 10);\n}\n\nconst now = new Date();\nconst newId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 0x3 | 0x8)).toString(16); });\nconst result = [];\n\nfor (let i = 0; i < outputs.length; i++) {\n  const batch = batches[i]?.json ?? {};\n  if (!batch.teamId || !Array.isArray(outputs[i]?.json?.output?.entries)) throw Error('Invalid memory extraction result');\n  const rawEntries = outputs[i].json.output.entries;\n  const validLogIds = new Set((batch.logIds || []).map(Number));\n  const entries = Array.isArray(rawEntries) ? rawEntries : [];\n  let kept = 0;\n\n  for (const entry of entries) {\n    const memory = String(entry?.memory || '').trim();\n    const rawMemoryType = String(entry?.memoryType || 'context').trim().toLowerCase();\n\n    if (!memory) continue;\n\n    const allowedTypes = [\n      'explicit_memory',\n      'preference',\n      'decision',\n      'relationship',\n      'experience',\n      'open_loop',\n      'context'\n    ];\n\n    if (!allowedTypes.includes(rawMemoryType)) continue;\n\n    const isExplicit = rawMemoryType === 'explicit_memory';\n\n    const importance = isExplicit\n      ? 5\n      : Math.max(1, Math.min(5, Number(entry?.importance || 0)));\n\n    if (!isExplicit && importance < minImportance) continue;\n\n    const requestedRetention = String(entry?.retention || 'medium').trim().toLowerCase();\n\n    const retention = isExplicit\n      ? 'long'\n      : (['short', 'medium', 'long'].includes(requestedRetention)\n          ? requestedRetention\n          : 'medium');\n\n    const ids = (Array.isArray(entry?.sourceLogIds) ? entry.sourceLogIds : [])\n      .map(Number)\n      .filter(id => validLogIds.has(id));\n\n    const sourceLogIds = ids.length ? ids : (batch.logIds || []);\n\n    const retentionDays =\n      retention === 'short' ? 90 :\n      retention === 'long' ? 365 :\n      180;\n\n    result.push({\n      json: {\n        skipStore: false,\n        memoryId: newId(),\n        memory,\n        memoryType: rawMemoryType,\n        importance,\n        retention,\n        expiresAt: addDays(now, retentionDays),\n        createdAt: now.toISOString(),\n        agentName: batch.agentName,\n        personId: batch.personId,\n        teamId: batch.teamId,\n        sourceLogIds,\n        sourceChannels: batch.sourceChannels || [],\n        batchLogIds: batch.logIds || [],\n        status: 'active',\n        schemaVersion: 'agent-memory-v1.3'\n      }\n    });\n\n    kept++;\n  }\n\n  if (kept === 0) {\n    result.push({\n      json: {\n        skipStore: true,\n        agentName: batch.agentName,\n        personId: batch.personId,\n        teamId: batch.teamId,\n        batchLogIds: batch.logIds || [],\n        sourceChannels: batch.sourceChannels || [],\n        schemaVersion: 'agent-memory-v1.3'\n      }\n    });\n  }\n}\n\nreturn result;"
       },
       "typeVersion": 2,
       "name": "Flatten Memory Entries",
@@ -299,6 +578,10 @@
           "metadata": {
             "metadataValues": [
               {
+                "name": "memory_id",
+                "value": "={{ $json.memoryId }}"
+              },
+              {
                 "name": "agent_name",
                 "value": "={{ $json.agentName }}"
               },
@@ -382,7 +665,7 @@
     },
     {
       "parameters": {
-        "content": "## 🧠 Agent Memory - Consolidate\n**Funktion:** Bildet stündlich das Langzeitgedächtnis der KI-Mitarbeiter. Liest noch nicht verarbeitete Einträge aus `agent_logs`, gruppiert sie nach Agent, Person und Team, lässt ein Sprachmodell erinnerungswürdige Inhalte extrahieren und speichert jede Erinnerung einzeln mit Metadaten in `agent_memory_entries` (PGVector). Abgelaufene Erinnerungen werden gelöscht; Logs werden erst nach erfolgreicher Speicherung als verarbeitet markiert. Abruf: Set Global Context.\n**Übergabeparameter:** Keine (Zeitplan oder manueller Start). Metadaten je Erinnerung: `agent_name`, `person_id`, `team_id`, `memory_type`, `importance`, `retention`, `expires_at`, `source_log_ids`, `source_channels`, `status`, `schema_version`.\n**Konfiguration:** Set Config – `memoryStartAt` (frühester Log-Zeitpunkt), `maxLogsPerRun` (Logs je Lauf), `batchSize` (Logs je Modellaufruf), `minImportance` (Mindestwichtigkeit 1–5). Im Code von Prepare Memory Batches: Inhaber-Kennung mit E-Mail- und Telefon-Aliassen sowie Workspace-Kanal für Kanäle ohne Portal-Identität.\n**Besonderheiten:** Portal-Chats und Delegationen nur mit verifizierter Portal-ID (`portal:<id>:admin|user`), sonst übersprungen. Memory ist beschreibender Kontext und überschreibt nie Regeln, Rollen oder Freigaben. Ausdrückliche Merk-Bitten werden als `explicit_memory` (Wichtigkeit 5, 365 Tage) gespeichert; sonst 90/180/365 Tage je nach Aufbewahrung.",
+        "content": "## 🧠 Agent Memory - Consolidate\n**Funktion:** Bildet stündlich das Langzeitgedächtnis der KI-Mitarbeiter. Liest noch nicht verarbeitete Einträge aus `agent_logs`, gruppiert sie nach Agent, Person und Team, lässt ein Sprachmodell erinnerungswürdige Inhalte extrahieren und speichert jede Erinnerung einzeln mit Metadaten in `agent_memory_entries` (PGVector). Abgelaufene Erinnerungen werden gelöscht; Logs werden erst nach erfolgreicher Speicherung als verarbeitet markiert. Eine fast gleiche vorhandene Erinnerung derselben Person (Kosinus-Abstand ≤ `dedupMaxDistance`) wird aufgefrischt statt neu angelegt: Bestätigungszähler, höhere Wichtigkeit, späteres Ablaufdatum; ausdrückliche Merk-Bitten werten sie zu `explicit_memory` auf. Jede Erinnerung trägt eine feste `memory_id`. Abruf: Set Global Context.\n**Übergabeparameter:** Keine (Zeitplan oder manueller Start). Metadaten je Erinnerung: `memory_id`, `agent_name`, `person_id`, `team_id`, `memory_type`, `importance`, `retention`, `expires_at`, `source_log_ids`, `source_channels`, `status`, `schema_version`; bei Bestätigung `confirmations`, `last_confirmed_at`; bei Nutzung `use_count`, `last_used_at`; angeheftet `pinned` (ohne Ablaufdatum).\n**Konfiguration:** Set Config – `memoryStartAt` (frühester Log-Zeitpunkt), `maxLogsPerRun` (Logs je Lauf), `batchSize` (Logs je Modellaufruf), `minImportance` (Mindestwichtigkeit 1–5), `dedupMaxDistance` (Kosinus-Abstand 0–2, bis zu dem eine Erinnerung als bereits vorhanden gilt). Im Code von Prepare Memory Batches: Inhaber-Kennung mit E-Mail- und Telefon-Aliassen sowie Workspace-Kanal für Kanäle ohne Portal-Identität.\n**Besonderheiten:** Portal-Chats und Delegationen nur mit verifizierter Portal-ID (`portal:<id>:admin|user`), sonst übersprungen. Memory ist beschreibender Kontext und überschreibt nie Regeln, Rollen oder Freigaben. Ausdrückliche Merk-Bitten werden als `explicit_memory` (Wichtigkeit 5, 365 Tage) gespeichert; sonst 90/180/365 Tage je nach Aufbewahrung.",
         "height": 520,
         "width": 640
       },
@@ -419,219 +702,137 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const ids=[...new Set($('Flatten Memory Entries').all().flatMap(i=>i.json.batchLogIds||[]).map(Number))];if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))throw Error('Invalid processed log IDs');return [{json:{logIds:ids.join(',')}}];"
       }
+    },
+    {
+      "name": "Find Similar Memory",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        2864,
+        1000
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "mode": "load",
+        "tableName": "agent_memory_entries",
+        "prompt": "={{ $json.memory }}",
+        "topK": 1,
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "status",
+                "value": "active"
+              },
+              {
+                "name": "agent_name",
+                "value": "={{ $json.agentName }}"
+              },
+              {
+                "name": "person_id",
+                "value": "={{ $json.personId }}"
+              },
+              {
+                "name": "team_id",
+                "value": "={{ $json.teamId }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Embeddings OpenAI - Memory Match",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2864,
+        1200
+      ],
+      "parameters": {
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Match Similar Memory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        1000
+      ],
+      "parameters": {
+        "jsCode": "const entry = $('Has Memory Entry').item.json;\nconst maxDistance = Number($('Set Config').first().json.dedupMaxDistance ?? 0.1);\nconst hit = $input.all().map(i => i.json).find(j => j && j.document && typeof j.score === 'number');\nconst meta = hit?.document?.metadata || {};\nconst known = !!hit && hit.score <= maxDistance && typeof meta.memory_id === 'string' && meta.memory_id !== '' && meta.agent_name === entry.agentName && meta.person_id === entry.personId && (meta.team_id || 'global') === entry.teamId && meta.status === 'active';\nreturn [{ json: { ...entry, knownMemoryId: known ? meta.memory_id : '', knownScore: hit ? hit.score : null } }];"
+      }
+    },
+    {
+      "name": "Is Known Memory",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3320,
+        1000
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8d1f0a52-7c3e-4b9a-a6d2-5e4f3c2b1a09",
+              "leftValue": "={{ $json.knownMemoryId !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Refresh Known Memory",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3540,
+        920
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.agent_memory_entries\nSET metadata = metadata || jsonb_build_object(\n  'confirmations', (COALESCE(NULLIF(metadata->>'confirmations', ''), '0')::int + 1)::text,\n  'last_confirmed_at', $2::text,\n  'importance', GREATEST(COALESCE(NULLIF(metadata->>'importance', ''), '0')::int, $3::int)::text,\n  'expires_at', CASE WHEN COALESCE(metadata->>'expires_at', '') = '' THEN '' WHEN $4::text > metadata->>'expires_at' THEN $4::text ELSE metadata->>'expires_at' END,\n  'memory_type', CASE WHEN $5::text = 'explicit_memory' THEN 'explicit_memory' ELSE metadata->>'memory_type' END,\n  'retention', CASE WHEN $5::text = 'explicit_memory' THEN 'long' ELSE metadata->>'retention' END\n)\nWHERE metadata->>'memory_id' = $1::text AND metadata->>'status' = 'active'\nRETURNING metadata->>'memory_id' AS memory_id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.knownMemoryId, $json.createdAt, $json.importance, $json.expiresAt, $json.memoryType ] }}"
+        }
+      }
     }
   ],
-  "connections": {
-    "Hourly Memory Consolidation": {
-      "main": [
-        [
-          {
-            "node": "Set Config",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Manual Trigger": {
-      "main": [
-        [
-          {
-            "node": "Set Config",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Set Config": {
-      "main": [
-        [
-          {
-            "node": "Init Memory Processing State",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Init Memory Processing State": {
-      "main": [
-        [
-          {
-            "node": "Cleanup Expired Memories",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Cleanup Expired Memories": {
-      "main": [
-        [
-          {
-            "node": "Load Unprocessed Agent Logs",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Load Unprocessed Agent Logs": {
-      "main": [
-        [
-          {
-            "node": "Prepare Memory Batches",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Prepare Memory Batches": {
-      "main": [
-        [
-          {
-            "node": "Extract Agent Memories",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "OpenAI Chat Model - Memory Extractor": {
-      "ai_languageModel": [
-        [
-          {
-            "node": "Extract Agent Memories",
-            "type": "ai_languageModel",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Structured Output Parser - Memory": {
-      "ai_outputParser": [
-        [
-          {
-            "node": "Extract Agent Memories",
-            "type": "ai_outputParser",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Extract Agent Memories": {
-      "main": [
-        [
-          {
-            "node": "Flatten Memory Entries",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Has Memory Entry": {
-      "main": [
-        [
-          {
-            "node": "Store Agent Memory",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Store One Memory at a Time",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Embeddings OpenAI - Memory Store": {
-      "ai_embedding": [
-        [
-          {
-            "node": "Store Agent Memory",
-            "type": "ai_embedding",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Memory Data Loader": {
-      "ai_document": [
-        [
-          {
-            "node": "Store Agent Memory",
-            "type": "ai_document",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Flatten Memory Entries": {
-      "main": [
-        [
-          {
-            "node": "Store One Memory at a Time",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Store One Memory at a Time": {
-      "main": [
-        [
-          {
-            "node": "Collect Processed Log IDs",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Has Memory Entry",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Store Agent Memory": {
-      "main": [
-        [
-          {
-            "node": "Store One Memory at a Time",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Collect Processed Log IDs": {
-      "main": [
-        [
-          {
-            "node": "Mark Logs Processed",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    }
-  },
-  "settings": {
-    "executionOrder": "v1",
-    "binaryMode": "separate",
-    "timeSavedMode": "fixed",
-    "saveDataSuccessExecution": "none",
-    "callerPolicy": "workflowsFromSameOwner",
-    "availableInMCP": true
-  },
   "nodeGroups": [],
   "active": false
 }
