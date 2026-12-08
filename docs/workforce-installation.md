@@ -60,6 +60,15 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh check ws1
 
 Prüft ohne KI-Aufrufe: Container, HTTPS für Portal und n8n, Workforce-Verzeichnis, Activity API, MCP-Schutz (ohne Token abgewiesen) und ob alle Kernworkflows aktiv sind. Der Exit-Code ist die Zahl der Fehler.
 
+## Fehlersuche
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh errors ws1      # letzte 5 fehlgeschlagene Ausführungen
+bash /opt/ai-xforce-community/ops/workforce-instance.sh errors ws1 20
+```
+
+Zeigt je Ausführung Zeit (UTC), Workflow, Node und Fehlermeldung, ohne Nutzdaten oder Secrets. Ein Portal-Fehler (HTTP 500) erscheint meist als Paar: Portal API plus der eigentliche Fehler im aufgerufenen Workflow.
+
 Leitfaden für die Administratoren einer Installation: [Erste Schritte](workforce-first-steps.md).
 
 ## Funktionsumfang und Grenzen

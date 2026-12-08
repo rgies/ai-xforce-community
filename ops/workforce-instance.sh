@@ -9,6 +9,7 @@
 #   bash ops/workforce-instance.sh smtp <name>         # SMTP access for agent e-mail (password hidden)
 #   bash ops/workforce-instance.sh status <name>
 #   bash ops/workforce-instance.sh check <name>        # smoke test (no LLM calls)
+#   bash ops/workforce-instance.sh errors <name> [n]   # last failed executions (workflow, node, message)
 #
 # Instance data (secrets, state) lives in $XFORCE_HOME/<name> (default /opt/xforce-instances).
 set -Eeuo pipefail
@@ -24,7 +25,7 @@ rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 json_get() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval('d'+sys.argv[2]))" "$1" "$2"; }
 
 cmd="${1:-}"; name="${2:-}"; shift 2 || true
-[[ "$cmd" =~ ^(create|update|openai-key|smtp|status|check)$ ]] || die "Befehl: create|update|openai-key|smtp|status|check <name> ..."
+[[ "$cmd" =~ ^(create|update|openai-key|smtp|status|check|errors)$ ]] || die "Befehl: create|update|openai-key|smtp|status|check|errors <name> ..."
 [[ "$name" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "Name: Kleinbuchstaben, Ziffern, Bindestrich (2-31 Zeichen)."
 DIR="$XFORCE_HOME/$name"
 compose() { docker compose --project-directory "$REPO" -f "$REPO/compose.workforce.yaml" --env-file "$DIR/.env" "$@"; }
@@ -285,4 +286,19 @@ PY
     ;;
   status) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose ps;;
   check) [[ -f "$DIR/instance.state.json" ]] || die "$name existiert nicht."; check;;
+  errors)
+    [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
+    limit=${1:-5}; [[ "$limit" =~ ^[0-9]{1,2}$ ]] || die "Anzahl 1-99."
+    port=$(envval N8N_HOST_PORT); api=$(json_get "$DIR/instance.json" "['n8nApiKey']")
+    wf=$(mktemp); trap 'rm -f "$wf"' EXIT
+    curl -fsS -o "$wf" -H "X-N8N-API-KEY: $api" "http://127.0.0.1:$port/api/v1/workflows?limit=250" || die "n8n-API nicht erreichbar."
+    curl -fsS -H "X-N8N-API-KEY: $api" "http://127.0.0.1:$port/api/v1/executions?status=error&limit=$limit&includeData=true" | python3 -c '
+import json,sys
+names={w["id"]:w["name"] for w in json.load(open(sys.argv[1]))["data"]}
+rows=json.load(sys.stdin)["data"]
+if not rows: print("Keine fehlgeschlagenen Ausführungen.")
+for e in rows:
+    r=(e.get("data") or {}).get("resultData",{}); err=r.get("error") or {}
+    print(e["id"], (e.get("startedAt") or "")[:19].replace("T"," "), "UTC |", names.get(e["workflowId"],e["workflowId"]), "|", r.get("lastNodeExecuted"), "|", (err.get("message") or "")[:300], "|", (err.get("description") or "")[:200])' "$wf"
+    ;;
 esac
