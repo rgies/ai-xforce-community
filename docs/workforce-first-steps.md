@@ -35,7 +35,7 @@ Im Portal *Chat* öffnen und den Start-Mitarbeiter **Alex** auswählen. Stelle e
 
 ## 6. Wissen
 
-Unter *Wissen* liegt das **Company Brain**, das gemeinsame Wissen deiner KI-Mitarbeiter. Dort erfasst du Inhalte, durchsuchst sie und stellst Fragen. KI-Mitarbeiter nutzen es auch selbst.
+Unter *Wissen* liegt das **Company Brain**, das gemeinsame Wissen deiner KI-Mitarbeiter. Dort erfasst du Inhalte, durchsuchst sie und stellst Fragen. KI-Mitarbeiter nutzen es auch selbst. Jede Nacht um 03:30 übernimmt der Workflow **🧠 Company Brain - Nightly Learn** bis zu fünf belastbare Fakten aus den Gesprächen der letzten 48 Stunden automatisch (auch aus Portal-Chats). Solche Einträge findest du in der Wissenslandkarte über die Suche „Nachts gelernt“ und kannst sie dort archivieren.
 
 ## 7. Steuerung
 

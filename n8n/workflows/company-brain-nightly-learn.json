@@ -1,0 +1,670 @@
+{
+  "name": "🧠 Company Brain - Nightly Learn",
+  "description": "Übernimmt nachts automatisch belastbares Firmenwissen aus den Agentengesprächen ins Company Brain und archiviert abgelaufenes.",
+  "nodes": [
+    {
+      "id": "d6835449-b700-5018-aee7-daf08d565361",
+      "name": "Nightly Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 3,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cdcd094c-5866-5184-be69-390ea4578bd1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        480
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c015e504-f023-5a8b-a4ba-9230ec016a52",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        380
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "max-logs",
+              "name": "maxLogsPerRun",
+              "value": 150,
+              "type": "number"
+            },
+            {
+              "id": "max-age",
+              "name": "maxLogAgeHours",
+              "value": 48,
+              "type": "number"
+            },
+            {
+              "id": "max-in",
+              "name": "maxInputChars",
+              "value": 2000,
+              "type": "number"
+            },
+            {
+              "id": "max-out",
+              "name": "maxOutputChars",
+              "value": 3000,
+              "type": "number"
+            },
+            {
+              "id": "dedup",
+              "name": "dedupMaxDistance",
+              "value": 0.1,
+              "type": "number"
+            },
+            {
+              "id": "label",
+              "name": "sourceLabel",
+              "value": "Nachts gelernt",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c9c735db-0515-54a7-86a1-814f6772b6bf",
+      "name": "Read Expired Learnings",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        460,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id::text AS record_id, current_version\nFROM company_brain_managed\nWHERE status = 'active'\n  AND source LIKE $1 || ' · gültig bis %'\n  AND substring(source FROM 'gültig bis ([0-9]{4}-[0-9]{2}-[0-9]{2})')::date < current_date\nLIMIT 50;",
+        "options": {
+          "queryReplacement": "={{ [ $json.sourceLabel ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "a53a8f2f-8ab3-584e-81c6-97e2b8370d14",
+      "name": "Archive Expired Learning",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        700,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Company Brain - Curate}}"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "record_id": "={{ $json.record_id }}",
+            "action": "archive",
+            "new_text": "",
+            "reason": "Ablaufdatum der nächtlich gelernten Information erreicht",
+            "expected_version": "={{ Number($json.current_version) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "record_id",
+              "displayName": "record_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "new_text",
+              "displayName": "new_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "expected_version",
+              "displayName": "expected_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b044688f-8067-54a6-ad46-ef02ade36481",
+      "name": "Load Unprocessed Logs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        460,
+        420
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, timestamp, agent_name, source_channel, LEFT(COALESCE(user_input, ''), $2::int) AS user_input, LEFT(COALESCE(agent_output, ''), $3::int) AS agent_output\nFROM agent_logs\nWHERE processed_for_wiki = false\n  AND COALESCE(source_channel, '') <> 'PortalChatRestricted'\n  AND timestamp >= now() - ($4::int * interval '1 hour')\nORDER BY id ASC\nLIMIT $1::int;",
+        "options": {
+          "queryReplacement": "={{ [ $json.maxLogsPerRun, $json.maxInputChars, $json.maxOutputChars, $json.maxLogAgeHours ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "d9b59b82-25f6-50f9-965d-c73d95eb397f",
+      "name": "Get Extraction Prompt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        420
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}",
+          "cachedResultName": "Prompts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "brain.extraction"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "06f3daf1-df98-5e3e-b5cf-06651c2965f9",
+      "name": "Extract Knowledge",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        940,
+        420
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=EINGABE (Tagesprotokoll):\n{{ $('Load Unprocessed Logs').all().map(i => `[${i.json.timestamp} | Kanal: ${i.json.source_channel} | Agent: ${i.json.agent_name}] Input: ${i.json.user_input} -> Output: ${i.json.agent_output}`).join('\\n---\\n') }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "={{ (() => { const rows = $('Get Extraction Prompt').all().map(i => i.json); if (rows.length !== 1 || rows[0].promptKey !== 'brain.extraction' || typeof rows[0].content !== 'string' || !rows[0].content.trim()) throw new Error('Invalid Company Brain data: brain.extraction'); return rows[0].content; })() }}"
+            }
+          ]
+        },
+        "batching": {}
+      }
+    },
+    {
+      "id": "486ba77c-7382-51a8-8948-1292d882ec91",
+      "name": "OpenAI Chat Model - Knowledge Extractor",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        940,
+        620
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "list",
+          "cachedResultName": "GPT-6 Luna"
+        },
+        "builtInTools": {},
+        "options": {
+          "extraBody": "{\"reasoning\":{\"effort\":\"medium\"}}",
+          "textFormat": {
+            "textOptions": {
+              "type": "json_object"
+            }
+          }
+        },
+        "responsesApiEnabled": true
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "id": "7ce5502d-90cf-5b03-8af6-3aaffc2dd7a2",
+      "name": "Parse Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Nur gültiges JSON {\"entries\":[...]}; ein leeres Ergebnis ist ein normaler Erfolg.\nconst cfg = $('Configuration').first().json;\nconst raw = $input.first().json.output ?? $input.first().json.text ?? '';\nlet parsed = raw && typeof raw === 'object' ? raw : null;\nif (!parsed) { try { parsed = JSON.parse(String(raw).trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '')); } catch (e) { throw new Error('Nightly Learn: ungültiges JSON vom Modell'); } }\nif (!parsed || !Array.isArray(parsed.entries)) throw new Error('Nightly Learn: Array \"entries\" fehlt');\nconst today = new Date().toISOString().slice(0, 10);\nconst hash = s => { let h = 2166136261; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16).padStart(8, '0'); };\nconst clean = v => String(v ?? '').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, ' ').trim();\nconst candidates = parsed.entries.slice(0, 5).map(e => {\n  const fact = clean(e?.fact).slice(0, 2000);\n  if (!fact) return null;\n  let expires = clean(e?.expires_at);\n  if (expires && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expires) || expires <= today)) expires = '';\n  const origin = clean(e?.source).slice(0, 300) || 'Agentengespräch';\n  const source = cfg.sourceLabel + ' · ' + (expires ? 'gültig bis ' + expires : 'dauerhaft') + ' · ' + origin;\n  return { text: fact, source: source.slice(0, 500), client_key: 'nightly:' + hash(fact.toLowerCase().replace(/\\s+/g, ' ')) };\n}).filter(Boolean);\nreturn [{ json: { candidates } }];"
+      }
+    },
+    {
+      "id": "929bcdae-6213-5ea4-b09f-abe738b51be1",
+      "name": "Split Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        340
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.first().json.candidates.map(c => ({ json: c }));"
+      }
+    },
+    {
+      "id": "527f04e4-2c86-54e8-9d66-a582dbedd020",
+      "name": "Find Similar Knowledge",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        1660,
+        340
+      ],
+      "parameters": {
+        "mode": "load",
+        "tableName": "wiki_entries",
+        "prompt": "={{ $json.text }}",
+        "topK": 1,
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "status",
+                "value": "active"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ed3ccbaa-5537-57e8-8fe8-017dd9c1e9cc",
+      "name": "Embeddings OpenAI - Knowledge Match",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1660,
+        540
+      ],
+      "parameters": {
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "id": "1040dd2d-fabb-55e3-93e8-ec7b12ac9d2b",
+      "name": "Keep New Knowledge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        340
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Fast gleiches aktives Wissen (Kosinus-Abstand <= dedupMaxDistance) wird nicht erneut gespeichert.\nconst max = Number($('Configuration').first().json.dedupMaxDistance ?? 0.1);\nconst cands = $('Split Candidates').all().map(i => i.json);\nconst known = new Set();\nfor (const h of $input.all()) {\n  const idx = Array.isArray(h.pairedItem) ? h.pairedItem[0]?.item : h.pairedItem?.item;\n  if (Number.isInteger(idx) && h.json?.document && typeof h.json.score === 'number' && h.json.score <= max) known.add(idx);\n}\nconst out = cands.filter((c, i) => !known.has(i)).map(c => ({ json: c }));\nreturn out;"
+      }
+    },
+    {
+      "id": "90c8977a-f1dd-5be3-9270-b965df96f175",
+      "name": "Capture Knowledge",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2140,
+        340
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Company Brain - Capture}}"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "={{ $json.text }}",
+            "source": "={{ $json.source }}",
+            "client_key": "={{ $json.client_key }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "client_key",
+              "displayName": "client_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "2f5616ee-0b88-5bad-be85-dc875cfa4c03",
+      "name": "Mark Logs Processed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1420,
+        560
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE agent_logs SET processed_for_wiki = true WHERE id = ANY(string_to_array($1::text, ',')::bigint[]);",
+        "options": {
+          "queryReplacement": "={{ [ $('Load Unprocessed Logs').all().map(i => Number(i.json.id)).filter(Number.isSafeInteger).join(',') ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "204694d8-ff48-552b-bd9b-0dbe02b163ac",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "width": 900,
+        "height": 300,
+        "content": "## 🧠 Company Brain - Nightly Learn\n**Funktion:** Übernimmt nachts automatisch belastbares Firmenwissen aus den Agentengesprächen des Vortags ins Company Brain. Ein Modellaufruf prüft das Tagesprotokoll mit dem Prompt `brain.extraction` (strenger Fünf-Kriterien-Filter, höchstens 5 Fakten); neue Fakten werden über Company Brain - Capture versioniert gespeichert, fast gleiches aktives Wissen wird übersprungen. Abgelaufenes nachts Gelerntes wird über Company Brain - Curate archiviert.\n**Übergabeparameter:** Keine (Zeitplan 03:30 oder manuell). Quelle jedes Fakts: `Nachts gelernt · gültig bis JJJJ-MM-TT | dauerhaft · <Primärquelle>`; `client_key` = `nightly:<Hash>`.\n**Konfiguration:** `maxLogsPerRun` (Protokolle je Lauf), `maxLogAgeHours` (nur Protokolle der letzten Stunden; älterer Bestand wird nicht nachträglich ausgewertet), `maxInputChars`/`maxOutputChars` (Kürzung je Protokoll), `dedupMaxDistance` (Kosinus-Abstand für „schon bekannt“), `sourceLabel` (Markierung in der Quelle).\n**Besonderheiten:** Wertet alle Kanäle einschließlich Portal-Chats und Delegationen aus, nicht den eingeschränkten Portal-Dialog. Protokolle werden erst nach dem Speichern als verarbeitet markiert (`processed_for_wiki`); bei Fehlern läuft der Tag in der nächsten Nacht erneut. Im Portal unter *Wissen* über die Suche „Nachts gelernt“ auffindbar und einzeln archivierbar."
+      }
+    }
+  ],
+  "connections": {
+    "Nightly Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Expired Learnings",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load Unprocessed Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Expired Learnings": {
+      "main": [
+        [
+          {
+            "node": "Archive Expired Learning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Unprocessed Logs": {
+      "main": [
+        [
+          {
+            "node": "Get Extraction Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Extraction Prompt": {
+      "main": [
+        [
+          {
+            "node": "Extract Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model - Knowledge Extractor": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Knowledge",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Parse Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Candidates": {
+      "main": [
+        [
+          {
+            "node": "Split Candidates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mark Logs Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Candidates": {
+      "main": [
+        [
+          {
+            "node": "Find Similar Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI - Knowledge Match": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Find Similar Knowledge",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Similar Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Keep New Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep New Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Capture Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "executionTimeout": 900
+  },
+  "nodeGroups": [],
+  "active": false
+}
