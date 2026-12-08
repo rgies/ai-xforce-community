@@ -179,6 +179,14 @@ test("work log validation strips payloads and conflicting execution links never 
  const result=classifyWorkRows([{...base,executionId:"1",workflowId:"unrelated"}],parsed.rows,[{id:"mia",name:"Mia"}],[]);
  assert.equal(result.conflicts,1);assert.equal(result.rows[0].kind,"system");
 });
+test("runtime agent logs attribute executions of the shared agent runtime to the agent",()=>{
+ const log={executionId:"9",workflowId:"runtime-1",agentName:"Alex",sourceChannel:"PortalChat",loggedAt:base.stoppedAt};
+ const agents=[{id:"runtime-1",name:"Alex"}];
+ const ok=classifyWorkRows([{...base,executionId:"9",workflowId:"masterRuntime01"}],[log],agents,[]);
+ assert.equal(ok.conflicts,0);assert.equal(ok.rows[0].kind,"agent");assert.equal(ok.rows[0].agentId,"runtime-1");assert.equal(ok.rows[0].agentName,"Alex");
+ const unknown=classifyWorkRows([{...base,executionId:"9",workflowId:"masterRuntime01"}],[{...log,workflowId:"runtime-2"}],agents,[]);
+ assert.equal(unknown.conflicts,1);assert.equal(unknown.rows[0].kind,"system");
+});
 test("agent activity uses shared visible-tab scheduler, seven-day default and no raw system polling by default",()=>{
  const provider=readFileSync("src/components/activity-provider.tsx","utf8"),monitor=readFileSync("src/components/activity-monitor.tsx","utf8");
  assert.match(provider,/useState<Period>\(7\)/);assert.match(provider,/!systemView\|\|document.hidden/);
