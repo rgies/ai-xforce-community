@@ -46,6 +46,12 @@ Drei installationsneutrale Bausteine: das **Portal** (Docker-Image über GHCR), 
 - **Innovation Brain:** Ideen mit Originalfassung, Versionen und Umsetzungsstatus. **Learning Brain:** explizite Erkenntnisse mit Quelle und Evidenzstatus, Messpläne mit manueller Auswertung. Curator, Transfer und Scout sind nicht im Kernpaket.
 - Initialdaten werden bei Prompt-Veröffentlichung nicht automatisch importiert.
 
+## Gedächtnis (Agent Memory)
+- **Kurzzeit:** Gesprächsverlauf der Sitzung aus den Agent-Logs (Smart Chat Memory). **Langzeit:** `agent_memory_entries` je Agent, Person (`portal:<id>:admin|user`) und Team; stündlich aus den Agent-Logs gebildet (Agent Memory - Consolidate), abgerufen in Set Global Context. Memory ist beschreibender Kontext und überschreibt nie Regeln, Rollen oder Freigaben.
+- **Sichtbarkeit (Entscheidung 2026-12-08):** Jeder Benutzer sieht und verwaltet nur seine eigenen Erinnerungen, Admins eingeschlossen; „eigene“ umfasst beide Rollenschlüssel derselben Person. Admins sehen zusätzlich globale Kennzahlen ohne Inhalte. Verworfen: Admin sieht alle Inhalte (Erinnerungen stammen aus privaten Gesprächen). Löschwünsche für fremde Daten nur direkt in n8n.
+- **Reiter „Erinnerung“ (geplant):** Kennzahlen (aktiv je Typ, neu in 7 Tagen, Ablauf in 30 Tagen, letzter Lauf, offene Logs), Befragen als semantische Trefferliste ohne Modellaufruf (verworfen für den Start: formulierte KI-Antwort), Anlegen, Ändern (neu eingebettet, Änderer und Zeitpunkt), endgültiges Löschen, Anheften. Fassade `ai-xforce/memory` in n8n; das Portal speichert keine Erinnerungen.
+- **Behalten und Vergessen (Stufe 1, geplant):** Laden in den Kontext zählt als Nutzung und verlängert den Ablauf auf mindestens 90 Tage; eine fast gleiche neue Erinnerung frischt die vorhandene auf (Bestätigungszähler) statt einen Doppeleintrag anzulegen; angeheftete Erinnerungen laufen nicht ab. Stufe 2 (KI löst Widersprüche beim Speichern auf) erst nach Auswertung echter Daten.
+
 ## E-Mail
 Ein SMTP-Zugang je Installation; Empfänger ist fest der Freigabeempfänger (Standard: Administrator), Absendername der KI-Mitarbeiter, Signatur aus der Personalakte. Nur im verifizierten Admin-Chat, nur für Agenten mit E-Mail-Adresse, keine Anhänge, kein IMAP, keine Passwörter außerhalb von n8n-Credentials. Verworfen für den Kern: Postfach je Agent (Credential-Pflege je Agent zu aufwendig).
 
