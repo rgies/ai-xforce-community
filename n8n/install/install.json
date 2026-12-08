@@ -116,6 +116,10 @@
       "key": "Agent Master Runtime"
     },
     {
+      "slug": "agent-memory-consolidate",
+      "key": "Agent Memory Consolidate"
+    },
+    {
       "slug": "portal-api",
       "key": "Portal API"
     },
