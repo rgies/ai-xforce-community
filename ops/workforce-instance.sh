@@ -208,6 +208,7 @@ $3 {
 	reverse_proxy 127.0.0.1:$4
 }
 EOF
+  chmod 644 "$CADDY_SITES/$name.caddy" # create runs with umask 077; Caddy reads as user caddy
   systemctl reload caddy && log "Caddy: $1, $3"
 }
 
