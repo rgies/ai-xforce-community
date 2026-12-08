@@ -1,7 +1,6 @@
 {
   "name": "🔌 AI-XForce - Activity API",
   "active": false,
-  "nodeCount": 48,
   "settings": {
     "executionOrder": "v1",
     "availableInMCP": true,
@@ -9,31 +8,7 @@
     "saveDataSuccessExecution": "none",
     "executionTimeout": 90
   },
-  "parentFolderId": null,
   "description": "Geschützter Lese-Endpunkt für Präsenz, aktive Team-Schritte, Execution-Historie, Provider- und vorläufige Usage-Kosten, Einzelkosten und Detailtraces. Keine LLM-Aufrufe.",
-  "scopes": [
-    "execution:delete",
-    "execution:list",
-    "execution:read",
-    "execution:reveal",
-    "workflow:create",
-    "workflow:delete",
-    "workflow:disableRedaction",
-    "workflow:enableRedaction",
-    "workflow:execute",
-    "workflow:execute-chat",
-    "workflow:export",
-    "workflow:import",
-    "workflow:list",
-    "workflow:move",
-    "workflow:publish",
-    "workflow:read",
-    "workflow:share",
-    "workflow:unpublish",
-    "workflow:unshare",
-    "workflow:update"
-  ],
-  "canExecute": true,
   "connections": {
     "Activity API": {
       "main": [
@@ -2070,8 +2045,5 @@
       ],
       "description": "Löst exakte Execution-IDs auf, ohne Rohdaten zu laden."
     }
-  ],
-  "activeVersion": {
-    "sameAsDraft": true
-  }
+  ]
 }

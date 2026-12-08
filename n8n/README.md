@@ -22,6 +22,10 @@ Each export passes a round-trip check (template plus the source installation's b
 
 Some templates are derived instead of exported: `agent-tools`, `agent-skills`, `agent-experts`, `company-brain-knowledge-push`, `webpage-read`, `innovation-brain-capture` and `innovation-brain-curate` are pruned or adjusted from reference workflows to their neutral core (same placeholders, same checks). `email-send` is written for the core package (one SMTP credential per installation, fixed approval recipient, no attachments), and `example-weather-report` shows how a task can run an n8n workflow (tag `XForce Task`).
 
+## Template origin
+
+Templates are exported from the reference installation and are not edited by hand here; changes to core workflows start in the reference installation. Exceptions written for the core: `email-send`, `example-weather-report`. A daily drift check in the reference installation reports differences.
+
 ## Installation
 
 `ops/n8n-install.mjs` installs or updates all templates in an n8n instance through the n8n public API (Node 18+, no dependencies). It is idempotent: identifiers and generated secrets are kept in a state file next to the instance file.

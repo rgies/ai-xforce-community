@@ -41,3 +41,11 @@ test("templates contain no raw instance identifiers", () => {
     assert.deepEqual(ids, [], f);
   }
 });
+
+test("templates carry no instance metadata at the top level", () => {
+  const allowed = new Set(["active", "connections", "description", "name", "nodeGroups", "nodes", "settings"]);
+  for (const f of readdirSync(new URL("../n8n/workflows/", import.meta.url)).filter((x) => x.endsWith(".json"))) {
+    const extra = Object.keys(JSON.parse(readFileSync(new URL(`../n8n/workflows/${f}`, import.meta.url), "utf8"))).filter((k) => !allowed.has(k));
+    assert.deepEqual(extra, [], `${f}: ${extra.join(", ")}`);
+  }
+});

@@ -1,37 +1,12 @@
 {
   "name": "🔬 Execution - Trace",
   "active": false,
-  "nodeCount": 13,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "parentFolderId": null,
   "description": "Analysiert einzelne Ausführungen mit Provider-Tokenmessung, Cache-Zuordnung und qualifizierten Modellkosten.",
-  "scopes": [
-    "execution:delete",
-    "execution:list",
-    "execution:read",
-    "execution:reveal",
-    "workflow:create",
-    "workflow:delete",
-    "workflow:disableRedaction",
-    "workflow:enableRedaction",
-    "workflow:execute",
-    "workflow:execute-chat",
-    "workflow:export",
-    "workflow:import",
-    "workflow:list",
-    "workflow:move",
-    "workflow:publish",
-    "workflow:read",
-    "workflow:share",
-    "workflow:unpublish",
-    "workflow:unshare",
-    "workflow:update"
-  ],
-  "canExecute": true,
   "connections": {
     "When Executed by Another Workflow": {
       "main": [
@@ -572,8 +547,5 @@
       "name": "Workflow Documentation"
     }
   ],
-  "nodeGroups": [],
-  "activeVersion": {
-    "sameAsDraft": true
-  }
+  "nodeGroups": []
 }
