@@ -59,6 +59,11 @@ Ein SMTP-Zugang je Installation; Empfänger ist fest der Freigabeempfänger (Sta
 - Activity Center nur für Administratoren, nur Metadaten (keine Inhalte). Agentenarbeit wird über Directory-ID, Spezialworkflow-Zuordnung oder eindeutiges Agent-Log erkannt; Logs von Runtime-Agenten (`runtime-N`) ordnen die Execution der gemeinsamen Runtime dem Agenten zu.
 - Kosten: Einzelkosten aus Traces auf Anforderung; Monatskosten direkt vom Provider (OpenAI-Admin-Key). Unbekannt ist nie null; Teilbeträge werden gekennzeichnet. Caches im Portal-Volume, keine neue Datenbank.
 
+## n8n Prozesse
+- Admin-Übersicht aller zeitgesteuerten Workflows über die Fassade `processes-api` (interne n8n-API), nicht direkt aus dem Portal. Alle sind schaltbar (Entscheidung 2026-12-08); die Fassade selbst und Workflows ohne Zeitplan-Trigger nie. Dient ein Workflow zugleich als Unterprozess oder hat weitere Auslöser, warnt die Bestätigung.
+- Deaktivieren merkt die aktive Version in `ai_xforce_process_versions` und zieht die Veröffentlichung zurück; Aktivieren veröffentlicht genau diese Version, nie einen unveröffentlichten Entwurf. Direkt in n8n deaktivierte Workflows werden in n8n wieder veröffentlicht.
+- Kosten Stufe 1: Durchschnitt aus bis zu drei gespeicherten erfolgreichen Läufen (vorhandene Einzelkostenberechnung) und Hochrechnung über den Zeitplan. Ohne gespeicherte Läufe „nicht erfasst“, nie 0. Verworfen für jetzt: Tokenprotokoll je Lauf in allen Prozessen (Stufe 2, erst bei Bedarf).
+
 ## Bewusst nicht enthalten (KISS)
 - Keine technische n8n-API im Portal, keine generischen CRUD-Endpunkte, keine duplizierten Kataloge.
 - Keine Push-Infrastruktur (WebSockets); ereignisbasiertes Nachladen nach AGENTS.md.

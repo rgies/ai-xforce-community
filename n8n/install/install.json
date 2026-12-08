@@ -124,6 +124,10 @@
       "key": "Memory API"
     },
     {
+      "slug": "processes-api",
+      "key": "Processes API"
+    },
+    {
       "slug": "portal-api",
       "key": "Portal API"
     },
