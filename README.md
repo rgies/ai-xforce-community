@@ -9,7 +9,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 | Baustein | Inhalt |
 | --- | --- |
 | Portal (`src/`, Image `ghcr.io/rgies/ai-xforce-community`) | Next.js, Login und Rollen (Better Auth), eigene Tabellen im Schema `ai_portal` |
-| n8n-Kernpaket (`n8n/`) | 53 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
+| n8n-Kernpaket (`n8n/`) | 54 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
 | Installer (`ops/`) | `n8n-install.mjs` installiert das Kernpaket in eine n8n-Instanz; `workforce-instance.sh` baut komplette Installationen (Portal + n8n + PostgreSQL) mit `compose.workforce.yaml`; `install.sh` ergänzt nur das Portal |
 
 ## Funktionsumfang
@@ -21,6 +21,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Wissen:** Company Brain (fragen, erfassen, pflegen, Wissensgraph), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Erkenntnisse und Messpläne)
 - **Gedächtnis:** Gesprächsverlauf je Sitzung und Langzeitgedächtnis je KI-Mitarbeiter, Person und Team (stündlich aus den Agentenprotokollen gebildet, ausdrückliche „Merk dir“-Bitten bleiben ein Jahr); im Reiter „Erinnerung“ der Personalakte sieht und pflegt jede Person ihre eigenen Erinnerungen
 - **Aktivität:** laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten
+- **n8n Prozesse (Admins):** alle zeitgesteuerten Workflows mit Zeitplan, letztem Lauf und Kosten pro Lauf; ein- und ausschalten
 - **Steuerung:** System-Prompt mit Entwürfen und Historie, Benutzer und Teamfreigaben, n8n-Verbindung, optionale Passwort-Wiederherstellung per SMTP
 - **E-Mail der KI-Mitarbeiter** über einen SMTP-Zugang je Installation (Empfänger ist der Administrator)
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser

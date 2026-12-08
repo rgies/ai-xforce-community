@@ -42,6 +42,7 @@ Unter *Wissen* liegt das **Company Brain**, das gemeinsame Wissen deiner KI-Mita
 - *Einstellungen → System Prompt*: Grundregeln für alle KI-Mitarbeiter.
 - *Aktivität*: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten pro Ausführung.
 - *Einstellungen → Benutzer*: weitere Personen einladen.
+- *Einstellungen → n8n Prozesse*: alle zeitgesteuerten Workflows mit Zeitplan, Zustand und letztem gespeicherten Lauf. *Deaktivieren* stoppt den Zeitplan (Warnung, wenn der Workflow auch als Unterprozess dient); *Aktivieren* veröffentlicht wieder genau die zuvor laufende Version. *Kosten ermitteln* berechnet die Kosten aus bis zu drei gespeicherten Läufen und rechnet sie auf einen Monat hoch; speichert n8n erfolgreiche Läufe eines Prozesses nicht, steht dort „nicht erfasst“.
 
 ## Grenzen
 

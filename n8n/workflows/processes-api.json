@@ -1,0 +1,837 @@
+{
+  "name": "🔌 AI-XForce - Processes API",
+  "description": "Geschützte Übersicht der zeitgesteuerten n8n-Prozesse für Administratoren, mit Ein- und Ausschalten.",
+  "nodes": [
+    {
+      "id": "ed04fda4-7e2f-5aa9-a033-589c27743993",
+      "name": "POST Processes",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/processes",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "id": "98be390a-89be-5135-a2e0-1424ca519da5",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base",
+              "name": "n8nApiBaseUrl",
+              "value": "{{CONFIG:n8n API Base URL}}",
+              "type": "string"
+            },
+            {
+              "id": "pages",
+              "name": "maxPages",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "timeout",
+              "name": "requestTimeoutMs",
+              "value": 20000,
+              "type": "number"
+            },
+            {
+              "id": "runs",
+              "name": "executionsPerProcess",
+              "value": 20,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e1752b78-d5d4-55f3-a97e-6529f08c0b72",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $('POST Processes').first().json.body ?? {};\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'activate', 'deactivate'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (typeof b.workflowId !== 'string' || !/^[A-Za-z0-9_-]{8,40}$/.test(b.workflowId)) return fail(400, 'Ungültiger Prozess.');\nreturn [{ json: { route: 'toggle', action: b.action, workflowId: b.workflowId } }];"
+      }
+    },
+    {
+      "id": "7351a60b-7ca2-55d3-9220-32644e43e5be",
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "error"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "toggle",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "toggle"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c04ceacb-dc1c-5c2f-9e09-97ceec27b62a",
+      "name": "List Workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        900,
+        200
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows?limit=100&excludePinnedData=true' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "id": "a9a3c74a-d5ae-5141-a3ec-f0deeef3d06a",
+      "name": "Select Scheduled",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const enabledSchedules = w => (w.nodes || []).filter(n => !n.disabled && ['n8n-nodes-base.scheduleTrigger', 'n8n-nodes-base.cron'].includes(n.type));\nconst num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };\nfunction schedules(w) {\n  const out = [];\n  for (const n of enabledSchedules(w)) {\n    if (n.type === 'n8n-nodes-base.cron') { out.push({ field: 'legacy' }); continue; }\n    for (const r of n.parameters?.rule?.interval ?? [{}]) {\n      const field = r.field || 'days';\n      const s = { field };\n      if (field === 'cronExpression') s.expression = String(r.expression ?? '').slice(0, 120);\n      else {\n        s.interval = num(r[field + 'Interval'], 1);\n        if (['hours', 'days', 'weeks', 'months'].includes(field)) s.minute = num(r.triggerAtMinute, 0);\n        if (['days', 'weeks', 'months'].includes(field)) s.hour = num(r.triggerAtHour, 0);\n        if (field === 'weeks') s.weekdays = (Array.isArray(r.triggerAtDay) ? r.triggerAtDay : [0]).map(Number).filter(Number.isInteger);\n        if (field === 'months') s.dayOfMonth = num(r.triggerAtDayOfMonth, 1);\n      }\n      out.push(s);\n    }\n  }\n  return out;\n}\nconst all = $input.all().flatMap(i => Array.isArray(i.json.data) ? i.json.data : []);\nconst self = $workflow.id;\nconst rows = all.filter(w => w && !w.isArchived && w.id !== self && enabledSchedules(w).length)\n  .map(w => ({ json: { workflowId: w.id, name: String(w.name ?? ''), description: String(w.description ?? '').slice(0, 500),\n    active: w.active === true, schedules: schedules(w),\n    alsoSubworkflow: (w.nodes || []).some(n => !n.disabled && n.type === 'n8n-nodes-base.executeWorkflowTrigger'),\n    otherTriggers: [...new Set((w.nodes || []).filter(n => !n.disabled && /trigger|webhook/i.test(n.type) && !['n8n-nodes-base.scheduleTrigger', 'n8n-nodes-base.cron', 'n8n-nodes-base.executeWorkflowTrigger', 'n8n-nodes-base.manualTrigger'].includes(n.type)).map(n => n.type.split('.').pop()))].slice(0, 5), timezone: String(w.settings?.timezone ?? ''), updatedAt: String(w.updatedAt ?? '') } }))\n  .sort((a, b) => a.json.name.localeCompare(b.json.name, 'de'));\nreturn rows.length ? rows : [{ json: { empty: true } }];"
+      }
+    },
+    {
+      "id": "2d03fe4a-544c-53fc-bd56-8e41854606f4",
+      "name": "List Recent Executions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1340,
+        200
+      ],
+      "parameters": {
+        "url": "={{ $json.empty ? $('Configuration').first().json.n8nApiBaseUrl + '/executions?limit=1&workflowId=none' : $('Configuration').first().json.n8nApiBaseUrl + '/executions?includeData=false&limit=' + $('Configuration').first().json.executionsPerProcess + '&workflowId=' + encodeURIComponent($json.workflowId) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b23932bf-278f-570a-8e5e-4bf437a3ed86",
+      "name": "Build List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const procs = $('Select Scheduled').all().map(i => i.json);\nif (procs.length === 1 && procs[0].empty) return [{ json: { status: 200, body: { version: 1, processes: [] } } }];\nconst runs = $input.all();\nconst weekAgo = Date.now() - 7 * 86400000;\nconst processes = procs.map((p, i) => {\n  const r = runs[i]?.json ?? {};\n  const known = Array.isArray(r.data);\n  const ex = known ? r.data.filter(e => e && String(e.workflowId) === p.workflowId) : [];\n  const at = e => String(e.startedAt ?? e.createdAt ?? '');\n  const last = ex[0];\n  return { ...p,\n    lastRun: last ? { executionId: String(last.id), status: String(last.status ?? ''), startedAt: at(last), stoppedAt: String(last.stoppedAt ?? '') } : null,\n    errors7d: known ? ex.filter(e => ['error', 'crashed'].includes(e.status) && Date.parse(at(e)) >= weekAgo).length : null,\n    successIds: ex.filter(e => e.status === 'success').slice(0, 3).map(e => String(e.id)),\n    executionsKnown: known };\n});\nreturn [{ json: { status: 200, body: { version: 1, processes } } }];"
+      }
+    },
+    {
+      "id": "54cfdb35-cc2a-5f82-bccb-3302a3b4b1f3",
+      "name": "Read Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        900,
+        500
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + encodeURIComponent($json.workflowId) + '?excludePinnedData=true' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5a7b710e-b230-5db0-9a64-9e6a07739d6f",
+      "name": "Check Toggle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        500
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const enabledSchedules = w => (w.nodes || []).filter(n => !n.disabled && ['n8n-nodes-base.scheduleTrigger', 'n8n-nodes-base.cron'].includes(n.type));\nconst num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };\nfunction schedules(w) {\n  const out = [];\n  for (const n of enabledSchedules(w)) {\n    if (n.type === 'n8n-nodes-base.cron') { out.push({ field: 'legacy' }); continue; }\n    for (const r of n.parameters?.rule?.interval ?? [{}]) {\n      const field = r.field || 'days';\n      const s = { field };\n      if (field === 'cronExpression') s.expression = String(r.expression ?? '').slice(0, 120);\n      else {\n        s.interval = num(r[field + 'Interval'], 1);\n        if (['hours', 'days', 'weeks', 'months'].includes(field)) s.minute = num(r.triggerAtMinute, 0);\n        if (['days', 'weeks', 'months'].includes(field)) s.hour = num(r.triggerAtHour, 0);\n        if (field === 'weeks') s.weekdays = (Array.isArray(r.triggerAtDay) ? r.triggerAtDay : [0]).map(Number).filter(Number.isInteger);\n        if (field === 'months') s.dayOfMonth = num(r.triggerAtDayOfMonth, 1);\n      }\n      out.push(s);\n    }\n  }\n  return out;\n}\nconst req = $('Validate Request').first().json;\nconst w = $input.first().json;\nconst fail = (status, error) => [{ json: { step: 'error', status, body: { version: 1, error } } }];\nif (!w || w.id !== req.workflowId || w.isArchived) return fail(404, 'Prozess nicht gefunden.');\nif (w.id === $workflow.id || !enabledSchedules(w).length) return fail(409, 'Nur zeitgesteuerte Prozesse können hier geschaltet werden.');\nif (req.action === 'deactivate' && w.active !== true) return fail(409, 'Prozess ist bereits deaktiviert.');\nif (req.action === 'activate' && w.active === true) return fail(409, 'Prozess ist bereits aktiv.');\nif (req.action === 'deactivate' && !w.activeVersionId) return fail(409, 'Aktive Version nicht ermittelbar.');\nreturn [{ json: { step: req.action, workflowId: w.id, activeVersionId: String(w.activeVersionId ?? '') } }];"
+      }
+    },
+    {
+      "id": "f3077595-4c67-514f-a0e1-f39f111f590a",
+      "name": "Route Toggle",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1340,
+        500
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.step }}",
+                    "rightValue": "error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "error"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.step }}",
+                    "rightValue": "deactivate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "deactivate"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.step }}",
+                    "rightValue": "activate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "activate"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "073f05f1-4d16-51b8-8bba-5116ea6c9555",
+      "name": "Remember Active Version",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1560,
+        420
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS public.ai_xforce_process_versions (workflow_id text PRIMARY KEY, version_id text NOT NULL, deactivated_at timestamptz NOT NULL DEFAULT now());\nINSERT INTO public.ai_xforce_process_versions (workflow_id, version_id) VALUES ($1, $2)\nON CONFLICT (workflow_id) DO UPDATE SET version_id = EXCLUDED.version_id, deactivated_at = now()\nRETURNING workflow_id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.workflowId, $json.activeVersionId ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "791994b4-3223-5bd9-85fb-00c851f484f4",
+      "name": "Unpublish Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1780,
+        420
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + encodeURIComponent($('Check Toggle').first().json.workflowId) + '/unpublish' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        },
+        "method": "POST"
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d054660a-f51b-5f6f-86a7-6a098286bd12",
+      "name": "Read Remembered Version",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1560,
+        620
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS public.ai_xforce_process_versions (workflow_id text PRIMARY KEY, version_id text NOT NULL, deactivated_at timestamptz NOT NULL DEFAULT now());\nSELECT version_id FROM public.ai_xforce_process_versions WHERE workflow_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.workflowId ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6d7eb78d-eb57-598e-90b4-cee1f75a4715",
+      "name": "Pick Remembered Version",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Check Toggle').first().json;\nconst versionId = String($input.first().json?.version_id ?? '');\nif (!/^[A-Za-z0-9-]{8,64}$/.test(versionId)) return [{ json: { step: 'error', status: 409, body: { version: 1, error: 'Prozess wurde nicht im Portal deaktiviert. Bitte in n8n veröffentlichen.' } } }];\nreturn [{ json: { step: 'publish', workflowId: req.workflowId, versionId } }];"
+      }
+    },
+    {
+      "id": "220be5bc-7469-5cd6-8df6-3525582aa73b",
+      "name": "Can Publish",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        620
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.step }}",
+              "rightValue": "publish",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0f84b6fb-4f5d-5e84-bdc8-b959f1607e35",
+      "name": "Publish Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2220,
+        580
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + encodeURIComponent($json.workflowId) + '/publish' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ versionId: $json.versionId, description: 'Im AI-XForce-Portal wieder aktiviert' }) }}"
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "81dd990d-44e9-59ee-a2f3-a13ddbcf3188",
+      "name": "Build Toggle Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        500
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $input.first().json ?? {};\nif (j.step === 'error') return [{ json: { status: j.status, body: j.body } }];\nconst req = $('Check Toggle').first().json;\nconst ok = j && j.id === req.workflowId && (req.step === 'deactivate' ? j.active === false : j.active === true);\nreturn [{ json: ok ? { status: 200, body: { version: 1, ok: true, workflowId: req.workflowId, active: j.active === true } }\n  : { status: 502, body: { version: 1, error: 'Schaltung nicht bestätigt. Bitte Liste neu laden; nicht blind wiederholen.' } } }];"
+      }
+    },
+    {
+      "id": "adcf131e-9488-5698-ac62-3fbe8af11338",
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2680,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "58497cac-bc71-5acc-be81-720c9016a49f",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "width": 900,
+        "height": 300,
+        "content": "## 🔌 AI-XForce - Processes API\n**Funktion:** Geschützte Fassade für zeitgesteuerte n8n-Prozesse. Listet alle nicht archivierten Workflows mit aktivem Zeitplan-Trigger samt Zeitplan, Status und zuletzt gespeicherten Läufen und schaltet sie ein oder aus.\n**Übergabeparameter:** POST `action` = `list` | `activate` | `deactivate`, bei Schaltung `workflowId`. Antwort `{version:1, processes[]}` mit `workflowId`, `name`, `description`, `active`, `schedules[]`, `timezone`, `lastRun`, `errors7d`, `successIds` (für Kosten), `executionsKnown`, `alsoSubworkflow`, `otherTriggers`; Schaltung `{ok, workflowId, active}`; Fehler 400/404/409/502.\n**Konfiguration:** `n8nApiBaseUrl`, `maxPages` (Seiten à 100 Workflows), `requestTimeoutMs`, `executionsPerProcess` (gelesene Läufe je Prozess).\n**Besonderheiten:** Nutzt die interne n8n-API. Beim Deaktivieren wird die aktive Version in `ai_xforce_process_versions` gemerkt und die Veröffentlichung zurückgezogen; Aktivieren veröffentlicht genau diese Version wieder, nie einen unveröffentlichten Entwurf. In n8n direkt deaktivierte Prozesse werden in n8n wieder veröffentlicht. Dient ein Prozess zugleich als Unterprozess oder Webhook (`alsoSubworkflow`, `otherTriggers`), stoppt das Deaktivieren auch diese Wege. Nur Workflows mit Zeitplan-Trigger sind schaltbar, diese Fassade selbst nie. Läufe sind nur sichtbar, soweit n8n sie speichert. Header-Authentifizierung; Admin-Prüfung im Portal."
+      }
+    }
+  ],
+  "connections": {
+    "POST Processes": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflows": {
+      "main": [
+        [
+          {
+            "node": "Select Scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Scheduled": {
+      "main": [
+        [
+          {
+            "node": "List Recent Executions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Recent Executions": {
+      "main": [
+        [
+          {
+            "node": "Build List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build List": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Workflow": {
+      "main": [
+        [
+          {
+            "node": "Check Toggle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Toggle": {
+      "main": [
+        [
+          {
+            "node": "Route Toggle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Toggle": {
+      "main": [
+        [
+          {
+            "node": "Build Toggle Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Remember Active Version",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Remembered Version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember Active Version": {
+      "main": [
+        [
+          {
+            "node": "Unpublish Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpublish Workflow": {
+      "main": [
+        [
+          {
+            "node": "Build Toggle Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Remembered Version": {
+      "main": [
+        [
+          {
+            "node": "Pick Remembered Version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Remembered Version": {
+      "main": [
+        [
+          {
+            "node": "Can Publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Publish": {
+      "main": [
+        [
+          {
+            "node": "Publish Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Toggle Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Workflow": {
+      "main": [
+        [
+          {
+            "node": "Build Toggle Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Toggle Response": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "executionTimeout": 120
+  },
+  "nodeGroups": [],
+  "active": false
+}
