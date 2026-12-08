@@ -1,0 +1,1068 @@
+{
+  "name": "🔌 AI-XForce - Memory API",
+  "description": "Geschützte Schnittstelle, über die Benutzer das Langzeitgedächtnis eines KI-Mitarbeiters zu ihrer Person einsehen, durchsuchen und pflegen.",
+  "nodes": [
+    {
+      "name": "POST Memory",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/memory",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Read Agent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body?.agentId ?? '') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Resolve Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = $('POST Memory').first().json;\nconst b = raw.body ?? {};\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst actions = ['stats', 'list', 'search', 'create', 'update', 'delete', 'pin'];\nconst types = ['explicit_memory', 'preference', 'decision', 'relationship', 'experience', 'open_loop', 'context'];\nconst days = { short: 90, medium: 180, long: 365 };\nconst uuidRe = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;\nconst okText = t => typeof t === 'string' && t.trim().length > 0 && t.length <= 2000 && !/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(t);\nif (!b || typeof b !== 'object' || Array.isArray(b) || !actions.includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (typeof b.agentId !== 'string' || !/^[A-Za-z0-9_-]{3,80}$/.test(b.agentId)) return fail(400, 'Ungültiger KI-Mitarbeiter.');\nconst u = b.userContext;\nif (!u || typeof u.personId !== 'string' || !/^portal:[a-f0-9]{40}$/.test(u.personId) || !['admin', 'user'].includes(u.role)) return fail(400, 'Verifizierter Benutzerkontext fehlt.');\nconst rows = $input.all().map(i => i.json).filter(r => r && r.workflowId === b.agentId);\nif (rows.length !== 1) return fail(404, 'KI-Mitarbeiter nicht gefunden.');\nlet profile; try { profile = JSON.parse(rows[0].profile); } catch { profile = null; }\nif (profile?.employeeType !== 'AI' || typeof rows[0].name !== 'string' || !rows[0].name.trim()) return fail(404, 'KI-Mitarbeiter nicht gefunden.');\nconst ctx = { agentId: b.agentId, agentName: rows[0].name, personId: u.personId, role: u.role, isAdmin: u.role === 'admin',\n  keys: JSON.stringify([u.personId + ':admin', u.personId + ':user']), ownKey: u.personId + ':' + u.role, now: new Date().toISOString() };\nlet route = b.action, extra = {};\nif (b.action === 'search') {\n  const q = typeof b.query === 'string' ? b.query.trim() : '';\n  if (q.length > 500) return fail(400, 'Suchanfrage zu lang.');\n  if (!q) route = 'list'; else extra = { query: q };\n}\nif (b.action === 'create') {\n  const memoryType = b.memoryType ?? 'context', retention = memoryType === 'explicit_memory' ? 'long' : (b.retention ?? 'medium');\n  const teamId = b.teamId ?? 'global';\n  if (!okText(b.text) || !types.includes(memoryType) || !days[retention] || typeof teamId !== 'string' || !/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(teamId)) return fail(400, 'Ungültige Erinnerung.');\n  extra = { text: b.text.trim(), memoryType, retention, teamId, days: days[retention] };\n}\nif (['update', 'delete', 'pin'].includes(b.action)) {\n  if (typeof b.memoryId !== 'string' || !uuidRe.test(b.memoryId)) return fail(400, 'Ungültige Erinnerung.');\n  extra = { memoryId: b.memoryId };\n}\nif (b.action === 'update') {\n  if (b.text === undefined && b.memoryType === undefined) return fail(400, 'Keine Änderung.');\n  if ((b.text !== undefined && !okText(b.text)) || (b.memoryType !== undefined && !types.includes(b.memoryType))) return fail(400, 'Ungültige Änderung.');\n  extra = { ...extra, ...(b.text !== undefined ? { text: b.text.trim() } : {}), ...(b.memoryType !== undefined ? { memoryType: b.memoryType } : {}) };\n}\nif (b.action === 'pin') {\n  if (typeof b.pinned !== 'boolean') return fail(400, 'Ungültige Änderung.');\n  extra = { ...extra, pinned: b.pinned };\n}\nreturn [{ json: { ...ctx, ...extra, route } }];"
+      }
+    },
+    {
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "error"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "stats",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "stats"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "search",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "search"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "create"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "delete",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "delete"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "pin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pin"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Memory Stats",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH m AS (\n  SELECT metadata FROM public.agent_memory_entries\n  WHERE metadata->>'agent_name' = $1 AND metadata->>'status' = 'active' AND COALESCE(metadata->>'memory_id', '') <> '' AND (COALESCE(metadata->>'expires_at', '') = '' OR metadata->>'expires_at' >= to_char(current_date, 'YYYY-MM-DD'))\n), own AS (\n  SELECT metadata FROM m WHERE metadata->>'person_id' IN (SELECT jsonb_array_elements_text($2::jsonb))\n), logs AS (\n  SELECT l.person_id FROM public.agent_logs l\n  LEFT JOIN public.agent_memory_processed_logs p ON p.log_id = l.id\n  WHERE p.log_id IS NULL AND l.agent_name = $1\n)\nSELECT\n  (SELECT count(*) FROM own) AS own_total,\n  (SELECT COALESCE(jsonb_object_agg(t, c), '{}'::jsonb) FROM (SELECT metadata->>'memory_type' AS t, count(*) AS c FROM own GROUP BY 1) x) AS own_by_type,\n  (SELECT count(*) FROM own WHERE COALESCE(metadata->>'created_at', '') >= to_char(now() - interval '7 days', 'YYYY-MM-DD')) AS own_new_7d,\n  (SELECT count(*) FROM own WHERE COALESCE(metadata->>'expires_at', '') <> '' AND metadata->>'expires_at' <= to_char(current_date + 30, 'YYYY-MM-DD')) AS own_expiring_30d,\n  (SELECT count(*) FROM own WHERE metadata->>'pinned' = 'true') AS own_pinned,\n  (SELECT count(*) FROM logs WHERE person_id IN (SELECT jsonb_array_elements_text($2::jsonb))) AS own_open_logs,\n  CASE WHEN $3::boolean THEN (SELECT count(*) FROM m) END AS all_total,\n  CASE WHEN $3::boolean THEN (SELECT COALESCE(jsonb_object_agg(t, c), '{}'::jsonb) FROM (SELECT metadata->>'memory_type' AS t, count(*) AS c FROM m GROUP BY 1) x) END AS all_by_type,\n  CASE WHEN $3::boolean THEN (SELECT count(DISTINCT regexp_replace(metadata->>'person_id', ':(admin|user)$', '')) FROM m) END AS all_persons,\n  CASE WHEN $3::boolean THEN (SELECT count(DISTINCT COALESCE(metadata->>'team_id', 'global')) FROM m) END AS all_teams,\n  CASE WHEN $3::boolean THEN (SELECT count(*) FROM logs) END AS all_open_logs,\n  (SELECT to_char(max(processed_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM public.agent_memory_processed_logs) AS last_run;",
+        "options": {
+          "queryReplacement": "={{ [ $('Resolve Request').first().json.agentName, $('Resolve Request').first().json.keys, $('Resolve Request').first().json.isAdmin ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "List Memories",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1000,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT text, metadata FROM public.agent_memory_entries\nWHERE metadata->>'agent_name' = $1 AND metadata->>'person_id' IN (SELECT jsonb_array_elements_text($2::jsonb)) AND metadata->>'status' = 'active' AND COALESCE(metadata->>'memory_id', '') <> '' AND (COALESCE(metadata->>'expires_at', '') = '' OR metadata->>'expires_at' >= to_char(current_date, 'YYYY-MM-DD'))\nORDER BY COALESCE(NULLIF(metadata->>'updated_at', ''), metadata->>'created_at') DESC NULLS LAST\nLIMIT 50;",
+        "options": {
+          "queryReplacement": "={{ [ $('Resolve Request').first().json.agentName, $('Resolve Request').first().json.keys ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Search",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Resolve Request').first().json;\nreturn JSON.parse(r.keys).map(personKey => ({ json: { query: r.query, agentName: r.agentName, personKey } }));"
+      }
+    },
+    {
+      "name": "Search Memories",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        1224,
+        320
+      ],
+      "parameters": {
+        "mode": "load",
+        "tableName": "agent_memory_entries",
+        "prompt": "={{ $json.query }}",
+        "topK": 20,
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "status",
+                "value": "active"
+              },
+              {
+                "name": "agent_name",
+                "value": "={{ $json.agentName }}"
+              },
+              {
+                "name": "person_id",
+                "value": "={{ $json.personKey }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Embeddings OpenAI - Memory Search",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1224,
+        520
+      ],
+      "parameters": {
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Read Own Memory",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1000,
+        640
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id::text AS id, text, metadata FROM public.agent_memory_entries\nWHERE metadata->>'memory_id' = $3 AND metadata->>'agent_name' = $1 AND metadata->>'person_id' IN (SELECT jsonb_array_elements_text($2::jsonb)) AND metadata->>'status' = 'active' AND COALESCE(metadata->>'memory_id', '') <> '' AND (COALESCE(metadata->>'expires_at', '') = '' OR metadata->>'expires_at' >= to_char(current_date, 'YYYY-MM-DD'))\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Resolve Request').first().json.agentName, $('Resolve Request').first().json.keys, $('Resolve Request').first().json.memoryId ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1224,
+        640
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Resolve Request').first().json;\nconst row = $input.all().map(i => i.json).find(j => j && j.metadata && j.metadata.memory_id === r.memoryId);\nif (!row) return [{ json: { replace: false, missing: true } }];\nconst replace = r.text !== undefined && r.text !== row.text;\nreturn [{ json: { replace, missing: false, oldId: row.id, old: row.metadata, text: r.text ?? row.text, memoryType: r.memoryType ?? row.metadata.memory_type } }];"
+      }
+    },
+    {
+      "name": "Replace Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1448,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.replace }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Update Memory Type",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1672,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.agent_memory_entries\nSET metadata = metadata || jsonb_build_object('memory_type', $4::text, 'updated_at', $5::text, 'updated_by', 'portal')\nWHERE metadata->>'memory_id' = $3 AND metadata->>'agent_name' = $1 AND metadata->>'person_id' IN (SELECT jsonb_array_elements_text($2::jsonb)) AND metadata->>'status' = 'active'\nRETURNING metadata->>'memory_id' AS memory_id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Resolve Request').first().json.agentName, $('Resolve Request').first().json.keys, $('Resolve Request').first().json.memoryId, $('Plan Update').first().json.memoryType, $('Resolve Request').first().json.now ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Store",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1672,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Resolve Request').first().json;\nconst newId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => { const n = Math.random() * 16 | 0; return (ch === 'x' ? n : (n & 0x3 | 0x8)).toString(16); });\nif (r.route === 'update') {\n  const p = $('Plan Update').first().json;\n  return [{ json: { memoryId: p.old.memory_id, replacementFor: String(p.oldId), text: p.text, agentName: r.agentName, personId: p.old.person_id, teamId: p.old.team_id || 'global',\n    memoryType: p.memoryType, importance: String(p.old.importance || '4'), retention: p.old.retention || 'medium', expiresAt: p.old.expires_at || '', createdAt: p.old.created_at || r.now } }];\n}\nconst expires = new Date(); expires.setUTCDate(expires.getUTCDate() + r.days);\nreturn [{ json: { memoryId: newId(), replacementFor: '', text: r.text, agentName: r.agentName, personId: r.ownKey, teamId: r.teamId,\n  memoryType: r.memoryType, importance: r.memoryType === 'explicit_memory' ? '5' : '4', retention: r.retention, expiresAt: expires.toISOString().slice(0, 10), createdAt: r.now } }];"
+      }
+    },
+    {
+      "name": "Store Memory",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        1896,
+        480
+      ],
+      "parameters": {
+        "mode": "insert",
+        "tableName": "agent_memory_entries",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Embeddings OpenAI - Memory Store",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1856,
+        680
+      ],
+      "parameters": {
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Memory Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        680
+      ],
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "memory_id",
+                "value": "={{ $json.memoryId }}"
+              },
+              {
+                "name": "agent_name",
+                "value": "={{ $json.agentName }}"
+              },
+              {
+                "name": "person_id",
+                "value": "={{ $json.personId }}"
+              },
+              {
+                "name": "team_id",
+                "value": "={{ $json.teamId }}"
+              },
+              {
+                "name": "memory_type",
+                "value": "={{ $json.memoryType }}"
+              },
+              {
+                "name": "importance",
+                "value": "={{ $json.importance }}"
+              },
+              {
+                "name": "retention",
+                "value": "={{ $json.retention }}"
+              },
+              {
+                "name": "expires_at",
+                "value": "={{ $json.expiresAt }}"
+              },
+              {
+                "name": "created_at",
+                "value": "={{ $json.createdAt }}"
+              },
+              {
+                "name": "replacement_for",
+                "value": "={{ $json.replacementFor }}"
+              },
+              {
+                "name": "status",
+                "value": "active"
+              },
+              {
+                "name": "origin",
+                "value": "portal"
+              },
+              {
+                "name": "schema_version",
+                "value": "agent-memory-v1.3"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Replacement?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2120,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Prepare Store').first().json.replacementFor !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Finalize Replacement",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2344,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH old AS (\n  SELECT id, metadata FROM public.agent_memory_entries WHERE id = $1::uuid\n), upd AS (\n  UPDATE public.agent_memory_entries n\n  SET metadata = (SELECT metadata FROM old) || jsonb_build_object('memory_type', $2::text, 'updated_at', $3::text, 'updated_by', 'portal')\n  WHERE n.metadata->>'replacement_for' = $1::text AND EXISTS (SELECT 1 FROM old)\n  RETURNING n.metadata->>'memory_id' AS memory_id\n), del AS (\n  DELETE FROM public.agent_memory_entries WHERE id = $1::uuid AND EXISTS (SELECT 1 FROM upd) RETURNING id\n)\nSELECT (SELECT memory_id FROM upd LIMIT 1) AS memory_id, (SELECT count(*) FROM del) AS removed;",
+        "options": {
+          "queryReplacement": "={{ [ $('Prepare Store').first().json.replacementFor, $('Prepare Store').first().json.memoryType, $('Resolve Request').first().json.now ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Delete Memory",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1000,
+        920
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM public.agent_memory_entries\nWHERE metadata->>'memory_id' = $3 AND metadata->>'agent_name' = $1 AND metadata->>'person_id' IN (SELECT jsonb_array_elements_text($2::jsonb))\nRETURNING metadata->>'memory_id' AS memory_id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Resolve Request').first().json.agentName, $('Resolve Request').first().json.keys, $('Resolve Request').first().json.memoryId ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Pin Memory",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1000,
+        1080
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.agent_memory_entries\nSET metadata = metadata || jsonb_build_object(\n  'pinned', $4::text,\n  'expires_at', CASE WHEN $4::text = 'true' THEN '' ELSE to_char(current_date + (CASE metadata->>'retention' WHEN 'short' THEN 90 WHEN 'long' THEN 365 ELSE 180 END), 'YYYY-MM-DD') END,\n  'updated_at', $5::text)\nWHERE metadata->>'memory_id' = $3 AND metadata->>'agent_name' = $1 AND metadata->>'person_id' IN (SELECT jsonb_array_elements_text($2::jsonb)) AND metadata->>'status' = 'active'\nRETURNING metadata->>'memory_id' AS memory_id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Resolve Request').first().json.agentName, $('Resolve Request').first().json.keys, $('Resolve Request').first().json.memoryId, String($('Resolve Request').first().json.pinned), $('Resolve Request').first().json.now ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Resolve Request').first().json;\nconst today = new Date().toISOString().slice(0, 10);\nconst keys = JSON.parse(r.keys);\nconst ok = (body, status = 200) => [{ json: { status, body: { version: 1, ...body } } }];\nconst memo = (text, m, score) => ({ id: m.memory_id, text, type: m.memory_type || 'context', importance: Number(m.importance || 0), retention: m.retention || '',\n  teamId: m.team_id || 'global', createdAt: m.created_at || '', updatedAt: m.updated_at || '', expiresAt: m.expires_at || '', pinned: String(m.pinned) === 'true',\n  useCount: Number(m.use_count || 0), lastUsedAt: m.last_used_at || '', confirmations: Number(m.confirmations || 0), origin: m.origin || 'conversation',\n  ...(typeof score === 'number' ? { similarity: Math.round((1 - score) * 1000) / 1000 } : {}) });\nconst own = m => m && m.memory_id && m.agent_name === r.agentName && keys.includes(m.person_id) && m.status === 'active' && (!m.expires_at || m.expires_at >= today);\nconst rows = $input.all().map(i => i.json);\nif (r.route === 'stats') {\n  const s = rows[0] || {};\n  const n = v => Number(v || 0);\n  return ok({ own: { total: n(s.own_total), byType: s.own_by_type || {}, newLast7Days: n(s.own_new_7d), expiringSoon: n(s.own_expiring_30d), pinned: n(s.own_pinned), openLogs: n(s.own_open_logs) },\n    ...(r.isAdmin ? { global: { total: n(s.all_total), byType: s.all_by_type || {}, persons: n(s.all_persons), teams: n(s.all_teams), openLogs: n(s.all_open_logs) } } : {}),\n    lastRun: s.last_run || null });\n}\nif (r.route === 'list') return ok({ memories: rows.filter(j => own(j.metadata)).map(j => memo(j.text, j.metadata)) });\nif (r.route === 'search') {\n  const seen = new Set();\n  const hits = rows.filter(j => j.document && own(j.document.metadata)).sort((a, b) => a.score - b.score)\n    .filter(j => !seen.has(j.document.metadata.memory_id) && seen.add(j.document.metadata.memory_id)).slice(0, 20);\n  return ok({ memories: hits.map(j => memo(j.document.pageContent, j.document.metadata, j.score)) });\n}\nif (r.route === 'create') return ok({ ok: true, id: $('Prepare Store').first().json.memoryId }, 201);\nconst id = rows.find(j => j && j.memory_id)?.memory_id;\nreturn id ? ok({ ok: true, id }) : ok({ error: 'Erinnerung nicht gefunden.' }, 404);"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2840,
+        400
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -360
+      ],
+      "parameters": {
+        "content": "## 🔌 AI-XForce - Memory API\n**Funktion:** Geschützte Fassade für das Langzeitgedächtnis (`agent_memory_entries`) eines KI-Mitarbeiters: Kennzahlen, Liste, semantische Suche, Anlegen, Ändern, Löschen und Anheften. Inhalte ausschließlich der aufrufenden Person (beide Rollenschlüssel `portal:<id>:admin|user`); Admins erhalten zusätzlich globale Kennzahlen ohne Inhalte.\n**Übergabeparameter:** POST `action` (`stats`, `list`, `search`, `create`, `update`, `delete`, `pin`), `agentId`, `userContext` (`personId`, `role`); je Aktion `query`, `text`, `memoryType`, `retention`, `teamId`, `memoryId`, `pinned`. Antwort `{version:1, …}` mit `memories[]`, `own`/`global` oder `ok`/`id`; Fehler mit Status 400/404.\n**Konfiguration:** Keine. Personnel-Tabelle, PostgreSQL- und OpenAI-Credential (Einbettungen wie im Speicherlauf).\n**Besonderheiten:** Suche ohne Sprachmodell (nur Einbettung). Textänderung legt einen neu eingebetteten Eintrag mit derselben `memory_id` an und entfernt den alten erst danach. Löschen ist endgültig. Anheften entfernt das Ablaufdatum; Lösen setzt es nach Aufbewahrung neu. Header-Authentifizierung; die Benutzeridentität prüft das Portal serverseitig.",
+        "width": 900,
+        "height": 320
+      }
+    }
+  ],
+  "connections": {
+    "POST Memory": {
+      "main": [
+        [
+          {
+            "node": "Read Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Agent": {
+      "main": [
+        [
+          {
+            "node": "Resolve Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Memory Stats",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Memories",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Store",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Own Memory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Memory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pin Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Memory Stats": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Memories": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Memories": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Memory Type": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize Replacement": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Memory": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pin Memory": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Search": {
+      "main": [
+        [
+          {
+            "node": "Search Memories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI - Memory Search": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Search Memories",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Own Memory": {
+      "main": [
+        [
+          {
+            "node": "Plan Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Update": {
+      "main": [
+        [
+          {
+            "node": "Replace Text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Text?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Store",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Memory Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Store": {
+      "main": [
+        [
+          {
+            "node": "Store Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI - Memory Store": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Store Memory",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Store Memory",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Memory": {
+      "main": [
+        [
+          {
+            "node": "Replacement?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replacement?": {
+      "main": [
+        [
+          {
+            "node": "Finalize Replacement",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodeGroups": [],
+  "active": false
+}

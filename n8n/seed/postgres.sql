@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS public.wiki_entries (
 CREATE TABLE IF NOT EXISTS public.agent_memory_entries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   text text, metadata jsonb, embedding vector(1536));
+CREATE TABLE IF NOT EXISTS public.agent_memory_processed_logs (
+  log_id bigint PRIMARY KEY, processed_at timestamptz NOT NULL DEFAULT now());
 
 -- Short-lived context tokens that bind MCP tool calls to the verified user and agent.
 CREATE TABLE IF NOT EXISTS public.ai_xforce_mcp_context (
