@@ -42,7 +42,8 @@ Drei installationsneutrale Bausteine: das **Portal** (Docker-Image über GHCR), 
 - Workflow-Aufgaben: n8n-Workflows mit Tag `XForce Task`, Subworkflow-Einstieg „Accept all data“ und Ergebnis `taskResult`; Freigabe wird vor jedem Start geprüft.
 
 ## Wissen
-- **Company Brain:** Fragen, Erfassen, versionierte Pflege, Wissenslandkarte. Änderungen nur nach ausdrücklicher Bestätigung; das Modell schlägt vor, schreibt aber nicht selbst. Kein physisches Löschen.
+- **Company Brain:** Fragen, Erfassen, versionierte Pflege, Wissenslandkarte. Änderungen im Portal nur nach ausdrücklicher Bestätigung; das Modell schlägt vor, schreibt aber nicht selbst. Kein physisches Löschen.
+- **Nachts lernen (Entscheidung 2026-12-08):** „Company Brain - Nightly Learn“ wertet um 03:30 die Gespräche der letzten 48 Stunden aus, auch Portal-Chats und Delegationen (nicht den eingeschränkten Dialog), und speichert höchstens 5 Fakten pro Nacht **automatisch** über die versionierte Erfassung. Filter ist der Prompt `brain.extraction` (fünf Bedingungen, keine personenbezogenen Daten, Aufgaben oder Entwürfe); fast gleiches aktives Wissen wird übersprungen. Quelle beginnt mit „Nachts gelernt · gültig bis … | dauerhaft“; abgelaufene Einträge werden archiviert. Kontrolle nachträglich in der Wissenslandkarte (Suche „Nachts gelernt“, Archivieren). Verworfen: Freigabe vor dem Speichern (wie in der Referenzinstallation per E-Mail) – Robert wollte automatisches Lernen; Grund für die Einbeziehung der Portal-Chats: dort fallen die Entscheidungen.
 - **Innovation Brain:** Ideen mit Originalfassung, Versionen und Umsetzungsstatus. **Learning Brain:** explizite Erkenntnisse mit Quelle und Evidenzstatus, Messpläne mit manueller Auswertung. Curator, Transfer und Scout sind nicht im Kernpaket.
 - Initialdaten werden bei Prompt-Veröffentlichung nicht automatisch importiert.
 
