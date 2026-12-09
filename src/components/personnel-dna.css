@@ -1,0 +1,85 @@
+/* Agenten-DNA, Übersichtskarten und visuelle Identität (Mockups 01–03). Nur Design-Tokens. */
+.dna-card{display:flex;flex-direction:column;gap:var(--space-3)}
+.dna-card-head{display:flex;align-items:flex-start;gap:var(--space-2)}
+.dna-card-head>div{flex:1;min-width:0}
+.dna-card-head h3{margin:0;font-size:var(--text-base)}
+.dna-card-head small{color:var(--color-text-muted)}
+.dna-card-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--color-accent) 12%,white);color:var(--color-accent)}
+.dna-edit-link{background:transparent;border:0;color:var(--color-accent);font-size:var(--text-xs);font-weight:600;padding:.2rem .35rem}
+.dna-badge{border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);padding:.1rem .5rem;font-size:var(--text-xs);color:var(--color-text-muted);align-self:center}
+.dna-label{font-size:var(--text-sm);font-weight:600;color:var(--color-text)}
+
+.dna-overview-traits{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-4);align-items:center}
+.dna-radar{width:100%;max-width:340px;justify-self:center}
+.dna-radar text{font-size:9px;fill:var(--color-text-muted)}
+.dna-radar-grid{fill:none;stroke:var(--color-border)}
+.dna-radar-shape{fill:color-mix(in srgb,var(--color-accent) 16%,transparent);stroke:var(--color-accent);stroke-width:2}
+.dna-radar-dot{fill:var(--color-accent);stroke:var(--color-surface)}
+.dna-bars{display:flex;flex-direction:column;gap:var(--space-2)}
+.dna-bar>div{display:flex;justify-content:space-between;gap:var(--space-2);font-size:var(--text-sm);font-weight:600}
+.dna-bar small{color:var(--color-text-muted);font-weight:400}
+.dna-bar i{display:block;height:6px;border-radius:var(--radius-pill);background:var(--color-border);margin-top:.3rem;overflow:hidden}
+.dna-bar b{display:block;height:100%;background:var(--color-accent);border-radius:inherit}
+
+.dna-style-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
+.dna-style-card{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);border-radius:var(--radius-md);border:1px solid var(--color-border);background:color-mix(in srgb,var(--dna-soft) 55%,white)}
+.dna-style-card.selected{border-color:var(--dna-color);background:var(--dna-soft)}
+.dna-style-title{display:flex;align-items:center;gap:var(--space-2)}
+.dna-style-title strong{display:block;color:var(--dna-color)}
+.dna-style-title small{color:var(--color-text-muted)}
+.dna-style-letter{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--radius-sm);background:var(--dna-color);color:var(--color-on-primary);font-weight:800}
+.dna-pill{display:inline-block;margin-top:.15rem;padding:.05rem .5rem;border-radius:var(--radius-pill);background:var(--color-surface);color:var(--dna-color)!important;font-size:var(--text-xs)}
+.dna-style-card blockquote{margin:0;padding:var(--space-2) var(--space-3);background:var(--color-surface);border-radius:var(--radius-sm);font-style:italic;font-size:var(--text-sm);line-height:1.5}
+.dna-style-card cite{display:block;margin-top:.35rem;font-style:normal;font-size:var(--text-xs);color:var(--color-text-muted)}
+.dna-style-choice{display:grid;grid-template-columns:42px 1fr 1fr;gap:.35rem}
+.dna-style-choice button{background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border);padding:.45rem .3rem;font-size:var(--text-sm);font-weight:600}
+.dna-style-choice button.on{background:var(--dna-color);border-color:var(--dna-color);color:var(--color-on-primary)}
+
+.dna-team-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
+.dna-team-card{display:flex;flex-direction:column;gap:.2rem;padding:var(--space-3);border-radius:var(--radius-md);background:var(--color-bg)}
+.dna-team-card.primary{background:color-mix(in srgb,var(--color-accent) 9%,white)}
+.dna-team-card small{color:var(--color-text-muted)}
+.dna-team-card span{font-size:var(--text-sm)}
+
+.dna-slider{display:flex;flex-direction:column;gap:.3rem;padding:.35rem 0}
+.dna-slider-head{display:flex;justify-content:space-between;font-size:var(--text-sm);font-weight:600}
+.dna-slider-head span{color:var(--color-text-muted);font-weight:500}
+.dna-steps{position:relative;height:22px;display:flex;justify-content:space-between;align-items:center}
+.dna-steps::before{content:"";position:absolute;left:5px;right:5px;height:4px;border-radius:var(--radius-pill);background:linear-gradient(to right,var(--color-accent) calc(var(--dna-value)*100%),var(--color-border) calc(var(--dna-value)*100%))}
+.dna-steps i{position:relative;width:10px;height:10px;border-radius:50%;background:var(--color-border-strong);pointer-events:none}
+.dna-steps i.on{background:var(--color-accent)}
+.dna-steps input{position:absolute;inset:0;width:100%;margin:0;opacity:0;cursor:pointer;min-height:0;padding:0}
+.dna-steps input:disabled{cursor:default}
+.dna-steps:focus-within{outline:3px solid var(--color-focus);outline-offset:3px;border-radius:var(--radius-sm)}
+.dna-poles{display:flex;justify-content:space-between;color:var(--color-text-muted);font-size:var(--text-xs)}
+.dna-anchor{margin:0;font-size:var(--text-sm);color:var(--color-text-muted)}
+
+.dna-tab details>summary{cursor:pointer;font-weight:600}
+.dna-tab details[open]>summary{margin-bottom:var(--space-3)}
+
+.dna-swatches{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.45rem;max-width:520px}
+.dna-swatches button{aspect-ratio:1;width:100%;padding:0;border-radius:50%;background:var(--swatch);border:2px solid var(--color-surface);box-shadow:0 0 0 1px var(--color-border);color:var(--color-on-primary);font-size:var(--text-xs)}
+.dna-swatches button.on{box-shadow:0 0 0 2px var(--color-text)}
+.dna-hex{max-width:220px}
+.dna-hex>span{display:flex;align-items:center;gap:var(--space-2)}
+.dna-hex i{width:26px;height:26px;flex:none;border-radius:50%;background:var(--swatch);box-shadow:0 0 0 1px var(--color-border)}
+.dna-symbol>div{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:.35rem}
+.dna-symbol-preview{font-size:var(--text-lg);margin-right:.3rem}
+.dna-emoji{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-2);background:var(--color-surface)}
+.dna-emoji-top{display:flex;gap:var(--space-2)}
+.dna-emoji-groups{display:flex;flex-wrap:wrap;gap:.3rem}
+.dna-emoji-groups button,.dna-emoji-grid button,.dna-emoji-variants button{background:transparent;color:var(--color-text);border:1px solid transparent;padding:.25rem .45rem;font-weight:500}
+.dna-emoji-groups button{font-size:var(--text-xs);border-color:var(--color-border)}
+.dna-emoji-groups button.on{border-color:var(--color-accent);color:var(--color-accent)}
+.dna-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));max-height:260px;overflow:auto}
+.dna-emoji-grid button,.dna-emoji-variants button{font-size:var(--text-lg);line-height:1}
+.dna-emoji-grid button.on{border-color:var(--color-accent)}
+.dna-emoji-variants>div{display:flex;flex-wrap:wrap;gap:.2rem}
+
+.dna-mission{margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid color-mix(in srgb,var(--color-on-primary) 18%,transparent);position:relative;z-index:1;width:100%}
+.dna-mission .eyebrow{display:flex;justify-content:space-between;align-items:center}
+.dna-mission p{margin:.35rem 0 0;font-size:var(--text-base)}
+.dna-mission .dna-edit-link{color:var(--color-accent-soft)}
+.personnel-avatar.with-color{box-shadow:0 0 0 3px var(--agent-color)}
+
+@media(max-width:700px){.dna-overview-traits,.dna-style-grid,.dna-team-grid{grid-template-columns:1fr}.dna-swatches{grid-template-columns:repeat(8,minmax(0,1fr))}}

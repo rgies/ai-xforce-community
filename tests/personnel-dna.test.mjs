@@ -92,3 +92,29 @@ test("portal preview renders exactly like the n8n working_style",async()=>{
  for(const d of cases)assert.equal(ui.renderDnaPreview(d),lib.renderDna(d));
  assert.deepEqual(ui.normalizeDna(ui.defaultDna()),ui.defaultDna());
 });
+
+test("style cards follow UI-06 and team preferences stay consistent",async()=>{
+ const {build}=await import("esbuild");
+ const bundle=async f=>{const o=await build({entryPoints:[f],bundle:true,write:false,platform:"node",format:"esm"});return import("data:text/javascript;base64,"+Buffer.from(o.outputFiles[0].text).toString("base64"));};
+ const ui=await bundle("src/lib/agent-dna.ts");
+ const d={...ui.defaultDna(),communication:{primary:"S",secondary:"G"}};
+ assert.deepEqual(ui.chooseStyle(d,"G","primary").communication,{primary:"G",secondary:"S"},"swap when the secondary becomes primary");
+ assert.deepEqual(ui.chooseStyle(d,"D","primary").communication,{primary:"D",secondary:"G"},"keep secondary otherwise");
+ assert.equal(ui.chooseStyle(d,"S","none"),d,"primary cannot be cleared");
+ assert.equal(ui.chooseStyle(d,"S","secondary"),d,"primary cannot become secondary");
+ assert.deepEqual(ui.chooseStyle(d,"G","none").communication,{primary:"S",secondary:null});
+ assert.deepEqual(ui.chooseStyle(d,"I","secondary").communication,{primary:"S",secondary:"I"});
+ for(const s of ["D","I","S","G"])for(const slot of ["primary","secondary","none"])assert.deepEqual(ui.normalizeDna(ui.chooseStyle(d,s,slot)),ui.chooseStyle(d,s,slot));
+ const t={...d,team:{primary:"Umsetzer",secondary:"Perfektionist"}};
+ assert.deepEqual(ui.chooseTeam(t,null,"Perfektionist").team,{primary:null,secondary:null});
+ assert.deepEqual(ui.chooseTeam(t,"Perfektionist","Perfektionist").team,{primary:"Perfektionist",secondary:null});
+ assert.equal(ui.dnaLevelLabels.length,5);
+ const id=await bundle("src/lib/agent-identity.ts");
+ assert.equal(id.identityColors.length>=24,true);
+ assert.ok(id.identityColors.every(c=>id.validHexColor(c)));
+ assert.equal(id.displayColor("blue"),"#4a9bd9");
+ assert.equal(id.displayColor("#ABCDEF"),"#abcdef");
+ assert.equal(id.displayColor("nonsense"),null);
+ for(const ok of ["","☀️","👍🏽","👩‍👩‍👧‍👦","🏴󠁧󠁢󠁥󠁮󠁧󠁿"])assert.ok(id.validSymbol(ok),ok);
+ for(const bad of ["ab","☀️☀️"," ","x".repeat(17)])assert.ok(!id.validSymbol(bad),bad);
+});
