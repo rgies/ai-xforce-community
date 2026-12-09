@@ -42,6 +42,14 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 
 `update` holt das aktuelle Portal-Image, startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten, ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
+## Zurücksetzen
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh reset ws1
+```
+
+Setzt eine Installation auf den Zustand direkt nach `create` zurück, etwa nach einem Workshop. Zur Sicherheit muss der Name der Installation eingetippt werden. Gelöscht werden alle Container und Volumes dieser Installation (n8n mit Workflows, Credentials und Ausführungen, Datenbank mit Company Brain und Wissen, Portal mit Benutzern, Chats und Einstellungen) sowie der SMTP-Zugang. Erhalten bleiben Domains, Ports, Firma, Admin-E-Mail und Passwort (`zugang.txt`, gilt wieder für Portal und n8n) und der OpenAI-Key: Das Skript liest ihn vorher aus n8n aus, hält ihn nur im Arbeitsspeicher und setzt ihn nach der Neuinstallation wieder. Ist er nicht lesbar (n8n läuft nicht), fragt das Skript, ob ohne Key fortgefahren werden soll. Andere Installationen auf demselben Server sind nicht betroffen; das Portal-Image wird nicht aktualisiert (dafür `update`).
+
 ## E-Mail
 
 KI-Mitarbeiter können E-Mails über einen SMTP-Zugang pro Installation senden. Empfänger ist immer der Freigabeempfänger der Installation (Standard: `--admin-email`); der Agent kann ihn nicht wählen. Absender ist die angegebene Adresse mit dem Namen des KI-Mitarbeiters.

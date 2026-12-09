@@ -10,6 +10,7 @@
 #   bash ops/workforce-instance.sh status <name>
 #   bash ops/workforce-instance.sh check <name>        # smoke test (no LLM calls)
 #   bash ops/workforce-instance.sh errors <name> [n]   # last failed executions (workflow, node, message)
+#   bash ops/workforce-instance.sh reset <name>        # back to a fresh install; keeps OpenAI key, domains, login
 #
 # Instance data (secrets, state) lives in $XFORCE_HOME/<name> (default /opt/xforce-instances).
 set -Eeuo pipefail
@@ -25,7 +26,7 @@ rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 json_get() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval('d'+sys.argv[2]))" "$1" "$2"; }
 
 cmd="${1:-}"; name="${2:-}"; shift 2 || true
-[[ "$cmd" =~ ^(create|update|openai-key|smtp|status|check|errors)$ ]] || die "Befehl: create|update|openai-key|smtp|status|check|errors <name> ..."
+[[ "$cmd" =~ ^(create|update|openai-key|smtp|status|check|errors|reset)$ ]] || die "Befehl: create|update|openai-key|smtp|status|check|errors|reset <name> ..."
 [[ "$name" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "Name: Kleinbuchstaben, Ziffern, Bindestrich (2-31 Zeichen)."
 DIR="$XFORCE_HOME/$name"
 compose() { docker compose --project-directory "$REPO" -f "$REPO/compose.workforce.yaml" --env-file "$DIR/.env" "$@"; }
@@ -109,6 +110,7 @@ PY
 envval() { grep "^$1=" "$DIR/.env" | cut -d= -f2-; }
 
 openai_hint() {
+  [[ -n "${OPENAI_KEY_RESTORE:-}" ]] && return
   log "OpenAI-Key setzen oder ändern:"
   echo "  bash $REPO/ops/workforce-instance.sh openai-key $name"
   echo "  (oder in n8n unter Credentials „AI-XForce OpenAI“ den API Key eintragen)"
@@ -212,6 +214,67 @@ EOF
   systemctl reload caddy && log "Caddy: $1, $3"
 }
 
+set_openai_key() { # key as $1; sets the installer's OpenAI credential via the n8n API
+  [[ "$1" =~ ^sk-[A-Za-z0-9_-]{20,}$ ]] || die "Das sieht nicht nach einem OpenAI-Key aus."
+  local port api cred
+  port=$(envval N8N_HOST_PORT)
+  api=$(json_get "$DIR/instance.json" "['n8nApiKey']"); cred=$(json_get "$DIR/instance.state.json" "['credentials']['OpenAI']")
+  curl -fsS -o /dev/null -X PATCH -H "X-N8N-API-KEY: $api" -H 'Content-Type: application/json' \
+    --data-binary @- "http://127.0.0.1:$port/api/v1/credentials/$cred" <<<"$(KEY="$1" python3 -c 'import json,os;print(json.dumps({"data":{"apiKey":os.environ["KEY"]}}))')" \
+    || die "Key konnte nicht gesetzt werden."
+  python3 - "$DIR/instance.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1])); d["openAiKeyConfigured"]=True; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
+PY
+}
+
+read_openai_key() { # decrypted OpenAI credential from the running n8n; stdout only, the temp file stays in the container
+  local cred; cred=$(json_get "$DIR/instance.state.json" "['credentials']['OpenAI']" 2>/dev/null) || return 1
+  compose exec -T n8n sh -c 'f=$(mktemp) && n8n export:credentials --id="$1" --decrypted --output="$f" >/dev/null 2>&1 && cat "$f"; r=$?; rm -f "$f"; exit $r' _ "$cred" \
+    | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d[0] if isinstance(d,list) else d;print(d["data"]["apiKey"])' 2>/dev/null
+}
+
+reset_instance_json() { # back to the fields create() writes; the n8n API key is created again by finish()
+  python3 - "$DIR/instance.json" <<'PY'
+import json,sys
+keep=["n8nApiUrl","publicN8nUrl","internalN8nUrl","companyName","companyDescription","ownerEmail","openAiApiKey","postgres"]
+d=json.load(open(sys.argv[1])); dropped=[k for k in d if k not in keep and k!="n8nApiKey"]
+n={k:d[k] for k in keep if k in d}; n["n8nApiKey"]=""
+json.dump(n,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
+if dropped: print("  zurückgesetzt in instance.json:", ", ".join(dropped))
+PY
+}
+
+reset() { # fresh install with the same .env (domains, ports, DB secrets) and zugang.txt (login); OpenAI key carried over
+  [[ -f "$DIR/.env" && -f "$DIR/zugang.txt" && -f "$DIR/instance.json" ]] || die "$name existiert nicht oder ist unvollständig."
+  echo "ACHTUNG: $name wird auf den Zustand einer Neuinstallation zurückgesetzt."
+  echo "  Gelöscht: n8n (Workflows, Credentials, Ausführungen, Tabellen), Datenbank (Company Brain, Wissen),"
+  echo "            Portal (Benutzer, Chats, Einstellungen), SMTP-Zugang."
+  echo "  Erhalten: OpenAI-Key, Domains, Firma sowie Admin-E-Mail und Passwort (Portal und n8n)."
+  local answer key=""
+  read -r -p "Zum Bestätigen den Namen der Installation eingeben: " answer
+  [[ "$answer" == "$name" ]] || die "Abgebrochen, nichts geändert."
+
+  if [[ "$(json_get "$DIR/instance.json" ".get('openAiKeyConfigured',False)")" == True ]]; then
+    log "Sichere OpenAI-Key (nur im Arbeitsspeicher)"
+    if ! key=$(read_openai_key) || [[ "$key" != sk-* ]]; then
+      key=""
+      read -r -p "OpenAI-Key nicht lesbar (läuft n8n?). Ohne Key zurücksetzen? (ja/nein): " answer
+      [[ "$answer" == ja ]] || die "Abgebrochen, nichts geändert."
+    fi
+  fi
+
+  log "Lösche Container und Daten von $name"
+  compose down -v --remove-orphans
+  rm -f "$DIR/instance.state.json" "$DIR/setup-response.json"
+  reset_instance_json
+
+  OPENAI_KEY_RESTORE="$key"
+  finish
+  if [[ -n "$key" ]]; then set_openai_key "$key"; log "OpenAI-Key übernommen."; fi
+  log "$name ist zurückgesetzt."
+}
+
 check() { # smoke test without LLM calls; exit code = number of failed checks
   local fails=0 n8n_port portal_port portal_domain n8n_domain api token base
   ok() { echo "  OK    $*"; }; bad() { echo "  FEHLER $*"; fails=$((fails+1)); }
@@ -257,16 +320,7 @@ case "$cmd" in
   openai-key)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
     read -r -s -p "OpenAI-API-Key: " key; echo
-    [[ "$key" =~ ^sk-[A-Za-z0-9_-]{20,}$ ]] || die "Das sieht nicht nach einem OpenAI-Key aus."
-    port=$(grep '^N8N_HOST_PORT=' "$DIR/.env" | cut -d= -f2)
-    api=$(json_get "$DIR/instance.json" "['n8nApiKey']"); cred=$(json_get "$DIR/instance.state.json" "['credentials']['OpenAI']")
-    curl -fsS -o /dev/null -X PATCH -H "X-N8N-API-KEY: $api" -H 'Content-Type: application/json' \
-      --data-binary @- "http://127.0.0.1:$port/api/v1/credentials/$cred" <<<"$(KEY="$key" python3 -c 'import json,os;print(json.dumps({"data":{"apiKey":os.environ["KEY"]}}))')" \
-      || die "Key konnte nicht gesetzt werden."
-    python3 - "$DIR/instance.json" <<'PY'
-import json,sys
-d=json.load(open(sys.argv[1])); d["openAiKeyConfigured"]=True; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
-PY
+    set_openai_key "$key"
     log "OpenAI-Key gesetzt."
     ;;
   smtp)
@@ -290,6 +344,7 @@ PY
     log "SMTP gesetzt. Empfänger der Agenten-Mails: $(json_get "$DIR/instance.json" ".get('emailApprovalRecipient') or d['ownerEmail']")"
     ;;
   status) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose ps;;
+  reset) reset;;
   check) [[ -f "$DIR/instance.state.json" ]] || die "$name existiert nicht."; check;;
   errors)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
