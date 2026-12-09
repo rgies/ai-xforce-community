@@ -34,12 +34,13 @@ export async function manualAvailable(config: WorkforceConfig): Promise<boolean>
   } catch { return false; }
 }
 
-export async function askManual(config: WorkforceConfig, question: string): Promise<ManualAnswer> {
+// portalGuide: Bedienleitfaden des Portals; das Handbuch antwortet damit für Menschen im Portal statt für Agenten.
+export async function askManual(config: WorkforceConfig, question: string, portalGuide: string): Promise<ManualAnswer> {
   if (!validManualQuestion(question)) throw new ManualGatewayError("Ungültige Frage.");
   let response: Response;
   try {
     response = await fetch(manualUrl(config), {
-      method: "POST", headers: headers(config, true), body: JSON.stringify({ question: question.trim() }),
+      method: "POST", headers: headers(config, true), body: JSON.stringify({ question: question.trim(), audience: "portal", portalGuide }),
       signal: AbortSignal.timeout(90000), cache: "no-store", redirect: "error",
     });
   } catch (error) {

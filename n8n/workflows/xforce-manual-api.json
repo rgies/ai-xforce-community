@@ -112,7 +112,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "const maxQuestionLength = 1000;\nconst maxAnswerLength = 20000;\nconst question = $json.body?.question;\nconst valid = typeof question === \"string\" && question.length <= maxQuestionLength && question.trim().length > 0;\nreturn [{json:{valid,question:valid ? question.trim() : \"\",maxAnswerLength}}];"
+        "jsCode": "const maxQuestionLength = 1000;\nconst maxAnswerLength = 20000;\nconst maxPortalGuideLength = 30000;\nconst body = $json.body || {};\nconst question = body.question;\nconst portalGuide = typeof body.portalGuide === \"string\" ? body.portalGuide : \"\";\nconst valid = typeof question === \"string\" && question.length <= maxQuestionLength && question.trim().length > 0 && portalGuide.length <= maxPortalGuideLength;\n// Das Portal fragt immer für Menschen; ohne Leitfaden antwortet das Handbuch dennoch in Bedienperspektive.\nreturn [{json:{valid,question:valid ? question.trim() : \"\",audience:\"portal\",portalGuide:valid ? portalGuide : \"\",maxAnswerLength}}];"
       }
     },
     {
@@ -165,13 +165,35 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "question": "={{ $json.question }}"
+            "question": "={{ $json.question }}",
+            "audience": "={{ $json.audience }}",
+            "portalGuide": "={{ $json.portalGuide }}"
           },
           "matchingColumns": [],
           "schema": [
             {
               "id": "question",
               "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "audience",
+              "displayName": "audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "portalGuide",
+              "displayName": "portalGuide",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -302,7 +324,7 @@
         0
       ],
       "parameters": {
-        "content": "## 📘 Systemhandbuch – Portal-Schnittstelle\n**Funktion:** Geschützte Schnittstelle für den Hilfe-Dialog im AI-XForce-Portal. POST validiert die Frage und ruft `📘 XForce Manual - Ask` auf; GET meldet die Fähigkeit `manualVersion`.\n\n**Übergabeparameter:** POST-Body `question` (Pflicht). Erfolg: `version: 1`, `answer`, `sources`; ungültige Frage: HTTP 400 mit `error`. GET: `version: 1`, `manualVersion: 1`.\n\n**Konfiguration:** `maxQuestionLength` 1000 Zeichen, `maxAnswerLength` 20000 Zeichen im Node Configuration. Header-Auth wie alle Portal-Endpunkte.\n\n**Besonderheiten:** Nur lesend. Jede Frage erzeugt zwei GPT-6-Luna-Aufrufe (ca. 0,1 Cent). Kein Gesprächsverlauf; ungültige Antworten des Handbuchs führen zum Fehler.",
+        "content": "## 📘 Systemhandbuch – Portal-Schnittstelle\n**Funktion:** Geschützte Schnittstelle für den Hilfe-Dialog im AI-XForce-Portal. POST validiert die Frage und ruft `📘 XForce Manual - Ask` mit Zielgruppe `portal` und dem Bedienleitfaden des Portals auf; GET meldet die Fähigkeit `manualVersion`.\n\n**Übergabeparameter:** POST-Body `question` (Pflicht), `portalGuide` (optional, Markdown mit Abschnitten `## `). Erfolg: `version: 1`, `answer`, `sources`; ungültige Frage oder zu langer Leitfaden: HTTP 400 mit `error`. GET: `version: 1`, `manualVersion: 1`.\n\n**Konfiguration:** `maxQuestionLength` 1000, `maxAnswerLength` 20000, `maxPortalGuideLength` 30000 Zeichen im Node Configuration. Header-Auth wie alle Portal-Endpunkte.\n\n**Besonderheiten:** Nur lesend. Der Leitfaden kommt vom Portal und passt so zu dessen Version. Jede Frage erzeugt zwei GPT-6-Luna-Aufrufe (ca. 0,1 Cent). Kein Gesprächsverlauf; ungültige Antworten des Handbuchs führen zum Fehler.",
         "color": 7,
         "width": 720,
         "height": 260

@@ -1,0 +1,69 @@
+// Bedienleitfaden des Portals für den Hilfe-Bot. Liegt im Code, damit er im Image steckt und zur Portal-Version passt.
+// Abschnitte beginnen mit "## " und einem zusammenfassenden Satz. Bei Änderungen an der Oberfläche im selben PR anpassen.
+export const portalGuide = String.raw`## Navigation
+Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren) Aktivität; rechts liegen Einstellungen, das eigene Profil und Abmelden.
+- Menüpunkte erscheinen nur, wenn die Funktion in der Installation verfügbar ist und du sie nutzen darfst. Fehlt ein Menüpunkt, fehlt die Berechtigung oder die Funktion.
+- Der XForce AI Bot unten rechts beantwortet Fragen zum System. Er führt nichts aus.
+
+## Übersicht
+Die Startseite zeigt dein AI-Team, letzte Gespräche, Kennzahlen und den Systemzustand.
+- *＋ Chat starten* öffnet einen neuen Chat, *Team entdecken* führt zu den Teams.
+- Unter *System Health* siehst du, ob die AI-Workforce erreichbar ist.
+
+## Chat
+Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
+- Empfänger oben auswählen oder im Eingabefeld „@“ tippen und einen KI-Mitarbeiter oder ein Team aus der Liste wählen. Jede Nachricht geht an genau einen Empfänger.
+- Optional einen *Teamkontext* wählen: Der KI-Mitarbeiter arbeitet dann mit der Mission und den Kollegen dieses Teams.
+- Mit *＋ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche* und lassen sich löschen. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
+- Dateien und Bilder lassen sich an eine Nachricht anhängen.
+- Läuft eine Antwort lange oder bricht ab, wird nichts automatisch erneut gesendet. Prüfe zuerst den Verlauf, bevor du die Nachricht noch einmal schickst.
+- Du kannst einen KI-Mitarbeiter im Chat auch bitten, eine Aufgabe für dich anzulegen; er nutzt dafür seine Werkzeuge, sofern sie in seiner Personalakte freigegeben sind.
+
+## Team-Auftrag im Chat
+Ein Team-Auftrag lässt mehrere KI-Mitarbeiter nach einem gemeinsamen Plan arbeiten.
+- Im Chat ein Team als Empfänger wählen (z. B. per „@“) und das Ziel beschreiben; der Senden-Knopf heißt dann *Plan erstellen*.
+- Die Teamleitung legt einen Plan mit Schritten vor. *Freigeben & starten* führt ihn aus, *Plan anpassen* ändert ihn per weiterer Nachricht.
+- Der Fortschritt erscheint als Plankarte im Chat.
+
+## Aufgaben
+Unter Aufgaben verteilst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder einen Workflow, einmalig oder zeitgesteuert.
+- *＋ Neue Aufgabe* öffnet das Aufgaben-Studio. Ausfüllen: *Titel*, *Auftrag* (was zu tun ist, mit Kontext) und *Erwartetes Ergebnis*.
+- *Wer übernimmt die Aufgabe?*: Reiter *KI-Mitarbeiter*, *KI-Team* oder *Workflow* wählen und dann aus der Liste auswählen. Optional einen *Teamkontext*, *Custom Tags*, *Fälligkeit* und *Priorität* setzen.
+- *Ausführung → Start*: *Manuell starten (einmalig)*, *Manuell starten (dauerhaft)*, *Zeitgesteuert einmalig* (Datum und Uhrzeit) oder *Wiederkehrend* (täglich, wöchentlich, monatlich).
+- *Ergebnisfreigabe → Freigabe durch*: *Persönliche Abnahme* durch dich, einen anderen KI-Mitarbeiter oder automatisch bei technisch erfolgreicher Ausführung (nur für unkritische Aufgaben).
+- Speichern legt die Aufgabe an. Manuelle Aufgaben startest du auf der Kachel mit *▶ Aufgabe starten*; zeitgesteuerte laufen von selbst und lassen sich mit *▶ Jetzt starten* vorziehen.
+- Liegt ein Ergebnis zur Abnahme vor, öffnest du die Aufgabe und prüfst es; danach abnehmen oder weiterplanen. Erledigte Aufgaben stehen im Reiter *Archiv*.
+- Oben filtern und sortieren: Suche, Tags, Sortierung nach Priorität, Fälligkeit, Änderung oder Name.
+
+## Teams und Personalakten
+Unter Teams verwaltest du Teams, KI-Mitarbeiter (Personalakten), Experten, Skills und Stakeholder.
+- *＋ Neues Team* (nur mit Verwaltungsrecht) legt ein Team mit Name, Mission und Mitgliedern an; *Team konfigurieren* ändert es. Änderungen werden erst mit *Team speichern* übernommen.
+- *＋ Neues Teammitglied* in der Leiste über den Teams stellt einen KI-Mitarbeiter ein (nur mit Verwaltungsrecht). Unter *Personalakten* stehen alle KI-Mitarbeiter.
+- In der Personalakte: *Profil* (Name, Jobtitel, Kurzbeschreibung, Mission, Kontaktdaten, Bild), *Persönlichkeit* (Agenten-DNA, Ton und Form, Belbin-Teamrolle), *Rolle und Auftrag*, *KI-Modell*, *Fähigkeiten* (freigegebene Tools, Skills, Experten, Stakeholder) und *Erinnerung*. Änderungen mit *Jetzt veröffentlichen* übernehmen.
+- *Erinnerung* zeigt, was der KI-Mitarbeiter über dich weiß. Du kannst es befragen, ergänzen, ändern, anheften und löschen.
+- *Entlassen* archiviert einen KI-Mitarbeiter; Chats und Ergebnisse bleiben erhalten.
+- *Experten*, *Skills* und *Stakeholder* lassen sich anlegen, bearbeiten, testen und veröffentlichen. Damit ein KI-Mitarbeiter sie nutzt, müssen sie in seiner Personalakte unter Fähigkeiten freigegeben sein.
+
+## Wissen
+Unter Wissen liegen Company Brain (Was wissen wir?), Innovation Brain (Was könnten wir tun?) und Learning Brain (Was haben wir gelernt?).
+- Im Company Brain stellst du im Wissenschat Fragen, erfasst neues Wissen (*Wissen hinzufügen*) und pflegst bestehende Einträge (aktualisieren, archivieren, Versionshistorie).
+- Die Wissenslandkarte zeigt die Einträge als Netz; Suche, Cluster und Vollbild helfen beim Erkunden.
+- Innovation Brain sammelt Ideen und Impulse, Learning Brain Erkenntnisse und Experimente; beide lassen sich befragen und pflegen.
+- Was du siehst und ändern darfst, hängt von deinen Wissensrechten ab.
+
+## Profil
+Im Profil stehen deine Angaben, die KI-Mitarbeiter für die Zusammenarbeit mit dir nutzen.
+- Über deinen Namen oben rechts oder *Einstellungen → Profil* erreichbar: Name, Namensansprache, Beruf/Funktion, *Über mich* und *Meine Wünsche an die Zusammenarbeit*, dann *Profil speichern*.
+- Darunter setzt *Passwort ändern* dein Portal-Passwort neu.
+
+## Einstellungen und Administration
+Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur für Administratoren sichtbar.
+- *Benutzer*: Personen anlegen, Rolle ändern, sperren und Passwort setzen.
+- *System Prompt*: Master Prompt für alle KI-Mitarbeiter und die Company-Brain-Prompts bearbeiten, mit Entwurf, Veröffentlichen und Versionshistorie.
+- *n8n Prozesse*: zeitgesteuerte Workflows mit Zustand und letztem Lauf; *Deaktivieren*, *Aktivieren* und *Kosten ermitteln*.
+- *n8n Setup*: Verbindung zur AI-Workforce (Webhook-Adresse und Header-Token) und die freigegebenen KI-Modelle samt Systemstandard.
+
+## Aktivität
+Die Aktivität (nur Administratoren) zeigt laufende und vergangene Ausführungen mit Status, Dauer, Tokens und Kosten.
+- Zeitraum und Filter oben wählen; ein Klick auf eine Zeile öffnet die Details mit Ablauf und Kosten der Ausführung.
+`;

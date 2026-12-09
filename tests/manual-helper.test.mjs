@@ -21,15 +21,15 @@ test("manual gateway uses the protected facade, signals availability and validat
       assert.equal(String(url),"https://example.test/webhook/ai-xforce/manual");
       assert.equal(opts.headers["X-Internal-Token"],"test-header-token");
       assert.equal(opts.redirect,"error");
-      if(opts.method==="POST")assert.deepEqual(JSON.parse(opts.body),{question:"Was kann Tessa?"});
+      if(opts.method==="POST"){const b=JSON.parse(opts.body);assert.equal(b.question,"Was kann Tessa?");assert.equal(b.audience,"portal");assert.equal(b.portalGuide,calls===2?"## Navigation\\nText":"");}
       return replies[calls++]();
     };
     assert.equal(await manualAvailable(config),true);
     assert.equal(await manualAvailable(config),false);
-    assert.deepEqual(await askManual(config," Was kann Tessa? "),{answer:"Antwort",sources:["Portal"]});
-    await assert.rejects(askManual(config,"Was kann Tessa?"),/nicht eingerichtet/);
-    await assert.rejects(askManual(config,"Was kann Tessa?"),/Ungültige Antwort/);
-    await assert.rejects(askManual(config," "),/Ungültige Frage/);
+    assert.deepEqual(await askManual(config," Was kann Tessa? ","## Navigation\\nText"),{answer:"Antwort",sources:["Portal"]});
+    await assert.rejects(askManual(config,"Was kann Tessa?",""),/nicht eingerichtet/);
+    await assert.rejects(askManual(config,"Was kann Tessa?",""),/Ungültige Antwort/);
+    await assert.rejects(askManual(config," ",""),/Ungültige Frage/);
     assert.equal(validManualQuestion("x".repeat(1001)),false);
     assert.equal(calls,5);
   `;
@@ -42,6 +42,7 @@ test("manual helper is mounted for signed-in users, hidden without capability an
   assert.match(route,/guardWorkforceRequest\(request\)/);
   assert.match(route,/guardWorkforceRequest\(request, \{ write: true \}\)/);
   assert.match(route,/Cache-Control.*no-store/);
+  assert.match(route,/askManual\(config, question, portalGuide\)/);
   const ui=read("src/components/manual-helper.tsx");
   assert.match(ui,/if \(!available\) return null/);
   assert.match(ui,/prefers-reduced-motion/);
@@ -51,4 +52,10 @@ test("manual helper is mounted for signed-in users, hidden without capability an
   assert.doesNotMatch(ui,/localStorage|sessionStorage|window\.confirm|alert\(|setInterval/);
   assert.equal(/maxQuestionLength = (\d+)/.exec(ui)[1],/maxManualQuestionLength = (\d+)/.exec(read("src/lib/manual-gateway.ts"))[1]);
   assert.doesNotMatch(read("src/components/manual-helper.css")+ui,/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+});
+test("portal guide has summarised sections for the main menu and stays within the facade limit", () => {
+  const guide = read("src/lib/portal-guide.ts");
+  for (const h of ["Navigation","Chat","Aufgaben","Teams und Personalakten","Wissen","Profil","Einstellungen und Administration","Aktivität"]) assert.match(guide, new RegExp("## " + h + "\\n[^-\\n]"));
+  assert.ok(guide.length < 30000);
+  assert.doesNotMatch(guide, /assigneeId|assigneeType|Task_Create|webhook\//);
 });
