@@ -82,3 +82,13 @@ test("portal contract matches the n8n DNA contract and validates phone",async()=
  assert.throws(()=>normalizeEditable({...e,profile:{...e.profile,phone:"0151"}}));
  assert.throws(()=>{const {dna:_,...rest}=e;normalizeEditable(rest);});
 });
+
+test("portal preview renders exactly like the n8n working_style",async()=>{
+ const {build}=await import("esbuild");
+ const out=await build({entryPoints:["src/lib/agent-dna.ts"],bundle:true,write:false,platform:"node",format:"esm"});
+ const ui=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+ const cases=[null,dna,ui.defaultDna(),{...dna,communication:{primary:"D",secondary:null}}];
+ for(const t of ["openness","conscientiousness","extraversion","agreeableness","composure"])for(let v=1;v<=5;v++)cases.push({...dna,traits:{...dna.traits,[t]:v}});
+ for(const d of cases)assert.equal(ui.renderDnaPreview(d),lib.renderDna(d));
+ assert.deepEqual(ui.normalizeDna(ui.defaultDna()),ui.defaultDna());
+});

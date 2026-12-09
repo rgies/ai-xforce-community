@@ -46,3 +46,8 @@
 
 /* Same help icon as DNA; position the tooltip within its capability row, not inside the toggle label. */
 .capability-tool-row,.capability-read-row{position:relative}.capability-name{display:inline-flex;align-items:center;gap:6px;max-width:100%}.capability-name>label{display:inline;cursor:pointer;min-width:0}.capability-help{display:inline-flex;flex:none;align-items:center}.capability-help .personnel-role-tooltip{width:min(360px,100%);max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;box-sizing:border-box}.capability-tool-row:has(.capability-help:hover),.capability-tool-row:focus-within,.capability-read-row:has(.capability-help:hover),.capability-read-row:focus-within{z-index:21}
+
+.personnel-dna-editor { border-bottom: 1px solid var(--color-border); padding-bottom: 1.25rem; }
+.personnel-dna-trait small.muted { display: block; margin-top: .25rem; }
+.personnel-dna-poles { display: flex; justify-content: space-between; color: var(--color-text-muted); font-size: .75rem; }
+.personnel-dna-preview { white-space: pre-wrap; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; padding: .75rem; font-size: .8rem; line-height: 1.45; max-height: 22rem; overflow: auto; }
