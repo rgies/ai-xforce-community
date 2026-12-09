@@ -68,6 +68,11 @@ Ein SMTP-Zugang je Installation; Empfänger ist fest der Freigabeempfänger (Sta
 - Deaktivieren merkt die aktive Version in `ai_xforce_process_versions` und zieht die Veröffentlichung zurück; Aktivieren veröffentlicht genau diese Version, nie einen unveröffentlichten Entwurf. Direkt in n8n deaktivierte Workflows werden in n8n wieder veröffentlicht.
 - Kosten Stufe 1: Durchschnitt aus bis zu drei gespeicherten erfolgreichen Läufen (vorhandene Einzelkostenberechnung) und Hochrechnung über den Zeitplan. Ohne gespeicherte Läufe „nicht erfasst“, nie 0. Verworfen für jetzt: Tokenprotokoll je Lauf in allen Prozessen (Stufe 2, erst bei Bedarf).
 
+## Gestaltung
+- Design-Tokens als CSS-Variablen am Anfang von `src/app/globals.css` sind die einzige Quelle für Farben, Typografie, Radien, Abstände und Schatten (Entscheidung 2026-12-09). Die Werte sind aus dem bestehenden Portal-Design abgeleitet; die Einführung ändert die Optik nicht. Grund: Bis dahin legte jede Komponente eigene Literalwerte fest (über 1.000 Farbwerte), was Konsistenz bei agentischer Entwicklung und Kunden-Theming verhinderte.
+- Umstellung schrittweise: bestehende Komponenten werden beim nächsten fachlichen Anfassen auf Tokens umgestellt. `tests/design-tokens.test.mjs` zählt Farbliterale und lässt die Zahl nur sinken. Verworfen: separates Design-Guide-Dokument (veraltet neben dem Code), UI-Framework oder Tailwind (neue Abhängigkeit ohne Zusatznutzen) und Komplett-Refactoring in einem Schritt (Regressionsrisiko).
+- Kunden-Theming, wenn konkret benötigt: Überschreiben der Tokens zur Laufzeit analog zu `PORTAL_BRAND_LABEL`, nicht über Komponenten-CSS. Noch nicht umgesetzt (KISS).
+
 ## Bewusst nicht enthalten (KISS)
 - Keine technische n8n-API im Portal, keine generischen CRUD-Endpunkte, keine duplizierten Kataloge.
 - Keine Push-Infrastruktur (WebSockets); ereignisbasiertes Nachladen nach AGENTS.md.
