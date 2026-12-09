@@ -532,19 +532,6 @@
       "name": "No Brain Knowledge To Store"
     },
     {
-      "name": "Validate Knowledge Scope",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        16704,
-        3136
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const i=$input.first();const teamId=i.json.teamId??'global';if(teamId!=='global')throw Error('Das gemeinsame Company Brain ist aus benannten Teamkontexten nur lesbar. Für bewusst freigegebenes Unternehmenswissen die vorgesehene globale Wissenspflege verwenden.');return [i];"
-      }
-    },
-    {
       "name": "Get Brain Prompt2",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
@@ -577,7 +564,7 @@
     },
     {
       "parameters": {
-        "content": "## 🧠 Company Brain - Knowledge Push\n\n**Funktion:** Nimmt Wissen eines KI-Mitarbeiters entgegen, lässt es vom Prompt `brain.ingestion` gegen die Company-Brain-Regeln prüfen und speichert jeden freigabefähigen Fakt in `wiki_entries`. Ein sehr ähnlicher vorhandener Eintrag wird zusammengeführt und ersetzt.\n\n**Übergabeparameter:** `knowledge`, `agentName`, `teamId`. Rückgabe: gespeicherte Einträge oder `status=skipped`.\n\n**Konfiguration:** Ähnlichkeitsschwelle 0,3 im Knoten „If“; Prompt `brain.ingestion` in der Datentabelle Prompts.\n\n**Besonderheiten:** Nur aus dem globalen Kontext schreibbar; aus Teamkontexten ist das Company Brain nur lesbar. Benötigt PostgreSQL mit pgvector.",
+        "content": "## 🧠 Company Brain - Knowledge Push\n\n**Funktion:** Nimmt Wissen eines KI-Mitarbeiters entgegen, lässt es vom Prompt `brain.ingestion` gegen die Company-Brain-Regeln prüfen und speichert jeden freigabefähigen Fakt in `wiki_entries`. Ein sehr ähnlicher vorhandener Eintrag wird zusammengeführt und ersetzt.\n\n**Übergabeparameter:** `knowledge`, `agentName`, `teamId`. Rückgabe: gespeicherte Einträge oder `status=skipped`.\n\n**Konfiguration:** Ähnlichkeitsschwelle 0,3 im Knoten „If“; Prompt `brain.ingestion` in der Datentabelle Prompts.\n\n**Besonderheiten:** Aus jedem Kontext schreibbar, auch aus Teamkontexten: Maßstab ist, ob das Wissen firmenspezifisch und für alle Mitarbeitenden wertvoll ist. Benötigt PostgreSQL mit pgvector.",
         "height": 520,
         "width": 560,
         "color": 7
@@ -780,7 +767,7 @@
       "main": [
         [
           {
-            "node": "Validate Knowledge Scope",
+            "node": "Get Brain Prompt2",
             "type": "main",
             "index": 0
           }
@@ -792,17 +779,6 @@
         [
           {
             "node": "Set Prompt1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Validate Knowledge Scope": {
-      "main": [
-        [
-          {
-            "node": "Get Brain Prompt2",
             "type": "main",
             "index": 0
           }

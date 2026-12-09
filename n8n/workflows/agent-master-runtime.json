@@ -538,7 +538,7 @@
     },
     {
       "parameters": {
-        "description": "Schreibt Wissen sofort ins Company Brain.\nDer Regelweg ist der nächtliche Prozess, der Wissen automatisch aus der Agentenkommunikation extrahiert. Nutze dieses Tool NUR, wenn ein Warten bis zur nächsten Nacht operativ schädlich wäre.\nZULÄSSIG: dauerhaft relevantes Firmenwissen sowie Projektinformationen mit massiver operativer Auswirkung über mindestens 14 Tage.\nknowledge = atomar, kontextunabhängig, ohne unklare Pronomen.\nVERBOT: To-dos, Zwischenstände, Entwürfe, Einzelfälle, Statusmeldungen, Smalltalk, personenbezogene Daten ohne Teamrelevanz, Zugangsdaten, Tokens, Passwörter, Secrets.\nNur im globalen Kontext verfügbar; Teamkontext wird automatisch geprüft. Benannte Teams nutzen das Company Brain lesend.",
+        "description": "Schreibt Wissen sofort ins Company Brain. Das Company Brain enthält firmenspezifisches Wissen, das für alle Mitarbeitenden – Menschen und KI-Mitarbeiter – in der täglichen Arbeit wertvoll ist, unabhängig von Team oder Kanal.\nDer Regelweg ist der nächtliche Prozess, der Wissen automatisch aus der Agentenkommunikation extrahiert. Nutze dieses Tool, wenn die Person ausdrücklich darum bittet oder ein Warten bis zur nächsten Nacht operativ schädlich wäre.\nZULÄSSIG: firmenspezifische Fakten, Entscheidungen, Abläufe, Zuständigkeiten und Zugangswege.\nknowledge = atomar, kontextunabhängig, ohne unklare Pronomen.\nVERBOT: Allgemeinwissen, To-dos, Zwischenstände, Entwürfe, Einzelfälle, Statusmeldungen, Smalltalk, personenbezogene oder vertrauliche Einzelheiten, Zugangsdaten, Tokens, Passwörter, Secrets.",
         "workflowId": {
           "__rl": true,
           "value": "{{WORKFLOW:Company Brain Knowledge Push}}",
