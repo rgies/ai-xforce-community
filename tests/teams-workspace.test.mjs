@@ -22,8 +22,8 @@ test("Explore mode never links the core to chat and retains member team context"
  const galaxy=read("src/components/dashboard-galaxy.tsx"),orbit=read("src/components/dashboard-live-network.tsx"),workspace=read("src/components/teams-workspace.tsx");
  assert.match(galaxy,/globalChat&&!onMemberSelect/);assert.match(galaxy,/onMemberSelect=\{onMemberSelect\}/);
  assert.match(orbit,/!onMemberSelect&&teamChatEnabled&&teamId&&teamName/);assert.match(orbit,/onMemberSelect\(a.id,teamId\)/);
- assert.match(workspace,/!profile\?\.teamId\|\|scoped/);assert.match(workspace,/agentChatHref\(selected.id,scoped\?\.id\)/);assert.match(workspace,/onMemberSelect=\{openProfile\}/);
- assert.match(workspace,/showPersonnel\(selected.id\)/);assert.match(workspace,/<PersonnelPreview key=\{personnelRevision\}/);assert.doesNotMatch(workspace,/href="\/dashboard\/agents"/);
+ assert.match(workspace,/g.id===drawer.teamId&&g.agents.some\(a=>a.id===agentId\)/);assert.match(workspace,/agentChatHref\(agentId,t\?\.id\)/);assert.match(workspace,/onMemberSelect=\{openProfile\}/);
+ assert.match(workspace,/chatHref:drawerChat/);assert.doesNotMatch(workspace,/Über mich|tw-profile/);assert.match(workspace,/<PersonnelPreview key=\{personnelRevision\}/);assert.doesNotMatch(workspace,/href="\/dashboard\/agents"/);
 });
 
 test("Team Studio is unified into the shared workspace with server-protected management",()=>{
@@ -38,7 +38,7 @@ test("Team Studio is unified into the shared workspace with server-protected man
 
 test("Personnel workspace uses consistent labels without renaming the workforce metric",()=>{
  const workspace=read("src/components/teams-workspace.tsx"),preview=read("src/components/personnel-preview.tsx");
- assert.ok(workspace.includes('onClick={()=>selectView("people")}>Personalakten</button>'));
+ assert.doesNotMatch(workspace,/selectView\("people"\)/,"kein eigener Reiter Personalakten mehr");assert.ok(workspace.includes('<aside ref={peopleRef} className="tw-people" aria-label="Personalakten">'),"Personalakten-Spalte links in Teams");
  assert.ok(workspace.includes("<small>KI-Mitarbeiter</small>"));
  assert.ok(preview.includes('<span>Teams</span><span aria-hidden="true">/</span><span>Personalakten</span>'),"Brotkrumen statt eigener Überschrift");
  assert.ok(preview.includes('aria-label="Personalakte wählen"'),"Agentenwahl in den Brotkrumen");
@@ -49,7 +49,7 @@ test("Team detail core opens the existing editor only for authorized administrat
  assert.ok(ui.includes("onTeamEdit={canManage&&!blocked&&data&&!pending?editTeam:undefined}"));
  assert.ok(ui.includes("if(!canManage||blocked||!data||pending||lock.current)return;"));
  assert.ok(ui.includes("const team=data.teams.find(t=>t.id===teamId);"));
- assert.ok(ui.includes('leavePersonnel(()=>changeEditor(()=>{setView("teams");open(copy(team));}));'));
+ assert.ok(ui.includes('leavePersonnel(()=>changeEditor(()=>{setDrawer(null);setView("teams");open(copy(team));}));'));
  assert.ok(ui.includes('if(view==="teams"&&draft?.id===teamId)'));
  assert.ok(ui.includes("onClick={()=>editTeam(t.id)}"));
  assert.equal((galaxy.match(/onTeamEdit=\{onTeamEdit\}/g)||[]).length,2);
@@ -69,5 +69,5 @@ test("Team detail core opens the existing editor only for authorized administrat
 
 test("Hiring action lives in the Teams toolbar, reuses the verified Personnel capability and opens the existing dialog once",()=>{
  const workspace=read("src/components/teams-workspace.tsx"),preview=read("src/components/personnel-preview.tsx"),api=read("src/app/api/workforce/teams/route.ts"),meta=read("src/lib/personnel-metadata.ts");
- assert.match(workspace,/className="tw-team-actions"/);assert.match(workspace,/data\?\.createEnabled===true&&<button/);assert.match(workspace,/onClick=\{hireMember\}/);assert.match(workspace,/initialCreate=\{initialHire\}/);assert.match(preview,/hireRequested.current=false/);assert.doesNotMatch(preview,/onClick=\{beginCreate\}/);assert.match(api,/readPersonnelSnapshot\(config\)/);assert.match(meta,/data.createEnabled===true&&data.writeEnabled===true&&data.runtimeComposition==="structured"/);
+ assert.match(workspace,/className="tw-team-actions"/);assert.match(workspace,/data\?\.createEnabled===true&&<button/);assert.match(workspace,/onClick=\{hireMember\}/);assert.match(workspace,/initialCreate=\{!!drawer.hire\}/);assert.match(preview,/hireRequested.current=false/);assert.doesNotMatch(preview,/onClick=\{beginCreate\}/);assert.match(api,/readPersonnelSnapshot\(config\)/);assert.match(meta,/data.createEnabled===true&&data.writeEnabled===true&&data.runtimeComposition==="structured"/);
 });

@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState,useCallback,type FormEvent} from "react";
+import {useEffect,useRef,useState,useCallback,type CSSProperties,type FormEvent} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {TEAM_MISSION_MAX,DEFAULT_TEAM_ID} from "@/lib/team-access-policy";
@@ -26,17 +26,21 @@ const fresh=(supported:boolean):Draft=>({id:"",version:0,name:"",agentIds:[],...
 const copy=(team:PortalTeam):Draft=>({...team,agentIds:[...team.agentIds]});
 const colors=["#dceafb","#e0f0e6","#faeed2","#ede4f8","#fae3e4"];
 export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,status:initialStatus,initialView="teams",initialAgent}:{admin:boolean;agents:DashboardAgent[];teams:PortalTeam[];status:string;initialView?:"teams"|"people";initialAgent?:string}){
-  const [view,setView]=useState<"teams"|"people"|"stakeholders"|"experts"|"skills">(initialView);
+  const [view,setView]=useState<"teams"|"stakeholders"|"experts"|"skills">("teams");
+  // Personalakte im Seitenfenster der Teams-Ansicht; Auswahl über die Personalakten-Spalte oder Teamkarten.
+  const [drawer,setDrawer]=useState<{agentId?:string;teamId?:string;hire?:boolean}|null>(initialView==="people"?{agentId:initialAgent}:null);
+  const drawerState=useRef({dirty:false,busy:false});
+  const reportDrawerState=useCallback((dirty:boolean,busy:boolean)=>{drawerState.current={dirty,busy};},[]);
+  const [peopleQuery,setPeopleQuery]=useState("");
+  const peopleRef=useRef<HTMLElement>(null),drawerRef=useRef<HTMLDialogElement>(null);
+  const [drawerLeft,setDrawerLeft]=useState(0);
   const [stakeholderCatalog,setStakeholderCatalog]=useState<StakeholderCatalog|null>(null);
   const [expertCatalog,setExpertCatalog]=useState<StakeholderCatalog|null>(null);
   const [skillCatalog,setSkillCatalog]=useState<StakeholderCatalog|null>(null);
   useEffect(()=>{if(!admin)return;const controller=new AbortController();let disposed=false;async function check(kind:"stakeholders"|"experts"|"skills",setCatalog:(c:StakeholderCatalog)=>void){try{const r=await fetch("/api/workforce/"+kind,{cache:"no-store",signal:controller.signal});if(r.ok){const catalog=parseStakeholderCatalog(await r.json(),kind==="skills"?100000:40000);if(!disposed)setCatalog(catalog);}}catch{/* optional capability is not advertised */}}void check("stakeholders",setStakeholderCatalog);void check("experts",setExpertCatalog);void check("skills",setSkillCatalog);return()=>{disposed=true;controller.abort();};},[admin]);
-  const [personnelAgent,setPersonnelAgent]=useState(initialAgent);
   const [personnelRevision,setPersonnelRevision]=useState(0);
-  const [initialHire,setInitialHire]=useState(false);
   const personnelState=useRef({dirty:false,busy:false});
   const reportPersonnelState=useCallback((dirty:boolean,busy:boolean)=>{personnelState.current={dirty,busy};},[]);
-  const [profile,setProfile]=useState<{agentId:string;teamId?:string}|null>(null);
   const [denied,setDenied]=useState(false);
   const [data,setData]=useState<Directory|null>(null),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[pending,setPending]=useState<Pending|null>(null),[needsReload,setNeedsReload]=useState(false),[search,setSearch]=useState("");
   const lock=useRef(false),editor=useRef<HTMLFormElement>(null),lastAttempt=useRef(0);
@@ -49,7 +53,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,st
     lastAttempt.current=Date.now();
     const response=await fetch("/api/workforce/teams",{cache:"no-store"});
     const result=await response.json();
-    if(!response.ok){if(response.status===401||response.status===403){setData(null);setDraft(null);setPending(null);setProfile(null);setDenied(true);}throw Error(result.error||"Teams konnten nicht geladen werden.");}
+    if(!response.ok){if(response.status===401||response.status===403){setData(null);setDraft(null);setPending(null);setDrawer(null);setDenied(true);}throw Error(result.error||"Teams konnten nicht geladen werden.");}
     setData(result);setLastSync(Date.now());setNeedsReload(false);
   }
   useEffect(()=>{if(admin)void refresh("initial");},[admin]);
@@ -76,7 +80,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,st
     try{
       const response=await fetch("/api/workforce/teams",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scope:data.scope,action,...team})});
       const result=await response.json();
-      if(!response.ok){if(response.status===401||response.status===403){setData(null);setDraft(null);setProfile(null);setDenied(true);}throw Error(result.error||"Änderung fehlgeschlagen.");}
+      if(!response.ok){if(response.status===401||response.status===403){setData(null);setDraft(null);setDrawer(null);setDenied(true);}throw Error(result.error||"Änderung fehlgeschlagen.");}
       if(action==="delete"){if(draft?.id===team.id)setDraft(null);}else setDraft(null);
       setNotice(action==="delete"?"Team gelöscht.":"Team erfolgreich gespeichert.");
       try{await load();}catch{setNeedsReload(true);setError("Änderung bestätigt, aber die Übersicht konnte nicht aktualisiert werden. Bitte Synchronisation wiederholen.");}
@@ -95,17 +99,16 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,st
   const router=useRouter();
 
   const groups=galaxyTeams(agents,teams);
-  const selected=agents.find(a=>a.id===profile?.agentId);
-  const memberships=selected?groups.filter(t=>t.agents.some(a=>a.id===selected.id)):[];
-  const scoped=memberships.find(t=>t.id===profile?.teamId);
-  const dialog=useRef<HTMLDialogElement>(null);
-  function openProfile(agentId:string,teamId?:string){setProfile({agentId,teamId});}
+  function openProfile(agentId:string,teamId?:string){if(drawer?.agentId===agentId&&!drawer.hire){setDrawer({agentId,teamId});return;}leavePersonnel(()=>{drawerState.current={dirty:false,busy:false};setPersonnelRevision(n=>n+1);setDrawer({agentId,teamId});});}
+  function closeDrawer(){leavePersonnel(()=>{drawerState.current={dirty:false,busy:false};setDrawer(null);});}
+  function drawerChat(agentId:string){const t=drawer?.teamId?groups.find(g=>g.id===drawer.teamId&&g.agents.some(a=>a.id===agentId)):undefined;return agentChatHref(agentId,t?.id);}
   useEffect(()=>{
-    const el=dialog.current;
-    if(selected&&el&&!el.open)el.showModal();
-    else if(!selected&&el?.open)el.close();
-  },[selected]);
-  function leavePersonnel(next:()=>void){if(view!=="teams"&&personnelState.current.busy)return;if(view!=="teams"&&personnelState.current.dirty)setPending({kind:"discard",next});else next();}
+    if(!drawer)return;
+    const el=drawerRef.current;if(el&&!el.open)el.show();
+    const measure=()=>{const r=peopleRef.current?.getBoundingClientRect();setDrawerLeft(window.innerWidth>=900&&r&&r.width>0?Math.round(r.right+16):0);};
+    measure();window.addEventListener("resize",measure);return()=>window.removeEventListener("resize",measure);
+  },[drawer,view]);
+  function leavePersonnel(next:()=>void){const other=view!=="teams"?personnelState.current:{dirty:false,busy:false},own=drawer?drawerState.current:{dirty:false,busy:false};if(other.busy||own.busy)return;if(other.dirty||own.dirty)setPending({kind:"discard",next});else next();}
   function editTeam(teamId:string){
     if(!canManage||blocked||!data||pending||lock.current)return;
     const team=data.teams.find(t=>t.id===teamId);
@@ -114,11 +117,10 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,st
       editor.current?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
       return;
     }
-    leavePersonnel(()=>changeEditor(()=>{setView("teams");open(copy(team));}));
+    leavePersonnel(()=>changeEditor(()=>{setDrawer(null);setView("teams");open(copy(team));}));
   }
-  function selectView(next:"teams"|"people"|"stakeholders"|"experts"|"skills"){if(view===next)return;leavePersonnel(()=>changeEditor(()=>{open(null);setInitialHire(false);setView(next);}));}
-  function hireMember(){if(!canManage||blocked||!data?.createEnabled||pending||lock.current)return;changeEditor(()=>{open(null);setPersonnelAgent(undefined);setInitialHire(true);setPersonnelRevision(n=>n+1);setView("people");});}
-  function showPersonnel(agentId:string){dialog.current?.close();leavePersonnel(()=>changeEditor(()=>{open(null);setInitialHire(false);setPersonnelAgent(agentId);setPersonnelRevision(n=>n+1);setView("people");}));}
+  function selectView(next:"teams"|"stakeholders"|"experts"|"skills"){if(view===next)return;leavePersonnel(()=>changeEditor(()=>{open(null);setDrawer(null);setView(next);}));}
+  function hireMember(){if(!canManage||blocked||!data?.createEnabled||pending||lock.current)return;leavePersonnel(()=>changeEditor(()=>{open(null);drawerState.current={dirty:false,busy:false};setPersonnelRevision(n=>n+1);setDrawer({hire:true});}));}
   function goAdmin(event:React.MouseEvent<HTMLAnchorElement>,url:string){event.preventDefault();leavePersonnel(()=>changeEditor(()=>{open(null);router.push(url);}));}
 
   return <div className="mc stack tw-workspace">
@@ -127,7 +129,6 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,st
     </PageHero>
     <nav className="tw-tabs" aria-label="Teams Workspace">
       <button className="secondary" aria-pressed={view==="teams"} onClick={()=>selectView("teams")}>Teams</button>
-      <button className="secondary" aria-pressed={view==="people"} onClick={()=>selectView("people")}>Personalakten</button>
       {canManage&&stakeholderCatalog&&<button className="secondary" aria-pressed={view==="stakeholders"} onClick={()=>selectView("stakeholders")}>Stakeholder</button>}
       {canManage&&expertCatalog&&<button className="secondary" aria-pressed={view==="experts"} onClick={()=>selectView("experts")}>Experten</button>}
       {canManage&&skillCatalog&&<button className="secondary" aria-pressed={view==="skills"} onClick={()=>selectView("skills")}>Skills</button>}
@@ -140,7 +141,10 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,st
     <div className="ts-sync-row"><span className={"ts-sync"+(needsReload?" warning":"")} role="status"><i aria-hidden="true"/>{syncing?"Wird synchronisiert …":needsReload?"Synchronisation erforderlich":busy?"Änderung wird verarbeitet …":draft?"Auto-Sync während der Bearbeitung pausiert":lastSync!==null?"Synchronisiert · "+new Date(lastSync).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"Noch nicht synchronisiert"}</span>{needsReload&&!syncing&&<button type="button" className="secondary" disabled={busy} onClick={()=>changeEditor(()=>void refresh("recovery"))}>Synchronisation wiederholen</button>}</div>
     </>}
     {denied&&<p role="alert" className="error">Deine Verwaltungsberechtigung ist nicht mehr verfügbar. Bitte lade die Seite neu.</p>}
-    {status!=="ready"?<p className="panel" role="status">{status==="loading"?"Teams werden geladen …":"Teamverzeichnis momentan nicht verfügbar."}</p>:view==="teams"?<section className="stack" aria-label="Teams">
+    {status!=="ready"?<p className="panel" role="status">{status==="loading"?"Teams werden geladen …":"Teamverzeichnis momentan nicht verfügbar."}</p>:view==="teams"?<div className="tw-teams-layout"><aside ref={peopleRef} className="tw-people" aria-label="Personalakten"><div className="tw-people-head"><h2>Personalakten</h2><small>{agents.length} Akten</small></div><input aria-label="Personalakten durchsuchen" placeholder="Suchen …" value={peopleQuery} onChange={e=>setPeopleQuery(e.target.value)}/>
+      <div className="tw-people-list">{agents.filter(a=>[a.name,a.jobTitle].filter(Boolean).join(" ").toLowerCase().includes(peopleQuery.trim().toLowerCase())).map(a=><button type="button" key={a.id} className={"tw-person"+(drawer?.agentId===a.id?" active":"")} aria-current={drawer?.agentId===a.id?"true":undefined} onClick={()=>openProfile(a.id)}><AgentAvatar agent={a} color="#dceafb"/><span><strong>{a.name}</strong>{a.jobTitle&&<small>{a.jobTitle}</small>}</span></button>)}</div>
+      {!agents.length&&<p className="tw-people-empty">Keine KI-Mitarbeiter sichtbar.</p>}
+    </aside><section className="stack" aria-label="Teams">
       <div className="ts-toolbar"><div><h2>Deine Teams</h2><small className="muted">Mission und Mitglieder auf einen Blick</small></div>{canManage&&<div className="tw-team-actions">{data?.createEnabled===true&&<button type="button" className="xf-primary" disabled={blocked||!!pending} onClick={hireMember}>＋ Neues Teammitglied</button>}<button type="button" className="xf-primary" disabled={blocked||!data} onClick={()=>changeEditor(()=>open(fresh(data?.teams.every(t=>t.mission!==undefined)??false)))}>＋ Neues Team</button></div>}</div>
       <div className="tw-grid">
       {groups.map(t=><article className={"mc-card tw-card"+(draft?.id===t.id?" selected":"")} key={t.id}><div className="tw-card-heading"><h2>{t.name}</h2><small>{t.agents.length} KI-Mitarbeiter{t.id===DEFAULT_TEAM_ID?" · Standard":""}</small></div>
@@ -161,19 +165,12 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,st
       </label>)}</div>
       <div className="ts-savebar"><small className="muted">{dirty?"Änderungen noch nicht gespeichert":"Konfiguration bereit"}</small><div className="ts-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>changeEditor(()=>open(null))}>Abbrechen</button><button type="submit" className="xf-primary" disabled={blocked||!draft.name.trim()||!!draft.id&&!dirty}>{busy?"Speichern …":"Team speichern"}</button></div></div>
     </form>}
-    </section>:view==="stakeholders"&&canManage&&stakeholderCatalog?<StakeholderPanel key="stakeholders" initial={stakeholderCatalog} onEditState={reportPersonnelState}/>:view==="experts"&&canManage&&expertCatalog?<StakeholderPanel key="experts" kind="experts" initial={expertCatalog} onEditState={reportPersonnelState}/>:view==="skills"&&canManage&&skillCatalog?<StakeholderPanel key="skills" kind="skills" initial={skillCatalog} onEditState={reportPersonnelState}/>:<PersonnelPreview key={personnelRevision} admin={canManage} initialAgent={personnelAgent} initialCreate={initialHire} onEditState={reportPersonnelState} onSaved={()=>void refresh("auto")}/>}
+    </section></div>:view==="stakeholders"&&canManage&&stakeholderCatalog?<StakeholderPanel key="stakeholders" initial={stakeholderCatalog} onEditState={reportPersonnelState}/>:view==="experts"&&canManage&&expertCatalog?<StakeholderPanel key="experts" kind="experts" initial={expertCatalog} onEditState={reportPersonnelState}/>:view==="skills"&&canManage&&skillCatalog?<StakeholderPanel key="skills" kind="skills" initial={skillCatalog} onEditState={reportPersonnelState}/>:null}
     {canManage&&pending&&<ConfirmDialog title={pending.kind==="discard"?"Änderungen verwerfen?":pending.action==="delete"?"Team löschen?":pending.action==="create"?"Team erstellen?":"Team aktualisieren?"} danger={pending.kind==="discard"||mutation?.action==="delete"} confirmLabel={pending.kind==="discard"?"Verwerfen":mutation?.action==="delete"?"Team löschen":"Änderungen speichern"} onCancel={()=>setPending(null)} onConfirm={()=>{setPending(null);if(pending.kind==="discard")pending.next();else void submit(pending.action,pending.team);}}>
       {pending.kind==="discard"?<p>Deine ungespeicherten Änderungen gehen verloren.</p>:mutation?.action==="delete"?<p>Benutzer verlieren die über das Team <strong>{mutation.team.name}</strong> gewährten Zugriffe. Diese Aktion kann nicht rückgängig gemacht werden.</p>:mutation&&delta?<><p>Du speicherst die Konfiguration von <strong>{mutation.team.name}</strong>.</p><div className="ts-summary"><div><strong>Teammitglieder</strong><span>{mutation.team.agentIds.length} ausgewählt</span></div>{delta.added.length>0&&<div><strong>Hinzugefügt</strong><span>{names(delta.added)}</span></div>}{delta.removed.length>0&&<div><strong>Entfernt</strong><span>{names(delta.removed)}</span></div>}{delta.nameChanged&&<div><strong>Teamname</strong><span>Geändert</span></div>}{mutation.team.mission!==undefined&&<div><strong>Team-Mission</strong><span>{delta.missionChanged?"Geändert":mutation.team.mission.trim()?"Unverändert":"Nicht definiert"}</span></div>}</div><p>Änderungen wirken sich auf alle Benutzer mit dieser Teamfreigabe aus. Die Mission gilt für neue Aufträge.</p></>:null}
     </ConfirmDialog>}
-    <dialog ref={dialog} className="tw-profile" aria-labelledby="tw-profile-title" onClose={()=>setProfile(null)} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
-      {selected&&<div className="tw-profile-inner"><div className="tw-card-heading"><small>AI-XFORCE · PEOPLE</small><button type="button" className="secondary" aria-label="Profil schließen" autoFocus onClick={()=>dialog.current?.close()}>×</button></div>
-        <div className="tw-profile-head"><AgentAvatar agent={selected} color="#dceafb"/><div><h2 id="tw-profile-title">{selected.name}</h2><p>{selected.jobTitle||"KI-Mitarbeiter"}</p></div></div>
-        {selected.summary&&<section><h3>Über mich</h3><p className="tw-mission">{selected.summary}</p></section>}
-        <section><h3>Meine Teams</h3><div className="tw-tags">{memberships.map(t=><span key={t.id}>{t.name}</span>)}</div>{!memberships.length&&<p>Keine Teamzuordnung</p>}</section>
-        {scoped&&<section><h3>Teamkontext · {scoped.name}</h3>{scoped.mission&&<p className="tw-mission">{scoped.mission}</p>}</section>}
-        {(!profile?.teamId||scoped)?<Link className="mc-primary" href={agentChatHref(selected.id,scoped?.id)} onClick={e=>{if(view==="people"&&(personnelState.current.dirty||personnelState.current.busy)){e.preventDefault();const url=agentChatHref(selected.id,scoped?.id);dialog.current?.close();leavePersonnel(()=>router.push(url));}}}>Chat starten</Link>:<p role="status">Dieser Teamkontext ist nicht mehr verfügbar.</p>}
-        <button type="button" className="secondary" onClick={()=>showPersonnel(selected.id)}>Personalakte öffnen ↗</button>
-      </div>}
-    </dialog>
+    {drawer&&<dialog ref={drawerRef} className="tw-drawer" aria-labelledby="tw-drawer-title" style={{"--drawer-left":drawerLeft+"px"} as CSSProperties} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();closeDrawer();}}}>
+      <PersonnelPreview key={personnelRevision} admin={canManage} initialAgent={drawer.agentId} initialCreate={!!drawer.hire} onEditState={reportDrawerState} onSaved={()=>{if(canManage)void refresh("auto");}} embedded={{onClose:closeDrawer,titleId:"tw-drawer-title",chatHref:drawerChat}}/>
+    </dialog>}
   </div>;
 }
