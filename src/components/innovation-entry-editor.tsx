@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import {brainUuid,buildInnovationEntryChange,implementationStates,type BrainRecord,type InnovationEditAction} from "@/lib/brain-dialog";
 import {sendBrainDialogRequest} from "@/lib/brain-dialog-client";
 
-const statusLabels:Record<string,string>={open:"Offen",in_progress:"In Arbeit",partially_implemented:"Teilweise umgesetzt",done:"Umgesetzt"};
+const statusLabels:Record<string,string>={open:"Offen",in_progress:"In Arbeit",on_hold:"Zurückgestellt",partially_implemented:"Teilweise umgesetzt",done:"Umgesetzt",rejected:"Verworfen"};
 const label=(action:InnovationEditAction)=>action==="revise"?"Inhalt bearbeiten":"Status ändern";
 const currentValue=(r:BrainRecord,action:InnovationEditAction)=>action==="revise"?r.text:r.implementation_status??"";
 async function readIdea(id:string){

@@ -92,16 +92,18 @@ test("brain navigation renders exactly one keyed workspace with unique sibling k
  assert.equal(children(fallback).filter(x=>x.type==="nav").length,0);
 });
 
-test("innovation status filter keeps implemented ideas separate, and verifies server filter",()=>{
+test("innovation status filter keeps closed ideas separate, and verifies server filter",()=>{
  const base={kind:"innovation",id:"idea",title:"Test",body:"Idee",created_at:"2026-12-03T00:00:00Z",details:{}};
  const result=(filter,status)=>({version:1,view:"innovation",offset:0,limit:10,total_count:1,status_filter:filter,items:[{...base,status}]});
- for(const status of ["open","in_progress","partially_implemented"]){
+ for(const status of ["open","in_progress","on_hold","partially_implemented"]){
   assert.ok(matchesInnovationStatus(status,"active"));
   assert.ok(parseWorkspacePage(result("active",status),"innovation",0,"active"));
   assert.equal(parseWorkspacePage(result("done",status),"innovation",0,"done"),null);
  }
- assert.equal(matchesInnovationStatus("done","active"),false);
- assert.ok(parseWorkspacePage(result("done","done"),"innovation",0,"done"));
+ for(const status of ["done","rejected"]){
+  assert.equal(matchesInnovationStatus(status,"active"),false);
+  assert.ok(parseWorkspacePage(result("done",status),"innovation",0,"done"));
+ }
  assert.ok(parseWorkspacePage(result("all","done"),"innovation",0,"all"));
  assert.equal(parseWorkspacePage(result("all","done"),"innovation",0,"active"),null);
  assert.equal(parseWorkspacePage(result(undefined,"open"),"innovation",0,"active"),null);

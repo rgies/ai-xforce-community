@@ -5,8 +5,10 @@ export const isWorkspaceView = (value: unknown): value is WorkspaceView =>
 export const innovationStatusFilters=["active","done","all"] as const;
 export type InnovationStatusFilter=typeof innovationStatusFilters[number];
 export const isInnovationStatusFilter=(v:unknown):v is InnovationStatusFilter=>innovationStatusFilters.some(f=>f===v);
+/** Filter "done" bedeutet abgeschlossen: umgesetzt oder verworfen. */
+export const closedInnovationStates=["done","rejected"];
 export function matchesInnovationStatus(status:string,filter:InnovationStatusFilter){
-  return filter==="all"|| (filter==="done"?status==="done":["open","in_progress","partially_implemented"].includes(status));
+  return filter==="all"|| (filter==="done"?closedInnovationStates.includes(status):["open","in_progress","on_hold","partially_implemented"].includes(status));
 }
 export type WorkspaceItem = { kind:string; id:string; title:string; body:string; status:string; created_at:string; details:Record<string,string|string[]> };
 export type WorkspacePage = { version:1; view:WorkspaceView; total_count:number; offset:number; limit:number; status_filter?:InnovationStatusFilter; items:WorkspaceItem[] };
