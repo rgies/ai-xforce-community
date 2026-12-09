@@ -13,6 +13,11 @@ export function CardHead({icon,title,sub,action}:{icon:string;title:string;sub:s
   return <div className="dna-card-head"><span className="dna-card-icon" aria-hidden="true">{icon}</span><div><h3>{title}</h3><small>{sub}</small></div>{action}</div>;
 }
 export function EditLink({onClick}:{onClick:()=>void}){return <button type="button" className="dna-edit-link" onClick={onClick}>Bearbeiten ›</button>;}
+/** Kleiner KI-Button oben rechts einer bearbeitbaren Karte; schreibt den Vorschlag ungespeichert ins Feld. */
+export function AiButton({label,busy,disabled,error,onClick}:{label:string;busy:boolean;disabled:boolean;error?:string;onClick:()=>void}){
+  const title="KI-Vorschlag für "+label;
+  return <span className="ai-suggest">{error&&<small className="ai-suggest-error" role="alert">{error}</small>}<button type="button" className={"ai-suggest-button"+(busy?" busy":"")} title={busy?"KI-Vorschlag wird erstellt …":title} aria-label={title} aria-busy={busy} disabled={disabled||busy} onClick={onClick}>{busy?<span className="ai-suggest-spinner" aria-hidden="true"/>:<span aria-hidden="true">✨</span>}</button></span>;
+}
 
 /** Radar der fünf Arbeitsweise-Stufen (nur Big Five, UI-01). */
 export function TraitRadar({dna}:{dna:AgentDna}){
@@ -46,18 +51,18 @@ export function DnaOverview({p,onEdit,aside}:{p:Personnel;onEdit?:Edit;aside?:Re
 }
 
 /** Reiter „DNA“ (Mockup 03): Regler, Stilkarten, Teampräferenz, Verhaltensregeln. */
-export function DnaTab({p,disabled,onDna,onBehavior,belbin}:{p:Personnel;disabled:boolean;onDna:(dna:AgentDna|null)=>void;onBehavior:(text:string)=>void;belbin:ReactNode}){
+export function DnaTab({p,disabled,onDna,onBehavior,belbin,ai}:{p:Personnel;disabled:boolean;onDna:(dna:AgentDna|null)=>void;onBehavior:(text:string)=>void;belbin:ReactNode;ai?:(topic:"traits"|"communication"|"team"|"behavior")=>ReactNode}){
   const d=p.dna;
   const set=(fn:(d:AgentDna)=>AgentDna)=>{if(d&&!disabled)onDna(fn(d));};
   return <div className="stack dna-tab">
     <div><h2>Wie {p.profile.name} arbeitet</h2><p className="muted">Verhalten und Kommunikation in konkreten Einstellungen. Stil prägt Ton und Arbeitsweise, nicht den Inhalt.</p></div>
-    <article className="panel dna-card" id="dna-traits"><CardHead icon="✧" title="Verhaltens-DNA" sub="Individuelles Verhaltensprofil · OCEAN" action={!disabled&&!d&&<button type="button" className="secondary" onClick={()=>onDna(defaultDna())}>DNA festlegen</button>}/>
+    <article className="panel dna-card" id="dna-traits"><CardHead icon="✧" title="Verhaltens-DNA" sub="Individuelles Verhaltensprofil" action={<span className="dna-card-actions">{!disabled&&!d&&<button type="button" className="secondary" onClick={()=>onDna(defaultDna())}>DNA festlegen</button>}{ai?.("traits")}</span>}/>
       {!d&&<p className="muted">Noch keine DNA festgelegt. Im Prompt steht dann nur der Grundsatz, dass Fehler, Risiken und Widerspruch immer klar benannt werden.</p>}
       {d&&dnaTraits.map(t=><div key={t} className="dna-slider"><div className="dna-slider-head"><label htmlFor={"dna-"+t}>{dnaTraitLabels[t]}</label><span>{dnaLevelLabels[d.traits[t]-1]}</span></div>
         <div className="dna-steps" style={{"--dna-value":(d.traits[t]-1)/4} as CSSProperties}><input id={"dna-"+t} type="range" min={1} max={5} step={1} disabled={disabled} value={d.traits[t]} aria-valuetext={dnaLevelLabels[d.traits[t]-1]} onChange={e=>set(x=>({...x,traits:{...x.traits,[t]:Number(e.target.value)}}))}/>{[1,2,3,4,5].map(v=><i key={v} className={v<=d.traits[t]?"on":""}/>)}</div>
         <div className="dna-poles"><small>{dnaTraitPoles[t][0]}</small><small>{dnaTraitPoles[t][1]}</small></div><p className="dna-anchor">{dnaAnchors[t][d.traits[t]-1]}</p></div>)}
     </article>
-    {d&&<article className="panel dna-card" id="dna-style"><CardHead icon="▣" title="Kommunikationsstil" sub="Primär und sekundär direkt auf der gleichen Karte auswählen"/>
+    {d&&<article className="panel dna-card" id="dna-style"><CardHead icon="▣" title="Kommunikationsstil" sub="Primär und sekundär direkt auf der gleichen Karte auswählen" action={ai?.("communication")}/>
       <div className="dna-style-grid">{dnaStyles.map(s=>{const role=s===d.communication.primary?"primary":s===d.communication.secondary?"secondary":"none";return <div key={s} className={"dna-style-card"+(role!=="none"?" selected":"")} style={styleVars(s)}>
         <div className="dna-style-title"><span className="dna-style-letter">{s}</span><div><strong>{dnaStyleLabels[s]}</strong><small>{dnaStyleMeta[s].tagline}</small></div></div>
         <div className="dna-style-choice" role="group" aria-label={dnaStyleLabels[s]}>
@@ -65,13 +70,13 @@ export function DnaTab({p,disabled,onDna,onBehavior,belbin}:{p:Personnel;disable
           <button type="button" aria-pressed={role==="secondary"} className={role==="secondary"?"on":""} disabled={disabled||(role==="primary"&&!d.communication.secondary)} title={role==="secondary"?"Erneut klicken entfernt den Sekundärstil.":role==="primary"&&d.communication.secondary?"Tauscht Primär- und Sekundärstil.":undefined} onClick={()=>set(x=>chooseStyle(x,s,"secondary"))}>Sekundär</button>
         </div><small className="muted">{dnaStyleText[s]}</small></div>;})}</div>
     </article>}
-    {d&&<article className="panel dna-card" id="dna-team"><CardHead icon="♧" title={"Beitrag im Team"} sub="Situative Rollenpräferenzen · ausschließlich bei Teamarbeit"/>
+    {d&&<article className="panel dna-card" id="dna-team"><CardHead icon="♧" title={"Beitrag im Team"} sub="Situative Rollenpräferenzen · ausschließlich bei Teamarbeit" action={ai?.("team")}/>
       <div className="personnel-fields">
         <label>Primär<select disabled={disabled} value={d.team.primary??""} onChange={e=>set(x=>chooseTeam(x,(e.target.value||null) as DnaTeamRole|null,x.team.secondary))}><option value="">Keine</option>{dnaTeamRoles.map(r=><option key={r} value={r}>{r}</option>)}</select>{d.team.primary&&<small className="muted">{dnaRoleShort[d.team.primary]}</small>}</label>
         <label>Sekundär<select disabled={disabled||!d.team.primary} value={d.team.secondary??""} onChange={e=>set(x=>chooseTeam(x,x.team.primary,(e.target.value||null) as DnaTeamRole|null))}><option value="">Keine</option>{dnaTeamRoles.filter(r=>r!==d.team.primary).map(r=><option key={r} value={r}>{r}</option>)}</select>{d.team.secondary&&<small className="muted">{dnaRoleShort[d.team.secondary]}</small>}</label>
       </div>
     </article>}
-    <article className="panel dna-card" id="dna-behavior"><CardHead icon="✎" title="Individuelle Verhaltensregeln" sub="Ergänzende, aufgabenspezifische Vorgaben"/>
+    <article className="panel dna-card" id="dna-behavior"><CardHead icon="✎" title="Individuelle Verhaltensregeln" sub="Ergänzende, aufgabenspezifische Vorgaben" action={ai?.("behavior")}/>
       <label>Verhalten<textarea rows={6} value={p.behavior} readOnly={disabled} onChange={e=>onBehavior(e.target.value)}/></label>
     </article>
     <details className="panel dna-card"><summary>So steht es im Prompt</summary><pre className="personnel-dna-preview" aria-label="Vorschau working_style">{"<working_style>\n"+renderDnaPreview(d)+"\n- Verhaltensregeln & Tonalität:\n"+p.behavior+"\n</working_style>"}</pre></details>

@@ -22,7 +22,7 @@ Fragen zum System selbst, etwa welche Workflows, Tools oder KI-Mitarbeiter es gi
 
 ## 4. KI-Mitarbeiter und Teams
 
-- *Teams → ＋ Neues Teammitglied* stellt einen KI-Mitarbeiter ein: Du beschreibst in ein paar Sätzen die Rolle, die KI entwirft Namen, Jobtitel, Mission, Rolle, Verhaltensregeln, Agenten-DNA, Symbol, Farbe, Fähigkeiten und Team. Du prüfst und änderst alles (oder lässt den Entwurf mit einem Anpassungswunsch überarbeiten) und stellst erst dann ein. *Ohne KI manuell anlegen* bleibt möglich. Danach pflegst du alles in der Personalakte.
+- *Teams → ＋ Neues Teammitglied* stellt einen KI-Mitarbeiter ein: Du beschreibst in ein paar Sätzen die Rolle, die KI entwirft Namen, Jobtitel, Mission, Rolle, Verhaltensregeln, Agenten-DNA, Symbol, Farbe, Fähigkeiten und Team. Du prüfst und änderst alles (oder lässt den Entwurf mit einem Anpassungswunsch überarbeiten) und stellst erst dann ein. *Ohne KI manuell anlegen* bleibt möglich. Danach pflegst du alles in der Personalakte; der kleine ✨-Button oben rechts an Rolle, Verhaltens-DNA, Kommunikationsstil, Beitrag im Team und Verhaltensregeln setzt einen KI-Vorschlag ins Feld, den du prüfst und speicherst oder verwirfst.
 - *Teams → ＋ Neues Team* legt ein Team mit Mission und Mitgliedern an. Im Chat kannst du anschließend das Team als Kontext wählen.
 - Unter *Teams* stehen außerdem **Experten**, **Skills** (Arbeitsmethoden) und **Stakeholder** (simulierte Ansprechpartner). Alle drei lassen sich anlegen und direkt testen.
 - *Entlassen* in der Personalakte archiviert einen KI-Mitarbeiter. Seine Chats und Arbeitsergebnisse bleiben erhalten.

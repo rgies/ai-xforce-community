@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {build} from "esbuild";
 const out=await build({entryPoints:["src/lib/personnel-hire.ts"],bundle:true,write:false,platform:"node",format:"esm",alias:{"@":"./src"}});
-const {normalizeHireDraft,normalizeHireRequest,parseHireDraftResponse,hireCreateBody}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+const {normalizeHireDraft,normalizeHireRequest,parseHireDraftResponse,hireCreateBody,normalizeSuggestRequest,parseSuggestion,applySuggestion,suggestLabels}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
 const mgmt=await build({entryPoints:["src/lib/personnel-management.ts"],bundle:true,write:false,platform:"node",format:"esm",alias:{"@":"./src"}});
 const {normalizeRuntimeAgentCreate,confirmedRuntimeAgent}=await import("data:text/javascript;base64,"+Buffer.from(mgmt.outputFiles[0].text).toString("base64"));
 
@@ -47,4 +47,25 @@ test("Entlassen: Teams und Fähigkeiten sperren nicht, E-Mail und offene Aufgabe
  assert.doesNotMatch(prep,/teamIds\)\.length!==0/);assert.match(prep,/r\.email!==''/);assert.match(prep,/Offene oder geplante Aufgaben/);
  const api=wf("personnel-api").nodes.find(n=>n.name==="Format Personnel").parameters.jsCode;
  assert.doesNotMatch(api,/p\.teamIds\.length===0/);assert.match(api,/dismissibleMemberIds=items\.filter/);
+});
+
+test("KI-Helfer: Vorschlag je Abschnitt strikt geprüft und nur in den Entwurf geschrieben",()=>{
+ const current={name:"Sara",jobTitle:"Seminar",summary:"",mission:"M",responsibility:"R",behavior:"B",dna:null,teamIds:["3f5f8700-cd61-45e1-a08a-6942bc2e9f6b"]};
+ assert.equal(normalizeSuggestRequest({version:1,field:"team",current}).field,"team");
+ for(const bad of [{version:1,field:"mission",current},{version:1,field:"team",current:{...current,extra:1}},{version:1,field:"team",current:{...current,teamIds:["x y"]}}])assert.throws(()=>normalizeSuggestRequest(bad));
+ assert.deepEqual(parseSuggestion({version:1,field:"team",value:{primary:"Macher",secondary:null}},"team"),{primary:"Macher",secondary:null});
+ assert.throws(()=>parseSuggestion({version:1,field:"team",value:{primary:"X",secondary:null}},"team"));
+ assert.throws(()=>parseSuggestion({version:1,field:"traits",value:{openness:6}},"traits"));
+ assert.throws(()=>parseSuggestion({version:1,field:"behavior",value:""},"behavior"));
+ const p={responsibility:"R",behavior:"B",dna:null};
+ const t=applySuggestion(p,"traits",{openness:2,conscientiousness:5,extraversion:4,agreeableness:2,composure:5});
+ assert.equal(t.dna.traits.openness,2);assert.equal(t.dna.communication.primary,"G");assert.equal(p.dna,null);
+ assert.equal(applySuggestion(t,"communication",{primary:"I",secondary:"G"}).dna.traits.openness,2);
+ assert.equal(applySuggestion(p,"behavior","Neu").behavior,"Neu");
+ assert.equal(suggestLabels.traits,"Verhaltens-DNA");
+ const ui=readFileSync("src/components/personnel-dna.tsx","utf8"),pv=readFileSync("src/components/personnel-preview.tsx","utf8"),api=readFileSync("src/app/api/workforce/personnel/route.ts","utf8");
+ assert.match(ui,/"KI-Vorschlag für "\+label/);assert.doesNotMatch(ui,/OCEAN/);
+ for(const t of ["traits","communication","team","behavior"])assert.match(ui,new RegExp('ai\\?\\.\\("'+t+'"\\)'));
+ assert.match(pv,/action=\{ai\("responsibility"\)\}/);assert.match(pv,/const ai=\(topic:SuggestTopic\)=>writeEnabled&&/);
+ assert.match(api,/action==="suggestPersonnelField"/);assert.match(api,/if\(!state\.writeEnabled\)return json/);
 });

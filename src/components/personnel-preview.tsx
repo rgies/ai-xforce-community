@@ -11,7 +11,8 @@ import "./personnel-preview.css";
 import {workflowEditorUrl} from "@/lib/n8n-links";
 import {avatarDataUrl} from "@/lib/avatar-image";
 import {MemoryPanel,MemoryTile} from "@/components/memory-panel";
-import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink} from "@/components/personnel-dna";
+import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink,AiButton} from "@/components/personnel-dna";
+import {suggestLabels,parseSuggestion,applySuggestion,type SuggestTopic} from "@/lib/personnel-hire";
 import {displayColor} from "@/lib/agent-identity";
 import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personnel-changes";
 
@@ -52,6 +53,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const capabilityLabel=(name:string,group:string)=>capabilityDisplayLabel(name,group,caps?.stakeholderLabels);
   const [capDraft,setCapDraft]=useState<CapabilityPolicy|null>(null),[capCategory,setCapCategory]=useState<CapabilityGroup>("Tools"),[capQuery,setCapQuery]=useState(""),[capFilter,setCapFilter]=useState<"all"|"on"|"off">("all"),[compare,setCompare]=useState<string|null>(null);
   const [createEnabled,setCreateEnabled]=useState(false),[hiring,setHiring]=useState(false);
+  const [aiBusy,setAiBusy]=useState<SuggestTopic|null>(null),[aiError,setAiError]=useState<{topic:SuggestTopic;message:string}|null>(null);
   const [dismissEnabled,setDismissEnabled]=useState(false),[dismissibleIds,setDismissibleIds]=useState<number[]>([]),[dismissTarget,setDismissTarget]=useState<Personnel|null>(null);
   const [dismissHelpMember,setDismissHelpMember]=useState<number|null>(null);
   const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarInput=useRef<HTMLInputElement>(null),avatarLock=useRef(false);
@@ -101,7 +103,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const dirty=profileDirty||capDirty;
   const locked=!writeEnabled||saving||uncertain||capDirty;
   const canEdit=(k:ProfileField)=>editableFields.some(f=>f===k)&&!locked;
-  useEffect(()=>{onEditState?.(dirty||hiring,saving||detailBusy||confirmSave||hiring||!!dismissTarget||confirmationOpen);return()=>onEditState?.(false,false);},[dirty,saving,detailBusy,confirmSave,hiring,dismissTarget,confirmationOpen,onEditState]);
+  useEffect(()=>{onEditState?.(dirty||hiring,saving||detailBusy||confirmSave||hiring||!!dismissTarget||confirmationOpen||!!aiBusy);return()=>onEditState?.(false,false);},[dirty,saving,detailBusy,confirmSave,hiring,dismissTarget,confirmationOpen,onEditState]);
   useEffect(()=>{if(!dirty&&!hiring)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty,hiring]);
   const capEditable=!!(writeEnabled&&caps?.policyEditable&&capDraft&&caps.personnelVersion===base?.version&&!profileDirty&&!saving&&!uncertain&&!detailBusy);
   const capValid=!!(caps?.policyEditable&&capDraft&&capabilityPolicyWithinCatalog(capDraft,caps.catalog));
@@ -133,6 +135,22 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   function reloadPersonnel(){const reload=()=>{setConfirmSave(false);setCaps(null);setCapDraft(null);setReload(v=>v+1);};if(dirty){confirmAction({title:"Ungespeicherte Änderungen verwerfen?",description:"Die Personalakte wird neu geladen. Deine ungespeicherten Änderungen gehen verloren.",confirmLabel:"Verwerfen & neu laden",danger:true,onConfirm:reload});return;}reload();}
   function goEdit(t:"Profil"|"DNA",anchor:string){selectTab(t);window.setTimeout(()=>{const el=document.getElementById(anchor);if(!el)return;el.scrollIntoView({behavior:"smooth",block:"start"});el.querySelector<HTMLElement>("input:not([type=hidden]),textarea,select,button")?.focus({preventScroll:true});},60);}
   function selectMember(memberId:number,confirmed=false){if(memberId===id||saving||dismissTarget)return;if(dirty&&!confirmed){confirmAction({title:"Ungespeicherte Änderungen verwerfen?",description:"Beim Wechsel der Personalakte gehen deine ungespeicherten Änderungen verloren.",confirmLabel:"Verwerfen & wechseln",danger:true,onConfirm:()=>selectMember(memberId,true)});return;}setData(original);setCapDraft(null);setCaps(null);setCapCategory("Tools");setConfirmSave(false);setId(memberId);setDismissHelpMember(null);setTab("Übersicht");setShowImage(false);setPreview("");setNotice("");}
+  async function suggest(topic:SuggestTopic){
+    if(!p||!writeEnabled||saving||uncertain||capDirty||aiBusy)return;
+    const memberId=p.memberId;
+    const current={name:p.profile.name,jobTitle:p.profile.jobTitle,summary:p.profile.summary,mission:p.profile.mission,responsibility:p.responsibility,behavior:p.behavior,dna:p.dna,teamIds:p.teamIds??[]};
+    setAiBusy(topic);setAiError(null);
+    try{
+      const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"suggestPersonnelField",request:{version:1,field:topic,current}})});
+      const v=await res.json().catch(()=>({}));
+      if(!res.ok)throw Error(typeof v.error==="string"?v.error:"KI-Vorschlag fehlgeschlagen.");
+      const value=parseSuggestion(v,topic);
+      setData(rows=>rows.map(r=>r.memberId===memberId?applySuggestion(r,topic,value):r));setNotice("");setPreview("");
+    }catch(e){setAiError({topic,message:e instanceof Error?e.message:"KI-Vorschlag fehlgeschlagen."});}
+    finally{setAiBusy(null);}
+  }
+  useEffect(()=>setAiError(null),[id]);
+  const ai=(topic:SuggestTopic)=>writeEnabled&&<AiButton label={suggestLabels[topic]} busy={aiBusy===topic} disabled={!!aiBusy||saving||uncertain||capDirty} error={aiError?.topic===topic?aiError.message:undefined} onClick={()=>void suggest(topic)}/>;
   function beginDismiss(){
     if(!admin||!dismissEnabled||!base||!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||hiring)return;
     setError("");setDismissTarget(base);
@@ -215,7 +233,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             {!mailValid&&<p className="error">Bitte gültige E-Mail-Adresse oder leeres Feld und eine gültige Signatur angeben.</p>}
             {admin&&<div className="profile-divider stack"><label><span className="profile-label-row">Telefonnummer<small className="profile-optional">Optional</small></span><input type="tel" inputMode="tel" maxLength={16} placeholder="+49…" readOnly={!canEdit("phone")} value={p.profile.phone} onChange={e=>field("phone",e.target.value.replace(/[\s()/-]/g,""))}/></label><small className="muted">Internationales Format (+49…). Allgemeine Kontaktinformation, unabhängig von Telefonie, WhatsApp oder SMS.</small></div>}
           </article>
-          <article className="panel dna-card" id="profile-role"><CardHead icon="↗" title="Rolle und Verantwortung" sub="Auftrag, Zuständigkeiten und Ergebnisstandard"/>{textField("responsibility","Verantwortung")}</article>
+          <article className="panel dna-card" id="profile-role"><CardHead icon="↗" title="Rolle und Verantwortung" sub="Auftrag, Zuständigkeiten und Ergebnisstandard" action={ai("responsibility")}/>{textField("responsibility","Verantwortung")}</article>
           <div className="profile-grid">
             <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
               {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}
@@ -232,7 +250,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             </article>
           </div>
         </div>}
-        {tab==="DNA"&&<DnaTab p={p} disabled={!writeEnabled||saving||uncertain||capDirty} onDna={dna=>update(r=>({...r,dna}))} onBehavior={text=>update(r=>({...r,behavior:text}))} belbin={<div className="stack"><p className="muted">Planungsreferenz für Teamaufträge · unabhängige Ausprägungen von 0 bis 5, keine feste Gesamtsumme.</p><Radar p={p}/><div className="personnel-role-groups">{groups.map(g=><div key={g.name}><h3>{g.name}</h3>{g.roles.map(r=><div key={r} className="personnel-range"><div className="personnel-range-heading"><label htmlFor={"personnel-role-"+r}>{r}</label><span className="personnel-role-help"><button type="button" className="personnel-role-help-button" aria-label={"Erklärung: "+r} aria-describedby={"personnel-help-"+r} onClick={e=>e.currentTarget.focus()} onKeyDown={e=>{if(e.key==="Escape")e.currentTarget.blur();}}>?</button><span className="personnel-role-tooltip" role="tooltip" id={"personnel-help-"+r}>{roleDescriptions[r]}</span></span><strong>{p.belbin[r]}</strong></div><input id={"personnel-role-"+r} aria-describedby={"personnel-help-"+r} type="range" min={0} max={5} step={1} disabled={!writeEnabled||saving||uncertain} value={p.belbin[r]} onChange={e=>update(a=>({...a,belbin:{...a.belbin,[r]:Number(e.target.value)}}))}/></div>)}</div>)}</div></div>}/>}
+        {tab==="DNA"&&<DnaTab p={p} disabled={!writeEnabled||saving||uncertain||capDirty} onDna={dna=>update(r=>({...r,dna}))} onBehavior={text=>update(r=>({...r,behavior:text}))} ai={ai} belbin={<div className="stack"><p className="muted">Planungsreferenz für Teamaufträge · unabhängige Ausprägungen von 0 bis 5, keine feste Gesamtsumme.</p><Radar p={p}/><div className="personnel-role-groups">{groups.map(g=><div key={g.name}><h3>{g.name}</h3>{g.roles.map(r=><div key={r} className="personnel-range"><div className="personnel-range-heading"><label htmlFor={"personnel-role-"+r}>{r}</label><span className="personnel-role-help"><button type="button" className="personnel-role-help-button" aria-label={"Erklärung: "+r} aria-describedby={"personnel-help-"+r} onClick={e=>e.currentTarget.focus()} onKeyDown={e=>{if(e.key==="Escape")e.currentTarget.blur();}}>?</button><span className="personnel-role-tooltip" role="tooltip" id={"personnel-help-"+r}>{roleDescriptions[r]}</span></span><strong>{p.belbin[r]}</strong></div><input id={"personnel-role-"+r} aria-describedby={"personnel-help-"+r} type="range" min={0} max={5} step={1} disabled={!writeEnabled||saving||uncertain} value={p.belbin[r]} onChange={e=>update(a=>({...a,belbin:{...a.belbin,[r]:Number(e.target.value)}}))}/></div>)}</div>)}</div></div>}/>}
         {tab==="Fähigkeiten"&&<div className="stack">
           <div className="personnel-section-heading"><div><h2>Was {p.profile.name} nutzen darf</h2><p className="muted">{admin?"Werkzeuge, Skills und Zugriff auf Spezialisten. Änderungen gelten ab dem nächsten Auftrag.":"Fachliche Fähigkeiten dieses KI-Mitarbeiters · nur lesen."}</p></div></div>
           {detailBusy&&<p role="status">Aktive Konfiguration und Katalog werden gelesen …</p>}{detailError&&<p className="error">{detailError}</p>}{!p.workflowId&&<p>Kein ausführbarer Agent.</p>}
