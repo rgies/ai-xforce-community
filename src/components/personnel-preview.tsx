@@ -53,7 +53,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const capabilityLabel=(name:string,group:string)=>capabilityDisplayLabel(name,group,caps?.stakeholderLabels);
   const [capDraft,setCapDraft]=useState<CapabilityPolicy|null>(null),[capCategory,setCapCategory]=useState<CapabilityGroup>("Tools"),[capQuery,setCapQuery]=useState(""),[capFilter,setCapFilter]=useState<"all"|"on"|"off">("all"),[compare,setCompare]=useState<string|null>(null);
   const [createEnabled,setCreateEnabled]=useState(false),[hiring,setHiring]=useState(false);
-  const [aiBusy,setAiBusy]=useState<SuggestTopic|null>(null),[aiError,setAiError]=useState<{topic:SuggestTopic;message:string}|null>(null);
+  const [aiBusy,setAiBusy]=useState<SuggestTopic|null>(null),[aiError,setAiError]=useState<{topic:SuggestTopic;message:string}|null>(null),[aiDone,setAiDone]=useState<SuggestTopic[]>([]);
   const [dismissEnabled,setDismissEnabled]=useState(false),[dismissibleIds,setDismissibleIds]=useState<number[]>([]),[dismissTarget,setDismissTarget]=useState<Personnel|null>(null);
   const [dismissHelpMember,setDismissHelpMember]=useState<number|null>(null);
   const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarInput=useRef<HTMLInputElement>(null),avatarLock=useRef(false);
@@ -139,18 +139,19 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     if(!p||!writeEnabled||saving||uncertain||capDirty||aiBusy)return;
     const memberId=p.memberId;
     const current={name:p.profile.name,jobTitle:p.profile.jobTitle,summary:p.profile.summary,mission:p.profile.mission,responsibility:p.responsibility,behavior:p.behavior,dna:p.dna,teamIds:p.teamIds??[]};
-    setAiBusy(topic);setAiError(null);
+    setAiBusy(topic);setAiError(null);setAiDone(d=>d.filter(x=>x!==topic));
     try{
       const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"suggestPersonnelField",request:{version:1,field:topic,current}})});
       const v=await res.json().catch(()=>({}));
       if(!res.ok)throw Error(typeof v.error==="string"?v.error:"KI-Vorschlag fehlgeschlagen.");
       const value=parseSuggestion(v,topic);
-      setData(rows=>rows.map(r=>r.memberId===memberId?applySuggestion(r,topic,value):r));setNotice("");setPreview("");
+      setData(rows=>rows.map(r=>r.memberId===memberId?applySuggestion(r,topic,value):r));setNotice("");setPreview("");setAiDone(d=>d.includes(topic)?d:[...d,topic]);
     }catch(e){setAiError({topic,message:e instanceof Error?e.message:"KI-Vorschlag fehlgeschlagen."});}
     finally{setAiBusy(null);}
   }
-  useEffect(()=>setAiError(null),[id]);
-  const ai=(topic:SuggestTopic)=>writeEnabled&&<AiButton label={suggestLabels[topic]} busy={aiBusy===topic} disabled={!!aiBusy||saving||uncertain||capDirty} error={aiError?.topic===topic?aiError.message:undefined} onClick={()=>void suggest(topic)}/>;
+  useEffect(()=>{setAiError(null);setAiDone([]);},[id]);
+  useEffect(()=>{if(!profileDirty)setAiDone([]);},[profileDirty]);
+  const ai=(topic:SuggestTopic)=>writeEnabled&&<AiButton label={suggestLabels[topic]} busy={aiBusy===topic} done={aiDone.includes(topic)} disabled={!!aiBusy||saving||uncertain||capDirty} error={aiError?.topic===topic?aiError.message:undefined} onClick={()=>void suggest(topic)}/>;
   function beginDismiss(){
     if(!admin||!dismissEnabled||!base||!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||hiring)return;
     setError("");setDismissTarget(base);

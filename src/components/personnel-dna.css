@@ -154,14 +154,7 @@
 .dna-card label small.muted{font-weight:400}
 .dna-symbol .link-button{font-size:var(--text-sm);padding:.3rem .4rem}
 .capability-fix{display:flex;align-items:center;gap:var(--space-2);flex:none}
-/* KI-Helfer: kleiner Button oben rechts einer bearbeitbaren Karte */
+/* KI-Helfer: AI-XForce Generate Button oben rechts einer bearbeitbaren Karte */
 .dna-card-actions{display:inline-flex;align-items:center;gap:var(--space-1)}
 .ai-suggest{display:inline-flex;align-items:center;gap:var(--space-1);flex-wrap:wrap;justify-content:flex-end}
-.ai-suggest-button{width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:var(--radius-pill);border:1px solid color-mix(in srgb,var(--color-accent) 35%,var(--color-surface));background:color-mix(in srgb,var(--color-accent) 10%,var(--color-surface));color:var(--color-accent);font-size:var(--text-sm);line-height:1}
-.ai-suggest-button:hover:not(:disabled){background:color-mix(in srgb,var(--color-accent) 20%,var(--color-surface))}
-.ai-suggest-button:disabled{opacity:.5;cursor:not-allowed}
-.ai-suggest-button.busy{opacity:1}
-.ai-suggest-spinner{width:14px;height:14px;border-radius:var(--radius-pill);border:2px solid color-mix(in srgb,var(--color-accent) 30%,transparent);border-top-color:var(--color-accent);animation:ai-suggest-spin .8s linear infinite}
 .ai-suggest-error{color:var(--color-danger);font-size:var(--text-xs);max-width:240px;text-align:right}
-@keyframes ai-suggest-spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.ai-suggest-spinner{animation:none}}
