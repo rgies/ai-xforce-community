@@ -39,8 +39,8 @@ Unter Aufgaben verteilst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder ein
 Unter Teams verwaltest du Teams, KI-Mitarbeiter (Personalakten), Experten, Skills und Stakeholder.
 - *＋ Neues Team* (nur mit Verwaltungsrecht) legt ein Team mit Name, Mission und Mitgliedern an; *Team konfigurieren* ändert es. Änderungen werden erst mit *Team speichern* übernommen.
 - *＋ Neues Teammitglied* in der Leiste über den Teams stellt einen KI-Mitarbeiter ein (nur mit Verwaltungsrecht). Unter *Personalakten* stehen alle KI-Mitarbeiter.
-- In der Personalakte: *Profil* (Name, Jobtitel, Kurzbeschreibung, Mission, Kontaktdaten, Bild), *Persönlichkeit* (Agenten-DNA, Ton und Form, Belbin-Teamrolle), *Rolle und Verantwortung*, *KI-Modell*, *Fähigkeiten* (freigegebene Tools, Skills, Experten, Stakeholder) und *Erinnerung*. Änderungen mit *Jetzt veröffentlichen* übernehmen.
-- *Erinnerung* zeigt, was der KI-Mitarbeiter über dich weiß. Du kannst es befragen, ergänzen, ändern, anheften und löschen.
+- Oben wählst du die Personalakte über das Auswahlfeld in der Pfadzeile. In der Personalakte: *Übersicht*, *Profil* (Persönliche Angaben, Mission, Visuelle Identität mit Farbe, Bild und Emoji, Kontaktdaten, Rolle und Verantwortung, KI-Modell, Teamzugehörigkeit), *DNA* (Verhaltens-DNA, Kommunikationsstil, Teamrolle, Verhaltensregeln), *Fähigkeiten* (freigegebene Tools, Skills, Experten, Stakeholder), *Erinnerungen* und *Versionen*. *Speichern* zeigt vor dem *Veröffentlichen* die Liste der Änderungen.
+- *Erinnerungen* zeigt, was der KI-Mitarbeiter für dich gespeichert hat. Du kannst suchen, mit *+ Neu* ergänzen, ändern, anheften und löschen.
 - *Entlassen* archiviert einen KI-Mitarbeiter; Chats und Ergebnisse bleiben erhalten.
 - *Experten*, *Skills* und *Stakeholder* lassen sich anlegen, bearbeiten, testen und veröffentlichen. Damit ein KI-Mitarbeiter sie nutzt, müssen sie in seiner Personalakte unter Fähigkeiten freigegeben sein.
 
