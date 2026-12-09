@@ -1,7 +1,6 @@
 {
   "name": "👥 Team Member List",
   "description": "Liefert Name, Workflow-ID und E-Mail aller KI-Mitarbeiter aus der Personaltabelle als kompakte Liste für andere Workflows.",
-  "active": false,
   "nodes": [
     {
       "parameters": {
@@ -56,6 +55,21 @@
       "name": "Format Team Member List",
       "notesInFlow": true,
       "notes": "Returns only name, workflowId and email. Human team members may have workflowId = null."
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        -240
+      ],
+      "parameters": {
+        "content": "## 👥 Team Member List\n**Funktion:** Liest alle Einträge mit Namen aus der Personaltabelle und liefert eine kompakte Liste für andere Workflows.\n\n**Übergabeparameter:** Keine Eingaben (Sub-Workflow). Rückgabe: `teamMemberCount` und `teamMembers` mit `name`, `workflowId` (oder `null`) und `email`.\n\n**Konfiguration:** Keine; Personaltabelle im Node Get Team Members.\n\n**Besonderheiten:** Nur lesend. Liefert bewusst keine Profile, Prompts oder Fähigkeiten.",
+        "color": 7,
+        "width": 640,
+        "height": 240
+      }
     }
   ],
   "connections": {
@@ -87,5 +101,6 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "nodeGroups": []
+  "nodeGroups": [],
+  "active": false
 }
