@@ -8,6 +8,7 @@ import Link from "next/link";
 import { SignOutButton } from "@/components/signout-button";
 import { SettingsMenu } from "@/components/settings-menu";
 import { ActivityProvider } from "@/components/activity-provider";
+import { ManualHelper } from "@/components/manual-helper";
 import { CurrentUserAvatarProvider, UserAvatar } from "@/components/user-avatar";
 
 export const dynamic = "force-dynamic";
@@ -35,5 +36,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <div className="account"><SettingsMenu isAdmin={isAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil"><UserAvatar size={32}/><span>{session.user.name}</span></Link><SignOutButton /></div>
     </header>
     <main className="content"><ActivityProvider admin={isAdmin}>{children}</ActivityProvider></main>
+    <ManualHelper />
   </div></CurrentUserAvatarProvider>;
 }

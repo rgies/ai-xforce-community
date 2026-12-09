@@ -56,6 +56,7 @@
     "teams-write-api",
     "webpage-read",
     "workforce-capabilities-get",
+    "xforce-manual-api",
     "xforce-manual-ask",
     "xforce-manual-index-get"
   ],
