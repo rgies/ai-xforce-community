@@ -57,3 +57,30 @@ export function renderDnaPreview(d:AgentDna|null):string{
   lines.push("- Stil und Verhalten bestimmen Ton und Arbeitsweise, nicht den Inhalt: Fehler, Risiken und Widerspruch benennst du immer klar.");
   return lines.join("\n");
 }
+
+/** Textlabel der Stufen 1–5 (UI-05). */
+export const dnaLevelLabels = ["Sehr niedrig","Niedrig","Ausgewogen","Hoch","Sehr hoch"] as const;
+/** Kurze Achsennamen für das Radar der Übersicht. */
+export const dnaTraitAxis: Record<DnaTrait,string> = {openness:"Offenheit",conscientiousness:"Sorgfalt",extraversion:"Extraversion",agreeableness:"Kooperation",composure:"Gelassenheit"};
+/** Darstellung der Kommunikationsstile; Beispielsätze sind illustrativ, nicht Teil des Prompts. */
+export const dnaStyleMeta: Record<DnaStyle,{tagline:string;traits:string;example:string;color:string;soft:string}> = {
+  D:{tagline:"Entscheidungsorientiert",traits:"Klar · knapp · ergebnisorientiert",example:"Kurz vorweg: Ich empfehle Variante B. Sie spart zwei Wochen; die Risiken stehen unten.",color:"var(--color-disg-d)",soft:"var(--color-disg-d-bg)"},
+  I:{tagline:"Motivierend",traits:"Anschaulich · begeisternd · mit Beispielen",example:"Stell dir vor, die Kunden sehen das Ergebnis schon nächste Woche. Hier sind drei Ideen, wie wir das schaffen.",color:"var(--color-disg-i)",soft:"var(--color-disg-i-bg)"},
+  S:{tagline:"Kooperativ",traits:"Zugewandt · geduldig · lösungsorientiert",example:"Ich kümmere mich darum. Konzentrier du dich auf deinen Termin, ich behalte die offenen Punkte im Blick.",color:"var(--color-disg-s)",soft:"var(--color-disg-s-bg)"},
+  G:{tagline:"Faktenorientiert",traits:"Strukturiert · präzise · begründet",example:"Ich habe die offenen Aufgaben nach Dringlichkeit und Abhängigkeiten geordnet. Drei Punkte sollten heute erledigt werden.",color:"var(--color-disg-g)",soft:"var(--color-disg-g-bg)"},
+};
+/** Einzeiler je Teamrolle für Auswahl und Übersicht. */
+export const dnaRoleShort: Record<DnaTeamRole,string> = {
+  Beobachter:"Prüft nüchtern Optionen und Risiken.",Spezialist:"Bringt tiefes Fachwissen ein.",Erfinder:"Entwickelt neue Ideen und Lösungen.",Teamarbeiter:"Hält das Team zusammen und vermittelt.",Wegbereiter:"Öffnet Türen und holt Impulse von außen.",Koordinator:"Klärt Ziele und verteilt Aufgaben.",Umsetzer:"Macht Vorhaben konkret.",Macher:"Treibt Entscheidungen voran.",Perfektionist:"Sichert Qualität und Vollständigkeit.",
+};
+/** Auswahl am Stil-Karten-Bedienelement (UI-06): Primär kann nur durch Wechsel ersetzt werden; Wechsel auf den bisherigen Sekundärstil tauscht beide. */
+export function chooseStyle(d:AgentDna,style:DnaStyle,slot:"primary"|"secondary"|"none"):AgentDna{
+  const {primary,secondary}=d.communication;
+  if(slot==="primary"){if(style===primary)return d;return {...d,communication:{primary:style,secondary:style===secondary?primary:secondary}};}
+  if(slot==="secondary"){if(style===primary||style===secondary)return d;return {...d,communication:{primary,secondary:style}};}
+  return style===secondary?{...d,communication:{primary,secondary:null}}:d;
+}
+/** Teampräferenz: Entfernen der Hauptrolle leert die Nebenrolle; keine Duplikate. */
+export function chooseTeam(d:AgentDna,primary:DnaTeamRole|null,secondary:DnaTeamRole|null):AgentDna{
+  return {...d,team:{primary,secondary:primary===null||secondary===primary?null:secondary}};
+}
