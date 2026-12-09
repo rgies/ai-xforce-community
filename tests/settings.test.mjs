@@ -51,3 +51,17 @@ test("Teams menu uses the access-controlled workspace route", () => {
   assert.ok(layout.includes('{showTeams && <Link href="/dashboard/teams">Teams</Link>}'));
   assert.ok(!layout.includes('<Link href="/dashboard/agents">Agenten &amp; Experten</Link>'));
 });
+
+test("Limits are admin-only, persisted in the portal schema and enforced on every portal create path", () => {
+  const menu = read("src/components/settings-menu.tsx");
+  assert.match(menu, /\{isSystemAdmin && <Link href="\/dashboard\/limits".*?>Limits<\/Link>\}/);
+  assert.match(read("src/app/dashboard/limits/page.tsx"), /if \(!session \|\| !isSystemAdministrator\(session.user.role\)\) notFound\(\)/);
+  const api = read("src/app/api/limits/route.ts");
+  assert.match(api, /guardWorkforceRequest\(request, \{ system: true \}\)/);
+  assert.match(api, /guardWorkforceRequest\(request, \{ system: true, write: true \}\)/);
+  assert.match(read("src/lib/portal-limits.ts"), /ai_portal\.portal_limits/);
+  assert.match(read("src/app/api/workforce/teams/route.ts"), /checkPortalLimit\("teams"/);
+  assert.equal(read("src/app/api/workforce/personnel/route.ts").match(/checkPortalLimit\("agents"/g)?.length, 2);
+  assert.match(read("src/lib/persona-management-route.ts"), /input\.action==="create"\)\{const limit=await checkPortalLimit\(kind/);
+  assert.match(read("src/lib/auth.ts"), /ctx\.path === "\/admin\/create-user"[\s\S]*?checkPortalLimit\("users"/);
+});

@@ -15,6 +15,7 @@ import {readWorkforceTeams} from "@/lib/team-directory-gateway";
 import {parseStakeholderCatalog} from "@/lib/stakeholder-contract";
 import {stakeholderDisplayLabels,type LiveCapabilities} from "@/lib/personnel-management";
 import {validPersonnelAvatar} from "@/lib/avatar-policy";
+import {checkPortalLimit} from "@/lib/portal-limits";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -106,6 +107,7 @@ export async function POST(req:NextRequest){
    if(Object.keys(b).sort().join(",")!=="action,request")return json({error:"Ungültige Entwurfsanfrage."},400);
    let draftRequest;try{draftRequest=normalizeHireRequest(b.request);}catch(e){return json({error:e instanceof Error?e.message:"Ungültige Entwurfsanfrage."},400);}
    const state=await load(config);if(!state.createEnabled)return json({error:"Diese AI-Workforce unterstützt die Anlage noch nicht."},409);
+   const limit=await checkPortalLimit("agents",state.rows.length);if(limit)return json({error:limit},409);
    const {data}=await request(config,undefined,draftRequest,"personnel-draft");
    let draft;try{draft=parseHireDraftResponse(data);}catch{throw new PersonnelError(502,"Der KI-Entwurf war unvollständig. Bitte erneut versuchen.");}
    const taken=new Set(state.rows.map(p=>p.profile.name.trim().toLowerCase()));
@@ -116,6 +118,7 @@ export async function POST(req:NextRequest){
    if(Object.keys(b).sort().join(",")!=="action,draft")return json({error:"Ungültige Anlageanfrage."},400);
    let draft;try{draft=normalizeRuntimeAgentCreate(b.draft);}catch(e){return json({error:e instanceof Error?e.message:"Ungültige Personalaktenwerte."},400);}
    const state=await load(config);if(!state.createEnabled)return json({error:"Diese AI-Workforce unterstützt die Anlage noch nicht."},409);
+   const limit=await checkPortalLimit("agents",state.rows.length);if(limit)return json({error:limit},409);
    if(state.rows.some(p=>p.profile.name.trim().toLowerCase()===draft.name.toLowerCase()))return json({error:"Name bereits vorhanden."},400);
    const {data}=await request(config,undefined,draft,"personnel-create");
    if(data.ok!==true||!data.record)throw new PersonnelError(502,"Anlage nicht eindeutig bestätigt. Bitte Stand prüfen, nicht erneut anlegen.");
