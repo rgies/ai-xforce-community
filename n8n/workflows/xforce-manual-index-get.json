@@ -1,0 +1,207 @@
+{
+  "name": "📘 XForce Manual - Index Get",
+  "description": "Liefert eine kompakte Liste der aktiven Workflows mit bestimmten Tags (Name, Description, Tags) als Index für das Systemhandbuch.",
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "n8nApiBaseUrl"
+            },
+            {
+              "name": "indexTags",
+              "type": "array"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Split Index Tags",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        240,
+        400
+      ],
+      "parameters": {
+        "fieldToSplitOut": "indexTags",
+        "options": {}
+      }
+    },
+    {
+      "name": "Load Workflow Index",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        480,
+        400
+      ],
+      "parameters": {
+        "url": "={{ $('When Executed by Another Workflow').first().json.n8nApiBaseUrl }}/workflows",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "tags",
+              "value": "={{ $json.indexTags }}"
+            },
+            {
+              "name": "active",
+              "value": "true"
+            },
+            {
+              "name": "excludePinnedData",
+              "value": "true"
+            },
+            {
+              "name": "limit",
+              "value": "250"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Compact Index",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const indexTags = new Set(($('When Executed by Another Workflow').first().json.indexTags || []).map(t => String(t)));\nconst clean = v => String(v ?? '').replace(/\\s+/g, ' ').trim();\n\nconst workflows = $input.all()\n  .map(i => i.json || {})\n  .filter(wf => wf.id && !wf.isArchived)\n  .map(wf => ({\n    id: String(wf.id),\n    name: clean(wf.name),\n    description: clean(wf.description),\n    tags: (wf.tags || []).map(t => clean(t && t.name)).filter(t => t && !indexTags.has(t))\n  }))\n  .sort((a, b) => a.name.localeCompare(b.name, 'de'));\n\nreturn [{ json: { workflows } }];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "content": "## 📘 XForce Manual – Index Get\n**Funktion:** Liest alle aktiven Workflows mit den übergebenen Tags über die n8n-API, lädt jeden einzeln (nur so liefert die API die Description) und gibt eine kompakte Liste mit ID, Name, Description und weiteren Tags zurück.\n\n**Übergabeparameter:** Eingaben `n8nApiBaseUrl` (interne n8n-API, /api/v1) und `indexTags` (Liste der Tags). Rückgabe: `workflows` = [{ id, name, description, tags }].\n\n**Konfiguration:** Keine; Werte kommen vom aufrufenden Workflow.\n\n**Besonderheiten:** Nur lesend. Ein API-Aufruf je Workflow; die Antworten sind vollständige Workflows (mehrere MB), deshalb speichert dieser Workflow erfolgreiche Ausführungen nicht, Fehler weiterhin. Indexiert werden nur aktive Workflows; je Tag max. 250.",
+        "color": 7,
+        "width": 720,
+        "height": 320
+      }
+    },
+    {
+      "name": "List Workflow Ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  for (const wf of (item.json.data || [])) {\n    if (!wf || !wf.id || wf.isArchived || seen.has(wf.id)) continue;\n    seen.add(wf.id);\n    out.push({ json: { id: String(wf.id) } });\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "name": "Load Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        960,
+        400
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {},
+        "url": "={{ $('When Executed by Another Workflow').first().json.n8nApiBaseUrl }}/workflows/{{ $json.id }}"
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Split Index Tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Index Tags": {
+      "main": [
+        [
+          {
+            "node": "Load Workflow Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Workflow Index": {
+      "main": [
+        [
+          {
+            "node": "List Workflow Ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflow Ids": {
+      "main": [
+        [
+          {
+            "node": "Load Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Workflow": {
+      "main": [
+        [
+          {
+            "node": "Compact Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "availableInMCP": true
+  },
+  "active": false
+}

@@ -1,7 +1,6 @@
 {
   "name": "⚙️ Agent Tools",
   "description": "Stellt die gemeinsamen MCP-Werkzeuge der KI-Mitarbeiter bereit; welche ein Agent nutzen darf, legt seine Personalakte fest.",
-  "active": false,
   "nodes": [
     {
       "parameters": {
@@ -248,8 +247,48 @@
       }
     },
     {
+      "name": "Manual_Ask",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        14608,
+        10880
+      ],
       "parameters": {
-        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Task_Create, Task_Search und Task_Update laufen über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers. Weitere Werkzeuge werden als Sub-Workflow angebunden und per Personalakte freigegeben.",
+        "description": "Beantwortet Fragen zum AI-XForce-System: welche Workflows, Tools und KI-Mitarbeiter es gibt, wofür sie da sind und wie sie funktionieren. Bei solchen Fragen immer dieses Tool nutzen statt aus eigenem Kontext zu antworten. Quelle ist die Live-Konfiguration (Workflow-Beschreibungen, Dokumentation, Personalakten, MCP-Katalog). Nicht für Firmenwissen (Company Brain Ask) oder Ideen (Innovation Brain Ask). Nur lesend.",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "📘 XForce Manual - Ask",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:XForce Manual Ask}}",
+          "mode": "list",
+          "value": "{{WORKFLOW:XForce Manual Ask}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "question",
+              "id": "question",
+              "removed": false,
+              "required": true,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "question": "={{ $fromAI('question', \"Pflicht: konkrete Frage zum AI-XForce-System, maximal 500 Zeichen.\", 'string') }}"
+          }
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Task_Create, Task_Search und Task_Update laufen über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers. Weitere Werkzeuge werden als Sub-Workflow angebunden und per Personalakte freigegeben.",
         "height": 520,
         "width": 560,
         "color": 7
@@ -307,12 +346,24 @@
           }
         ]
       ]
+    },
+    "Manual_Ask": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
+  "nodeGroups": [],
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "nodeGroups": []
+  "active": false
 }

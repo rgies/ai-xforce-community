@@ -216,7 +216,7 @@ async function putWorkflows(ctx, templates) {
     const ids = new Map(nodes.map((n) => [n.name, n.id]));
     const nodeGroups = (wf.nodeGroups ?? []).map(({ nodeNames = [], ...g }) => ({ ...g, nodeIds: nodeNames.map((n) => ids.get(n)).filter(Boolean) }))
       .filter((g) => g.nodeIds.length);
-    const body = { name: wf.name, nodes, connections: wf.connections, nodeGroups, settings: cleanSettings(wf.settings) };
+    const body = { name: wf.name, ...(wf.description ? { description: wf.description } : {}), nodes, connections: wf.connections, nodeGroups, settings: cleanSettings(wf.settings) };
     await api("PUT", `/workflows/${ctx.workflows[w.key]}`, body);
     log(`  = ${wf.name}`);
   }
@@ -253,16 +253,22 @@ const needsWebhookId = (n) => /webhook|mcpTrigger|formTrigger|chatTrigger/i.test
 const SETTINGS = ["saveExecutionProgress", "saveManualExecutions", "saveDataErrorExecution", "saveDataSuccessExecution", "executionTimeout", "errorWorkflow", "timezone", "executionOrder", "callerPolicy", "callerIds", "timeSavedPerExecution", "availableInMCP"];
 const cleanSettings = (s = {}) => Object.fromEntries(Object.entries(s).filter(([k]) => SETTINGS.includes(k)));
 
+// Every core workflow carries CORE_TAG (index of the system manual); manifest tags come on top.
+const CORE_TAG = "xforce-core";
+const tagsOf = (w) => [...new Set([CORE_TAG, ...(w.tags ?? [])])];
 async function ensureTags(ctx, templates) {
-  const wanted = [...new Set(templates.flatMap((w) => w.tags ?? []))];
-  if (!wanted.length) return;
+  const wanted = [...new Set(templates.flatMap(tagsOf))];
   log("Tags");
   const existing = dryRun ? [] : await listAll("/tags?limit=250");
   const ids = {};
   for (const name of wanted) ids[name] = existing.find((t) => t.name === name)?.id ?? (await api("POST", "/tags", { name })).id;
-  for (const w of templates.filter((x) => x.tags?.length)) {
-    await api("PUT", `/workflows/${ctx.workflows[w.key]}/tags`, w.tags.map((name) => ({ id: ids[name] })));
-    log(`  # ${w.tpl.name}: ${w.tags.join(", ")}`);
+  for (const w of templates) {
+    // keep tags an installation added itself
+    const current = dryRun ? [] : (await api("GET", `/workflows/${ctx.workflows[w.key]}/tags`)) ?? [];
+    const keep = (Array.isArray(current) ? current : []).map((t) => t.id).filter(Boolean);
+    const tagIds = [...new Set([...keep, ...tagsOf(w).map((name) => ids[name])])];
+    await api("PUT", `/workflows/${ctx.workflows[w.key]}/tags`, tagIds.map((id) => ({ id })));
+    log(`  # ${w.tpl.name}: ${tagsOf(w).join(", ")}`);
   }
 }
 
@@ -336,8 +342,31 @@ async function ensureStarterAgent(ctx) {
     body: JSON.stringify(a),
   });
   const text = await res.text();
-  if (res.ok || /bereits vorhanden/.test(text)) { state.starterAgent = a.name; saveState(); log(`Startagent: ${a.name}`); }
+  if (res.ok || /bereits vorhanden/.test(text)) {
+    state.starterAgent = a.name; saveState(); log(`Startagent: ${a.name}`);
+    let memberId; try { memberId = JSON.parse(text)?.record?.memberId; } catch { /* already existed */ }
+    if (res.ok && memberId) await grantStarterTools(memberId, inst.starterAgentTools ?? manifest.starterAgentTools ?? []);
+  }
   else log(`Hinweis: Startagent nicht angelegt (${res.status}): ${text.slice(0, 300)}`);
+}
+
+// Assign tools from the MCP catalog to the new starter agent (same contract as the portal).
+async function grantStarterTools(memberId, tools) {
+  if (!tools.length) return;
+  const url = `${inst.n8nApiUrl.replace(/\/$/, "")}/webhook/ai-xforce/personnel`;
+  const headers = { "Content-Type": "application/json", Accept: "application/json", "X-Internal-Token": state.secrets.portalToken };
+  try {
+    const live = await (await fetch(`${url}?view=capabilities&memberId=${memberId}`, { headers })).json();
+    if (live?.policyEditable !== true || !Array.isArray(live.capabilities)) throw new Error("Fähigkeiten nicht bearbeitbar");
+    const groups = Object.fromEntries(live.capabilities.map((c) => [c.name, c.selected]));
+    const add = tools.filter((t) => live.catalog?.Tools?.includes(t) && !groups.Tools?.includes(t));
+    if (!add.length) return;
+    const changes = { version: 1, groups: { ...groups, Tools: [...groups.Tools, ...add].sort() } };
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ action: "publishCapabilities", memberId, expectedVersion: live.personnelVersion, expectedWorkflowVersion: live.workflowVersion, expected: { version: 1, groups }, changes }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || out.ok !== true) throw new Error(`HTTP ${res.status}`);
+    log(`  Startagent-Tools: ${add.join(", ")}`);
+  } catch (e) { log(`Hinweis: Startagent-Tools nicht zugewiesen (${e.message}); im Portal unter Personal nachholen.`); }
 }
 
 async function main() {
