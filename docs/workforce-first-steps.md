@@ -18,7 +18,7 @@ Ohne Key antworten die KI-Mitarbeiter nicht. Der Key gehört dir, und die Kosten
 
 Im Portal *Chat* öffnen und den Start-Mitarbeiter **Alex** auswählen. Stelle eine Frage, z. B. „Was kannst du für mich tun?“.
 
-Fragen zum System selbst, etwa welche Workflows, Tools oder KI-Mitarbeiter es gibt, beantwortet das Systemhandbuch **📘 XForce Manual - Ask**. Alex hat es als Tool `Manual_Ask` bereits freigeschaltet; anderen KI-Mitarbeitern gibst du es in der Personalakte unter Fähigkeiten. Es liest Workflows mit dem Tag `xforce-core` (eigene Workflows mit diesem Tag erscheinen ebenfalls), die Personalakten und den Tool-Katalog. Gute Antworten setzen eine kurze Workflow-Beschreibung und eine Dokumentations-Sticky-Note voraus.
+Fragen zum System selbst, etwa welche Workflows, Tools oder KI-Mitarbeiter es gibt, beantwortet das Systemhandbuch **📘 XForce Manual - Ask**. Alex hat es als Tool `Manual_Ask` bereits freigeschaltet; anderen KI-Mitarbeitern gibst du es in der Personalakte unter Fähigkeiten. Es liest Workflows mit dem Tag `xforce-core` (eigene Workflows mit diesem Tag erscheinen ebenfalls), die Personalakten und den Tool-Katalog. Gute Antworten setzen eine kurze Workflow-Beschreibung und eine Dokumentations-Sticky-Note voraus. Im Portal erreichst du das Handbuch jederzeit über den XForce AI Bot unten rechts; er erscheint, sobald der Workflow **🔌 AI-XForce - Manual API** aktiv ist.
 
 ## 4. KI-Mitarbeiter und Teams
 

@@ -1,0 +1,314 @@
+{
+  "name": "🔌 AI-XForce - Manual API",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "description": "Geschützte Portal-Schnittstelle für den Hilfe-Dialog: beantwortet Fragen über das Systemhandbuch und meldet die Fähigkeit manualVersion.",
+  "connections": {
+    "POST Manual Question": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Valid Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Question": {
+      "main": [
+        [
+          {
+            "node": "Ask Manual",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Manual": {
+      "main": [
+        [
+          {
+            "node": "Format Manual Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Manual Answer": {
+      "main": [
+        [
+          {
+            "node": "Respond Manual JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Manual Capability": {
+      "main": [
+        [
+          {
+            "node": "Respond Capability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "POST Manual Question",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/manual",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const maxQuestionLength = 1000;\nconst maxAnswerLength = 20000;\nconst question = $json.body?.question;\nconst valid = typeof question === \"string\" && question.length <= maxQuestionLength && question.trim().length > 0;\nreturn [{json:{valid,question:valid ? question.trim() : \"\",maxAnswerLength}}];"
+      }
+    },
+    {
+      "name": "Valid Question",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Ask Manual",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:XForce Manual Ask}}"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $json.question }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Format Manual Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const answer = $json.output;\nconst maxAnswerLength = $(\"Configuration\").first().json.maxAnswerLength;\nif (typeof answer !== \"string\" || !answer.trim() || answer.length > maxAnswerLength) throw new Error(\"Ungültige Antwort des Systemhandbuchs\");\nconst sources = Array.isArray($json.sources) ? $json.sources.filter(s => typeof s === \"string\").slice(0, 10) : [];\nreturn [{json:{version:1,answer,sources}}];"
+      }
+    },
+    {
+      "name": "Respond Manual JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Respond Invalid Question",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        400
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"Ungültige Frage.\"}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "GET Manual Capability",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        600
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ai-xforce/manual",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Respond Capability",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"version\":1,\"manualVersion\":1}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "content": "## 📘 Systemhandbuch – Portal-Schnittstelle\n**Funktion:** Geschützte Schnittstelle für den Hilfe-Dialog im AI-XForce-Portal. POST validiert die Frage und ruft `📘 XForce Manual - Ask` auf; GET meldet die Fähigkeit `manualVersion`.\n\n**Übergabeparameter:** POST-Body `question` (Pflicht). Erfolg: `version: 1`, `answer`, `sources`; ungültige Frage: HTTP 400 mit `error`. GET: `version: 1`, `manualVersion: 1`.\n\n**Konfiguration:** `maxQuestionLength` 1000 Zeichen, `maxAnswerLength` 20000 Zeichen im Node Configuration. Header-Auth wie alle Portal-Endpunkte.\n\n**Besonderheiten:** Nur lesend. Jede Frage erzeugt zwei GPT-6-Luna-Aufrufe (ca. 0,1 Cent). Kein Gesprächsverlauf; ungültige Antworten des Handbuchs führen zum Fehler.",
+        "color": 7,
+        "width": 720,
+        "height": 260
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}
