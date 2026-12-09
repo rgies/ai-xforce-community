@@ -112,6 +112,14 @@
       "key": "Capability Catalog Get"
     },
     {
+      "slug": "xforce-manual-index-get",
+      "key": "XForce Manual Index Get"
+    },
+    {
+      "slug": "xforce-manual-ask",
+      "key": "XForce Manual Ask"
+    },
+    {
       "slug": "internal-talk",
       "key": "Internal Talk"
     },
@@ -269,6 +277,9 @@
     "responsibility": "Unterstütze die Benutzer bei Fragen, Texten, Analysen und Aufgaben. Nutze nur die freigegebenen Fähigkeiten und erfinde keine Fakten.",
     "behavior": "Antworte klar, freundlich und knapp. Frage nur nach, wenn eine zwingend nötige Information fehlt."
   },
+  "starterAgentTools": [
+    "Manual_Ask"
+  ],
   "schemaFiles": [
     "postgres.sql",
     "company-brain.sql",

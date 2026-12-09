@@ -6,6 +6,7 @@
     "agent-history-search",
     "agent-log-write",
     "agent-master-runtime",
+    "agent-memory-consolidate",
     "agent-skills",
     "agent-stakeholder",
     "agent-tools",
@@ -16,6 +17,7 @@
     "company-brain-curate",
     "company-brain-get",
     "company-brain-knowledge-push",
+    "company-brain-nightly-learn",
     "company-brain-raw-search",
     "email-send",
     "example-weather-report",
@@ -33,9 +35,11 @@
     "learning-brain-access",
     "learning-brain-ask",
     "learning-brain-evaluate",
+    "memory-api",
     "model-pricing-resolve",
     "personnel-api",
     "portal-api",
+    "processes-api",
     "prompt-api",
     "runtime-personnel-create",
     "runtime-personnel-dismiss",
@@ -51,12 +55,16 @@
     "teams-api",
     "teams-write-api",
     "webpage-read",
-    "workforce-capabilities-get"
+    "workforce-capabilities-get",
+    "xforce-manual-ask",
+    "xforce-manual-index-get"
   ],
   "placeholders": [
     "CONFIG:Activity Agent Workflow Mappings",
     "CONFIG:Activity Automation Workflow IDs",
     "CONFIG:Activity System Workflow IDs",
+    "CONFIG:Email Approval Recipient",
+    "CONFIG:Email Sender",
     "CONFIG:External API Workflow ID",
     "CONFIG:Image Work Tools",
     "CONFIG:Internal n8n URL",
@@ -84,6 +92,7 @@
     "CREDENTIAL:OpenAI Admin",
     "CREDENTIAL:Portal Header Auth",
     "CREDENTIAL:Portal PostgreSQL",
+    "CREDENTIAL:SMTP",
     "CREDENTIAL:n8n API",
     "CREDENTIAL:n8n API - XForce Management",
     "TABLE:Model Settings",
@@ -125,6 +134,8 @@
     "WORKFLOW:Team Member List",
     "WORKFLOW:Teams API",
     "WORKFLOW:Webpage Read",
-    "WORKFLOW:Workforce Capabilities Get"
+    "WORKFLOW:Workforce Capabilities Get",
+    "WORKFLOW:XForce Manual Ask",
+    "WORKFLOW:XForce Manual Index Get"
   ]
 }

@@ -1,0 +1,534 @@
+{
+  "name": "📘 XForce Manual - Ask",
+  "description": "Beantwortet Fragen zum AI-XForce-System aus der Live-Konfiguration von Workflows, KI-Mitarbeitern und Tools; günstiges Nachschlagewerk für Agenten und Administratoren.",
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        500
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "question",
+              "name": "question",
+              "type": "string",
+              "value": "={{ String($json.question ?? $json.chatInput ?? \"\").trim() }}"
+            },
+            {
+              "id": "n8n-api-base-url",
+              "name": "n8nApiBaseUrl",
+              "type": "string",
+              "value": "{{CONFIG:n8n API Base URL}}"
+            },
+            {
+              "id": "index-tags",
+              "name": "indexTags",
+              "type": "array",
+              "value": "[\"xforce-core\"]"
+            },
+            {
+              "id": "max-detail-items",
+              "name": "maxDetailItems",
+              "type": "number",
+              "value": 3
+            },
+            {
+              "id": "max-detail-chars",
+              "name": "maxDetailChars",
+              "type": "number",
+              "value": 4000
+            },
+            {
+              "id": "max-group-entry-chars",
+              "name": "maxGroupEntryChars",
+              "type": "number",
+              "value": 300
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "n8nApiBaseUrl: interne n8n-API-Adresse (/api/v1). indexTags: JSON-Liste der Tags, deren aktive Workflows im Index stehen. maxDetailItems: höchstens so viele Einträge werden mit Details geladen. maxDetailChars: Zeichenlimit je Detaileintrag."
+    },
+    {
+      "name": "When Chat Message Received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        600
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "name": "Load Agents",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1080,
+        500
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}",
+          "cachedResultName": "Personnel"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "name",
+              "condition": "isNotEmpty"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Build Index",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        500
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json;\nconst clean = v => String(v ?? '').replace(/\\s+/g, ' ').trim();\n\nconst workflows = ($('Get Workflow Index').first().json.workflows || []).map((w, i) => ({ ...w, code: 'W' + (i + 1) }));\n\nconst agents = [];\nfor (const item of $('Load Agents').all()) {\n  const row = item.json || {};\n  const name = clean(row.name);\n  if (!name) continue;\n  let profile = {};\n  try { profile = JSON.parse(row.profile || '{}') || {}; } catch (e) { profile = {}; }\n  agents.push({ name, jobTitle: clean(profile.jobTitle), summary: clean(profile.summary) });\n}\nagents.sort((a, b) => a.name.localeCompare(b.name, 'de'));\nagents.forEach((a, i) => { a.code = 'A' + (i + 1); });\n\n// MCP-Katalog: Tools, Skills, Stakeholder, Experten (nur Namen im Index, Beschreibung als Detail)\nconst cat = $('Get Tool Catalog').first().json || {};\nconst categories = { Tools: 'TOOLS', Skills: 'SKILLS', Stakeholder: 'STAKEHOLDER', Experts: 'EXPERTEN' };\nconst tools = [];\nif (cat.complete) {\n  for (const k of Object.keys(categories)) {\n    for (const name of ((cat.groups || {})[k] || [])) {\n      tools.push({ name: String(name), category: k, description: clean(((cat.descriptions || {})[k] || {})[name]) });\n    }\n  }\n}\ntools.forEach((t, i) => { t.code = 'T' + (i + 1); });\n\nconst lines = ['WORKFLOWS:'];\nfor (const w of workflows) {\n  lines.push('[' + w.code + '] ' + w.name + ' – ' + (w.description || '(keine Beschreibung)') + ((w.tags || []).length ? ' (Tags: ' + w.tags.join(', ') + ')' : ''));\n}\nlines.push('', 'KI-MITARBEITER:');\nfor (const a of agents) {\n  lines.push('[' + a.code + '] ' + a.name + (a.jobTitle ? ' (' + a.jobTitle + ')' : '') + (a.summary ? ': ' + a.summary : ''));\n}\n// Jede Kategorie ist zusätzlich als Gruppe (G-Code) wählbar: lädt alle Beschreibungen der Kategorie\nconst groups = [];\nfor (const k of Object.keys(categories)) {\n  const group = tools.filter(t => t.category === k);\n  if (!group.length) continue;\n  const code = 'G' + (groups.length + 1);\n  groups.push({ code, category: k, label: categories[k] });\n  lines.push('', categories[k] + ' – ganze Gruppe [' + code + ']:', group.map(t => '[' + t.code + '] ' + t.name).join(', '));\n}\n\nreturn [{ json: { question: cfg.question, indexText: lines.join('\\n'), workflows, agents, tools, groups } }];"
+      }
+    },
+    {
+      "name": "Select Relevant Entries",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        500
+      ],
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "list",
+          "cachedResultName": "GPT-6 Luna"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Du wählst aus dem SYSTEMINDEX der AI-XForce die Einträge aus, deren Detaildokumentation für die Beantwortung der FRAGE nötig ist.\n\nREGELN:\n- Wähle höchstens {{ $(\"Configuration\").first().json.maxDetailItems }} Einträge, nur Codes aus dem Index (z. B. W3, A1, T12, G2).\n- Betrifft die Frage eine ganze Kategorie (z. B. alle Stakeholder oder Experten), wähle deren Gruppencode G statt einzelner T-Codes.\n- Fragen zu Tools, Skills, Stakeholdern oder Experten mit T- oder G-Codes beantworten; den zugehörigen Workflow nur wählen, wenn nach dessen technischer Umsetzung gefragt ist.\n- Wähle keinen Eintrag, wenn der Index allein zur Antwort reicht (z. B. reine Auflistung von Namen).\n- Antworte ausschließlich mit den Codes, kommagetrennt, oder mit KEINE.\n\nSYSTEMINDEX:\n{{ $json.indexText }}\n\nFRAGE:\n{{ $json.question }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Resolve Selection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        500
+      ],
+      "parameters": {
+        "jsCode": "const idx = $('Build Index').first().json;\nconst cfg = $('Configuration').first().json;\nconst r = $input.first().json || {};\nconst max = Number(cfg.maxDetailItems || 3);\n\nlet text = '';\nfor (const o of (Array.isArray(r.output) ? r.output : [])) {\n  if (o && Array.isArray(o.content)) text += o.content.map(c => (c && c.text) || '').join(' ');\n}\ntext = text || String(r.text || r.content || '');\n\nconst byCode = {};\nfor (const w of idx.workflows) byCode[w.code] = { kind: 'workflow', id: w.id, name: w.name };\nfor (const a of idx.agents) byCode[a.code] = { kind: 'agent', name: a.name };\nfor (const t of (idx.tools || [])) byCode[t.code] = { kind: 'tool', code: t.code };\nfor (const g of (idx.groups || [])) byCode[g.code] = { kind: 'group', code: g.code };\n\nconst picked = [];\n// KI-Mitarbeiter, die in der Frage namentlich vorkommen, immer zuerst laden (deterministisch)\nconst q = String(idx.question || '').toLowerCase();\nconst esc = s => s.replace(/[.*+?^$()|[\\]\\\\{}]/g, '\\\\$&');\nfor (const a of idx.agents) {\n  if (new RegExp('(^|[^\\\\p{L}])' + esc(a.name.toLowerCase()) + '($|[^\\\\p{L}])', 'u').test(q)) picked.push(byCode[a.code]);\n}\nfor (const m of text.toUpperCase().matchAll(/\\b([WATG]\\d+)\\b/g)) {\n  const e = byCode[m[1]];\n  if (e && !picked.includes(e)) picked.push(e);\n}\nconst chosen = picked.slice(0, max);\n\nconst selectedAgents = chosen.filter(e => e.kind === 'agent').map(e => e.name);\nconst selectedTools = chosen.filter(e => e.kind === 'tool').map(e => e.code);\nconst selectedGroups = chosen.filter(e => e.kind === 'group').map(e => e.code);\nconst workflowIds = chosen.filter(e => e.kind === 'workflow').map(e => e.id);\nconst items = workflowIds.length ? workflowIds.map(id => ({ workflowId: id })) : [{ workflowId: '' }];\nreturn items.map(i => ({ json: { ...i, selectedAgents, selectedTools, selectedGroups, selection: text.trim() } }));"
+      }
+    },
+    {
+      "name": "Workflow Details Needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.workflowId }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Load Workflow Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2160,
+        400
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl }}/workflows/{{ $json.workflowId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {}
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Build Answer Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        500
+      ],
+      "parameters": {
+        "jsCode": "const idx = $('Build Index').first().json;\nconst cfg = $('Configuration').first().json;\nconst sel = $('Resolve Selection').first().json;\nconst maxChars = Number(cfg.maxDetailChars || 4000);\nconst maxEntryChars = Number(cfg.maxGroupEntryChars || 300);\nconst cut = (v, n = maxChars) => { const s = String(v ?? '').trim(); return s.length > n ? s.slice(0, n) + ' …' : s; };\nconst list = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a.join(', ') : ''; } catch (e) { return ''; } };\nconst allowed = new Set(idx.workflows.map(w => w.id));\n\nconst parts = [];\nconst sources = [];\n\nif ($('Load Workflow Details').isExecuted) {\n  for (const item of $('Load Workflow Details').all()) {\n    const wf = item.json || {};\n    if (!wf.id || !allowed.has(String(wf.id)) || !Array.isArray(wf.nodes)) continue;\n    const docs = wf.nodes\n      .filter(n => n.type === 'n8n-nodes-base.stickyNote')\n      .map(n => String((n.parameters && n.parameters.content) || '').trim())\n      .filter(Boolean)\n      .join('\\n\\n');\n    parts.push('### Workflow: ' + wf.name + '\\nBeschreibung: ' + (wf.description || '-') + '\\nDokumentation:\\n' + (cut(docs) || '(keine Sticky-Note-Dokumentation)'));\n    sources.push(wf.name);\n  }\n}\n\nconst wanted = new Set(sel.selectedAgents || []);\nfor (const item of $('Load Agents').all()) {\n  const row = item.json || {};\n  if (!wanted.has(String(row.name || '').trim())) continue;\n  let profile = {};\n  try { profile = JSON.parse(row.profile || '{}') || {}; } catch (e) { profile = {}; }\n  parts.push('### KI-Mitarbeiter: ' + row.name +\n    '\\nRolle: ' + (profile.jobTitle || '-') + (profile.summary ? ' – ' + profile.summary : '') +\n    '\\nVerantwortung:\\n' + cut(row.responsibility) +\n    '\\nTools: ' + (list(row.tools) || '-') +\n    '\\nSkills: ' + (list(row.skills) || '-') +\n    '\\nExperten: ' + (list(row.experts) || '-') +\n    '\\nStakeholder: ' + (list(row.stakeholders) || '-'));\n  sources.push(row.name);\n}\n\nconst labels = { Tools: 'Tool', Skills: 'Skill', Stakeholder: 'Stakeholder', Experts: 'Experte' };\nconst assignNote = 'Zuweisung an KI-Mitarbeiter über die Personalakte.';\n\n// Ganze Gruppen: alle Einträge der Kategorie, je Eintrag gekürzt, Gruppe insgesamt bis maxDetailChars\nconst groupCats = new Set((idx.groups || []).filter(g => (sel.selectedGroups || []).includes(g.code)).map(g => g.category));\nfor (const g of (idx.groups || [])) {\n  if (!groupCats.has(g.category)) continue;\n  const entries = (idx.tools || []).filter(t => t.category === g.category);\n  const lines = [];\n  let used = 0;\n  for (const t of entries) {\n    const line = '- ' + t.name + ': ' + (cut(t.description, maxEntryChars) || '-');\n    if (used + line.length > maxChars) break;\n    lines.push(line);\n    used += line.length;\n  }\n  const missing = entries.length - lines.length;\n  parts.push('### Gruppe ' + g.label + ' (' + entries.length + ' Einträge)\\n' + lines.join('\\n') +\n    (missing > 0 ? '\\n(Liste gekürzt: ' + missing + ' weitere Einträge ohne Beschreibung geladen; Namen stehen im Index.)' : '') +\n    '\\n' + assignNote);\n  sources.push(g.label);\n}\n\nconst wantedTools = new Set(sel.selectedTools || []);\nfor (const t of (idx.tools || [])) {\n  if (!wantedTools.has(t.code) || groupCats.has(t.category)) continue;\n  parts.push('### ' + (labels[t.category] || 'Tool') + ': ' + t.name + '\\nBeschreibung: ' + (cut(t.description) || '-') + '\\n' + assignNote);\n  sources.push(t.name);\n}\n\nreturn [{ json: { question: idx.question, indexText: idx.indexText, detailText: parts.join('\\n\\n') || '(keine Details geladen)', sources } }];"
+      }
+    },
+    {
+      "name": "Answer Question",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        2640,
+        500
+      ],
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "list",
+          "cachedResultName": "GPT-6 Luna"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Du bist das Systemhandbuch der AI-XForce. Beantworte die FRAGE ausschließlich anhand von SYSTEMINDEX und DETAILS.\n\nREGELN:\n- Nutze nur Informationen aus Index und Details; ergänze kein Allgemeinwissen und erfinde keine Funktionen.\n- Nenne Workflows, Tools und KI-Mitarbeiter mit ihrem Namen, ohne Codes wie [W3].\n- Reichen die Informationen nicht aus, sage das klar und nenne den Workflow, das Tool oder den KI-Mitarbeiter, bei dem die Antwort am ehesten dokumentiert ist.\n- Antworte knapp, vollständig und auf Deutsch.\n\nSYSTEMINDEX:\n{{ $json.indexText }}\n\nDETAILS:\n{{ $json.detailText }}\n\nFRAGE:\n{{ $json.question }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Return Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        500
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json || {};\nlet text = '';\nfor (const o of (Array.isArray(r.output) ? r.output : [])) {\n  if (o && o.type === 'message' && Array.isArray(o.content)) text += o.content.map(c => (c && c.text) || '').join('');\n}\ntext = (text || String(r.text || '')).trim();\n\nreturn [{ json: {\n  output: text || 'Keine Antwort aus dem Systemhandbuch erhalten.',\n  sources: $('Build Answer Context').first().json.sources\n} }];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "content": "## 📘 XForce Manual – Ask\n**Funktion:** Beantwortet Fragen zum AI-XForce-System aus der Live-Konfiguration. Der Index aus aktiven Workflows (Name, Description, Tags; über `📘 XForce Manual - Index Get`), KI-Mitarbeitern (Rolle, Kurzprofil) und dem MCP-Katalog (Tools, Skills, Stakeholder, Experten; nur Namen, über `🔎 Capability Catalog - Get`) wird bei jeder Frage neu erzeugt. GPT-6 Luna wählt bis zu drei Einträge (W/A/T) oder ganze Kategorien (G), deren Details nachgeladen werden (Sticky Notes der Workflows, Personalakten-Auszug der KI-Mitarbeiter, Beschreibungen der Tools). Namentlich genannte KI-Mitarbeiter werden immer geladen. Ein zweiter Luna-Aufruf antwortet nur aus Index und Details.\n\n**Übergabeparameter:** Eingabe `question` (Sub-Workflow) oder `chatInput` (Chat in n8n). Rückgabe: `output` (Antwort), `sources` (Namen der nachgeladenen Einträge).\n\n**Konfiguration:** `n8nApiBaseUrl` interne n8n-API; `indexTags` JSON-Liste der Tags, deren aktive Workflows indexiert werden (Standard `[\"xforce-core\"]`); `maxDetailItems` max. ausgewählte Einträge inkl. Gruppen (3); `maxDetailChars` Zeichenlimit je Detaileintrag bzw. je Gruppe (4000); `maxGroupEntryChars` Zeichenlimit je Beschreibung innerhalb einer Gruppe (300).\n\n**Besonderheiten:** Nur lesend. Nachgeladen werden nur Workflows aus dem Index; an das Modell gehen ausschließlich Sticky-Note-Texte, keine Node-Parameter. Von KI-Mitarbeitern keine Kontaktdaten und kein Verhaltensprompt. Übersteigt eine Gruppe `maxDetailChars`, wird sie gekürzt und als gekürzt markiert. Ist der MCP-Katalog nicht vollständig verfügbar, fehlen die Tools im Index. Der Index-Sub-Workflow speichert erfolgreiche Läufe nicht, weil die n8n-API vollständige Workflows (mehrere MB) liefert. Qualität hängt von Descriptions, Sticky Notes und Tool-Beschreibungen ab.",
+        "color": 7,
+        "width": 760,
+        "height": 360
+      }
+    },
+    {
+      "name": "Get Workflow Index",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        600,
+        500
+      ],
+      "parameters": {
+        "options": {},
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "📘 XForce Manual - Index Get",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:XForce Manual Index Get}}",
+          "mode": "list",
+          "value": "{{WORKFLOW:XForce Manual Index Get}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "n8nApiBaseUrl",
+              "id": "n8nApiBaseUrl",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "indexTags",
+              "id": "indexTags",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "indexTags": "={{ $json.indexTags }}",
+            "n8nApiBaseUrl": "={{ $json.n8nApiBaseUrl }}"
+          }
+        }
+      }
+    },
+    {
+      "name": "Get Tool Catalog",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        840,
+        500
+      ],
+      "parameters": {
+        "options": {},
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "🔎 Capability Catalog - Get",
+          "cachedResultUrl": "/workflow/{{WORKFLOW:Capability Catalog Get}}",
+          "mode": "list",
+          "value": "{{WORKFLOW:Capability Catalog Get}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {}
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Chat Message Received": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Agents": {
+      "main": [
+        [
+          {
+            "node": "Build Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Index": {
+      "main": [
+        [
+          {
+            "node": "Select Relevant Entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Relevant Entries": {
+      "main": [
+        [
+          {
+            "node": "Resolve Selection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Selection": {
+      "main": [
+        [
+          {
+            "node": "Workflow Details Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Details Needed?": {
+      "main": [
+        [
+          {
+            "node": "Load Workflow Details",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Answer Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Workflow Details": {
+      "main": [
+        [
+          {
+            "node": "Build Answer Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Answer Context": {
+      "main": [
+        [
+          {
+            "node": "Answer Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Question": {
+      "main": [
+        [
+          {
+            "node": "Return Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Get Workflow Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Workflow Index": {
+      "main": [
+        [
+          {
+            "node": "Get Tool Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Tool Catalog": {
+      "main": [
+        [
+          {
+            "node": "Load Agents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "active": false
+}
