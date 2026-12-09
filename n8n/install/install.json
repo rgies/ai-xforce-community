@@ -164,6 +164,10 @@
       "key": "Personnel Draft"
     },
     {
+      "slug": "personnel-suggest",
+      "key": "Personnel Suggest"
+    },
+    {
       "slug": "teams-write-api",
       "key": "Teams Write API"
     },

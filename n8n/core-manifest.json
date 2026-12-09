@@ -39,6 +39,7 @@
     "model-pricing-resolve",
     "personnel-api",
     "personnel-draft",
+    "personnel-suggest",
     "portal-api",
     "processes-api",
     "prompt-api",
