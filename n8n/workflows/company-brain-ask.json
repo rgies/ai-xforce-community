@@ -1,6 +1,6 @@
 {
   "name": "🧠 Company Brain - Ask",
-  "description": null,
+  "description": "Beantwortet Fragen ausschließlich aus aktiven Company-Brain-Einträgen per Vektorsuche und weist auf fehlendes Wissen hin, statt Allgemeinwissen zu ergänzen.",
   "active": false,
   "nodes": [
     {

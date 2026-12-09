@@ -1,6 +1,6 @@
 {
   "name": "👷‍♂️ Agent Stakeholder",
-  "description": "",
+  "description": "Stellt Stakeholder-Personas per MCP bereit, mit denen KI-Mitarbeiter Ideen und Ergebnisse aus Kunden- und Entscheidersicht prüfen; Personas werden über das Portal gepflegt.",
   "active": false,
   "nodes": [
     {

@@ -1,6 +1,6 @@
 {
   "name": "👥 Team Member List",
-  "description": null,
+  "description": "Liefert Name, Workflow-ID und E-Mail aller KI-Mitarbeiter aus der Personaltabelle als kompakte Liste für andere Workflows.",
   "active": false,
   "nodes": [
     {
