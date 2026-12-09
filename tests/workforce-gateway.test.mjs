@@ -77,7 +77,7 @@ test("direct n8n REST code and manual workflow allowlisting were removed", () =>
   assert.doesNotMatch(config.match(/export function publicWorkforceConfig[\s\S]*/)?.[0] || "",
     /headerToken:/);
   assert.match(guard, /getSession/);
-  assert.match(read("src/app/api/workforce/config/route.ts"), /admin: true, write: true/);
+  assert.match(read("src/app/api/workforce/config/route.ts"), /admin: true, system: true, write: true/);
   assert.match(read("src/app/api/workforce/directory/route.ts"), /guardWorkforceRequest/);
   assert.match(output, /experts\.map/);
 });
@@ -101,5 +101,5 @@ test("optional n8n version uses the protected sibling endpoint and tolerates old
   ].join("\n");
   const run = spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", code], {encoding:"utf8"});
   assert.equal(run.status, 0, run.stderr);
-  assert.match(read("src/app/api/workforce/test/route.ts"), /admin: true/);
+  assert.match(read("src/app/api/workforce/test/route.ts"), /admin: true, system: true/);
 });

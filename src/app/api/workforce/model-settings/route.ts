@@ -23,11 +23,11 @@ async function request(config:WorkforceConfig,body?:object,legacy=false):Promise
  return parseModelSettingsView(JSON.parse(raw),config.updatedAt);
 }
 export async function GET(req:NextRequest){
- const denied=await guardWorkforceRequest(req,{admin:true});if(denied)return denied;
+ const denied=await guardWorkforceRequest(req,{admin:true,system:true});if(denied)return denied;
  try{const config=readWorkforceConfig();if(!config)return json({error:"Bitte zuerst die AI-Workforce verbinden."},409);return json(await request(config));}catch(e){return fail(e);}
 }
 export async function PUT(req:NextRequest){
- const denied=await guardWorkforceRequest(req,{admin:true,write:true});if(denied)return denied;
+ const denied=await guardWorkforceRequest(req,{admin:true,system:true,write:true});if(denied)return denied;
  try{
   if(Number(req.headers.get("content-length")||0)>300000)return json({error:"Anfrage zu groß."},413);
   const raw=await req.text();if(raw.length>300000)return json({error:"Anfrage zu groß."},413);

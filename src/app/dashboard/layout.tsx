@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SignOutButton } from "@/components/signout-button";
 import { SettingsMenu } from "@/components/settings-menu";
+import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 import { ActivityProvider } from "@/components/activity-provider";
 import { ManualHelper } from "@/components/manual-helper";
 import { CurrentUserAvatarProvider, UserAvatar } from "@/components/user-avatar";
@@ -17,7 +18,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!isPortalConfigured()) redirect("/setup");
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
-  const isAdmin = String(session.user.role ?? "user").split(",").includes("admin");
+  const isAdmin = isAdministrator(session.user.role);
+  const isSystemAdmin = isSystemAdministrator(session.user.role);
   const knowledgeAccess = await dashboardKnowledgeAccess(session.user.id, session.user.role);
   const directory = isAdmin ? null : await dashboardDirectory(session.user.id, session.user.role);
   const showTeams = isAdmin || !!directory?.teams?.length;
@@ -33,7 +35,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {knowledgeAccess !== "none" && <Link href="/dashboard/knowledge">Wissen</Link>}
         {isAdmin && <Link href="/dashboard/activity">Aktivität</Link>}
       </nav>
-      <div className="account"><SettingsMenu isAdmin={isAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil"><UserAvatar size={32}/><span>{session.user.name}</span></Link><SignOutButton /></div>
+      <div className="account"><SettingsMenu isAdmin={isAdmin} isSystemAdmin={isSystemAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil"><UserAvatar size={32}/><span>{session.user.name}</span></Link><SignOutButton /></div>
     </header>
     <main className="content"><ActivityProvider admin={isAdmin}>{children}</ActivityProvider></main>
     <ManualHelper />

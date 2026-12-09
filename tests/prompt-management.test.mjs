@@ -16,13 +16,13 @@ test("master prompt versioning preserves body, updates one tag, handles rollback
 });
 test("prompt management is admin-only and publishing compares the live baseline",()=>{
  const route=read("src/app/api/workforce/prompts/route.ts"),store=read("src/lib/prompt-store.ts"),gateway=read("src/lib/prompt-gateway.ts");
- assert.match(route,/admin:true,write:true/);assert.match(route,/admin:true/);
+ assert.match(route,/admin:true,system:true,write:true/);assert.match(route,/admin:true,system:true\}/);
  assert.match(store,/promptRevision\(current\)!==input.revision/);
  assert.match(store,/ai_portal.prompt_versions/);
  assert.ok(store.indexOf('insert(client,scope,next,"pending"')<store.indexOf("gateway.publish(current,next)"));
  assert.match(store,/await gateway.read\(\)/);assert.match(gateway,/expectedContent:expected.content/);
  assert.doesNotMatch(gateway,/api\/v1|X-N8N-API-KEY/);
- assert.match(read("src/components/settings-menu.tsx"),/isAdmin && <Link href="\/dashboard\/prompts"/);
+ assert.match(read("src/components/settings-menu.tsx"),/\{isSystemAdmin && <Link href="\/dashboard\/prompts"/);
 });
 
 test("prompt overview explains workforce-wide impact and confirms live publication",()=>{
