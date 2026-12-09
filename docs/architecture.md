@@ -29,6 +29,7 @@ Drei installationsneutrale Bausteine: das **Portal** (Docker-Image über GHCR), 
 - **Fähigkeiten** (Tools, Skills, Stakeholder, Experten) sind Allowlisten in der Personalakte, standardmäßig leer. Eine leere Kategorie wird auf den Statusendpunkt geroutet, weil eine leere MCP-Auswahl alle Werkzeuge freigäbe. Systemweite Kernwerkzeuge stehen direkt in der Runtime; individuelle nur über Agent Tools. Tool-Regeln gehören in die Tool-Beschreibung, nicht in Prompts.
 - **Stakeholder, Experten, Skills** liegen je in einem MCP-Workflow (ein Werkzeug je Persona); das Portal verwaltet sie über eine Fassade mit Sperre und Versionsprüfung, ohne Workflow-IDs oder Credentials.
 - **Delegation:** Planer bestimmen Ziel, Zuständigkeit und Reihenfolge; der ausführende Agent entscheidet das Wie; das System die Rechte.
+- **Internal Talk ohne Portal-Kontext** (z. B. E-Mail- oder API-Aufrufe) prüft den Empfänger zuerst in der Personalakte: Agenten mit eigenem Workflow erhalten den Auftrag über ihren Webhook, Runtime-Agenten und unbekannte Namen enden mit klarer Fehlermeldung. Runtime-Agenten verlangen einen verifizierten Admin-Kontext; eine Dienst-Identität für Aufrufe ohne Portal ist bewusst noch nicht umgesetzt (offene Entscheidung, nicht die Admin-Identität eines Menschen übernehmen).
 
 ## Chat
 - Eigener Human-Chat (`PortalChat`) statt Internal Talk (Agent-zu-Agent). Identitäten getrennt: Agent (Personalakte), Mensch (`personId` je Portal-Benutzer), Gespräch (`sessionId`). Persönlicher Kontext stammt aus der Sitzung.

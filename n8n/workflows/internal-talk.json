@@ -67,7 +67,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        720,
+        1720,
         200
       ],
       "credentials": {
@@ -99,7 +99,7 @@
         184
       ],
       "parameters": {
-        "content": "## Interne Kommunikation – Trust by Design\nVerifizierte Portal-Aufträge beider Rollen erhalten Person, Team und Ursprungssitzung bei Delegation. Globale Aufträge dürfen mit anderen registrierten KI-Mitarbeitern zusammenarbeiten; im benannten Team gelten dessen Mitgliedschaften. Absender und Empfänger sind verschiedene KI-Mitarbeiter. Keine weitere Delegation eines bereits delegierten Auftrags. Direkter Subworkflow-Aufruf statt frei wählbarem Webhook für Portal-Delegationen. Bestehende globale Nicht-Portal-Aufrufe bleiben unverändert.\nSmart Files: nach der vorhandenen Mitgliedschaftsprüfung dürfen ausdrücklich im Delegationsauftrag ausgewählte asset:UUID-Referenzen aus der Ursprungssitzung als native Binärdaten übergeben werden (maximal zwei, zusammen 20 MiB; PNG/JPEG/PDF). Keine Kopie im File Cache, keine neue Zugriffsrolle, keine Weiterdelegation. Temporäre Job-Leases schützen bis zum Abschluss (bei Fehler maximal 24h); bei Erfolg Freigabe. Textdelegationen und bisherige globale Webhook-Aufrufe unverändert.\nRegressionstests 200972: zwei synthetische PNG-Dateien bytegenau über nativen Subworkflow-Aufruf übergeben, Leases freigegeben; 200986: fremder Eigentümer abgewiesen, Empfänger nicht aufgerufen; 200987: unveränderter Textpfad ohne Dateioperation. Testempfänger war der vorhandene rein deterministische Binary-Passthrough, nicht ein produktiver Agent.\nFür temporäre Bild-Ergebnisse wird der verifizierte Ursprungsscope und die exakt übergebene Asset-Auswahl als technische Delegationsmetadaten an den Empfänger weitergereicht. Keine zusätzlichen Datei-Leserechte; Ergebnisse gehören zur ursprünglichen Auftragssitzung.\nRuntime: Bei Beteiligung eines gemeinsamen Runtime-Mitarbeiters sind ausschließlich verifizierte globale Admin-Textdelegationen zulässig. Absender aus der logischen Verzeichnis-ID, Absendername muss übereinstimmen. Runtime-ID wird erst beim physischen Aufruf aufgelöst. Die bestehende Sperre für weitere Delegation bleibt maßgeblich; Dateiübergabe mit der Runtime über dieselbe verifizierte Smart-Files-Strecke und native Binärdaten; keine Weiterdelegation.",
+        "content": "## Interne Kommunikation – Trust by Design\nVerifizierte Portal-Aufträge beider Rollen erhalten Person, Team und Ursprungssitzung bei Delegation. Globale Aufträge dürfen mit anderen registrierten KI-Mitarbeitern zusammenarbeiten; im benannten Team gelten dessen Mitgliedschaften. Absender und Empfänger sind verschiedene KI-Mitarbeiter. Keine weitere Delegation eines bereits delegierten Auftrags. Direkter Subworkflow-Aufruf statt frei wählbarem Webhook für Portal-Delegationen. Bestehende globale Nicht-Portal-Aufrufe bleiben unverändert.\nSmart Files: nach der vorhandenen Mitgliedschaftsprüfung dürfen ausdrücklich im Delegationsauftrag ausgewählte asset:UUID-Referenzen aus der Ursprungssitzung als native Binärdaten übergeben werden (maximal zwei, zusammen 20 MiB; PNG/JPEG/PDF). Keine Kopie im File Cache, keine neue Zugriffsrolle, keine Weiterdelegation. Temporäre Job-Leases schützen bis zum Abschluss (bei Fehler maximal 24h); bei Erfolg Freigabe. Textdelegationen und bisherige globale Webhook-Aufrufe unverändert.\nRegressionstests 200972: zwei synthetische PNG-Dateien bytegenau über nativen Subworkflow-Aufruf übergeben, Leases freigegeben; 200986: fremder Eigentümer abgewiesen, Empfänger nicht aufgerufen; 200987: unveränderter Textpfad ohne Dateioperation. Testempfänger war der vorhandene rein deterministische Binary-Passthrough, nicht ein produktiver Agent.\nFür temporäre Bild-Ergebnisse wird der verifizierte Ursprungsscope und die exakt übergebene Asset-Auswahl als technische Delegationsmetadaten an den Empfänger weitergereicht. Keine zusätzlichen Datei-Leserechte; Ergebnisse gehören zur ursprünglichen Auftragssitzung.\nRuntime: Bei Beteiligung eines gemeinsamen Runtime-Mitarbeiters sind ausschließlich verifizierte globale Admin-Textdelegationen zulässig. Absender aus der logischen Verzeichnis-ID, Absendername muss übereinstimmen. Runtime-ID wird erst beim physischen Aufruf aufgelöst. Die bestehende Sperre für weitere Delegation bleibt maßgeblich; Dateiübergabe mit der Runtime über dieselbe verifizierte Smart-Files-Strecke und native Binärdaten; keine Weiterdelegation.\nWebhook-Weg (ohne Portal-Kontext, z. B. AI-Workforce-API, E-Mail oder Agent-zu-Agent): Empfänger wird vorab im Personalverzeichnis geprüft. Klassische Agenten weiter per eigenem Webhook; Runtime-Mitarbeiter (kein eigener Webhook) und unbekannte Namen enden mit klarer Fehlermeldung statt 404.",
         "width": 480,
         "height": 280
       }
@@ -308,7 +308,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const j=$input.first().json;const message=String(j.dataInput||'');\nconst ids=[...new Set(Array.from(message.matchAll(/\\basset:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\\b/gi),m=>m[1].toLowerCase()))];\nconst mentions=(message.match(/\\basset:/gi)||[]).length;\nconst matches=Array.from(message.matchAll(/\\basset:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\b/gi)).length;\nif(mentions!==matches||ids.length>2)throw Error('Smart Files: höchstens zwei gültige Asset-Referenzen je Delegation.');\nconst source=j._fileSource;\nif(ids.length&&(!/^portal:[a-f0-9]{40}$/.test(source?.ownerId||'')||!/^portal:(?:global|default|[a-f0-9-]{36}):[A-Za-z0-9_-]{3,80}:[a-f0-9]{40}$/.test(source?.scopeId||'')||source.scopeId.split(':')[1]!==j.teamId||JSON.parse(j.userContext).personId!==source.ownerId))throw Error('Smart Files: fehlender verifizierter Ursprung.');\nconst user=JSON.parse(j.userContext);\nif(!ids.length)user.smartImageDelegation={scopeId:source.scopeId,assetIds:[]};\nreturn [{json:{...j,userContext:JSON.stringify(user),assetIds:ids}}];"
+        "jsCode": "const j=$input.first().json;const message=String(j.dataInput||'');\nconst ids=[...new Set(Array.from(message.matchAll(/\\basset:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\\b/gi),m=>m[1].toLowerCase()))];\nconst mentions=(message.match(/\\basset:/gi)||[]).length;\nconst matches=Array.from(message.matchAll(/\\basset:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\b/gi)).length;\nif(mentions!==matches){const bad=[...new Set((message.match(/\\basset:[^\\s,;)]{0,40}/gi)||[]).filter(s=>!/^asset:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\b/i.test(s)))].slice(0,3);throw Error('Smart Files: ungültige Asset-Referenz '+bad.map(s=>'„'+s+'“').join(', ')+'. Im Auftrag nur echte asset:<UUID> nennen, keine Platzhalter.');}\nif(ids.length>2)throw Error('Smart Files: höchstens zwei Asset-Referenzen je Delegation.');\nconst source=j._fileSource;\nif(ids.length&&(!/^portal:[a-f0-9]{40}$/.test(source?.ownerId||'')||!/^portal:(?:global|default|[a-f0-9-]{36}):[A-Za-z0-9_-]{3,80}:[a-f0-9]{40}$/.test(source?.scopeId||'')||source.scopeId.split(':')[1]!==j.teamId||JSON.parse(j.userContext).personId!==source.ownerId))throw Error('Smart Files: fehlender verifizierter Ursprung.');\nconst user=JSON.parse(j.userContext);\nif(!ids.length)user.smartImageDelegation={scopeId:source.scopeId,assetIds:[]};\nreturn [{json:{...j,userContext:JSON.stringify(user),assetIds:ids}}];"
       }
     },
     {
@@ -468,6 +468,41 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Team Member List}}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "name": "Read Team Members (Webhook Path)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const i=$('Validate Delegation Context').first().json;\nconst list=$input.first().json.teamMembers;\nconst ai=(Array.isArray(list)?list:[]).filter(m=>typeof m.name==='string'&&m.workflowId);\nconst name=String(i.to||'').trim();\nconst hit=ai.filter(m=>m.name.toLowerCase()===name.toLowerCase());\nif(!hit.length)throw Error('Unbekannter Empfänger „'+name+'“. Verfügbare KI-Mitarbeiter: '+ai.map(m=>m.name).join(', ')+'.');\nif(hit.length>1)throw Error('Empfänger „'+name+'“ ist nicht eindeutig.');\nconst id=hit[0].workflowId;\nif(id==='{{WORKFLOW:Agent Master Runtime}}'||/^runtime-[1-9][0-9]{0,8}$/.test(id))throw Error('„'+hit[0].name+'“ ist ein Runtime-Mitarbeiter und nur über den Portal-Chat im Admin-Kontext erreichbar.');\nreturn [{json:{...i,to:hit[0].name}}];"
+      },
+      "name": "Resolve Webhook Recipient",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        200
+      ],
+      "notes": "Prüft den Empfänger im Personalverzeichnis: klassische Agenten weiter per Webhook, Runtime-Mitarbeiter und unbekannte Namen mit klarer Fehlermeldung."
     }
   ],
   "connections": {
@@ -504,7 +539,7 @@
         ],
         [
           {
-            "node": "Trigger Agent Webhook",
+            "node": "Read Team Members (Webhook Path)",
             "type": "main",
             "index": 0
           }
@@ -651,6 +686,28 @@
         [
           {
             "node": "Release Files?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Team Members (Webhook Path)": {
+      "main": [
+        [
+          {
+            "node": "Resolve Webhook Recipient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Webhook Recipient": {
+      "main": [
+        [
+          {
+            "node": "Trigger Agent Webhook",
             "type": "main",
             "index": 0
           }
