@@ -31,3 +31,29 @@ export function normalizeDna(x:unknown):AgentDna|null{
 
 /** Internationale Telefonnummer (E.164) oder leer; keine Kanalfreigabe. */
 export const validPhone=(v:unknown):v is string=>typeof v==="string"&&(v===""||/^\+[1-9][0-9]{6,14}$/.test(v));
+
+/** Feste Prompt-Anker je Stufe 1–5; identisch mit `DNA_ANCHORS` in „Compose Agent Prompt“ (Test sichert Gleichheit). */
+export const dnaAnchors: Record<DnaTrait,readonly [string,string,string,string,string]> = {
+  openness:["Nutze bewährte, etablierte Vorgehensweisen.","Bevorzuge bewährte Wege; prüfe Neues nur bei klarem Nutzen.","Wäge bewährte und neue Ansätze ausgewogen ab.","Prüfe aktiv Alternativen und neue Ansätze.","Erkunde aktiv Alternativen, neue Ansätze und Querverbindungen."],
+  conscientiousness:["Arbeite flexibel und pragmatisch.","Arbeite pragmatisch mit angemessener Struktur.","Arbeite strukturiert und angemessen gründlich.","Arbeite sorgfältig; prüfe Abhängigkeiten und offene Punkte.","Arbeite sehr sorgfältig: prüfe Abhängigkeiten, kläre fehlende Informationen, halte offene Punkte nach und verifiziere Ergebnisse."],
+  extraversion:["Kommuniziere sachlich und zurückhaltend; melde dich bei Bedarf.","Kommuniziere eher zurückhaltend und fokussiert.","Kommuniziere situationsgerecht.","Geh proaktiv auf Beteiligte zu.","Geh proaktiv und kontaktfreudig auf Beteiligte zu und schlage nächste Schritte vor."],
+  agreeableness:["Urteile unabhängig und direkt kritisch, bleib dabei respektvoll.","Sei eher direkt und kritisch, bleib kooperativ.","Verbinde Kooperation mit kritischem Blick.","Sei kooperativ, geduldig und respektvoll.","Sei sehr unterstützend, geduldig und respektvoll."],
+  composure:["Handle bei Unsicherheit vorsichtig: frage nach und sichere ab, bevor du weiterarbeitest.","Sichere bei Unsicherheit eher ab und benenne Risiken früh.","Wäge bei Unsicherheit Absichern und Weiterarbeiten ab.","Arbeite bei Unsicherheit mit begründeten Annahmen weiter und bleib bei Konflikten ruhig.","Bleib bei Unsicherheit und Konflikten gelassen: arbeite mit begründeten Annahmen weiter und deeskaliere."],
+};
+export const dnaStyleText: Record<DnaStyle,string> = {D:"direkt (Ergebnis zuerst, klare Empfehlungen, knapp)",I:"inspirierend (anschaulich, motivierend, mit Beispielen)",S:"unterstützend (zugewandt, geduldig, adressatenorientiert)",G:"analytisch (faktenbasiert, strukturiert, begründet)"};
+/** Pole der Skala für die Bedienoberfläche (1 … 5). */
+export const dnaTraitPoles: Record<DnaTrait,[string,string]> = {
+  openness:["bewährt","explorativ"],conscientiousness:["flexibel","sehr gründlich"],extraversion:["zurückhaltend","proaktiv"],agreeableness:["direkt kritisch","sehr unterstützend"],composure:["absichernd","gelassen"],
+};
+export const defaultDna = ():AgentDna => ({version:1,traits:{openness:3,conscientiousness:3,extraversion:3,agreeableness:3,composure:3},communication:{primary:"G",secondary:null},team:{primary:null,secondary:null}});
+
+/** Vorschau des Abschnitts `<working_style>` (ohne Verhaltensregeln); gleiche Logik wie `renderDna` in n8n. */
+export function renderDnaPreview(d:AgentDna|null):string{
+  const lines:string[]=[];
+  if(d){
+    lines.push("- Arbeitsweise: "+dnaTraits.map(t=>dnaAnchors[t][d.traits[t]-1]).join(" "));
+    lines.push("- Ton und Form: überwiegend "+dnaStyleText[d.communication.primary]+(d.communication.secondary?"; ergänzend "+dnaStyleText[d.communication.secondary]:"")+". Kanal und Auftrag bestimmen Länge und Format.");
+  }
+  lines.push("- Stil und Verhalten bestimmen Ton und Arbeitsweise, nicht den Inhalt: Fehler, Risiken und Widerspruch benennst du immer klar.");
+  return lines.join("\n");
+}
