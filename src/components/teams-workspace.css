@@ -25,7 +25,8 @@
 .tw-people .tw-person .mc-person-avatar{width:34px;height:34px;flex:none}
 .tw-people .tw-person strong{font-weight:600;overflow-wrap:anywhere}
 .tw-people-empty{margin:0;opacity:.75;font-size:var(--text-sm)}
-.tw-drawer{position:fixed;inset:0 0 0 auto;left:max(var(--drawer-left,0px),calc(100vw - 1080px));z-index:40;margin:0;width:auto;max-width:none;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--color-border);background:var(--color-bg);color:var(--color-text);padding:1.2rem 1.4rem 2rem;overflow:auto;box-shadow:var(--shadow-sm),-18px 0 48px color-mix(in srgb,var(--color-primary) 18%,transparent)}
+/* Unten Platz für den XForce-Bot (56px + 24px Abstand), damit er die Speicherleiste nicht verdeckt. */
+.tw-drawer{position:fixed;inset:0 0 0 auto;left:max(var(--drawer-left,0px),calc(100vw - 1080px));z-index:40;margin:0;width:auto;max-width:none;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--color-border);background:var(--color-bg);color:var(--color-text);padding:1.2rem 1.4rem calc(56px + 24px + 1.5rem);overflow:auto;box-shadow:var(--shadow-sm),-18px 0 48px color-mix(in srgb,var(--color-primary) 18%,transparent)}
 .tw-drawer[open]{animation:tw-drawer-enter .2s ease-out}
 .personnel-drawer-bar{position:sticky;top:-1.2rem;z-index:2;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:-1.2rem -1.4rem 0;padding:.8rem 1.4rem;background:var(--color-bg);border-bottom:1px solid var(--color-border)}
 .personnel-drawer-bar .eyebrow{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
