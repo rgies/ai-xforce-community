@@ -1,5 +1,8 @@
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins";
+import { portalAc, portalRoles } from "@/lib/portal-roles";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { operatorUserAdminViolation } from "@/lib/agent-access-policy";
 import { Pool } from "pg";
 import { readPortalConfig, type PortalConfig } from "@/lib/setup-config";
 import { readResetMailConfig, passwordResetLink, sendPasswordResetMail } from "@/lib/reset-mail";
@@ -48,7 +51,27 @@ export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = fa
         "/reset-password": { window: 60, max: 5 },
       },
     },
-    plugins: [admin({ defaultRole: "user", adminRoles: ["admin"] })],
+    hooks: {
+      before: createAuthMiddleware(async ctx => {
+        if (!ctx.path.startsWith("/admin/")) return;
+        const session = await getSessionFromCtx(ctx);
+        if (!session) return;
+        const body = (ctx.body ?? {}) as { userId?: unknown; role?: unknown; data?: { role?: unknown } };
+        const targetId = body.userId ?? (ctx.query as { id?: unknown } | undefined)?.id;
+        const target = typeof targetId === "string" && targetId
+          ? await ctx.context.internalAdapter.findUserById(targetId) : null;
+        const violation = operatorUserAdminViolation({
+          actorRole: session.user.role as string | null | undefined, path: ctx.path,
+          ...(target ? { targetRole: (target as { role?: string | null }).role ?? "user" } : {}),
+          requestedRoles: [body.role, body.data?.role],
+        });
+        if (violation) throw new APIError("FORBIDDEN", { message: violation });
+      }),
+    },
+    plugins: [admin({
+      defaultRole: "user", adminRoles: ["admin"],
+      ac: portalAc, roles: portalRoles,
+    })],
   });
   return { auth, pool };
 }

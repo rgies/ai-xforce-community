@@ -9,7 +9,7 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"C
 
 /** Zeitgesteuerte n8n-Prozesse: nur Administratoren, ausschließlich über die n8n-Fassade. */
 export async function POST(request:NextRequest){
-  const blocked=await guardWorkforceRequest(request,{admin:true,write:true});if(blocked)return blocked;
+  const blocked=await guardWorkforceRequest(request,{admin:true,system:true,write:true});if(blocked)return blocked;
   let toggle=false;
   try{
     if(Number(request.headers.get("content-length")||0)>2000)return reply({error:"Anfrage zu groß."},413);

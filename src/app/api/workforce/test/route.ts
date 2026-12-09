@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const blocked = await guardWorkforceRequest(request, { admin: true });
+  const blocked = await guardWorkforceRequest(request, { admin: true, system: true });
   if (blocked) return blocked;
   try {
     const config = readWorkforceConfig();

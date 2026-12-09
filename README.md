@@ -22,7 +22,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Gedächtnis:** Gesprächsverlauf je Sitzung und Langzeitgedächtnis je KI-Mitarbeiter, Person und Team (stündlich aus den Agentenprotokollen gebildet, ausdrückliche „Merk dir“-Bitten bleiben ein Jahr); im Reiter „Erinnerung“ der Personalakte sieht und pflegt jede Person ihre eigenen Erinnerungen
 - **Aktivität:** laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten
 - **n8n Prozesse (Admins):** alle zeitgesteuerten Workflows mit Zeitplan, letztem Lauf und Kosten pro Lauf; ein- und ausschalten
-- **Steuerung:** System-Prompt mit Entwürfen und Historie, Benutzer und Teamfreigaben, n8n-Verbindung, optionale Passwort-Wiederherstellung per SMTP
+- **Steuerung:** System-Prompt mit Entwürfen und Historie, Benutzer und Teamfreigaben, Rolle Systembetreuer (Betrieb ohne n8n Setup, System Prompt, n8n Prozesse und Administratorkonten), n8n-Verbindung, optionale Passwort-Wiederherstellung per SMTP
 - **E-Mail der KI-Mitarbeiter** über einen SMTP-Zugang je Installation (Empfänger ist der Administrator)
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser
 

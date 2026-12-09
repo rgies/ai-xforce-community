@@ -1,18 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuth } from "@/lib/auth";
 import { getPortalBaseUrl } from "@/lib/portal-url";
+import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 
 const json = (error: string, status: number) => NextResponse.json({ error }, {
   status, headers: { "Cache-Control": "no-store" },
 });
 
 export async function guardWorkforceRequest(
-  request: NextRequest, options: { admin?: boolean; write?: boolean } = {}
+  request: NextRequest, options: { admin?: boolean; system?: boolean; write?: boolean } = {}
 ): Promise<NextResponse | null> {
   try {
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return json("Anmeldung erforderlich.", 401);
-    if (options.admin && !String(session.user.role ?? "user").split(",").includes("admin")) {
+    if (options.system && !isSystemAdministrator(session.user.role)) {
+      return json("Administratorrechte erforderlich.", 403);
+    }
+    if (options.admin && !isAdministrator(session.user.role)) {
       return json("Administratorrechte erforderlich.", 403);
     }
     if (options.write && request.headers.get("origin") !== getPortalBaseUrl()) {

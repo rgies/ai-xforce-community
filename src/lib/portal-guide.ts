@@ -1,7 +1,7 @@
 // Bedienleitfaden des Portals für den Hilfe-Bot. Liegt im Code, damit er im Image steckt und zur Portal-Version passt.
 // Abschnitte beginnen mit "## " und einem zusammenfassenden Satz. Bei Änderungen an der Oberfläche im selben PR anpassen.
 export const portalGuide = String.raw`## Navigation
-Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren) Aktivität; rechts liegen Einstellungen, das eigene Profil und Abmelden.
+Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren und Systembetreuer) Aktivität; rechts liegen Einstellungen, das eigene Profil und Abmelden.
 - Menüpunkte erscheinen nur, wenn die Funktion in der Installation verfügbar ist und du sie nutzen darfst. Fehlt ein Menüpunkt, fehlt die Berechtigung oder die Funktion.
 - Der XForce AI Bot unten rechts beantwortet Fragen zum System. Er führt nichts aus.
 
@@ -57,13 +57,13 @@ Im Profil stehen deine Angaben, die KI-Mitarbeiter für die Zusammenarbeit mit d
 - Darunter setzt *Passwort ändern* dein Portal-Passwort neu.
 
 ## Einstellungen und Administration
-Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur für Administratoren sichtbar.
-- *Benutzer*: Personen anlegen, Rolle ändern, sperren und Passwort setzen.
+Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur für Administratoren sichtbar. Systembetreuer sehen nur *Benutzer*.
+- *Benutzer*: Personen anlegen, Rolle ändern (Benutzer, Systembetreuer, Administrator), sperren und Passwort setzen. Systembetreuer können Administratoren weder ernennen noch ändern oder löschen.
 - *System Prompt*: Master Prompt für alle KI-Mitarbeiter und die Company-Brain-Prompts bearbeiten, mit Entwurf, Veröffentlichen und Versionshistorie.
 - *n8n Prozesse*: zeitgesteuerte Workflows mit Zustand und letztem Lauf; *Deaktivieren*, *Aktivieren* und *Kosten ermitteln*.
 - *n8n Setup*: Verbindung zur AI-Workforce (Webhook-Adresse und Header-Token) und die freigegebenen KI-Modelle samt Systemstandard.
 
 ## Aktivität
-Die Aktivität (nur Administratoren) zeigt laufende und vergangene Ausführungen mit Status, Dauer, Tokens und Kosten.
+Die Aktivität (nur Administratoren und Systembetreuer) zeigt laufende und vergangene Ausführungen mit Status, Dauer, Tokens und Kosten.
 - Zeitraum und Filter oben wählen; ein Klick auf eine Zeile öffnet die Details mit Ablauf und Kosten der Ausführung.
 `;

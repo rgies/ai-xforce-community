@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { dashboardDirectory, dashboardActivity, dashboardPrompt } from "@/lib/dashboard-data";
-import { isAdministrator } from "@/lib/agent-access-policy";
+import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 import { dashboardVisualDirectory, type DashboardAgent } from "@/lib/dashboard-portraits";
 import { DashboardGalaxy } from "@/components/dashboard-galaxy";
 import type { PortalTeam } from "@/lib/team-access-policy";
@@ -44,7 +44,7 @@ async function Recent({userId}:Identity){const a=await dashboardActivity(userId)
     {a.recent.length?a.recent.map(c=><div key={c.id} className="mc-event"><span className="mc-icon">◫</span><div><strong>{c.title}</strong><p className="mc-muted">Eigenes Gespräch</p></div><time dateTime={c.updatedAt}>{new Intl.DateTimeFormat("de-DE",{dateStyle:"short",timeStyle:"short",timeZone:"UTC"}).format(new Date(c.updatedAt))} UTC</time></div>):<p className="mc-muted">Deine letzten Gespräche erscheinen hier.</p>}
   </section>;}
 async function QuickActions({userId,role}:Identity){const admin=isAdministrator(role);const d=await dashboardDirectory(userId,role);const p=admin?await dashboardPrompt(role):null;
-  const links=[...(d.agents.length?[["＋","Chat starten","/dashboard/chat"],["♙","Team entdecken","/dashboard/teams"]]:[]),...(p?.status==="ready"?[["≡","Master Prompt verwalten","/dashboard/prompts"]]:[]),...(admin?[["⚙","Benutzer & Berechtigungen","/dashboard/users"],["↔","n8n-Anbindung","/dashboard/workforce"]]:[]),["◎","Mein Profil","/dashboard/profile"]];
+  const links=[...(d.agents.length?[["＋","Chat starten","/dashboard/chat"],["♙","Team entdecken","/dashboard/teams"]]:[]),...(p?.status==="ready"?[["≡","Master Prompt verwalten","/dashboard/prompts"]]:[]),...(admin?[["⚙","Benutzer & Berechtigungen","/dashboard/users"]]:[]),...(isSystemAdministrator(role)?[["↔","n8n-Anbindung","/dashboard/workforce"]]:[]),["◎","Mein Profil","/dashboard/profile"]];
   return <section className="mc-card"><div className="mc-card-head"><h2>Schnellzugriffe</h2></div>{links.map(([symbol,label,href])=><Link className="mc-quick" key={href} href={href}><span className="mc-icon">{symbol}</span>{label}<span className="mc-arrow">↗</span></Link>)}</section>;
 }
 const Loading=()=> <div className="mc-card mc-muted" role="status">Wird geladen …</div>;

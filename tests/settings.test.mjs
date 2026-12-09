@@ -8,7 +8,7 @@ test("Account settings are left of the name and no longer in primary navigation"
   const layout = read("src/app/dashboard/layout.tsx");
   const account = layout.match(/<div className="account">([\s\S]*?)<\/div>/)?.[1];
   assert.ok(account);
-  assert.match(account, /<SettingsMenu isAdmin=\{isAdmin\} \/><Link href="\/dashboard\/profile"[^>]*><UserAvatar size=\{32\}\/><span>\{session.user.name\}<\/span><\/Link><SignOutButton \/>/);
+  assert.match(account, /<SettingsMenu isAdmin=\{isAdmin\} isSystemAdmin=\{isSystemAdmin\} \/><Link href="\/dashboard\/profile"[^>]*><UserAvatar size=\{32\}\/><span>\{session.user.name\}<\/span><\/Link><SignOutButton \/>/);
   const nav = layout.match(/<nav[\s\S]*?<\/nav>/)?.[0];
   assert.ok(nav);
   assert.match(nav, /\/dashboard\/chat/);
@@ -19,10 +19,11 @@ test("Profile is accessible to signed-in users; administration remains guarded",
   const menu = read("src/components/settings-menu.tsx");
   assert.match(menu, /href="\/dashboard\/profile"/);
   assert.match(menu, /\{isAdmin && <Link href="\/dashboard\/users"/);
-  assert.match(menu, /\{isAdmin && <Link href="\/dashboard\/workforce"/);
-  for (const page of ["users", "workforce"]) {
-    assert.match(read(`src/app/dashboard/${page}/page.tsx`), /includes\("admin"\)\) notFound\(\)/);
+  for (const page of ["prompts", "processes", "workforce"]) {
+    assert.match(menu, new RegExp(`\\{isSystemAdmin && <Link href="/dashboard/${page}"`));
+    assert.match(read(`src/app/dashboard/${page}/page.tsx`), /includes\("admin"\)\)\s*notFound\(\)/);
   }
+  assert.match(read("src/app/dashboard/users/page.tsx"), /if \(!session \|\| !isAdministrator\(session.user.role\)\) notFound\(\)/);
   const profile = read("src/app/dashboard/profile/page.tsx");
   assert.match(profile, /if \(!session\) redirect\("\/login"\)/);
   assert.match(profile, /<ChangePasswordForm/);

@@ -29,10 +29,10 @@ test("process requests, schedule labels and monthly run estimate",()=>run(`
 
 test("processes are admin-only, origin-checked and reachable from the settings menu",()=>{
  const route=read("src/app/api/workforce/processes/route.ts"),page=read("src/app/dashboard/processes/page.tsx"),menu=read("src/components/settings-menu.tsx"),panel=read("src/components/processes-panel.tsx");
- assert.match(route,/guardWorkforceRequest\(request,\{admin:true,write:true\}\)/);
+ assert.match(route,/guardWorkforceRequest\(request,\{admin:true,system:true,write:true\}\)/);
  assert.match(route,/parseProcessList\(value\)/);
  assert.match(page,/includes\("admin"\)\) notFound\(\)/);
- assert.match(menu,/isAdmin && <Link href="\/dashboard\/processes"[^\n]*>n8n Prozesse<\/Link>/);
+ assert.match(menu,/\{isSystemAdmin && <Link href="\/dashboard\/processes"[^\n]*>n8n Prozesse<\/Link>/);
  assert.match(panel,/useConfirmAction/);assert.doesNotMatch(panel,/window\.confirm|alert\(/);
  assert.match(panel,/shouldAutoSync/);
 });

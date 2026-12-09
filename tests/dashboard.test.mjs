@@ -7,7 +7,7 @@ test("Dashboard is authenticated, uses filtered directory and admin-only prompt 
  assert.match(page,/if \(!session\) redirect\("\/login"\)/);
  assert.match(data,/getDirectoryAccess\(userId,role,config.directoryUrl/);
  assert.match(data,/filterAgents\(directory.agents, grants\)/);
- assert.match(data,/if \(!isAdministrator\(role\)\)/);
+ assert.match(data,/if \(!isSystemAdministrator\(role\)\)/);
  assert.match(data,/return \{ status: "access-unavailable", agents: \[\] \}/);
  assert.match(ui,/admin&&<DashboardCostMetric\/>/);
  assert.doesNotMatch(ui,/PromptMetric|Prompt API/);

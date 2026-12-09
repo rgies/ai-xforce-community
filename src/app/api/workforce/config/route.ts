@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const blocked = await guardWorkforceRequest(request, { admin: true });
+  const blocked = await guardWorkforceRequest(request, { admin: true, system: true });
   if (blocked) return blocked;
   try {
     return NextResponse.json(publicWorkforceConfig(readWorkforceConfig()), {
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const blocked = await guardWorkforceRequest(request, { admin: true, write: true });
+  const blocked = await guardWorkforceRequest(request, { admin: true, system: true, write: true });
   if (blocked) return blocked;
   try {
     if (Number(request.headers.get("content-length") || 0) > 12000) {

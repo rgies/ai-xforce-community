@@ -10,7 +10,7 @@ export const dynamic="force-dynamic";
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
 function failure(e:unknown){return e instanceof PromptGatewayError?json({error:e.message},e.status):json({error:"Prompt-Management nicht verfügbar. Bitte neu laden."},502);}
 export async function GET(request:NextRequest){
-  const blocked=await guardWorkforceRequest(request,{admin:true}); if(blocked)return blocked;
+  const blocked=await guardWorkforceRequest(request,{admin:true,system:true}); if(blocked)return blocked;
   try{const config=readWorkforceConfig();if(!config)return json({error:"Bitte zuerst AI-Workforce verbinden."},409);
     const promptKey=request.nextUrl.searchParams.get("promptKey")??"master";
     if(!isPromptKey(promptKey))return json({error:"Unbekannter Prompt."},400);
@@ -18,7 +18,7 @@ export async function GET(request:NextRequest){
   }catch(e){return failure(e);}
 }
 export async function POST(request:NextRequest){
-  const blocked=await guardWorkforceRequest(request,{admin:true,write:true});if(blocked)return blocked;
+  const blocked=await guardWorkforceRequest(request,{admin:true,system:true,write:true});if(blocked)return blocked;
   try{
     if(Number(request.headers.get("content-length")||0)>650000)return json({error:"Anfrage zu groß."},413);
     const raw=await request.text();if(raw.length>650000)return json({error:"Anfrage zu groß."},413);

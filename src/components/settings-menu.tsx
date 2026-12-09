@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
-export function SettingsMenu({ isAdmin }: { isAdmin: boolean }) {
+export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isSystemAdmin: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -41,9 +41,9 @@ export function SettingsMenu({ isAdmin }: { isAdmin: boolean }) {
     <div id="settings-links" className="settings-links" hidden={!open}>
       <Link href="/dashboard/profile" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/profile" ? "page" : undefined}>Profil</Link>
       {isAdmin && <Link href="/dashboard/users" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/users" ? "page" : undefined}>Benutzer</Link>}
-      {isAdmin && <Link href="/dashboard/prompts" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/prompts" ? "page" : undefined}>System Prompt</Link>}
-      {isAdmin && <Link href="/dashboard/processes" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/processes" ? "page" : undefined}>n8n Prozesse</Link>}
-      {isAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}>n8n Setup</Link>}
+      {isSystemAdmin && <Link href="/dashboard/prompts" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/prompts" ? "page" : undefined}>System Prompt</Link>}
+      {isSystemAdmin && <Link href="/dashboard/processes" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/processes" ? "page" : undefined}>n8n Prozesse</Link>}
+      {isSystemAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}>n8n Setup</Link>}
     </div>
   </div>;
 }

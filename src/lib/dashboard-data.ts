@@ -2,7 +2,7 @@ import { cache } from "react";
 import { readWorkforceConfig } from "@/lib/workforce-config";
 import { createWorkforceGateway, type WorkforceAgent } from "@/lib/workforce-gateway";
 import { getDirectoryAccess } from "@/lib/agent-access";
-import { filterAgents, isAdministrator } from "@/lib/agent-access-policy";
+import { filterAgents, isSystemAdministrator } from "@/lib/agent-access-policy";
 import type { PortalTeam } from "@/lib/team-access-policy";
 import { createPromptGateway } from "@/lib/prompt-gateway";
 import { ensureChatSchema, portalDataPool } from "@/lib/chat-store";
@@ -26,7 +26,7 @@ export const dashboardDirectory = cache(async (userId: string, role: string | nu
 });
 
 export const dashboardPrompt = cache(async (role: string | null | undefined): Promise<{ status: "ready"; version: string } | { status: "not-configured" | "unavailable" | "forbidden" }> => {
-  if (!isAdministrator(role)) return { status: "forbidden" };
+  if (!isSystemAdministrator(role)) return { status: "forbidden" };
   try {
     const config = readWorkforceConfig();
     if (!config) return { status: "not-configured" };
