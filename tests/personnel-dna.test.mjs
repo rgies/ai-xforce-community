@@ -1,0 +1,84 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const wf=f=>JSON.parse(readFileSync(new URL(`../n8n/workflows/${f}.json`,import.meta.url),"utf8"));
+const node=(f,name)=>wf(f).nodes.find(n=>n.name===name);
+const composeCode=node("set-global-context","Compose Agent Prompt").parameters.jsCode;
+const lib=new Function(composeCode.slice(0,composeCode.indexOf("const result=compose("))+"\nreturn {compose,decodePersonnel,renderDna,normalizeDna};")();
+
+const roles=["Beobachter","Spezialist","Erfinder","Teamarbeiter","Wegbereiter","Koordinator","Umsetzer","Macher","Perfektionist"];
+const dna={version:1,traits:{openness:3,conscientiousness:5,extraversion:3,agreeableness:5,composure:4},communication:{primary:"S",secondary:"G"},team:{primary:"Umsetzer",secondary:"Perfektionist"}};
+const row=(over={})=>({id:1,memberId:1,name:"Pia",workflowId:"wf-pia",email:"pia@example.org",emailAliases:"[]",
+  profile:JSON.stringify({jobTitle:"Assistenz",employeeType:"AI",summary:"",image:"",color:"blue",symbol:"☀",phone:"+491234567",contactPerson:"",language:"Deutsch",timezone:"Europe/Berlin",mission:"Klarheit schaffen."}),
+  responsibility:"Organisieren.",behavior:"Offene Punkte nachhalten.",belbin:JSON.stringify(Object.fromEntries(roles.map(r=>[r,1]))),dna:JSON.stringify(dna),
+  teamIds:"[]",tools:"[]",skills:"[]",stakeholders:"[]",experts:"[]",version:"1.0",...over});
+const compose=r=>lib.compose([r],{masterContent:"MASTER",masterVersion:"1.0"},{agentName:"Pia",teamId:"global"},{version:1,insidePersona:"",afterPersona:"",skillKeys:[]}).col_1;
+
+test("dna decoder accepts the contract and rejects invalid values",()=>{
+ assert.deepEqual(lib.decodePersonnel(row()).dna,dna);
+ assert.equal(lib.decodePersonnel(row({dna:""})).dna,null);
+ assert.equal(lib.decodePersonnel(row({dna:null})).dna,null);
+ for(const bad of [{...dna,traits:{...dna.traits,openness:6}},{...dna,communication:{primary:"S",secondary:"S"}},{...dna,team:{primary:null,secondary:"Macher"}},{...dna,extra:1}])
+  assert.throws(()=>lib.normalizeDna(bad));
+});
+
+test("profile uses phone and mission, no whatsapp",()=>{
+ const p=lib.decodePersonnel(row());
+ assert.equal(p.profile.phone,"+491234567");
+ assert.equal(p.profile.mission,"Klarheit schaffen.");
+ assert.equal("whatsapp" in p.profile,false);
+ assert.throws(()=>lib.decodePersonnel(row({profile:JSON.stringify({jobTitle:"x",employeeType:"AI",summary:"",image:"",color:"",symbol:"",whatsapp:"",contactPerson:"",language:"de",timezone:"Europe/Berlin"})})));
+});
+
+test("prompt renders DNA anchors, mission and phone, never Belbin",()=>{
+ const p=compose(row());
+ assert.match(p,/<mission>\nKlarheit schaffen\.\n<\/mission>/);
+ assert.match(p,/Tel: \+491234567/);
+ assert.doesNotMatch(p,/WA:|Belbin|\/5\)/);
+ assert.match(p,/- Arbeitsweise: .*verifiziere Ergebnisse\./);
+ assert.match(p,/überwiegend unterstützend .*; ergänzend analytisch/);
+ assert.match(p,/nicht den Inhalt: Fehler, Risiken und Widerspruch benennst du immer klar/);
+ assert.doesNotMatch(p,/Umsetzer|Perfektionist/,"team preference only in team runs");
+});
+
+test("without DNA only the honesty rule is rendered",()=>{
+ const p=compose(row({dna:""}));
+ assert.doesNotMatch(p,/Arbeitsweise:|Ton und Form:/);
+ assert.match(p,/Fehler, Risiken und Widerspruch benennst du immer klar/);
+});
+
+test("personnel write path stores and guards dna",()=>{
+ const w=node("personnel-api","Write Personnel").parameters;
+ assert.ok(w.columns.value.dna);
+ assert.ok(w.columns.schema.some(s=>s.id==="dna"));
+ assert.ok(w.filters.conditions.some(c=>c.keyName==="dna"));
+ const plan=node("personnel-api","Plan Personnel Change").parameters.jsCode;
+ assert.match(plan,/"phone","contactPerson","language","timezone","mission"\]/);
+ assert.match(plan,/dna:normalizeDna\(input\.changes\.dna\)/);
+ for(const [f,n] of [["teams-write-api","Write Personnel"],["runtime-personnel-dismiss","Remove Active Personnel"]])
+  assert.ok(node(f,n).parameters.filters.conditions.some(c=>c.keyName==="dna"),f);
+ assert.match(node("runtime-personnel-create","Prepare Personnel").parameters.jsCode,/phone:'',.*mission:''/);
+});
+
+test("no workflow template still uses the whatsapp profile field",()=>{
+ for(const f of ["personnel-api","teams-api","teams-write-api","runtime-personnel-create","set-global-context"])
+  assert.doesNotMatch(JSON.stringify(wf(f)),/"whatsapp"|whatsapp:''|\.whatsapp\b/,f);
+});
+
+import {build} from "esbuild";
+const bundle=async f=>import("data:text/javascript;base64,"+Buffer.from((await build({entryPoints:[f],bundle:true,write:false,platform:"node",format:"esm"})).outputFiles[0].text).toString("base64"));
+test("portal contract matches the n8n DNA contract and validates phone",async()=>{
+ const {normalizeDna,validPhone}=await bundle("src/lib/agent-dna.ts");
+ assert.deepEqual(normalizeDna(dna),lib.normalizeDna(dna));
+ assert.equal(normalizeDna(null),null);
+ for(const bad of [{...dna,traits:{...dna.traits,composure:0}},{...dna,communication:{primary:"X",secondary:null}},{...dna,team:{primary:"Macher",secondary:"Macher"}}]){assert.throws(()=>normalizeDna(bad));assert.throws(()=>lib.normalizeDna(bad));}
+ assert.ok(validPhone("")&&validPhone("+4915112345678"));
+ assert.ok(!validPhone("015112345678")&&!validPhone("+49 151 123"));
+ const {normalizeEditable,editablePersonnel,editableFields}=await bundle("src/lib/personnel-management.ts");
+ const p={memberId:1,workflowId:"a",profile:{name:"A",email:"",...Object.fromEntries(editableFields.map(k=>[k,""])),jobTitle:"J",language:"de",timezone:"Europe/Berlin"},belbin:Object.fromEntries(roles.map(r=>[r,0])),dna,responsibility:"r",behavior:"b",version:"1.0"};
+ const e=editablePersonnel(p);
+ assert.deepEqual(e.dna,dna);
+ assert.equal(normalizeEditable({...e,dna:null}).dna,null);
+ assert.throws(()=>normalizeEditable({...e,profile:{...e.profile,phone:"0151"}}));
+ assert.throws(()=>{const {dna:_,...rest}=e;normalizeEditable(rest);});
+});

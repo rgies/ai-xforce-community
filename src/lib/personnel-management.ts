@@ -1,8 +1,9 @@
 import {roles,validModelId,type Personnel,type ProfileField,type Category} from "@/lib/personnel-preview";
-export const editableFields=["jobTitle","summary","image","color","symbol","contactPerson","language","timezone"] as const satisfies readonly ProfileField[];
+import {normalizeDna,validPhone} from "@/lib/agent-dna";
+export const editableFields=["jobTitle","summary","image","color","symbol","phone","contactPerson","language","timezone","mission"] as const satisfies readonly ProfileField[];
 export type EditableField=typeof editableFields[number];
 export type EditableMail={email:string;signature:string};
-export type PersonnelEditable={profile:Record<EditableField,string>;belbin:Personnel["belbin"];responsibility:string;behavior:string;mail?:EditableMail;modelId?:string|null};
+export type PersonnelEditable={profile:Record<EditableField,string>;belbin:Personnel["belbin"];dna:Personnel["dna"];responsibility:string;behavior:string;mail?:EditableMail;modelId?:string|null};
 export type PersonnelHistory={version:string;revision:string;editable:PersonnelEditable;recordedAt:string;changedBy:string;status:"observed"|"published"};
 export const capabilityKeys=["Tools","Skills","Stakeholder","Experts"] as const;
 export type CapabilityGroup=typeof capabilityKeys[number];
@@ -26,18 +27,19 @@ export function capabilityMatchesQuery(name:string,group:string,query:string,lab
 const protectedMcpTools=new Set(["Agent_History_Search","Internal_Message_Send","Company_Brain_Knowledge_Push"]);
 const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const exact=(x:unknown,keys:readonly string[]):x is Record<string,unknown>=>object(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
-const limits:Record<EditableField,number>={jobTitle:120,summary:1000,image:1400000,color:40,symbol:16,contactPerson:120,language:50,timezone:80};
+const limits:Record<EditableField,number>={jobTitle:120,summary:1000,image:1400000,color:40,symbol:16,phone:16,contactPerson:120,language:50,timezone:80,mission:1000};
 export function validEditableMail(value:unknown):value is EditableMail{
  return exact(value,["email","signature"])&&typeof value.email==="string"&&value.email.length<=254&&value.email===value.email.trim().toLowerCase()&&(!value.email||/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(value.email))&&typeof value.signature==="string"&&value.signature.length<=2000&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.signature);
 }
 export function normalizeEditable(x:unknown):PersonnelEditable {
-  if(!object(x)||!exact(x,["profile","belbin","responsibility","behavior",...(Object.hasOwn(x,"mail")?["mail"]:[]),...(Object.hasOwn(x,"modelId")?["modelId"]:[])])||(Object.hasOwn(x,"mail")&&!validEditableMail(x.mail))||(Object.hasOwn(x,"modelId")&&x.modelId!==null&&!validModelId(x.modelId))||!exact(x.profile,editableFields)||!exact(x.belbin,roles))throw Error("Ungültige Personalaktenfelder.");
+  if(!object(x)||!exact(x,["profile","belbin","dna","responsibility","behavior",...(Object.hasOwn(x,"mail")?["mail"]:[]),...(Object.hasOwn(x,"modelId")?["modelId"]:[])])||(Object.hasOwn(x,"mail")&&!validEditableMail(x.mail))||(Object.hasOwn(x,"modelId")&&x.modelId!==null&&!validModelId(x.modelId))||!exact(x.profile,editableFields)||!exact(x.belbin,roles))throw Error("Ungültige Personalaktenfelder.");
   const profile=x.profile,belbin=x.belbin;
-  if(!editableFields.every(k=>typeof profile[k]==="string"&&String(profile[k]).length<=limits[k])||!roles.every(k=>Number.isInteger(belbin[k])&&Number(belbin[k])>=0&&Number(belbin[k])<=5)||typeof x.responsibility!=="string"||x.responsibility.length>20000||typeof x.behavior!=="string"||x.behavior.length>20000)throw Error("Ungültige Personalaktenwerte.");
-  return {profile:Object.fromEntries(editableFields.map(k=>[k,profile[k]])) as PersonnelEditable["profile"],belbin:Object.fromEntries(roles.map(k=>[k,belbin[k]])) as PersonnelEditable["belbin"],responsibility:x.responsibility,behavior:x.behavior,...(validEditableMail(x.mail)?{mail:{email:x.mail.email,signature:x.mail.signature}}:{}),...(x.modelId===null||validModelId(x.modelId)?{modelId:x.modelId}:{})};
+  if(!editableFields.every(k=>typeof profile[k]==="string"&&String(profile[k]).length<=limits[k])||!roles.every(k=>Number.isInteger(belbin[k])&&Number(belbin[k])>=0&&Number(belbin[k])<=5)||typeof x.responsibility!=="string"||x.responsibility.length>20000||typeof x.behavior!=="string"||x.behavior.length>20000||!validPhone(profile.phone))throw Error("Ungültige Personalaktenwerte.");
+  const dna=normalizeDna(x.dna);
+  return {profile:Object.fromEntries(editableFields.map(k=>[k,profile[k]])) as PersonnelEditable["profile"],belbin:Object.fromEntries(roles.map(k=>[k,belbin[k]])) as PersonnelEditable["belbin"],dna,responsibility:x.responsibility,behavior:x.behavior,...(validEditableMail(x.mail)?{mail:{email:x.mail.email,signature:x.mail.signature}}:{}),...(x.modelId===null||validModelId(x.modelId)?{modelId:x.modelId}:{})};
 }
-export function editablePersonnel(p:Personnel,includeMail=true,includeModel=true):PersonnelEditable{return normalizeEditable({profile:Object.fromEntries(editableFields.map(k=>[k,p.profile[k]])),belbin:p.belbin,responsibility:p.responsibility,behavior:p.behavior,...(includeMail&&p.mailConfiguration?{mail:{email:p.profile.email,signature:p.mailConfiguration.signature}}:{}),...(includeModel&&p.modelConfiguration?{modelId:p.modelConfiguration.selectedModelId}:{})});}
-export function applyEditable(p:Personnel,e:PersonnelEditable):Personnel{return {...p,profile:{...p.profile,...e.profile,...(p.mailConfiguration?.addressEditable&&e.mail?{email:e.mail.email}:{})},belbin:e.belbin,responsibility:e.responsibility,behavior:e.behavior,...(p.mailConfiguration&&e.mail?{mailConfiguration:{...p.mailConfiguration,signature:e.mail.signature}}:{}),...(p.modelConfiguration&&e.modelId!==undefined&&(e.modelId===null||p.modelConfiguration.allowedModelIds.includes(e.modelId))?{modelConfiguration:{...p.modelConfiguration,selectedModelId:e.modelId}}:{})};}
+export function editablePersonnel(p:Personnel,includeMail=true,includeModel=true):PersonnelEditable{return normalizeEditable({profile:Object.fromEntries(editableFields.map(k=>[k,p.profile[k]])),belbin:p.belbin,dna:p.dna,responsibility:p.responsibility,behavior:p.behavior,...(includeMail&&p.mailConfiguration?{mail:{email:p.profile.email,signature:p.mailConfiguration.signature}}:{}),...(includeModel&&p.modelConfiguration?{modelId:p.modelConfiguration.selectedModelId}:{})});}
+export function applyEditable(p:Personnel,e:PersonnelEditable):Personnel{return {...p,profile:{...p.profile,...e.profile,...(p.mailConfiguration?.addressEditable&&e.mail?{email:e.mail.email}:{})},belbin:e.belbin,dna:e.dna,responsibility:e.responsibility,behavior:e.behavior,...(p.mailConfiguration&&e.mail?{mailConfiguration:{...p.mailConfiguration,signature:e.mail.signature}}:{}),...(p.modelConfiguration&&e.modelId!==undefined&&(e.modelId===null||p.modelConfiguration.allowedModelIds.includes(e.modelId))?{modelConfiguration:{...p.modelConfiguration,selectedModelId:e.modelId}}:{})};}
 export function publicPersonnel(p:Personnel):Personnel{return {...p,promptSuffix:"",capabilities:[],integratedTools:[]};}
 export function sameEditable(a:PersonnelEditable,b:PersonnelEditable){return JSON.stringify(normalizeEditable(a))===JSON.stringify(normalizeEditable(b));}
 export function validMemberId(v:unknown):v is number{return typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=999999999;}
@@ -107,7 +109,7 @@ export function normalizeRuntimeAgentCreate(value:unknown):RuntimeAgentCreate{
  return v;
 }
 export function confirmedRuntimeAgent(p:Personnel,draft:RuntimeAgentCreate):boolean{
- return validMemberId(p.memberId)&&p.workflowId==="runtime-"+p.memberId&&p.version==="1.0"&&p.profile.employeeType==="AI"&&p.profile.name===draft.name&&p.profile.jobTitle===draft.jobTitle&&p.profile.summary===draft.summary&&p.responsibility===draft.responsibility&&p.behavior===draft.behavior&&p.profile.email===""&&p.profile.whatsapp===""&&(p.teamIds??[]).length===0;
+ return validMemberId(p.memberId)&&p.workflowId==="runtime-"+p.memberId&&p.version==="1.0"&&p.profile.employeeType==="AI"&&p.profile.name===draft.name&&p.profile.jobTitle===draft.jobTitle&&p.profile.summary===draft.summary&&p.responsibility===draft.responsibility&&p.behavior===draft.behavior&&p.profile.email===""&&p.profile.phone===""&&(p.teamIds??[]).length===0;
 }
 
 /** A dismissal must be explicitly advertised by the authoritative Workforce facade. */

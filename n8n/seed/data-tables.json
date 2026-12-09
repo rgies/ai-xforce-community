@@ -41,6 +41,10 @@
           "type": "string"
         },
         {
+          "name": "dna",
+          "type": "string"
+        },
+        {
           "name": "teamIds",
           "type": "string"
         },

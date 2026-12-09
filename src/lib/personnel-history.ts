@@ -8,7 +8,10 @@ async function ensureSchema(){
  directory_scope TEXT NOT NULL,member_id BIGINT NOT NULL,version TEXT NOT NULL,revision TEXT NOT NULL,
  editable JSONB NOT NULL,changed_by TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('observed','published')),
  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(directory_scope,member_id,version,revision)
- )`).then(()=>undefined).catch(e=>{ready=null;throw e;});
+ )`).then(()=>portalDataPool().query(
+ // Personalakte v2 (DNA, Telefon, Mission): ältere Snapshots einmalig auf das aktuelle Format heben.
+ `UPDATE ai_portal.personnel_versions SET editable=jsonb_set(jsonb_set(editable,'{profile}',(editable->'profile')||'{"phone":"","mission":""}'::jsonb),'{dna}','null'::jsonb) WHERE NOT (editable ? 'dna')`
+ )).then(()=>undefined).catch(e=>{ready=null;throw e;});
  await ready;
 }
 const scope=(url:string)=>createHash("sha256").update(url).digest("hex");

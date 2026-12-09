@@ -4,7 +4,7 @@ import {build} from "esbuild";
 import {readFileSync} from "node:fs";
 const out=await build({entryPoints:["src/lib/personnel-read-access.ts"],bundle:true,write:false,platform:"node",format:"esm"});
 const {agentPersonnel,scopedPersonnel,scopedCapabilities}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
-const row=(memberId,workflowId,employeeType="AI")=>({memberId,workflowId,profile:{name:"Agent",employeeType,whatsapp:"private",contactPerson:"private"},teamIds:["allowed","hidden"],promptSuffix:"secret",promptKey:"secret",masterVersion:"secret",sourceVersion:"secret",workflowVersion:"secret",responsibility:"role",behavior:"personality",capabilities:[{}],integratedTools:[{}]});
+const row=(memberId,workflowId,employeeType="AI")=>({memberId,workflowId,profile:{name:"Agent",employeeType,phone:"private",contactPerson:"private"},teamIds:["allowed","hidden"],promptSuffix:"secret",promptKey:"secret",masterVersion:"secret",sourceVersion:"secret",workflowVersion:"secret",responsibility:"role",behavior:"personality",capabilities:[{}],integratedTools:[{}]});
 const teams=[{id:"allowed",agentIds:["agent","other"]}];
 test("Scoped read uses exact current routing IDs, filters humans and ambiguous identities, strips hidden teams and metadata",()=>{
  const all=[row(1,"agent"),row(2,"other"),row(3,"human","Human"),row(4,"duplicate"),row(5,"duplicate"),row(6,null)];

@@ -31,7 +31,7 @@ Templates are exported from the reference installation and are not edited by han
 `ops/n8n-install.mjs` installs or updates all templates in an n8n instance through the n8n public API (Node 18+, no dependencies). It is idempotent: identifiers and generated secrets are kept in a state file next to the instance file.
 
 1. Creates the credentials (PostgreSQL, OpenAI, optional OpenAI Admin for billing costs, header tokens for portal, agent webhooks and MCP, n8n API).
-2. Creates the data tables from `seed/data-tables.json` and fills empty tables with start rows (team, master prompt, model settings).
+2. Creates the data tables from `seed/data-tables.json`, adds columns that are new in the seed to existing tables, migrates personnel profiles (`whatsapp` → `phone`, new `mission`) and fills empty tables with start rows (team, master prompt, model settings).
 3. Applies `seed/postgres.sql` (pgvector tables, MCP context, team runs, agent log, Smart Files), `seed/company-brain.sql` and `seed/brains.sql` (Innovation and Learning Brain) through a temporary webhook workflow that is deleted afterwards; the installer needs no direct database access.
 4. Creates one workflow per template (with its description), renders all placeholders (for `keepTools` workflows — skills, experts, stakeholders — the tools maintained through the portal are kept on update) (`install/install.json` holds the neutral configuration), writes, tags and publishes them, tags every core workflow `xforce-core` in addition to the manifest tags (existing tags are kept; the system manual indexes this tag), and creates a starter agent with the tools in `starterAgentTools`.
 
