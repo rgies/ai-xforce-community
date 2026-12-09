@@ -40,3 +40,11 @@ test("Portal: Entwurf nur für Admins, ohne Schreibzugriff, mit ehrlichem Rückf
  assert.match(ui,/Ohne KI manuell anlegen/);assert.match(ui,/Noch wird nichts gespeichert/);assert.match(ui,/KI-Entwurf – noch nicht eingestellt/);assert.match(ui,/Jetzt einstellen/);assert.match(ui,/Chat starten/);
  assert.doesNotMatch(ui,/window\.(confirm|alert|prompt)/);
 });
+
+test("Entlassen: Teams und Fähigkeiten sperren nicht, E-Mail und offene Aufgaben weiterhin",()=>{
+ const wf=f=>JSON.parse(readFileSync("n8n/workflows/"+f+".json","utf8"));
+ const prep=wf("runtime-personnel-dismiss").nodes.find(n=>n.name==="Prepare Dismissal").parameters.jsCode;
+ assert.doesNotMatch(prep,/teamIds\)\.length!==0/);assert.match(prep,/r\.email!==''/);assert.match(prep,/Offene oder geplante Aufgaben/);
+ const api=wf("personnel-api").nodes.find(n=>n.name==="Format Personnel").parameters.jsCode;
+ assert.doesNotMatch(api,/p\.teamIds\.length===0/);assert.match(api,/dismissibleMemberIds=items\.filter/);
+});
