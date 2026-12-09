@@ -1,0 +1,52 @@
+/* AI-XForce · Generate Button v1.1 — Farben über Design-Tokens (globals.css) */
+.xforce-generate {
+  --xfg-blue: var(--color-ai);
+  --xfg-energy: var(--color-bot-glow-deep);
+  --xfg-bg: var(--color-ai-bg);
+  --xfg-border: var(--color-ai-border);
+  --xfg-hover: var(--color-ai-hover);
+  --xfg-success: var(--color-ai);
+  --xfg-error: var(--color-danger);
+  position: relative; display:inline-flex; align-items:center; vertical-align:middle;
+}
+.xfg-button {
+  appearance:none; box-sizing:border-box; width:var(--xfg-size,42px); height:var(--xfg-size,42px);
+  display:inline-grid; place-items:center; position:relative; flex-shrink:0;
+  background:var(--xfg-bg); color:var(--xfg-blue);
+  border:1px solid var(--xfg-border); border-radius:12px; cursor:pointer; padding:0;
+  transition:background .18s ease,border-color .18s ease;
+}
+.xfg-button:focus-visible {outline:2px solid var(--xfg-blue);outline-offset:3px}
+@media (hover:hover) {
+  .xfg-button:hover:not([aria-disabled="true"]):not(:disabled) {
+    background:var(--xfg-hover);border-color:var(--xfg-energy)
+  }
+}
+.xfg-button:disabled {opacity:.55;cursor:not-allowed}
+.xfg-glyph {width:62%;height:62%;overflow:visible}
+.xfg-ring {position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);color:var(--xfg-energy);opacity:0;pointer-events:none}
+.xfg-check,.xfg-error-mark,.xfg-idle-ki {display:none}
+/* Start icon: the document contains hand-drawn, font-independent KI lettering. */
+.xfg-button[data-state="idle"] .xfg-line {display:none}
+.xfg-button[data-state="idle"] .xfg-idle-ki {display:block}
+.xfg-button[data-state="loading"] {cursor:wait;border-color:var(--xfg-energy)}
+.xfg-button[data-state="loading"] .xfg-ring {opacity:1;animation:xfg-orbit 1.65s linear infinite}
+.xfg-button[data-state="loading"] .xfg-star {transform-origin:20px 8px;animation:xfg-pulse 1.15s ease-in-out infinite}
+.xfg-button[data-state="loading"] .xfg-doc {opacity:.72}
+.xfg-button[data-state="loading"] .xfg-line {stroke-dasharray:12;animation:xfg-writing 1.65s ease-in-out infinite}
+.xfg-button[data-state="loading"] .xfg-line:nth-of-type(3) {animation-delay:.2s}
+.xfg-button[data-state="loading"] .xfg-line:nth-of-type(4) {animation-delay:.4s}
+.xfg-button[data-state="success"] {color:var(--xfg-success);border-color:var(--xfg-energy)}
+.xfg-button[data-state="success"] .xfg-star,
+.xfg-button[data-state="error"] .xfg-star {display:none}
+.xfg-button[data-state="success"] .xfg-check {display:block}
+.xfg-button[data-state="error"] {color:var(--xfg-error);border-color:var(--xfg-error)}
+.xfg-button[data-state="error"] .xfg-error-mark {display:block}
+.xfg-sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@keyframes xfg-orbit {to {transform:rotate(360deg)}}
+@keyframes xfg-pulse {0%,100% {transform:scale(.82);opacity:.7} 50% {transform:scale(1.13);opacity:1}}
+@keyframes xfg-writing {0% {stroke-dashoffset:12;opacity:.35} 45%,70% {stroke-dashoffset:0;opacity:1} 100% {stroke-dashoffset:-12;opacity:.35}}
+@media(prefers-reduced-motion:reduce) {
+  .xfg-button,.xfg-button * {animation:none!important;transition:none!important}
+  .xfg-button[data-state="loading"] .xfg-ring {opacity:1}
+}

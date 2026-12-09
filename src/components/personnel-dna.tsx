@@ -4,6 +4,7 @@ import {useEffect,useMemo,useState,type CSSProperties,type ReactNode} from "reac
 import type {Personnel} from "@/lib/personnel-preview";
 import {dnaTraits,dnaStyles,dnaTeamRoles,dnaTraitLabels,dnaTraitAxis,dnaTraitPoles,dnaAnchors,dnaLevelLabels,dnaStyleLabels,dnaStyleMeta,dnaStyleText,dnaRoleShort,defaultDna,renderDnaPreview,chooseStyle,chooseTeam,type AgentDna,type DnaStyle,type DnaTeamRole} from "@/lib/agent-dna";
 import {identityColors,displayColor,validHexColor,validSymbol} from "@/lib/agent-identity";
+import {AIGenerateButton} from "@/components/ai-generate-button";
 import "./personnel-dna.css";
 
 type Edit=(tab:"Profil"|"DNA",anchor:string)=>void;
@@ -13,10 +14,9 @@ export function CardHead({icon,title,sub,action}:{icon:string;title:string;sub:s
   return <div className="dna-card-head"><span className="dna-card-icon" aria-hidden="true">{icon}</span><div><h3>{title}</h3><small>{sub}</small></div>{action}</div>;
 }
 export function EditLink({onClick}:{onClick:()=>void}){return <button type="button" className="dna-edit-link" onClick={onClick}>Bearbeiten ›</button>;}
-/** Kleiner KI-Button oben rechts einer bearbeitbaren Karte; schreibt den Vorschlag ungespeichert ins Feld. */
-export function AiButton({label,busy,disabled,error,onClick}:{label:string;busy:boolean;disabled:boolean;error?:string;onClick:()=>void}){
-  const title="KI-Vorschlag für "+label;
-  return <span className="ai-suggest">{error&&<small className="ai-suggest-error" role="alert">{error}</small>}<button type="button" className={"ai-suggest-button"+(busy?" busy":"")} title={busy?"KI-Vorschlag wird erstellt …":title} aria-label={title} aria-busy={busy} disabled={disabled||busy} onClick={onClick}>{busy?<span className="ai-suggest-spinner" aria-hidden="true"/>:<span aria-hidden="true">✨</span>}</button></span>;
+/** KI-Button (AI-XForce Generate Button) oben rechts einer bearbeitbaren Karte; schreibt den Vorschlag ungespeichert ins Feld. */
+export function AiButton({label,busy,done=false,disabled,error,onClick}:{label:string;busy:boolean;done?:boolean;disabled:boolean;error?:string;onClick:()=>void}){
+  return <span className="ai-suggest">{error&&<small className="ai-suggest-error" role="alert">{error}</small>}<AIGenerateButton state={busy?"loading":error?"error":done?"success":"idle"} label={"KI-Vorschlag für "+label} disabled={disabled&&!busy} onGenerate={onClick}/></span>;
 }
 
 /** Radar der fünf Arbeitsweise-Stufen (nur Big Five, UI-01). */
