@@ -78,7 +78,7 @@ export function ManualHelper() {
         {entries.map((e) => e.role === "user" ? <div key={e.id} className="xfc-msg user">{e.text}</div>
           : e.role === "bot" ? <div key={e.id} className="xfc-msg bot"><ChatMarkdown text={e.text}/>{!!e.sources?.length && <span className="xfc-sources">Quellen: {e.sources.join(", ")}</span>}</div>
           : <div key={e.id} className="xfc-msg error" role="alert">{e.text} {e.question && <button type="button" className="link-button" disabled={busy} onClick={() => ask(e.question!)}>Erneut fragen</button>}</div>)}
-        {busy && <div className="xfc-waiting" aria-label="Antwort wird erstellt">Suche im Handbuch<span>.</span><span>.</span><span>.</span></div>}
+        {busy && <div className="chat-thinking" role="status"><span className="chat-thinking-orb" aria-hidden="true"><span>✦</span></span><span className="chat-thinking-copy"><span className="chat-thinking-title">Suche im Handbuch</span><span className="chat-thinking-subtitle">Ich prüfe Workflows, KI-Mitarbeiter und Tools.</span></span><span className="chat-thinking-dots" aria-hidden="true"><span/><span/><span/></span></div>}
       </div>
       <form className="xfc-form" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
         <textarea ref={inputRef} rows={1} value={draft} maxLength={maxQuestionLength} placeholder="Deine Frage …" aria-label="Frage an das Systemhandbuch"

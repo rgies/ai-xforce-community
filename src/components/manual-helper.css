@@ -35,13 +35,10 @@
 .xfc-empty{color:var(--color-text-muted);font-size:var(--text-sm)}
 .xfc-examples{display:flex;flex-direction:column;gap:var(--space-1);margin-top:var(--space-2)}
 .xfc-examples button{text-align:left;font-weight:500}
-.xfc-waiting{align-self:flex-start;color:var(--color-text-muted);font-size:var(--text-sm)}
-.xfc-waiting span{display:inline-block;animation:xfc-dot 1.2s infinite}.xfc-waiting span:nth-child(2){animation-delay:.2s}.xfc-waiting span:nth-child(3){animation-delay:.4s}
-@keyframes xfc-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}
 .xfc-form{display:flex;gap:var(--space-1);align-items:flex-end;padding:var(--space-2);border-top:1px solid var(--color-border)}
 .xfc-form textarea{flex:1;resize:none;min-height:42px;max-height:120px;font:inherit;font-size:var(--text-md);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);padding:.6rem .7rem;color:var(--color-text)}
 .xfc-form textarea:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
 .xfc-hint{padding:0 var(--space-3) var(--space-2);font-size:var(--text-xs);color:var(--color-text-muted)}
 body:has(.xfc-launcher) .content{padding-bottom:calc(var(--space-5) + 56px)}
 @media(max-width:480px){.xfc-launcher{--xfc-offset:16px}.xfc-panel{right:8px;left:8px;width:auto;bottom:calc(16px + 56px + var(--space-1));max-height:calc(100dvh - 100px)}}
-@media(prefers-reduced-motion:reduce){.xfc-eye,.xfc-spark,.xfc-waiting span{animation:none!important}.xfc-launcher .xfc-button,.xfc-tooltip,.xfc-alert{transition:none!important;transform:none!important}}
+@media(prefers-reduced-motion:reduce){.xfc-eye,.xfc-spark{animation:none!important}.xfc-launcher .xfc-button,.xfc-tooltip,.xfc-alert{transition:none!important;transform:none!important}}
