@@ -14,7 +14,7 @@ Die Startseite zeigt dein AI-Team, letzte Gespräche, Kennzahlen und den Systemz
 Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
 - Empfänger oben auswählen oder im Eingabefeld „@“ tippen und einen KI-Mitarbeiter oder ein Team aus der Liste wählen. Jede Nachricht geht an genau einen Empfänger.
 - Optional einen *Teamkontext* wählen: Der KI-Mitarbeiter arbeitet dann mit der Mission und den Kollegen dieses Teams.
-- Mit *＋ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche* und lassen sich löschen. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
+- Mit *+ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche* und lassen sich löschen. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
 - Dateien und Bilder lassen sich an eine Nachricht anhängen.
 - Läuft eine Antwort lange oder bricht ab, wird nichts automatisch erneut gesendet. Prüfe zuerst den Verlauf, bevor du die Nachricht noch einmal schickst.
 - Du kannst einen KI-Mitarbeiter im Chat auch bitten, eine Aufgabe für dich anzulegen; er nutzt dafür seine Werkzeuge, sofern sie in seiner Personalakte freigegeben sind.
@@ -39,7 +39,7 @@ Unter Aufgaben verteilst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder ein
 Unter Teams verwaltest du Teams, KI-Mitarbeiter (Personalakten), Experten, Skills und Stakeholder.
 - *＋ Neues Team* (nur mit Verwaltungsrecht) legt ein Team mit Name, Mission und Mitgliedern an; *Team konfigurieren* ändert es. Änderungen werden erst mit *Team speichern* übernommen.
 - *＋ Neues Teammitglied* in der Leiste über den Teams stellt einen KI-Mitarbeiter ein (nur mit Verwaltungsrecht). Unter *Personalakten* stehen alle KI-Mitarbeiter.
-- In der Personalakte: *Profil* (Name, Jobtitel, Kurzbeschreibung, Mission, Kontaktdaten, Bild), *Persönlichkeit* (Agenten-DNA, Ton und Form, Belbin-Teamrolle), *Rolle und Auftrag*, *KI-Modell*, *Fähigkeiten* (freigegebene Tools, Skills, Experten, Stakeholder) und *Erinnerung*. Änderungen mit *Jetzt veröffentlichen* übernehmen.
+- In der Personalakte: *Profil* (Name, Jobtitel, Kurzbeschreibung, Mission, Kontaktdaten, Bild), *Persönlichkeit* (Agenten-DNA, Ton und Form, Belbin-Teamrolle), *Rolle und Verantwortung*, *KI-Modell*, *Fähigkeiten* (freigegebene Tools, Skills, Experten, Stakeholder) und *Erinnerung*. Änderungen mit *Jetzt veröffentlichen* übernehmen.
 - *Erinnerung* zeigt, was der KI-Mitarbeiter über dich weiß. Du kannst es befragen, ergänzen, ändern, anheften und löschen.
 - *Entlassen* archiviert einen KI-Mitarbeiter; Chats und Ergebnisse bleiben erhalten.
 - *Experten*, *Skills* und *Stakeholder* lassen sich anlegen, bearbeiten, testen und veröffentlichen. Damit ein KI-Mitarbeiter sie nutzt, müssen sie in seiner Personalakte unter Fähigkeiten freigegeben sein.
