@@ -48,7 +48,7 @@ Unter Teams verwaltest du Teams, KI-Mitarbeiter (Personalakten), Experten, Skill
 Unter Wissen liegen Company Brain (Was wissen wir?), Innovation Brain (Was könnten wir tun?) und Learning Brain (Was haben wir gelernt?).
 - Im Company Brain stellst du im Wissenschat Fragen, erfasst neues Wissen (*Wissen hinzufügen*) und pflegst bestehende Einträge (aktualisieren, archivieren, Versionshistorie).
 - Die Wissenslandkarte zeigt die Einträge als Netz; Suche, Cluster und Vollbild helfen beim Erkunden.
-- Innovation Brain sammelt Ideen und Impulse, Learning Brain Erkenntnisse und Experimente; beide lassen sich befragen und pflegen.
+- Innovation Brain sammelt Ideen und Impulse, Learning Brain Erkenntnisse und Experimente; beide lassen sich befragen und pflegen. Ideen haben einen Umsetzungsstatus; abgeschlossene (umgesetzt oder verworfen) stehen im Reiter „Abgeschlossen“ und lassen sich dort mit „Löschen“ archivieren.
 - Was du siehst und ändern darfst, hängt von deinen Wissensrechten ab.
 
 ## Profil

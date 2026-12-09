@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {brainUuid,buildInnovationEntryChange,implementationStates,type BrainRecord,type InnovationEditAction} from "@/lib/brain-dialog";
+import {brainUuid,buildInnovationArchive,buildInnovationEntryChange,implementationStates,isClosedImplementationStatus,type BrainRecord,type InnovationEditAction} from "@/lib/brain-dialog";
+import {useConfirmAction} from "@/components/confirm-dialog";
 import {sendBrainDialogRequest} from "@/lib/brain-dialog-client";
 
 const statusLabels:Record<string,string>={open:"Offen",in_progress:"In Arbeit",on_hold:"Zurückgestellt",partially_implemented:"Teilweise umgesetzt",done:"Umgesetzt",rejected:"Verworfen"};
@@ -11,7 +12,8 @@ async function readIdea(id:string){
  if(r.action!=="get"||!r.found||r.record.id!==id||r.record.status!=="active"||!r.record.version)throw Error("Aktive Idee nicht gefunden. Bitte die Liste aktualisieren.");
  return r.record;
 }
-export function InnovationEntryEditor({id,disabled,onStart,onEnd}:{id:string;disabled:boolean;onStart:()=>boolean;onEnd:(changed:boolean,message?:string,warning?:boolean)=>void}){
+export function InnovationEntryEditor({id,status,disabled,onStart,onEnd}:{id:string;status:string;disabled:boolean;onStart:()=>boolean;onEnd:(changed:boolean,message?:string,warning?:boolean)=>void}){
+ const {confirmAction,confirmationDialog}=useConfirmAction();
  const [action,setAction]=useState<InnovationEditAction|null>(null);
  const [record,setRecord]=useState<BrainRecord|null>(null);
  const [value,setValue]=useState(""),[reason,setReason]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -36,6 +38,20 @@ export function InnovationEntryEditor({id,disabled,onStart,onEnd}:{id:string;dis
   catch(e){setError(e instanceof Error?e.message:"Eintrag konnte nicht geladen werden.");}
   finally{lock.current=false;setBusy(false);}
  }
+ async function archive(){
+  if(disabled||lock.current||!onStart())return;
+  lock.current=true;setBusy(true);setError("");
+  try{
+   const r=await readIdea(id);
+   const request=buildInnovationArchive(r);
+   if(!request)throw Error("Nur abgeschlossene Ideen können gelöscht werden. Bitte die Liste aktualisieren.");
+   const res=await sendBrainDialogRequest(request);
+   if(!("stored" in res)||!res.stored)throw Error("Löschen nicht bestätigt.");
+   onEnd(true,"Idee gelöscht. Sie ist archiviert und lässt sich über den Innovation-Brain-Dialog wiederherstellen.");
+  }catch(e){onEnd(false,e instanceof Error?e.message:"Löschen nicht bestätigt. Bitte Liste prüfen.",true);}
+  finally{lock.current=false;setBusy(false);}
+ }
+ const askArchive=()=>confirmAction({title:"Idee löschen?",description:<><p>Die Idee verschwindet aus allen Listen.</p><p className="muted">Sie wird archiviert, nicht vernichtet: Originalfassung und Versionen bleiben erhalten und lassen sich über den Innovation-Brain-Dialog wiederherstellen.</p></>,confirmLabel:"Löschen",danger:true,onConfirm:()=>void archive()});
  async function check(){
   if(!action||lock.current)return;
   lock.current=true;setBusy(true);setError("");
@@ -65,6 +81,8 @@ export function InnovationEntryEditor({id,disabled,onStart,onEnd}:{id:string;dis
   {!action?<div className="kw-idea-actions">
    <button type="button" disabled={disabled} onClick={()=>void start("revise")}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L20 8l-4-4L5 15z"/></svg> Inhalt bearbeiten</button>
    <button type="button" disabled={disabled} onClick={()=>void start("set_implementation_status")}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg> Status ändern</button>
+   {isClosedImplementationStatus(status)&&<button type="button" className="kw-idea-delete" disabled={disabled||busy} onClick={askArchive}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg> Löschen</button>}
+   {confirmationDialog}
   </div>:<>
    <div className="kw-idea-editor-heading"><strong>{label(action)}</strong>{record&&<small>Version {record.version}</small>}</div>
    {busy&&<p role="status">{record?"Änderung wird geprüft …":"Aktueller Eintrag wird geladen …"}</p>}
