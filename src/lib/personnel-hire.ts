@@ -1,0 +1,66 @@
+/** KI-gestützte Einstellung: Entwurfsanfrage und geprüfter, unverbindlicher Entwurf der n8n-Fassade `personnel-draft`.
+ * Der Entwurf schreibt nichts; eingestellt wird ausschließlich über `personnel-create`. */
+import {normalizeDna,dnaTraits,type AgentDna} from "@/lib/agent-dna";
+import {identityColors,validSymbol} from "@/lib/agent-identity";
+import {validTeamId} from "@/lib/team-access-policy";
+import {capabilityKeys,normalizeCapabilityGroups,type CapabilityGroup,type CapabilityGroups,type RuntimeAgentCreate} from "@/lib/personnel-management";
+
+export type HireRequest={version:1;description:string;teamId:string;revision?:string;previous?:HireDraft};
+export type HireCapability={group:CapabilityGroup;name:string;reason:string;selected:boolean};
+export type HireDraft={names:string[];namingNote:string;jobTitle:string;summary:string;mission:string;responsibility:string;behavior:string;dna:AgentDna;dnaReasons:Record<string,string>;symbol:string;color:string;capabilities:HireCapability[];teamId:string;teamNote:string};
+
+const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
+const exact=(x:unknown,keys:readonly string[]):x is Record<string,unknown>=>object(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+const single=(s:string)=>!/[\u0000-\u001f\u007f<>]/.test(s);
+const multi=(s:string)=>!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s);
+const text=(v:unknown,max:number,one=false):v is string=>typeof v==="string"&&v.length<=max&&(one?single(v):multi(v));
+const draftKeys=["names","namingNote","jobTitle","summary","mission","responsibility","behavior","dna","dnaReasons","symbol","color","capabilities","teamId","teamNote"] as const;
+export const dnaReasonKeys=[...dnaTraits,"communication","team"] as const;
+const teamId=(v:unknown):v is string=>v===""||validTeamId(v);
+
+/** Wirft bei jeder Abweichung vom Vertrag; liefert eine kanonische Kopie. */
+export function normalizeHireDraft(x:unknown):HireDraft{
+  if(!exact(x,draftKeys))throw Error("Ungültiger KI-Entwurf.");
+  const names=x.names;
+  if(!Array.isArray(names)||names.length<1||names.length>3||!names.every(n=>typeof n==="string"&&n.trim()===n&&n.length>0&&n.length<=40&&single(n))||new Set(names.map(n=>n.toLowerCase())).size!==names.length)throw Error("Ungültige Namensvorschläge.");
+  if(!text(x.namingNote,200,true)||!text(x.jobTitle,120,true)||!(x.jobTitle as string).trim()||!text(x.summary,1000)||!text(x.mission,1000)||!text(x.responsibility,20000)||!(x.responsibility as string).trim()||!text(x.behavior,20000)||!(x.behavior as string).trim()||!text(x.teamNote,300,true)||!teamId(x.teamId))throw Error("Ungültiger KI-Entwurf.");
+  const dna=normalizeDna(x.dna);if(!dna)throw Error("Ungültige Agenten-DNA.");
+  if(!exact(x.dnaReasons,dnaReasonKeys)||!dnaReasonKeys.every(k=>text((x.dnaReasons as Record<string,unknown>)[k],200,true)))throw Error("Ungültige DNA-Begründungen.");
+  if(typeof x.symbol!=="string"||!x.symbol||/[<>]/.test(x.symbol)||!validSymbol(x.symbol))throw Error("Ungültiges Symbol.");
+  if(typeof x.color!=="string"||!(identityColors as readonly string[]).includes(x.color))throw Error("Ungültige Farbe.");
+  const caps=x.capabilities;
+  if(!Array.isArray(caps)||caps.length>15)throw Error("Ungültige Fähigkeiten.");
+  const capabilities=caps.map(c=>{
+    if(!exact(c,["group","name","reason","selected"])||!capabilityKeys.includes(c.group as CapabilityGroup)||typeof c.name!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(c.name)||!text(c.reason,200,true)||typeof c.selected!=="boolean")throw Error("Ungültige Fähigkeiten.");
+    return {group:c.group as CapabilityGroup,name:c.name,reason:c.reason as string,selected:c.selected};
+  });
+  if(new Set(capabilities.map(c=>c.group+":"+c.name)).size!==capabilities.length)throw Error("Doppelte Fähigkeiten.");
+  return {names:names.slice(),namingNote:x.namingNote as string,jobTitle:x.jobTitle as string,summary:x.summary as string,mission:x.mission as string,responsibility:x.responsibility as string,behavior:x.behavior as string,dna,dnaReasons:Object.fromEntries(dnaReasonKeys.map(k=>[k,(x.dnaReasons as Record<string,string>)[k]])),symbol:x.symbol,color:x.color,capabilities,teamId:x.teamId as string,teamNote:x.teamNote as string};
+}
+
+export function normalizeHireRequest(x:unknown):HireRequest{
+  const revise=exact(x,["version","description","teamId","revision","previous"]);
+  if(!(revise||exact(x,["version","description","teamId"]))||x.version!==1)throw Error("Ungültige Entwurfsanfrage.");
+  const description=typeof x.description==="string"?x.description.trim():"";
+  if(description.length<20||description.length>2000||!multi(description))throw Error("Bitte die Rolle in 20 bis 2.000 Zeichen beschreiben.");
+  const team=x.teamId;
+  if(!teamId(team))throw Error("Ungültiges Team.");
+  if(!revise)return {version:1,description,teamId:team};
+  const revision=typeof x.revision==="string"?x.revision.trim():"";
+  if(!revision||revision.length>500||!multi(revision))throw Error("Anpassungswunsch: 1 bis 500 Zeichen.");
+  const previous=normalizeHireDraft(x.previous);
+  if(JSON.stringify(previous).length>40000)throw Error("Bisheriger Entwurf zu groß.");
+  return {version:1,description,teamId:team,revision,previous};
+}
+
+/** Antwort der Fassade: `{version:1,draft}`. */
+export function parseHireDraftResponse(x:unknown):HireDraft{
+  if(!exact(x,["version","draft"])||x.version!==1)throw Error("Ungültige Entwurfsantwort.");
+  return normalizeHireDraft(x.draft);
+}
+
+/** Vom Menschen geprüfte Auswahl → vollständige Anlage (Mission, Identität, DNA, Fähigkeiten, Team). */
+export function hireCreateBody(d:HireDraft,name:string):RuntimeAgentCreate{
+  const groups=Object.fromEntries(capabilityKeys.map(g=>[g,d.capabilities.filter(c=>c.group===g&&c.selected).map(c=>c.name)])) as CapabilityGroups;
+  return {name:name.trim(),jobTitle:d.jobTitle.trim(),summary:d.summary.trim(),responsibility:d.responsibility.trim(),behavior:d.behavior.trim(),mission:d.mission.trim(),symbol:d.symbol,color:d.color,dna:d.dna,capabilities:normalizeCapabilityGroups(groups),teamIds:d.teamId?[d.teamId]:[]};
+}

@@ -1,5 +1,7 @@
 import {roles,validModelId,type Personnel,type ProfileField,type Category} from "@/lib/personnel-preview";
 import {normalizeDna,validPhone} from "@/lib/agent-dna";
+import {identityColors,validSymbol} from "@/lib/agent-identity";
+import {validTeamId} from "@/lib/team-access-policy";
 export const editableFields=["jobTitle","summary","image","color","symbol","phone","contactPerson","language","timezone","mission"] as const satisfies readonly ProfileField[];
 export type EditableField=typeof editableFields[number];
 export type EditableMail={email:string;signature:string};
@@ -99,17 +101,32 @@ export function parseLiveCapabilities(v:unknown,id:number):LiveCapabilities{
 /** Transitional public identity for agents executing on the shared runtime. */
 export function isRuntimeAgentId(id:unknown):id is string{return typeof id==="string"&&/^runtime-[1-9][0-9]{0,8}$/.test(id);}
 const runtimeCreateKeys=["name","jobTitle","summary","responsibility","behavior"] as const;
-export type RuntimeAgentCreate=Record<typeof runtimeCreateKeys[number],string>;
+const runtimeCreateExtras=["mission","symbol","color","dna","capabilities","teamIds"] as const;
+/** Pflichtangaben; die Erweiterung (KI-gestützte Einstellung) wird nur vollständig übertragen. */
+export type RuntimeAgentCreate=Record<typeof runtimeCreateKeys[number],string>&Partial<{mission:string;symbol:string;color:string;dna:Personnel["dna"];capabilities:CapabilityGroups;teamIds:string[]}>;
 export function normalizeRuntimeAgentCreate(value:unknown):RuntimeAgentCreate{
- if(!exact(value,runtimeCreateKeys)||!runtimeCreateKeys.every(k=>typeof value[k]==="string"))throw Error("Ungültige Angaben.");
- const v=Object.fromEntries(runtimeCreateKeys.map(k=>[k,String(value[k]).trim()])) as RuntimeAgentCreate;
+ const extended=exact(value,[...runtimeCreateKeys,...runtimeCreateExtras]);
+ if(!(extended||exact(value,runtimeCreateKeys))||!runtimeCreateKeys.every(k=>typeof value[k]==="string"))throw Error("Ungültige Angaben.");
+ const v=Object.fromEntries(runtimeCreateKeys.map(k=>[k,String(value[k]).trim()])) as unknown as RuntimeAgentCreate;
  const single=(s:string)=>!/[\u0000-\u001f\u007f<>]/.test(s);
  const multi=(s:string)=>!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s);
  if(!v.name||v.name.length>100||!single(v.name)||!v.jobTitle||v.jobTitle.length>120||!single(v.jobTitle)||v.summary.length>1000||!multi(v.summary)||!v.responsibility||v.responsibility.length>20000||!multi(v.responsibility)||!v.behavior||v.behavior.length>20000||!multi(v.behavior))throw Error("Name, Jobtitel, Verantwortung und Verhalten sind erforderlich. Bitte Feldlängen prüfen.");
- return v;
+ if(!extended)return v;
+ const mission=typeof value.mission==="string"?value.mission.trim():null;
+ if(mission===null||mission.length>1000||!multi(mission))throw Error("Mission: höchstens 1.000 Zeichen.");
+ const symbol=typeof value.symbol==="string"?value.symbol.trim():"";
+ if(!symbol||/[<>]/.test(symbol)||!validSymbol(symbol))throw Error("Bitte genau ein Symbol wählen.");
+ if(typeof value.color!=="string"||!(identityColors as readonly string[]).includes(value.color))throw Error("Bitte eine Farbkennung wählen.");
+ const teamIds=value.teamIds;
+ if(!Array.isArray(teamIds)||teamIds.length>20||!teamIds.every(validTeamId)||new Set(teamIds).size!==teamIds.length)throw Error("Ungültige Teamauswahl.");
+ return {...v,mission,symbol,color:value.color,dna:normalizeDna(value.dna),capabilities:normalizeCapabilityGroups(value.capabilities),teamIds:teamIds.slice()};
 }
 export function confirmedRuntimeAgent(p:Personnel,draft:RuntimeAgentCreate):boolean{
- return validMemberId(p.memberId)&&p.workflowId==="runtime-"+p.memberId&&p.version==="1.0"&&p.profile.employeeType==="AI"&&p.profile.name===draft.name&&p.profile.jobTitle===draft.jobTitle&&p.profile.summary===draft.summary&&p.responsibility===draft.responsibility&&p.behavior===draft.behavior&&p.profile.email===""&&p.profile.phone===""&&(p.teamIds??[]).length===0;
+ const base=validMemberId(p.memberId)&&p.workflowId==="runtime-"+p.memberId&&p.version==="1.0"&&p.profile.employeeType==="AI"&&p.profile.name===draft.name&&p.profile.jobTitle===draft.jobTitle&&p.profile.summary===draft.summary&&p.responsibility===draft.responsibility&&p.behavior===draft.behavior&&p.profile.email===""&&p.profile.phone==="";
+ if(!base)return false;
+ if(draft.teamIds===undefined)return (p.teamIds??[]).length===0;
+ const teams=(p.teamIds??[]).slice().sort().join(",");
+ return p.profile.mission===draft.mission&&p.profile.symbol===draft.symbol&&p.profile.color===draft.color&&JSON.stringify(p.dna)===JSON.stringify(draft.dna??null)&&teams===draft.teamIds.slice().sort().join(",");
 }
 
 /** A dismissal must be explicitly advertised by the authoritative Workforce facade. */

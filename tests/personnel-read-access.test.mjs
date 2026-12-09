@@ -44,7 +44,7 @@ test("Dismissal and hiring require admin UI and server authorization, explicit c
  assert.match(api,/confirmedPersonnelDismissal\(data,current\)/);
  assert.match(api,/remaining.rows.some\(p=>p.memberId===current.memberId\|\|p.workflowId===current.workflowId\)/);
  assert.match(ui,/admin&&dismissEnabled&&/);assert.match(ui,/dismissTarget&&/);
- assert.match(ui,/Neues Teammitglied einstellen/);assert.match(ui,/Teammitglied entlassen/);
+ assert.match(readFileSync("src/components/hire-agent.tsx","utf8"),/Neues Teammitglied einstellen/);assert.match(ui,/<HireAgent /);assert.match(ui,/Teammitglied entlassen/);
  assert.doesNotMatch(ui,/KI-Mitarbeiter anlegen/);
 });
 

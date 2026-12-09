@@ -57,7 +57,7 @@ test("personnel write path stores and guards dna",()=>{
  assert.match(plan,/dna:normalizeDna\(input\.changes\.dna\)/);
  for(const [f,n] of [["teams-write-api","Write Personnel"],["runtime-personnel-dismiss","Remove Active Personnel"]])
   assert.ok(node(f,n).parameters.filters.conditions.some(c=>c.keyName==="dna"),f);
- assert.match(node("runtime-personnel-create","Prepare Personnel").parameters.jsCode,/phone:'',.*mission:''/);
+ assert.match(node("runtime-personnel-create","Prepare Personnel").parameters.jsCode,/phone:'',.*mission:x\?x\.mission:''/);
 });
 
 test("no workflow template still uses the whatsapp profile field",()=>{
