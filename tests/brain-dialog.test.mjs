@@ -42,6 +42,7 @@ test("entry-level idea edits use exact current version and existing curation act
  assert.equal(buildInnovationEntryChange(record,"revise"," Originaltext ","Korrektur"),null);
  assert.equal(buildInnovationEntryChange(record,"set_implementation_status","open","Unverändert"),null);
  assert.equal(buildInnovationEntryChange(record,"set_implementation_status","unknown","Korrektur"),null);
+ for(const status of ["on_hold","rejected"])assert.equal(buildInnovationEntryChange(record,"set_implementation_status",status,"Begründung")?.text,status);
  assert.equal(buildInnovationEntryChange({...record,version:undefined},"revise","Neu","Korrektur"),null);
  assert.equal(buildInnovationEntryChange({...record,status:"archived"},"revise","Neu","Korrektur"),null);
  assert.equal(buildInnovationEntryChange(record,"revise","Neu",""),null);

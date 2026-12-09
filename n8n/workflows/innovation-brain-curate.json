@@ -59,7 +59,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const j=$('Configuration').first().json;const id=String(j.idea_id||'');const a=String(j.action||'');if(!/^[0-9a-f-]{36}$/i.test(id))throw new Error('idea_id fehlt');if(!['revise','archive','restore','set_implementation_status'].includes(a))throw new Error('action muss revise|archive|restore|set_implementation_status sein');if(!Number.isInteger(Number(j.expected_version))||Number(j.expected_version)<1)throw new Error('expected_version erforderlich');if(String(j.new_text||'').length>Number(j.maxInputChars))throw new Error('Text zu lang');if(a==='set_implementation_status'&&!['open','in_progress','partially_implemented','done'].includes(String(j.new_text||'')))throw new Error('new_text muss open|in_progress|partially_implemented|done enthalten');if(String(j.reason||'').trim().length<5)throw new Error('reason erforderlich');return [{json:{idea_id:id,action:a,new_text:String(j.new_text||''),reason:String(j.reason||''),expected_version:Number(j.expected_version)}}];"
+        "jsCode": "const j=$('Configuration').first().json;const id=String(j.idea_id||'');const a=String(j.action||'');if(!/^[0-9a-f-]{36}$/i.test(id))throw new Error('idea_id fehlt');if(!['revise','archive','restore','set_implementation_status'].includes(a))throw new Error('action muss revise|archive|restore|set_implementation_status sein');if(!Number.isInteger(Number(j.expected_version))||Number(j.expected_version)<1)throw new Error('expected_version erforderlich');if(String(j.new_text||'').length>Number(j.maxInputChars))throw new Error('Text zu lang');if(a==='set_implementation_status'&&!['open','in_progress','on_hold','partially_implemented','done','rejected'].includes(String(j.new_text||'')))throw new Error('new_text muss open|in_progress|on_hold|partially_implemented|done|rejected enthalten');if(String(j.reason||'').trim().length<5)throw new Error('reason erforderlich');return [{json:{idea_id:id,action:a,new_text:String(j.new_text||''),reason:String(j.reason||''),expected_version:Number(j.expected_version)}}];"
       },
       "name": "Validate Curation",
       "type": "n8n-nodes-base.code",
@@ -138,7 +138,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const x=$('Normalize Curation').first().json;const labels={open:'Offen',in_progress:'In Arbeit',partially_implemented:'Teilweise umgesetzt',done:'Erledigt'};return [{json:{...x,document_text:x.title+'\\n'+x.content+'\\nUmsetzungsstand: '+(labels[x.implementation_status]||'Offen'),captured_at:x.created_at,source:'curation'}}];"
+        "jsCode": "const x=$('Normalize Curation').first().json;const labels={open:'Offen',in_progress:'In Arbeit',on_hold:'Zurückgestellt',partially_implemented:'Teilweise umgesetzt',done:'Erledigt',rejected:'Verworfen'};return [{json:{...x,document_text:x.title+'\\n'+x.content+'\\nUmsetzungsstand: '+(labels[x.implementation_status]||'Offen'),captured_at:x.created_at,source:'curation'}}];"
       },
       "name": "Prepare Index",
       "type": "n8n-nodes-base.code",
@@ -264,7 +264,7 @@
     },
     {
       "parameters": {
-        "content": "## 🧠 Innovation Brain – Curate\n`revise`, `archive` und `restore` nur nach expliziter menschlicher Freigabe. Erwartete Version schützt vor Überschreiben paralleler Änderungen. Jeder Eingriff erzeugt eine neue historische Version und invalidiert den alten Suchindex. Keine Änderung am Company Brain.\n\n**Statuspflege:** `set_implementation_status` setzt über `new_text` nur `open`, `in_progress`, `partially_implemented` oder `done`. Ursprünglicher Ideentext bleibt unverändert; Änderung wird separat versioniert.",
+        "content": "## 🧠 Innovation Brain – Curate\n`revise`, `archive` und `restore` nur nach expliziter menschlicher Freigabe. Erwartete Version schützt vor Überschreiben paralleler Änderungen. Jeder Eingriff erzeugt eine neue historische Version und invalidiert den alten Suchindex. Keine Änderung am Company Brain.\n\n**Statuspflege:** `set_implementation_status` setzt über `new_text` nur `open`, `in_progress`, `on_hold`, `partially_implemented`, `done` oder `rejected`. Ursprünglicher Ideentext bleibt unverändert; Änderung wird separat versioniert.",
         "height": 205,
         "width": 610
       },

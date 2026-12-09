@@ -8,7 +8,7 @@ const text=(v:unknown,max:number,required=true):v is string=>typeof v==="string"
 const version=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=1;
 const categories=["system","collaboration","method","customer","experiment","general"] as const;
 export type LearningInput={title?:string;observation?:string;recommendation?:string;source?:string;category?:typeof categories[number];evidence_status?:"observation"|"hypothesis"};
-export const implementationStates=["open","in_progress","partially_implemented","done"] as const;
+export const implementationStates=["open","in_progress","on_hold","partially_implemented","done","rejected"] as const;
 export type BrainDialogRequest=
  | {brain:Brain;action:"ask";text:string}
  | {brain:Brain;action:"get";record_id:string}

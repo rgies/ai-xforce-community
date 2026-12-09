@@ -167,7 +167,7 @@ CREATE TABLE IF NOT EXISTS innovation_ideas (
  topics text[] NOT NULL DEFAULT '{}',
  open_questions text[] NOT NULL DEFAULT '{}',
  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
- implementation_status text NOT NULL DEFAULT 'open' CHECK (implementation_status IN ('open','in_progress','partially_implemented','done')),
+ implementation_status text NOT NULL DEFAULT 'open' CHECK (implementation_status IN ('open','in_progress','on_hold','partially_implemented','done','rejected')),
  current_version integer NOT NULL DEFAULT 1 CHECK (current_version >= 1),
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now()
@@ -175,8 +175,11 @@ CREATE TABLE IF NOT EXISTS innovation_ideas (
 -- Bestehende Datensätze verlustfrei nachrüsten; Default gilt auch für frühere Ideen.
 ALTER TABLE innovation_ideas ADD COLUMN IF NOT EXISTS implementation_status text NOT NULL DEFAULT 'open';
 DO $migrate$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='innovation_ideas'::regclass AND conname='innovation_ideas_implementation_status_check' AND pg_get_constraintdef(oid) NOT LIKE '%rejected%') THEN
+   ALTER TABLE innovation_ideas DROP CONSTRAINT innovation_ideas_implementation_status_check;
+ END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='innovation_ideas'::regclass AND conname='innovation_ideas_implementation_status_check') THEN
-   ALTER TABLE innovation_ideas ADD CONSTRAINT innovation_ideas_implementation_status_check CHECK (implementation_status IN ('open','in_progress','partially_implemented','done'));
+   ALTER TABLE innovation_ideas ADD CONSTRAINT innovation_ideas_implementation_status_check CHECK (implementation_status IN ('open','in_progress','on_hold','partially_implemented','done','rejected'));
  END IF;
 END $migrate$;
 CREATE INDEX IF NOT EXISTS innovation_ideas_implementation_status_idx ON innovation_ideas(implementation_status);
@@ -290,7 +293,7 @@ BEGIN
  IF length(newtext)=0 OR length(newtext)>12000 THEN RAISE EXCEPTION 'Ungültige Textlänge'; END IF;
  IF length(btrim(coalesce(p_reason,'')))<5 THEN RAISE EXCEPTION 'Begründung mit mindestens 5 Zeichen erforderlich'; END IF;
  newimplementation := CASE WHEN p_action='set_implementation_status' THEN btrim(coalesce(p_new_text,'')) ELSE rec.implementation_status END;
- IF newimplementation NOT IN ('open','in_progress','partially_implemented','done') THEN RAISE EXCEPTION 'Ungültiger implementation_status'; END IF;
+ IF newimplementation NOT IN ('open','in_progress','on_hold','partially_implemented','done','rejected') THEN RAISE EXCEPTION 'Ungültiger implementation_status'; END IF;
  IF p_action='set_implementation_status' AND newimplementation=rec.implementation_status THEN
   RAISE EXCEPTION 'implementation_status ist bereits %',newimplementation;
  END IF;

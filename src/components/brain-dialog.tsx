@@ -2,14 +2,14 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {ChatMarkdown} from "@/components/chat-markdown";
 import {UserAvatar} from "@/components/user-avatar";
-import {brainDialogChangedEvent,brainUuid,parseBrainDialogRequest,type Brain,type BrainCuration,type BrainDialogResponse,type BrainRecord,type LearningInput} from "@/lib/brain-dialog";
+import {brainDialogChangedEvent,brainUuid,implementationStates,parseBrainDialogRequest,type Brain,type BrainCuration,type BrainDialogResponse,type BrainRecord,type LearningInput} from "@/lib/brain-dialog";
 import {sendBrainDialogRequest as request} from "@/lib/brain-dialog-client";
 import "./knowledge-map.css";
 
 type Action="ask"|"capture"|"history"|BrainCuration;
 type Entry={id:string;question:string;label:string;result?:BrainDialogResponse;message?:string;error?:string};
 type Pending={kind:"capture";entryId:string;text:string;title:string;observation:string;source:string;recommendation:string;category:NonNullable<LearningInput["category"]>;evidence:"hypothesis"|"observation"}|{kind:"curate";entryId:string;action:BrainCuration;record:BrainRecord;text:string;reason:string};
-const statusLabels:Record<string,string>={hypothesis:"Hypothese",observation:"Beobachtung",validated:"Validiert",refuted:"Widerlegt",active:"Aktiv",archived:"Archiviert",open:"Offen",in_progress:"In Arbeit",partially_implemented:"Teilweise umgesetzt",done:"Umgesetzt"};
+const statusLabels:Record<string,string>={hypothesis:"Hypothese",observation:"Beobachtung",validated:"Validiert",refuted:"Widerlegt",active:"Aktiv",archived:"Archiviert",open:"Offen",in_progress:"In Arbeit",on_hold:"Zurückgestellt",partially_implemented:"Teilweise umgesetzt",done:"Umgesetzt",rejected:"Verworfen"};
 const curationLabels:Record<BrainCuration,string>={revise:"Idee aktualisieren",archive:"Idee archivieren",restore:"Wiederherstellen",set_implementation_status:"Umsetzungsstand ändern"};
 const categoryLabels:Record<NonNullable<LearningInput["category"]>,string>={general:"Allgemein",system:"System",collaboration:"Zusammenarbeit",method:"Methodik",customer:"Kundenarbeit",experiment:"Experiment"};
 function RecordDetail({record}:{record:BrainRecord}){
@@ -98,7 +98,7 @@ export function BrainDialog({brain,configured}:{brain:Brain;configured:boolean})
     </>:<>
      <RecordDetail record={pending.record}/>
      {pending.action==="revise"&&<label>Neuer vollständiger Ideentext<textarea rows={5} maxLength={12000} value={pending.text} disabled={sending} onChange={e=>editCuration({text:e.target.value})}/></label>}
-     {pending.action==="set_implementation_status"&&<label>Umsetzungsstand<select value={pending.text} disabled={sending} onChange={e=>editCuration({text:e.target.value})}>{["open","in_progress","partially_implemented","done"].map(v=><option key={v} value={v}>{statusLabels[v]}</option>)}</select></label>}
+     {pending.action==="set_implementation_status"&&<label>Umsetzungsstand<select value={pending.text} disabled={sending} onChange={e=>editCuration({text:e.target.value})}>{implementationStates.map(v=><option key={v} value={v}>{statusLabels[v]}</option>)}</select></label>}
      <label>Änderungsgrund<input maxLength={2000} value={pending.reason} disabled={sending} onChange={e=>editCuration({reason:e.target.value})}/></label>
      <small>Die bisherige Version bleibt erhalten. Die Änderung erfolgt erst nach Bestätigung.</small>
     </>}

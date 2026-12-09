@@ -8,7 +8,7 @@ import {LearningExperiment,LearningExperimentMetrics} from "@/components/learnin
 import "./knowledge-workspace-library.css";
 
 export const viewLabels: Record<WorkspaceView,string>={innovation:"Ideen",learning:"Learnings",patterns:"Lernmuster",article:"Artikelentwürfe",improvement:"Verbesserungspotenziale",innovation_transfer:"Innovationsimpulse"};
-const statuses:Record<string,string>={open:"Offen",in_progress:"In Arbeit",partially_implemented:"Teilweise umgesetzt",done:"Umgesetzt",observation:"Beobachtung",hypothesis:"Hypothese",validated:"Validiert",refuted:"Widerlegt",pattern:"Mögliches Muster",possible_duplicate:"Mögliche Dublette",tension:"Möglicher Widerspruch",evidence_gap:"Evidenzlücke",draft:"Interner Entwurf"};
+const statuses:Record<string,string>={open:"Offen",in_progress:"In Arbeit",on_hold:"Zurückgestellt",partially_implemented:"Teilweise umgesetzt",done:"Umgesetzt",rejected:"Verworfen",observation:"Beobachtung",hypothesis:"Hypothese",validated:"Validiert",refuted:"Widerlegt",pattern:"Mögliches Muster",possible_duplicate:"Mögliche Dublette",tension:"Möglicher Widerspruch",evidence_gap:"Evidenzlücke",draft:"Interner Entwurf"};
 const labels:Record<string,string>={summary:"Zusammenfassung",topics:"Themen",open_questions:"Offene Fragen",observation:"Beobachtung",recommendation:"Empfehlung",source:"Quelle",category:"Kategorie",validation_evidence:"Validierungsnachweis",limitations:"Evidenzgrenzen",next_step:"Nächster Schritt",source_ids:"Learning-Referenzen",review_id:"Review-ID",audience:"Zielgruppe",success_criterion:"Erfolgskriterium",finding_indices:"Befundnummern"};
 
 export function KnowledgeWorkspaceLibrary({view,configured}:{view:WorkspaceView;configured:boolean}){
@@ -68,13 +68,13 @@ export function KnowledgeWorkspaceLibrary({view,configured}:{view:WorkspaceView;
     <p>{view==="innovation"?"Gespeicherte Ideen und ihr Umsetzungsstand.":view==="learning"?"Erfahrungen und Erkenntnisse mit Quellen und Evidenzstatus.":view==="patterns"?"Kuratierte Prüfhinweise, keine automatisch validierten Schlussfolgerungen.":"Interne Arbeitsentwürfe – noch nicht freigegeben."}</p></header>
     {!configured?<p>Bitte zuerst AI-Workforce verbinden.</p>:<>
       {view==="improvement"&&<LearningExperimentMetrics revision={experimentRevision}/>}
-      {view==="innovation"&&<div className="kw-status-filters" role="group" aria-label="Umsetzungsstatus filtern">{innovationStatusFilters.map(filter=><button key={filter} type="button" aria-pressed={statusFilter===filter} disabled={editingId!==null} onClick={()=>changeFilter(filter)}>{{active:"Aktiv",done:"Umgesetzt",all:"Alle"}[filter]}</button>)}</div>}
+      {view==="innovation"&&<div className="kw-status-filters" role="group" aria-label="Umsetzungsstatus filtern">{innovationStatusFilters.map(filter=><button key={filter} type="button" aria-pressed={statusFilter===filter} disabled={editingId!==null} onClick={()=>changeFilter(filter)}>{{active:"Aktiv",done:"Abgeschlossen",all:"Alle"}[filter]}</button>)}</div>}
       <form className="kw-search" onSubmit={search}><input aria-label="Suchen" placeholder="Suchen" maxLength={200} value={input} disabled={editingId!==null} onChange={e=>setInput(e.target.value)}/><button type="submit" disabled={busy||editingId!==null}>Suchen</button></form>
       {notice&&<p role="status" className={notice.warning?"kw-error":"kw-idea-notice"}>{notice.message}</p>}
       {busy&&<p role="status">Wird geladen …</p>}
       {error&&<div role="alert" className="kw-error">{error} <button type="button" disabled={editingId!==null} onClick={()=>setRevision(n=>n+1)}>Erneut versuchen</button></div>}
       {data&&<><p className="kw-meta">{data.total_count} {data.total_count===1?"Eintrag":"Einträge"}</p>
-        {!data.items.length&&!busy&&<div className="kw-empty">{query?"Keine passenden Einträge gefunden.":view==="innovation"&&statusFilter==="active"?"Keine aktiven Ideen vorhanden.":view==="innovation"&&statusFilter==="done"?"Noch keine umgesetzten Ideen vorhanden.":"Noch keine Einträge vorhanden."}</div>}
+        {!data.items.length&&!busy&&<div className="kw-empty">{query?"Keine passenden Einträge gefunden.":view==="innovation"&&statusFilter==="active"?"Keine aktiven Ideen vorhanden.":view==="innovation"&&statusFilter==="done"?"Noch keine abgeschlossenen Ideen vorhanden.":"Noch keine Einträge vorhanden."}</div>}
         <div className="kw-items">{data.items.map(item=><details key={item.id} className="kw-item">
           <summary><span className="kw-title" title={item.title}>{item.title}</span><span className="kw-status">{statuses[item.status]??item.status}</span></summary>
           <div className="kw-detail"><p className="kw-body">{item.body}</p>
