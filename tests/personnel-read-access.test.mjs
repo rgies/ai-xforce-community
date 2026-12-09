@@ -24,7 +24,7 @@ test("Read API checks current grants before detail and retains admin origin guar
  assert.match(api,/!rows.some\(p=>p.memberId===id\)/);assert.match(api,/writeEnabled:false,admin:false/);
  assert.match(api,/guardWorkforceRequest\(req,\{admin:true,write:true\}\)/);
  assert.match(ui,/const writeEnabled=admin&&serverWriteEnabled/);assert.match(ui,/admin&&tab==="Versionen"/);assert.match(ui,/admin&&!isRuntimeAgentId\(base\?\.workflowId\)\?workflowEditorUrl/);assert.match(workspace,/data\?\.createEnabled===true/);assert.match(ui,/hireRequested.current/);
- assert.match(workspace,/personnelState.current.dirty/);assert.match(workspace,/onEditState=\{reportPersonnelState\}/);
+ assert.match(workspace,/if\(other.dirty\|\|own.dirty\)setPending/);assert.match(workspace,/onEditState=\{reportDrawerState\}/);
 });
 
 test("Personnel administration includes only executable AI records; legacy humans remain outside the portal",()=>{
