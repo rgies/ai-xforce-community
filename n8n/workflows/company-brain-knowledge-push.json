@@ -418,6 +418,9 @@
             },
             {
               "name": "teamId"
+            },
+            {
+              "name": "requestedBy"
             }
           ]
         }
@@ -437,7 +440,7 @@
             {
               "id": "19453eeb-74f6-48bd-a662-78296a33fd69",
               "name": "chatInput",
-              "value": "=## AUFNAHMEART\nDringendes Agenten-Update\n\n## AGENT\n{{ $('UrgentAgentKnowledge').item.json.agentName }}\n\n## WISSEN\n{{ $('UrgentAgentKnowledge').item.json.knowledge }}\n\n## QUELLENHINWEIS\nWenn der Inhalt nach den zentralen Company-Brain-Regeln speicherwürdig ist, verwende als Quelle \"Update von {{ $('UrgentAgentKnowledge').item.json.agentName }}\". Die Dringlichkeit allein ist kein Kriterium für dauerhafte Speicherung.",
+              "value": "=## AUFNAHMEART\nDringendes Agenten-Update\n\n## AGENT\n{{ $('UrgentAgentKnowledge').item.json.agentName }}\n\n## AUFTRAGGEBER\n{{ $('UrgentAgentKnowledge').item.json.requestedBy ? $('UrgentAgentKnowledge').item.json.requestedBy + ' (verifizierte Person, ausdrückliche Bitte)' : 'keiner' }}\n\n## WISSEN\n{{ $('UrgentAgentKnowledge').item.json.knowledge }}\n\n## QUELLENHINWEIS\nWenn der Inhalt nach den zentralen Company-Brain-Regeln speicherwürdig ist, verwende als Quelle \"Update von {{ $('UrgentAgentKnowledge').item.json.agentName }}{{ $('UrgentAgentKnowledge').item.json.requestedBy ? ' im Auftrag von ' + $('UrgentAgentKnowledge').item.json.requestedBy : '' }}\". Die Dringlichkeit allein ist kein Kriterium für dauerhafte Speicherung.",
               "type": "string"
             }
           ]

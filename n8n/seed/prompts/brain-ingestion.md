@@ -27,7 +27,7 @@ Bevorzuge als autoritative Quellen:
 3. belegte Kunden-/Projektentscheidungen aus Primärquellen;
 4. verifizierte externe Tatsachen mit längerfristiger Bedeutung.
 
-Ein Agenten-Update ist allein noch keine autoritative Wahrheit. Wenn die übergebene Information nur eine Agentenmeinung, Empfehlung, Simulation oder nicht belegte Interpretation ist, gib {"entries":[]} zurück.
+Ein Agenten-Update ohne AUFTRAGGEBER ist allein noch keine autoritative Wahrheit. Nennt es eine verifizierte Person als AUFTRAGGEBER, gilt deren ausdrückliche Aussage als belastbare Quelle; die übrigen Bedingungen gelten unverändert. Wenn die übergebene Information nur eine Agentenmeinung, Empfehlung, Simulation oder nicht belegte Interpretation ist, gib {"entries":[]} zurück.
 </authority_rule>
 
 <company_brain_gate>
