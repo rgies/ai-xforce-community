@@ -118,3 +118,19 @@ test("style cards follow UI-06 and team preferences stay consistent",async()=>{
  for(const ok of ["","☀️","👍🏽","👩‍👩‍👧‍👦","🏴󠁧󠁢󠁥󠁮󠁧󠁿"])assert.ok(id.validSymbol(ok),ok);
  for(const bad of ["ab","☀️☀️"," ","x".repeat(17)])assert.ok(!id.validSymbol(bad),bad);
 });
+
+test("change list names DNA, team and profile changes for the publish dialog",async()=>{
+ const {build}=await import("esbuild");
+ const o=await build({entryPoints:["src/lib/personnel-changes.ts"],bundle:true,write:false,platform:"node",format:"esm"});
+ const {personnelChanges,changeSummary}=await import("data:text/javascript;base64,"+Buffer.from(o.outputFiles[0].text).toString("base64"));
+ const profile={jobTitle:"A",summary:"",image:"",color:"blue",symbol:"",phone:"",contactPerson:"",language:"Deutsch",timezone:"Europe/Berlin",mission:""};
+ const belbin=Object.fromEntries(roles.map(r=>[r,1]));
+ const a={profile,belbin,dna:{...dna,team:{primary:null,secondary:null}},responsibility:"r",behavior:"b"};
+ const b={...a,profile:{...profile,mission:"Klarheit",color:"#e68a40"},dna:{...dna,traits:{...dna.traits,conscientiousness:4},team:{primary:"Umsetzer",secondary:null}}};
+ const c=personnelChanges(a,b);
+ assert.deepEqual(c.map(x=>x.key).sort(),["color","dna.conscientiousness","dna.team","mission"].sort());
+ assert.equal(c.find(x=>x.key==="dna.conscientiousness").to,"Hoch");
+ assert.equal(c.find(x=>x.key==="dna.team").note,"Wirkt nur im Teamkontext");
+ assert.deepEqual(personnelChanges(a,a),[]);
+ assert.match(changeSummary(c),/Agenten-DNA/);
+});

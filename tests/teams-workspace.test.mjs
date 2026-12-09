@@ -40,8 +40,8 @@ test("Personnel workspace uses consistent labels without renaming the workforce 
  const workspace=read("src/components/teams-workspace.tsx"),preview=read("src/components/personnel-preview.tsx");
  assert.ok(workspace.includes('onClick={()=>selectView("people")}>Personalakten</button>'));
  assert.ok(workspace.includes("<small>KI-Mitarbeiter</small>"));
- assert.ok(preview.includes('<div className="personnel-heading"><div><h2>Personalakten</h2>'));
- assert.ok(preview.includes('<div className="personnel-team-heading"><h2>Personalakten</h2>'));
+ assert.ok(preview.includes('<span>Teams</span><span aria-hidden="true">/</span><span>Personalakten</span>'),"Brotkrumen statt eigener Überschrift");
+ assert.ok(preview.includes('aria-label="Personalakte wählen"'),"Agentenwahl in den Brotkrumen");
 });
 
 test("Team detail core opens the existing editor only for authorized administrators",()=>{

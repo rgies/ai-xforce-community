@@ -26,22 +26,22 @@ export function TraitRadar({dna}:{dna:AgentDna}){
 }
 
 /** Übersichtskarten: Verhaltens-DNA, Kommunikation, Teambeitrag (Mockup 01). */
-export function DnaOverview({p,onEdit}:{p:Personnel;onEdit?:Edit}){
+export function DnaOverview({p,onEdit,aside}:{p:Personnel;onEdit?:Edit;aside?:ReactNode}){
   const d=p.dna;
   const edit=(anchor:string)=>onEdit&&<EditLink onClick={()=>onEdit("DNA",anchor)}/>;
-  if(!d)return <article className="panel dna-card"><CardHead icon="✧" title="Verhaltens-DNA" sub="Individuelles Verhaltensprofil" action={edit("dna-traits")}/><p className="muted">Noch keine Agenten-DNA festgelegt. {p.profile.name} arbeitet nach den allgemeinen Regeln; Fehler, Risiken und Widerspruch werden immer klar benannt.</p></article>;
+  if(!d)return <><article className="panel dna-card"><CardHead icon="✧" title="Verhaltens-DNA" sub="Individuelles Verhaltensprofil" action={edit("dna-traits")}/><p className="muted">Noch keine Agenten-DNA festgelegt. {p.profile.name} arbeitet nach den allgemeinen Regeln; Fehler, Risiken und Widerspruch werden immer klar benannt.</p></article>{aside}</>;
   const styles=[d.communication.primary,...(d.communication.secondary?[d.communication.secondary]:[])];
   return <>
-    <article className="panel dna-card"><CardHead icon="✧" title="Verhaltens-DNA" sub="Individuelles Verhaltensprofil" action={<>{edit("dna-traits")}<span className="dna-badge">OCEAN</span></>}/>
+    <article className="panel dna-card"><CardHead icon="✧" title="Verhaltens-DNA" sub="Individuelles Verhaltensprofil" action={edit("dna-traits")}/>
       <div className="dna-overview-traits"><TraitRadar dna={d}/><div className="dna-bars">{dnaTraits.map(t=><div key={t} className="dna-bar"><div><span>{dnaTraitLabels[t]}</span><small>{dnaLevelLabels[d.traits[t]-1]}</small></div><i><b style={{width:d.traits[t]*20+"%"}}/></i></div>)}</div></div>
     </article>
     <article className="panel dna-card"><CardHead icon="❝" title={"So kommuniziert "+p.profile.name} sub="Bevorzugte Kommunikationsstile" action={edit("dna-style")}/>
       <div className="dna-style-grid">{styles.map((s,i)=><div key={s} className="dna-style-card selected" style={styleVars(s)}><div className="dna-style-title"><span className="dna-style-letter">{s}</span><div><strong>{dnaStyleLabels[s]}</strong><small className="dna-pill">{i===0?"Primär":"Sekundär"}</small></div></div><small className="muted">{dnaStyleMeta[s].traits}</small><blockquote>{dnaStyleMeta[s].example}<cite>Beispiel · illustrativ</cite></blockquote></div>)}</div>
     </article>
-    <article className="panel dna-card"><CardHead icon="♧" title="Beitrag im Team" sub="Situative Rollenpräferenzen" action={edit("dna-team")}/>
+    <div className="profile-grid"><article className="panel dna-card"><CardHead icon="♧" title="Beitrag im Team" sub="Situative Rollenpräferenzen" action={edit("dna-team")}/>
       {d.team.primary?<div className="dna-team-grid">{[["Primär",d.team.primary],["Sekundär",d.team.secondary]].filter((x):x is [string,DnaTeamRole]=>!!x[1]).map(([k,r],i)=><div key={k} className={"dna-team-card"+(i===0?" primary":"")}><small>{k}</small><strong>{r}</strong><span>{dnaRoleShort[r]}</span></div>)}</div>:<p className="muted">Keine Teampräferenz festgelegt.</p>}
       <small className="muted">ⓘ Wird ausschließlich bei gemeinsamer Teamarbeit berücksichtigt.</small>
-    </article>
+    </article>{aside}</div>
   </>;
 }
 
@@ -92,31 +92,41 @@ function loadCatalog(){
   });
   return catalog;
 }
+const RECENT_KEY="ai-xforce.recent-emoji";
+const readRecent=():string[]=>{try{const v=JSON.parse(localStorage.getItem(RECENT_KEY)??"[]");return Array.isArray(v)?v.filter(validSymbol).slice(0,16):[];}catch{return [];}};
+const rememberRecent=(u:string)=>{try{localStorage.setItem(RECENT_KEY,JSON.stringify([u,...readRecent().filter(x=>x!==u)].slice(0,16)));}catch{}};
 function EmojiPicker({value,onPick,onClose}:{value:string;onPick:(v:string)=>void;onClose:()=>void}){
-  const [data,setData]=useState<EmojiCatalog|null>(null),[error,setError]=useState(""),[query,setQuery]=useState(""),[group,setGroup]=useState(0),[variant,setVariant]=useState<EmojiEntry|null>(null);
-  useEffect(()=>{let live=true;loadCatalog().then(d=>{if(live)setData(d);}).catch(()=>{if(live)setError("Emoji-Katalog konnte nicht geladen werden.");});return ()=>{live=false;};},[]);
-  const list=useMemo(()=>{if(!data)return [];const q=query.trim().toLowerCase();return (q?data.items.filter(e=>e.l.toLowerCase().includes(q)||e.t.toLowerCase().includes(q)):data.items.filter(e=>e.g===group)).slice(0,q?240:600);},[data,query,group]);
-  return <div className="dna-emoji" role="dialog" aria-label="Emoji auswählen">
-    <div className="dna-emoji-top"><input type="search" placeholder="Emoji suchen …" value={query} onChange={e=>{setQuery(e.target.value);setVariant(null);}} autoFocus/><button type="button" className="secondary" onClick={onClose}>Schließen</button></div>
-    {!query&&data&&<div className="dna-emoji-groups">{data.groups.map(g=><button type="button" key={g.key} className={g.key===group?"on":""} onClick={()=>{setGroup(g.key);setVariant(null);}}>{g.name}</button>)}</div>}
+  const [data,setData]=useState<EmojiCatalog|null>(null),[error,setError]=useState(""),[query,setQuery]=useState(""),[group,setGroup]=useState(-1),[selected,setSelected]=useState<EmojiEntry|null>(null),[choice,setChoice]=useState(value);
+  const [recent]=useState(readRecent);
+  useEffect(()=>{let live=true;loadCatalog().then(d=>{if(live){setData(d);if(!recent.length)setGroup(d.groups[0]?.key??0);}}).catch(()=>{if(live)setError("Emoji-Katalog konnte nicht geladen werden.");});return ()=>{live=false;};},[recent.length]);
+  const list=useMemo(()=>{if(!data)return [];const q=query.trim().toLowerCase();if(q)return data.items.filter(e=>e.l.toLowerCase().includes(q)||e.t.toLowerCase().includes(q)).slice(0,240);if(group===-1)return recent.map(u=>data.items.find(e=>e.u===u||e.s?.includes(u))??{u,l:u,t:"",g:-1});return data.items.filter(e=>e.g===group).slice(0,600);},[data,query,group,recent]);
+  const pick=(e:EmojiEntry)=>{setSelected(e);setChoice(e.u);};
+  return <div className="dna-emoji" role="dialog" aria-label="Persönliches Symbol auswählen">
+    <input type="search" placeholder="Emoji suchen, z. B. Sonne" value={query} onChange={e=>setQuery(e.target.value)} autoFocus/>
+    {!query&&data&&<div className="dna-emoji-groups">{recent.length>0&&<button type="button" className={group===-1?"on":""} onClick={()=>setGroup(-1)}>Kürzlich</button>}{data.groups.map(g=><button type="button" key={g.key} className={g.key===group?"on":""} onClick={()=>setGroup(g.key)}>{g.name}</button>)}</div>}
     {error&&<p className="error">{error}</p>}{!data&&!error&&<p className="muted" role="status">Katalog wird geladen …</p>}
-    {variant?.s&&<div className="dna-emoji-variants"><small>Varianten für {variant.l}</small><div>{[variant.u,...variant.s].map(u=><button type="button" key={u} aria-label={variant.l} onClick={()=>onPick(u)}>{u}</button>)}</div></div>}
-    <div className="dna-emoji-grid">{list.map(e=><button type="button" key={e.u} title={e.l} aria-label={e.l} aria-pressed={value===e.u} className={value===e.u?"on":""} onClick={()=>e.s?setVariant(e):onPick(e.u)}>{e.u}</button>)}</div>
+    <div className="dna-emoji-grid">{list.map(e=><button type="button" key={e.u} title={e.l} aria-label={e.l} aria-pressed={choice===e.u} className={choice===e.u?"on":""} onClick={()=>pick(e)}>{e.u}</button>)}</div>
     {data&&!list.length&&<p className="muted">Kein Emoji gefunden.</p>}
+    {selected?.s&&<div className="dna-emoji-variants"><small>Hautton für {selected.u}</small><div>{[selected.u,...selected.s].map(u=><button type="button" key={u} aria-label={selected.l} aria-pressed={choice===u} className={choice===u?"on":""} onClick={()=>setChoice(u)}>{u}</button>)}</div></div>}
+    <div className="dna-emoji-actions"><span className="muted">Auswahl: <strong>{choice||"–"}</strong></span><button type="button" className="secondary" onClick={onClose}>Abbrechen</button><button type="button" disabled={!choice||choice===value} onClick={()=>{rememberRecent(choice);onPick(choice);}}>Symbol übernehmen</button></div>
   </div>;
 }
 
-/** Visuelle Identität im Profil (UI-03): Farbpalette, eigene Hex-Farbe, Emoji mit Katalog. */
-export function IdentityEditor({p,disabled,onColor,onSymbol}:{p:Personnel;disabled:boolean;onColor:(v:string)=>void;onSymbol:(v:string)=>void}){
+/** Visuelle Identität im Profil (UI-03): Vorschau, Profilbild, Farbpalette, eigene Hex-Farbe, Emoji mit Katalog. */
+export function IdentityEditor({p,disabled,onColor,onSymbol,avatar}:{p:Personnel;disabled:boolean;onColor:(v:string)=>void;onSymbol:(v:string)=>void;avatar?:ReactNode}){
   const current=displayColor(p.profile.color);
   const [hex,setHex]=useState(current??"");const [picker,setPicker]=useState(false);
   useEffect(()=>setHex(displayColor(p.profile.color)??""),[p.profile.color]);
-  return <article className="panel dna-card" id="profile-identity"><CardHead icon="✦" title="Visuelle Identität" sub={p.profile.name+" in der gesamten Anwendung wiedererkennen"}/>
-    <div className="stack"><span className="dna-label">Farbkennung</span>
-      <div className="dna-swatches" role="radiogroup" aria-label="Farbkennung">{identityColors.map(c=><button type="button" role="radio" key={c} aria-checked={current===c} aria-label={"Farbe "+c} disabled={disabled} className={current===c?"on":""} style={{"--swatch":c} as CSSProperties} onClick={()=>onColor(c)}>{current===c?"✓":""}</button>)}</div>
-      <label className="dna-hex">Individuelle Farbe<span><i style={{"--swatch":validHexColor(hex)?hex:"transparent"} as CSSProperties}/><input value={hex} maxLength={7} placeholder="#E68A40" readOnly={disabled} onChange={e=>{const v=e.target.value.trim();setHex(v);if(validHexColor(v))onColor(v.toLowerCase());}}/></span>{hex&&!validHexColor(hex)&&<small className="error">Format #RRGGBB</small>}</label>
-      <div className="dna-symbol"><span className="dna-label">Persönliches Symbol</span><div><button type="button" className="secondary" disabled={disabled} onClick={()=>setPicker(v=>!v)}><span className="dna-symbol-preview">{p.profile.symbol||"–"}</span> Emoji auswählen ›</button>{p.profile.symbol&&!disabled&&<button type="button" className="secondary" onClick={()=>onSymbol("")}>Entfernen</button>}</div></div>
-      {picker&&!disabled&&<EmojiPicker value={p.profile.symbol} onPick={v=>{onSymbol(v);setPicker(false);}} onClose={()=>setPicker(false)}/>}
+  const accent={"--swatch":current??"var(--color-accent)"} as CSSProperties;
+  return <article className="panel dna-card" id="profile-identity"><CardHead icon="✦" title="Visuelle Identität" sub={"Die individuelle visuelle Signatur von "+p.profile.name}/>
+    <div className="identity-preview" style={accent}><span className="identity-preview-symbol">{p.profile.symbol||p.profile.name.slice(0,1)}</span><div><strong>{p.profile.name} {p.profile.symbol}</strong><small>{p.profile.jobTitle}</small></div><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/></svg></div>
+    <div className="identity-body">{avatar}
+      <div className="stack identity-colors"><div className="profile-label-row"><span className="dna-label">Farbkennung</span><small className="muted">{current?current.toUpperCase():"Keine"}</small></div>
+        <div className="dna-swatches" role="radiogroup" aria-label="Farbkennung">{identityColors.map(c=><button type="button" role="radio" key={c} aria-checked={current===c} aria-label={"Farbe "+c} disabled={disabled} className={current===c?"on":""} style={{"--swatch":c} as CSSProperties} onClick={()=>onColor(c)}>{current===c?"✓":""}</button>)}</div>
+        <label className="dna-hex">Individuelle Farbe<span><i style={{"--swatch":validHexColor(hex)?hex:"transparent"} as CSSProperties}/><input value={hex} maxLength={7} placeholder="#E68A40" readOnly={disabled} onChange={e=>{const v=e.target.value.trim();setHex(v);if(validHexColor(v))onColor(v.toLowerCase());}}/></span>{hex&&!validHexColor(hex)&&<small className="error">Format #RRGGBB</small>}</label>
+      </div>
     </div>
+    <div className="dna-symbol profile-divider"><span className="dna-label">Persönliches Symbol</span><div><span className="identity-symbol-tile">{p.profile.symbol||"–"}</span><button type="button" className="secondary" disabled={disabled} onClick={()=>setPicker(v=>!v)}>Emoji auswählen ›</button>{p.profile.symbol&&!disabled&&<button type="button" className="link-button" onClick={()=>onSymbol("")}>Entfernen</button>}</div><small className="muted">Vollständiger Unicode-Katalog mit Suche, Kategorien, Hauttönen und Flaggen.</small></div>
+    {picker&&!disabled&&<EmojiPicker value={p.profile.symbol} onPick={v=>{onSymbol(v);setPicker(false);}} onClose={()=>setPicker(false)}/>}
   </article>;
 }

@@ -83,3 +83,74 @@
 .personnel-avatar.with-color{box-shadow:0 0 0 3px var(--agent-color)}
 
 @media(max-width:700px){.dna-overview-traits,.dna-style-grid,.dna-team-grid{grid-template-columns:1fr}.dna-swatches{grid-template-columns:repeat(8,minmax(0,1fr))}}
+
+/* P2c: Kopfbereich, Profilkarten, Übersicht */
+.personnel-crumbs{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap}
+.personnel-crumbs nav{display:flex;align-items:center;gap:.45rem;font-size:var(--text-sm);color:var(--color-text-muted)}
+.personnel-crumbs select{width:auto;min-height:0;padding:.3rem .6rem;font-weight:600;color:var(--color-text)}
+.personnel .personnel-layout.single{grid-template-columns:minmax(0,1fr)}
+.personnel .personnel-hero{flex-wrap:wrap;align-items:center}
+.personnel .personnel-hero .personnel-version{display:block;margin-left:auto;align-self:flex-start}
+.personnel .personnel-hero .dna-mission{flex-basis:100%}
+.personnel .personnel-avatar.large{width:120px;height:120px;border-radius:var(--radius-lg);box-shadow:0 0 0 3px var(--agent-color,var(--color-accent))}
+.personnel-hero-chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.personnel-hero-chips span{font-size:var(--text-xs);font-weight:600;padding:.12rem .55rem;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--color-on-primary) 12%,transparent);color:var(--color-on-primary)}
+.personnel-hero-chips span.draft{background:color-mix(in srgb,var(--color-accent) 35%,transparent)}
+.personnel input.readonly,.personnel input[readonly].readonly{background:var(--color-bg);color:var(--color-text-muted);border-color:var(--color-border)}
+.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);align-items:start}
+.profile-divider{border-top:1px solid var(--color-border);padding-top:var(--space-3)}
+.profile-label-row{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);font-size:var(--text-sm)}
+.profile-optional{padding:.1rem .55rem;border-radius:var(--radius-pill);background:var(--color-bg);color:var(--color-text-muted);font-size:var(--text-xs);font-weight:600}
+.profile-runtime{display:flex;gap:var(--space-2);align-items:center}
+.profile-runtime a{color:var(--color-link);font-weight:600}
+.identity-preview{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3);border-radius:var(--radius-md);background:var(--color-primary);color:var(--swatch)}
+.identity-preview>div{flex:1;display:flex;flex-direction:column}
+.identity-preview small{color:color-mix(in srgb,var(--color-on-primary) 75%,transparent)}
+.identity-preview-symbol{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:2px solid var(--swatch);font-size:var(--text-lg)}
+.identity-body{display:flex;gap:var(--space-4);align-items:flex-start}
+.identity-colors{flex:1;min-width:0}
+.identity-avatar{display:flex;flex-direction:column;align-items:center;gap:var(--space-2);max-width:140px;text-align:center}
+.identity-symbol-tile{display:grid;place-items:center;width:56px;height:56px;border-radius:var(--radius-md);background:var(--color-bg);border:1px solid var(--color-border);font-size:var(--text-xl)}
+.dna-symbol>div{align-items:center}
+.overview-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2)}
+.overview-counts>div{background:var(--color-bg);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3);display:flex;flex-direction:column}
+.overview-counts strong{font-size:var(--text-lg)}
+.overview-counts small,.memory-tile-new{color:var(--color-text-muted)}
+.memory-tile-count{font-size:var(--text-xl)}
+.memory-tile-new{background:color-mix(in srgb,var(--color-link) 10%,white);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3);font-size:var(--text-sm)}
+.dna-emoji-actions{display:flex;align-items:center;gap:var(--space-2)}
+.dna-emoji-actions>span{flex:1}
+.dna-emoji-variants button.on{border-color:var(--color-accent)}
+@media(max-width:700px){.profile-grid{grid-template-columns:1fr}.identity-body{flex-direction:column}.personnel .personnel-hero .personnel-version{display:none}}
+.capability-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3)}
+.capability-tiles button{display:flex;align-items:center;gap:var(--space-2);text-align:left;background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-3)}
+.capability-tiles button span{flex:1;display:flex;flex-direction:column}
+.capability-tiles button small{color:var(--color-text-muted);font-weight:400;font-size:var(--text-xs)}
+.capability-tiles button b{font-size:var(--text-xl)}
+.capability-tiles button.active{border:2px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 5%,white)}
+.capability-tiles button.active b{color:var(--color-accent)}
+.capability-filter{display:flex;gap:.35rem;flex-wrap:wrap}
+.capability-filter button{background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);padding:.3rem .8rem;font-size:var(--text-sm);font-weight:500}
+.capability-filter button.on{background:var(--color-primary);border-color:var(--color-primary);color:var(--color-on-primary)}
+.capability-group-label{font-size:var(--text-xs);letter-spacing:.1em;font-weight:700;color:var(--color-text-muted)}
+.dna-card .capability-tool-row small{color:var(--color-text-muted)}
+.dna-card .capability-tool-row.unavailable{border-color:var(--color-warning);background:var(--color-warning-bg)}
+.dna-card .capability-tool-row.unavailable small{color:var(--color-warning)}
+.dna-card .capability-tool-row.fixed{background:var(--color-bg)}
+.dna-card .capability-tool-row.fixed .capability-toggle:disabled{opacity:.55}
+@media(max-width:700px){.capability-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.change-list{display:flex;flex-direction:column;gap:var(--space-2)}
+.change-item{display:flex;flex-direction:column;gap:.15rem;padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--color-bg)}
+.change-item small{color:var(--color-text-muted)}
+.change-item.dna{background:var(--color-success-bg)}.change-item.dna strong{color:var(--color-success)}
+.change-item.team{background:var(--color-disg-g-bg)}.change-item.team strong{color:var(--color-disg-g)}
+.version-badge{align-self:flex-start;padding:.15rem .65rem;border-radius:var(--radius-pill);background:var(--color-success-bg);color:var(--color-success);font-weight:700;font-size:var(--text-sm)}
+.version-item{display:flex;flex-direction:column;gap:.35rem;padding:var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-bg)}
+.version-head{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-2)}
+.version-head strong{font-size:var(--text-lg)}
+.version-compare{display:flex;flex-direction:column;gap:var(--space-2);padding-top:var(--space-2);border-top:1px dashed var(--color-border-strong)}
+.personnel-dialog .personnel-actions{justify-content:flex-end}
+.dna-card input,.dna-card textarea,.dna-card select{font-weight:400}
+.dna-card label small.muted{font-weight:400}
+.dna-symbol .link-button{font-size:var(--text-sm);padding:.3rem .4rem}
+.capability-fix{display:flex;align-items:center;gap:var(--space-2);flex:none}
