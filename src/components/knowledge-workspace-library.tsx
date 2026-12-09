@@ -80,7 +80,7 @@ export function KnowledgeWorkspaceLibrary({view,configured}:{view:WorkspaceView;
           <div className="kw-detail"><p className="kw-body">{item.body}</p>
           {Object.entries(item.details).filter(([,v])=>Array.isArray(v)?v.length>0:Boolean(v)).map(([k,v])=><div key={k}><strong>{labels[k]??k}</strong><p>{Array.isArray(v)?v.join(" · "):v}</p></div>)}
           {view==="improvement"&&<LearningExperiment proposalId={item.id} onChanged={()=>setExperimentRevision(n=>n+1)}/>}
-          {view==="innovation"&&<InnovationEntryEditor id={item.id} disabled={busy||(editingId!==null&&editingId!==item.id)} onStart={()=>startEdit(item.id)} onEnd={endEdit}/>}
+          {view==="innovation"&&<InnovationEntryEditor id={item.id} status={item.status} disabled={busy||(editingId!==null&&editingId!==item.id)} onStart={()=>startEdit(item.id)} onEnd={endEdit}/>}
           <small>{new Date(item.created_at).toLocaleDateString("de-DE")} · {item.id}</small></div>
         </details>)}</div>
         {data.total_count>10&&<div className="kw-pagination"><button type="button" disabled={busy||editingId!==null||offset===0} onClick={()=>page(Math.max(0,offset-10))}>Zurück</button><span>Seite {Math.floor(offset/10)+1}</span><button type="button" disabled={busy||editingId!==null||offset+10>=data.total_count} onClick={()=>page(offset+10)}>Weiter</button></div>}

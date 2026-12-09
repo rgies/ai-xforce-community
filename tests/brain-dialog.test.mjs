@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import ts from "typescript";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const {outputText}=ts.transpileModule(read("src/lib/brain-dialog.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}});
-const {parseBrainDialogRequest,parseBrainDialogResponse,buildInnovationEntryChange}=await import("data:text/javascript;base64,"+Buffer.from(outputText).toString("base64"));
+const {parseBrainDialogRequest,parseBrainDialogResponse,buildInnovationEntryChange,buildInnovationArchive}=await import("data:text/javascript;base64,"+Buffer.from(outputText).toString("base64"));
 const id="11111111-1111-4111-8111-111111111111";
 test("separates inquiry and confirmed management; learnings are append-only",()=>{
  assert.ok(parseBrainDialogRequest({brain:"learning",action:"ask",text:"Was haben wir gelernt?"}));
@@ -43,6 +43,9 @@ test("entry-level idea edits use exact current version and existing curation act
  assert.equal(buildInnovationEntryChange(record,"set_implementation_status","open","Unverändert"),null);
  assert.equal(buildInnovationEntryChange(record,"set_implementation_status","unknown","Korrektur"),null);
  for(const status of ["on_hold","rejected"])assert.equal(buildInnovationEntryChange(record,"set_implementation_status",status,"Begründung")?.text,status);
+ for(const implementation_status of ["done","rejected"])assert.deepEqual(buildInnovationArchive({...record,implementation_status}),{brain:"innovation",action:"archive",approved:true,record_id:id,expected_version:7,reason:"Im Portal gelöscht (archiviert).",text:""});
+ for(const implementation_status of ["open","in_progress","on_hold","partially_implemented"])assert.equal(buildInnovationArchive({...record,implementation_status}),null);
+ assert.equal(buildInnovationArchive({...record,status:"archived",implementation_status:"done"}),null);
  assert.equal(buildInnovationEntryChange({...record,version:undefined},"revise","Neu","Korrektur"),null);
  assert.equal(buildInnovationEntryChange({...record,status:"archived"},"revise","Neu","Korrektur"),null);
  assert.equal(buildInnovationEntryChange(record,"revise","Neu",""),null);

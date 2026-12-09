@@ -79,6 +79,14 @@ export function parseBrainDialogResponse(v:unknown,r:BrainDialogRequest):BrainDi
 }
 
 export type InnovationEditAction="revise"|"set_implementation_status";
+/** Umsetzungsstatus, bei denen eine Idee als abgeschlossen gilt (Reiter „Abgeschlossen“, Löschen = Archivieren). */
+export const closedImplementationStates=["done","rejected"] as const;
+export const isClosedImplementationStatus=(v:unknown)=>closedImplementationStates.some(s=>s===v);
+/** „Löschen“ im Portal archiviert eine abgeschlossene Idee; Historie bleibt, Wiederherstellen über den Brain-Dialog. */
+export function buildInnovationArchive(record:BrainRecord):BrainDialogRequest|null{
+ if(record.status!=="active"||!isClosedImplementationStatus(record.implementation_status))return null;
+ return parseBrainDialogRequest({brain:"innovation",action:"archive",approved:true,record_id:record.id,expected_version:record.version,reason:"Im Portal gelöscht (archiviert)."});
+}
 export function buildInnovationEntryChange(record:BrainRecord,action:InnovationEditAction,value:string,reason:string):BrainDialogRequest|null{
  if(record.status!=="active"||(action!=="revise"&&action!=="set_implementation_status"))return null;
  const previous=action==="revise"?record.text:record.implementation_status;
