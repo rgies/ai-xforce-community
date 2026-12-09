@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {readWorkforceConfig,type WorkforceConfig} from "@/lib/workforce-config";
+import {checkPortalLimit} from "@/lib/portal-limits";
 import {normalizeStakeholderRequest,parseStakeholderCatalog,confirmStakeholderResult,type StakeholderRequest} from "@/lib/stakeholder-contract";
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
 class ApiError extends Error{constructor(public status:number,message:string){super(message);}}
@@ -25,6 +26,10 @@ async function request(kind:PersonaKind,config:WorkforceConfig,body?:Stakeholder
  return data as unknown;
 }
 const fail=(e:unknown)=>e instanceof ApiError?json({error:e.message},e.status):json({error:"Persona-Schnittstelle nicht eindeutig verfügbar. Bitte Stand prüfen; Schreibvorgänge nicht wiederholen."},502);
+/** Anzahl der Personas einer Art für die Limits-Übersicht. */
+export async function readPersonaCount(kind:PersonaKind,config:WorkforceConfig):Promise<number>{
+ return parseStakeholderCatalog(await request(kind,config),kind==="skills"?100000:40000).stakeholders.length;
+}
 export function personaManagementRoutes(kind:PersonaKind){
  const maxPrompt=kind==='skills'?100000:40000;
  async function GET(req:NextRequest){
@@ -41,6 +46,7 @@ export function personaManagementRoutes(kind:PersonaKind){
   if(!catalog.capabilities[input.action])return json({error:"Diese Aktion ist derzeit nicht verfügbar."},409);
   if(input.action!=="generate"&&input.expectedVersion!==catalog.workflowVersion)return json({error:"Workflow-Version hat sich geändert. Bitte Profil neu laden."},409);
   if(input.action!=="generate"&&input.action!=="create"&&!catalog.stakeholders.some(s=>s.id===input.id))return json({error:"Persona nicht gefunden."},404);
+  if(input.action==="create"){const limit=await checkPortalLimit(kind,catalog.stakeholders.length);if(limit)return json({error:limit},409);}
   const result=confirmStakeholderResult(await request(kind,c,input),input,maxPrompt);
   if(input.action==="create"||input.action==="update"||input.action==="delete"){
    const after=parseStakeholderCatalog(await request(kind,c),maxPrompt);

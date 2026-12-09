@@ -3,6 +3,7 @@ import { admin } from "better-auth/plugins";
 import { portalAc, portalRoles } from "@/lib/portal-roles";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { operatorUserAdminViolation } from "@/lib/agent-access-policy";
+import { checkPortalLimit } from "@/lib/portal-limits";
 import { Pool } from "pg";
 import { readPortalConfig, type PortalConfig } from "@/lib/setup-config";
 import { readResetMailConfig, passwordResetLink, sendPasswordResetMail } from "@/lib/reset-mail";
@@ -66,6 +67,11 @@ export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = fa
           requestedRoles: [body.role, body.data?.role],
         });
         if (violation) throw new APIError("FORBIDDEN", { message: violation });
+        if (ctx.path === "/admin/create-user") {
+          const count = await pool.query('SELECT COUNT(*)::int AS count FROM ai_portal."user"');
+          const limit = await checkPortalLimit("users", count.rows[0].count);
+          if (limit) throw new APIError("FORBIDDEN", { message: limit });
+        }
       }),
     },
     plugins: [admin({

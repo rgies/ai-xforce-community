@@ -8,6 +8,7 @@ import { parseTeamName, parseTeamMission, validTeamId, DEFAULT_TEAM_ID } from "@
 import { readPersonnelSnapshot } from "@/lib/personnel-metadata";
 import { projectPortraits, projectJobTitles, projectPublicSummaries } from "@/lib/dashboard-portrait-policy";
 import { readWorkforceTeams } from "@/lib/team-directory-gateway";
+import { checkPortalLimit } from "@/lib/portal-limits";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const json = (data: object, status = 200) => NextResponse.json(data, {status, headers: {"Cache-Control":"no-store"}});
@@ -57,6 +58,8 @@ export async function POST(request: NextRequest) {
     const liveIds = new Set(directory.agents.map(a=>a.id));
     if (agentIds.some(id=>!liveIds.has(id))) return json({error:"Agentenverzeichnis wurde geändert. Bitte neu laden."},409);
     if (action === "create") {
+      const limit=await checkPortalLimit("teams",(await readWorkforceTeams(config)).length);
+      if (limit) return json({error:limit},409);
       const created=await createPortalTeam(scope,name,agentIds,mission);
       return created?json({id:created},201):json({error:"Team konnte nicht angelegt werden. Name oder Verzeichnisstand prüfen und neu laden."},409);
     }

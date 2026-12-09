@@ -41,6 +41,7 @@ export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isS
     <div id="settings-links" className="settings-links" hidden={!open}>
       <Link href="/dashboard/profile" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/profile" ? "page" : undefined}>Profil</Link>
       {isAdmin && <Link href="/dashboard/users" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/users" ? "page" : undefined}>Benutzer</Link>}
+      {isSystemAdmin && <Link href="/dashboard/limits" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/limits" ? "page" : undefined}>Limits</Link>}
       {isSystemAdmin && <Link href="/dashboard/prompts" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/prompts" ? "page" : undefined}>System Prompt</Link>}
       {isSystemAdmin && <Link href="/dashboard/processes" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/processes" ? "page" : undefined}>n8n Prozesse</Link>}
       {isSystemAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}>n8n Setup</Link>}

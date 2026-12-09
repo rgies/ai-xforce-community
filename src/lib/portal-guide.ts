@@ -59,6 +59,7 @@ Im Profil stehen deine Angaben, die KI-Mitarbeiter für die Zusammenarbeit mit d
 ## Einstellungen und Administration
 Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur für Administratoren sichtbar. Systembetreuer sehen nur *Benutzer*.
 - *Benutzer*: Personen anlegen, Rolle ändern (Benutzer, Systembetreuer, Administrator), sperren und Passwort setzen. Systembetreuer können Administratoren weder ernennen noch ändern oder löschen.
+- *Limits*: Höchstanzahl für Teams, AI-Mitarbeiter, AI-Stakeholder, AI-Experten, Skills und Benutzer festlegen (Standard 5/10/5/5/10/10). Ist ein Limit erreicht, lehnt das Portal weitere Anlagen mit einem Hinweis ab; Bestehendes bleibt erhalten.
 - *System Prompt*: Master Prompt für alle KI-Mitarbeiter und die Company-Brain-Prompts bearbeiten, mit Entwurf, Veröffentlichen und Versionshistorie.
 - *n8n Prozesse*: zeitgesteuerte Workflows mit Zustand und letztem Lauf; *Deaktivieren*, *Aktivieren* und *Kosten ermitteln*.
 - *n8n Setup*: Verbindung zur AI-Workforce (Webhook-Adresse und Header-Token) und die freigegebenen KI-Modelle samt Systemstandard.

@@ -43,7 +43,8 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 
 - *Einstellungen → System Prompt*: Grundregeln für alle KI-Mitarbeiter.
 - *Aktivität*: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten pro Ausführung.
-- *Einstellungen → Benutzer*: weitere Personen einladen. Rollen: *Benutzer*, *Systembetreuer* (betreut das System wie ein Administrator, sieht aber *n8n Setup*, *System Prompt* und *n8n Prozesse* nicht und kann Administratoren weder anlegen noch ändern oder löschen) und *Administrator*.
+- *Einstellungen → Benutzer*: weitere Personen einladen. Rollen: *Benutzer*, *Systembetreuer* (betreut das System wie ein Administrator, sieht aber *n8n Setup*, *System Prompt*, *n8n Prozesse* und *Limits* nicht und kann Administratoren weder anlegen noch ändern oder löschen) und *Administrator*.
+- *Einstellungen → Limits* (nur Administratoren): Höchstanzahl für Teams, AI-Mitarbeiter, AI-Stakeholder, AI-Experten, Skills und Benutzer. Standard: 5, 10, 5, 5, 10, 10. Ist ein Limit erreicht, lehnt das Portal weitere Anlagen ab; Bestehendes bleibt erhalten.
 - *Einstellungen → n8n Prozesse*: alle zeitgesteuerten Workflows mit Zeitplan, Zustand und letztem gespeicherten Lauf. *Deaktivieren* stoppt den Zeitplan (Warnung, wenn der Workflow auch als Unterprozess dient); *Aktivieren* veröffentlicht wieder genau die zuvor laufende Version. *Kosten ermitteln* berechnet die Kosten aus bis zu drei gespeicherten Läufen und rechnet sie auf einen Monat hoch; speichert n8n erfolgreiche Läufe eines Prozesses nicht, steht dort „nicht erfasst“.
 
 ## Grenzen
