@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardWorkforceRequest } from "@/lib/workforce-auth";
 import { readWorkforceConfig } from "@/lib/workforce-config";
+import { portalGuide } from "@/lib/portal-guide";
 import { askManual, manualAvailable, validManualQuestion, maxManualQuestionLength, ManualGatewayError } from "@/lib/manual-gateway";
 
 export const runtime = "nodejs";
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
     if (!validManualQuestion(question)) return json({ error: `Bitte eine Frage mit maximal ${maxManualQuestionLength} Zeichen eingeben.` }, 400);
     const config = readWorkforceConfig();
     if (!config) return json({ error: "Bitte zuerst AI-Workforce verbinden." }, 409);
-    return json(await askManual(config, question));
+    return json(await askManual(config, question, portalGuide));
   } catch (error) {
     if (error instanceof SyntaxError) return json({ error: "Ungültige Anfrage." }, 400);
     return json({ error: error instanceof ManualGatewayError ? error.message : "Systemhandbuch nicht verfügbar." }, 502);

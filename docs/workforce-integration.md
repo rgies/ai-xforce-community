@@ -27,7 +27,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | `POST /tasks` | Aufgaben: Liste, Anlage, Start, Zeitsteuerung, Abnahme, Workflow-Aufgaben | `tasks-api` | `src/lib/task-gateway.ts` |
 | `GET`/`POST /stakeholders`, `/experts`, `/skills` | Personas und Skills verwalten und testen | `stakeholder-api` | `src/lib/persona-management-route.ts` |
 | `POST /files-v1` | Smart Files: Chat-Anhänge registrieren und abrufen | `smart-files-portal-api` | `src/lib/smart-file-gateway.ts` |
-| `GET`/`POST /manual` | Systemhandbuch: Fähigkeit melden (`{version:1,manualVersion:1}`) und Fragen zum System beantworten (`{question}` → `{version:1,answer,sources}`) | `xforce-manual-api` | `src/lib/manual-gateway.ts` |
+| `GET`/`POST /manual` | Systemhandbuch: Fähigkeit melden (`{version:1,manualVersion:1}`) und Fragen zum System beantworten (`{question, audience:"portal", portalGuide}` → `{version:1,answer,sources}`; Leitfaden max. 30000 Zeichen) | `xforce-manual-api` | `src/lib/manual-gateway.ts` |
 | `POST /knowledge` | Company Brain fragen | `knowledge-api` | `src/lib/knowledge-gateway.ts` |
 | `POST /knowledge-manage` | Company Brain pflegen (planen, erfassen, kuratieren, Historie) | `knowledge-assistant` | `src/app/api/workforce/knowledge/manage/route.ts` |
 | `GET /knowledge-graph` | Wissenslandkarte | `knowledge-graph-api` | `src/app/api/workforce/knowledge/graph/route.ts` |
