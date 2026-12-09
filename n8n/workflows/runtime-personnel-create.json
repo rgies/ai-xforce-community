@@ -230,7 +230,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];if(rows.length>=200||rows.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(rows.map(r=>r.memberId)).size!==rows.length)return fail('Personalaktenverzeichnis inkonsistent.');if(rows.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name bereits vorhanden.');if(archived.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(archived.map(r=>r.memberId)).size!==archived.length||archived.some(r=>rows.some(a=>a.memberId===r.memberId)))return fail('Personalaktenarchiv inkonsistent.');if(archived.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name eines ehemaligen Mitarbeiters ist reserviert.');const memberId=Math.max(0,...rows.map(r=>r.memberId),...archived.map(r=>r.memberId))+1;if(memberId>999999999||rows.some(r=>r.workflowId==='runtime-'+memberId))return fail('Keine freie Mitarbeiter-ID.');const profile={jobTitle:q.jobTitle,employeeType:'AI',summary:q.summary,image:'',color:'blue',symbol:'🤖',whatsapp:'',contactPerson:'',language:'Deutsch',timezone:'Europe/Berlin'};const belbin=Object.fromEntries(['Beobachter','Spezialist','Erfinder','Teamarbeiter','Wegbereiter','Koordinator','Umsetzer','Macher','Perfektionist'].map(k=>[k,2]));const row={memberId,name:q.name,workflowId:'runtime-'+memberId,email:'',emailAliases:'[]',profile:JSON.stringify(profile),responsibility:q.responsibility,behavior:q.behavior,belbin:JSON.stringify(belbin),teamIds:'[]',tools:'[]',skills:'[]',stakeholders:'[]',experts:'[]',version:'1.0'};return [{json:{valid:true,row}}];"
+        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];if(rows.length>=200||rows.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(rows.map(r=>r.memberId)).size!==rows.length)return fail('Personalaktenverzeichnis inkonsistent.');if(rows.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name bereits vorhanden.');if(archived.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(archived.map(r=>r.memberId)).size!==archived.length||archived.some(r=>rows.some(a=>a.memberId===r.memberId)))return fail('Personalaktenarchiv inkonsistent.');if(archived.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name eines ehemaligen Mitarbeiters ist reserviert.');const memberId=Math.max(0,...rows.map(r=>r.memberId),...archived.map(r=>r.memberId))+1;if(memberId>999999999||rows.some(r=>r.workflowId==='runtime-'+memberId))return fail('Keine freie Mitarbeiter-ID.');const profile={jobTitle:q.jobTitle,employeeType:'AI',summary:q.summary,image:'',color:'blue',symbol:'🤖',phone:'',contactPerson:'',language:'Deutsch',timezone:'Europe/Berlin',mission:''};const belbin=Object.fromEntries(['Beobachter','Spezialist','Erfinder','Teamarbeiter','Wegbereiter','Koordinator','Umsetzer','Macher','Perfektionist'].map(k=>[k,2]));const row={memberId,name:q.name,workflowId:'runtime-'+memberId,email:'',emailAliases:'[]',profile:JSON.stringify(profile),responsibility:q.responsibility,behavior:q.behavior,belbin:JSON.stringify(belbin),dna:'',teamIds:'[]',tools:'[]',skills:'[]',stakeholders:'[]',experts:'[]',version:'1.0'};return [{json:{valid:true,row}}];"
       }
     },
     {
@@ -296,7 +296,8 @@
             "skills": "={{ $json.row.skills }}",
             "stakeholders": "={{ $json.row.stakeholders }}",
             "experts": "={{ $json.row.experts }}",
-            "version": "={{ $json.row.version }}"
+            "version": "={{ $json.row.version }}",
+            "dna": "={{ $json.row.dna }}"
           },
           "schema": [
             {
@@ -378,6 +379,15 @@
               "required": false,
               "defaultMatch": false,
               "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dna",
+              "displayName": "dna",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
               "canBeUsedToMatch": true
             },
             {
@@ -468,7 +478,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const expected=$('Prepare Personnel').first().json.row;const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const hits=rows.filter(r=>r.memberId===expected.memberId||r.name.toLowerCase()===expected.name.toLowerCase()||r.workflowId===expected.workflowId);if(hits.length!==1||Object.keys(expected).some(k=>hits[0][k]!==expected[k]))throw Error('Anlage nicht eindeutig bestätigt. Verzeichnissperre vor manueller Freigabe prüfen.');const r=hits[0];const record={memberId:r.memberId,workflowId:r.workflowId,teamIds:[],profile:{name:r.name,...JSON.parse(r.profile),email:r.email},belbin:JSON.parse(r.belbin),responsibility:r.responsibility,behavior:r.behavior,version:r.version,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:''};return [{json:{status:201,body:{version:1,ok:true,record}}}];"
+        "jsCode": "const expected=$('Prepare Personnel').first().json.row;const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const hits=rows.filter(r=>r.memberId===expected.memberId||r.name.toLowerCase()===expected.name.toLowerCase()||r.workflowId===expected.workflowId);if(hits.length!==1||Object.keys(expected).some(k=>hits[0][k]!==expected[k]))throw Error('Anlage nicht eindeutig bestätigt. Verzeichnissperre vor manueller Freigabe prüfen.');const r=hits[0];const record={memberId:r.memberId,workflowId:r.workflowId,teamIds:[],profile:{name:r.name,...JSON.parse(r.profile),email:r.email},belbin:JSON.parse(r.belbin),dna:null,responsibility:r.responsibility,behavior:r.behavior,version:r.version,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:''};return [{json:{status:201,body:{version:1,ok:true,record}}}];"
       }
     },
     {

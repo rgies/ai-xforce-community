@@ -162,14 +162,22 @@ async function ensureTables(ctx) {
   for (const t of seed.tables) {
     let id = state.tables[t.key];
     const found = existing.find((x) => x.id === id) ?? existing.find((x) => x.name === t.name);
-    if (found) id = found.id;
-    else {
+    if (found) {
+      id = found.id;
+      // Updates add new seed columns to existing tables; existing columns and rows stay untouched.
+      const have = dryRun ? [] : (await api("GET", `/data-tables/${id}/columns`)).map((c) => c.name);
+      for (const c of t.columns.filter((c) => !dryRun && !have.includes(c.name))) {
+        await api("POST", `/data-tables/${id}/columns`, { name: c.name, type: c.type });
+        log(`  + ${t.name}.${c.name}`);
+      }
+    } else {
       id = (await api("POST", "/data-tables", { name: t.name, columns: t.columns })).id;
       log(`  + ${t.name} (${id})`);
     }
     state.tables[t.key] = ctx.tables[t.key] = id;
     saveState();
   }
+  await migratePersonnelProfiles(ctx);
   // Seed rows: tables with a seedKey get every missing key; others only when empty.
   for (const t of seed.tables) {
     if (!t.rows.length) continue;
@@ -181,6 +189,21 @@ async function ensureTables(ctx) {
     if (!rows.length) continue;
     await api("POST", `/data-tables/${id}/rows`, { data: render(rows, ctx), returnType: "count" });
     log(`  ~ ${t.name}: ${rows.length} Startzeile(n)`);
+  }
+}
+
+// Personalakte: profile.whatsapp heißt phone, neues Feld mission. Idempotent; nur betroffene Zeilen.
+async function migratePersonnelProfiles(ctx) {
+  if (dryRun) return;
+  const id = ctx.tables.Personnel;
+  for (const r of await listAll(`/data-tables/${id}/rows?limit=250`)) {
+    let p;
+    try { p = JSON.parse(r.profile); } catch { continue; }
+    if (!p || typeof p !== "object" || Array.isArray(p) || (!Object.hasOwn(p, "whatsapp") && Object.hasOwn(p, "phone") && Object.hasOwn(p, "mission"))) continue;
+    const { whatsapp, ...rest } = p;
+    const next = { ...rest, phone: rest.phone ?? whatsapp ?? "", mission: rest.mission ?? "" };
+    await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "id", condition: "eq", value: r.id }, { columnName: "profile", condition: "eq", value: r.profile }] }, data: { profile: JSON.stringify(next) } });
+    log(`  ~ Personnel ${r.memberId}: Profil auf phone/mission umgestellt`);
   }
 }
 
