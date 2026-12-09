@@ -100,11 +100,13 @@ test("style cards follow UI-06 and team preferences stay consistent",async()=>{
  const d={...ui.defaultDna(),communication:{primary:"S",secondary:"G"}};
  assert.deepEqual(ui.chooseStyle(d,"G","primary").communication,{primary:"G",secondary:"S"},"swap when the secondary becomes primary");
  assert.deepEqual(ui.chooseStyle(d,"D","primary").communication,{primary:"D",secondary:"G"},"keep secondary otherwise");
- assert.equal(ui.chooseStyle(d,"S","none"),d,"primary cannot be cleared");
- assert.equal(ui.chooseStyle(d,"S","secondary"),d,"primary cannot become secondary");
- assert.deepEqual(ui.chooseStyle(d,"G","none").communication,{primary:"S",secondary:null});
+ assert.equal(ui.chooseStyle(d,"S","primary"),d,"primary stays mandatory");
+ assert.deepEqual(ui.chooseStyle(d,"S","secondary").communication,{primary:"G",secondary:"S"},"secondary on primary swaps");
+ assert.deepEqual(ui.chooseStyle(d,"G","secondary").communication,{primary:"S",secondary:null},"second click clears secondary");
+ const p={...d,communication:{primary:"S",secondary:null}};
+ assert.equal(ui.chooseStyle(p,"S","secondary"),p,"no swap without secondary");
  assert.deepEqual(ui.chooseStyle(d,"I","secondary").communication,{primary:"S",secondary:"I"});
- for(const s of ["D","I","S","G"])for(const slot of ["primary","secondary","none"])assert.deepEqual(ui.normalizeDna(ui.chooseStyle(d,s,slot)),ui.chooseStyle(d,s,slot));
+ for(const s of ["D","I","S","G"])for(const slot of ["primary","secondary"])assert.deepEqual(ui.normalizeDna(ui.chooseStyle(d,s,slot)),ui.chooseStyle(d,s,slot));
  const t={...d,team:{primary:"Umsetzer",secondary:"Perfektionist"}};
  assert.deepEqual(ui.chooseTeam(t,null,"Perfektionist").team,{primary:null,secondary:null});
  assert.deepEqual(ui.chooseTeam(t,"Perfektionist","Perfektionist").team,{primary:"Perfektionist",secondary:null});

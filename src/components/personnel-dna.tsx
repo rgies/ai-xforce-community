@@ -60,10 +60,9 @@ export function DnaTab({p,disabled,onDna,onBehavior,belbin}:{p:Personnel;disable
     {d&&<article className="panel dna-card" id="dna-style"><CardHead icon="▣" title="Kommunikationsstil" sub="Primär und sekundär direkt auf der gleichen Karte auswählen"/>
       <div className="dna-style-grid">{dnaStyles.map(s=>{const role=s===d.communication.primary?"primary":s===d.communication.secondary?"secondary":"none";return <div key={s} className={"dna-style-card"+(role!=="none"?" selected":"")} style={styleVars(s)}>
         <div className="dna-style-title"><span className="dna-style-letter">{s}</span><div><strong>{dnaStyleLabels[s]}</strong><small>{dnaStyleMeta[s].tagline}</small></div></div>
-        <div className="dna-style-choice" role="radiogroup" aria-label={dnaStyleLabels[s]}>
-          <button type="button" role="radio" aria-checked={role==="none"} aria-label={dnaStyleLabels[s]+": nicht gewählt"} className={role==="none"?"on":""} disabled={disabled||role==="primary"} title={role==="primary"?"Der Hauptstil wird durch Wahl eines anderen Hauptstils ersetzt.":undefined} onClick={()=>set(x=>chooseStyle(x,s,"none"))}>—</button>
-          <button type="button" role="radio" aria-checked={role==="primary"} className={role==="primary"?"on":""} disabled={disabled} onClick={()=>set(x=>chooseStyle(x,s,"primary"))}>Primär</button>
-          <button type="button" role="radio" aria-checked={role==="secondary"} className={role==="secondary"?"on":""} disabled={disabled||role==="primary"} onClick={()=>set(x=>chooseStyle(x,s,"secondary"))}>Sekundär</button>
+        <div className="dna-style-choice" role="group" aria-label={dnaStyleLabels[s]}>
+          <button type="button" aria-pressed={role==="primary"} className={role==="primary"?"on":""} disabled={disabled} onClick={()=>set(x=>chooseStyle(x,s,"primary"))}>Primär</button>
+          <button type="button" aria-pressed={role==="secondary"} className={role==="secondary"?"on":""} disabled={disabled||(role==="primary"&&!d.communication.secondary)} title={role==="secondary"?"Erneut klicken entfernt den Sekundärstil.":role==="primary"&&d.communication.secondary?"Tauscht Primär- und Sekundärstil.":undefined} onClick={()=>set(x=>chooseStyle(x,s,"secondary"))}>Sekundär</button>
         </div><small className="muted">{dnaStyleText[s]}</small></div>;})}</div>
     </article>}
     {d&&<article className="panel dna-card" id="dna-team"><CardHead icon="♧" title={"Beitrag im Team"} sub="Situative Rollenpräferenzen · ausschließlich bei Teamarbeit"/>

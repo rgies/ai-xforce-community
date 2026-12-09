@@ -73,12 +73,13 @@ export const dnaStyleMeta: Record<DnaStyle,{tagline:string;traits:string;example
 export const dnaRoleShort: Record<DnaTeamRole,string> = {
   Beobachter:"Prüft nüchtern Optionen und Risiken.",Spezialist:"Bringt tiefes Fachwissen ein.",Erfinder:"Entwickelt neue Ideen und Lösungen.",Teamarbeiter:"Hält das Team zusammen und vermittelt.",Wegbereiter:"Öffnet Türen und holt Impulse von außen.",Koordinator:"Klärt Ziele und verteilt Aufgaben.",Umsetzer:"Macht Vorhaben konkret.",Macher:"Treibt Entscheidungen voran.",Perfektionist:"Sichert Qualität und Vollständigkeit.",
 };
-/** Auswahl am Stil-Karten-Bedienelement (UI-06): Primär kann nur durch Wechsel ersetzt werden; Wechsel auf den bisherigen Sekundärstil tauscht beide. */
-export function chooseStyle(d:AgentDna,style:DnaStyle,slot:"primary"|"secondary"|"none"):AgentDna{
+/** Klick auf Primär/Sekundär einer Stilkarte (UI-06): Primär ist Pflicht und wird nur durch Wahl eines anderen ersetzt; erneuter Klick auf Sekundär entfernt den Nebenstil; Sekundär am Hauptstil bzw. Primär am Nebenstil tauscht beide. */
+export function chooseStyle(d:AgentDna,style:DnaStyle,slot:"primary"|"secondary"):AgentDna{
   const {primary,secondary}=d.communication;
-  if(slot==="primary"){if(style===primary)return d;return {...d,communication:{primary:style,secondary:style===secondary?primary:secondary}};}
-  if(slot==="secondary"){if(style===primary||style===secondary)return d;return {...d,communication:{primary,secondary:style}};}
-  return style===secondary?{...d,communication:{primary,secondary:null}}:d;
+  const swap=():AgentDna=>secondary?{...d,communication:{primary:secondary,secondary:primary}}:d;
+  if(slot==="primary"){if(style===primary)return d;if(style===secondary)return swap();return {...d,communication:{primary:style,secondary}};}
+  if(style===primary)return swap();
+  return {...d,communication:{primary,secondary:style===secondary?null:style}};
 }
 /** Teampräferenz: Entfernen der Hauptrolle leert die Nebenrolle; keine Duplikate. */
 export function chooseTeam(d:AgentDna,primary:DnaTeamRole|null,secondary:DnaTeamRole|null):AgentDna{
