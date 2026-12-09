@@ -10,6 +10,7 @@ import {safeN8nMainUrl} from "@/lib/n8n-links";
 import {parsePersonnel} from "@/lib/personnel-preview";
 import {parseReadOnlyModel,editablePersonnel,normalizeEditable,publicPersonnel,sameEditable,parseLiveCapabilities,validMemberId,validPersonnelVersion,nextPersonnelVersion,normalizeCapabilityPolicy,sameCapabilityPolicy,capabilityPolicyWithinCatalog,normalizeRuntimeAgentCreate,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal} from "@/lib/personnel-management";
 import {observePersonnel,readPersonnelHistory} from "@/lib/personnel-history";
+import {normalizeHireRequest,parseHireDraftResponse} from "@/lib/personnel-hire";
 import {readWorkforceTeams} from "@/lib/team-directory-gateway";
 import {parseStakeholderCatalog} from "@/lib/stakeholder-contract";
 import {stakeholderDisplayLabels,type LiveCapabilities} from "@/lib/personnel-management";
@@ -19,13 +20,15 @@ export const dynamic="force-dynamic";
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
 class PersonnelError extends Error{constructor(public status:number,message:string){super(message);}}
 const failure=(e:unknown)=>e instanceof PersonnelError?json({error:e.message},e.status):json({error:"Personalakten-Schnittstelle nicht eindeutig verfügbar. Bitte den aktuellen Stand prüfen."},502);
-async function request(config:WorkforceConfig,query?:{view:string;memberId:number},body?:object,endpoint:"personnel"|"personnel-create"|"personnel-dismiss"|"stakeholders"="personnel"){
+const draftErrors=["Fähigkeitenkatalog nicht verfügbar.","Team nicht gefunden.","Der KI-Entwurf war unbrauchbar. Bitte erneut versuchen.","Der KI-Entwurf war unvollständig. Bitte erneut versuchen."];
+async function request(config:WorkforceConfig,query?:{view:string;memberId:number},body?:object,endpoint:"personnel"|"personnel-create"|"personnel-dismiss"|"personnel-draft"|"stakeholders"="personnel"){
  const url=new URL(config.directoryUrl);
  if(!url.pathname.endsWith("/directory"))throw new PersonnelError(409,"Ungültige Verzeichnis-URL.");
  url.pathname=url.pathname.slice(0,-"/directory".length)+"/"+endpoint;
  if(query){url.searchParams.set("view",query.view);url.searchParams.set("memberId",String(query.memberId));}
- const response=await fetch(url,{method:body?"POST":"GET",headers:{"X-Internal-Token":config.headerToken,Accept:"application/json",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(endpoint==="stakeholders"?4000:body?30000:15000)});
+ const response=await fetch(url,{method:body?"POST":"GET",headers:{"X-Internal-Token":config.headerToken,Accept:"application/json",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(endpoint==="stakeholders"?4000:endpoint==="personnel-draft"?120000:body?30000:15000)});
  if(!response.ok&&endpoint==="personnel-dismiss"){let message="Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen, nicht erneut ausführen.";if(response.status===409){message="Entlassung derzeit nicht möglich. Bitte Personalakte, offene Aufgaben und Verzeichnis prüfen.";try{const result=await response.json();const allowed=["Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.","Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.","Personalakte nicht eindeutig vorhanden.","Archivkonflikt.","Verzeichnis beschäftigt oder inkonsistent.","Verzeichnis beschäftigt. Bitte Stand prüfen.","Personalakte oder Abhängigkeiten inkonsistent."];if(allowed.includes(result?.error))message=result.error;}catch{/* use safe fallback */}}throw new PersonnelError(response.status===409?409:502,message);}
+ if(!response.ok&&endpoint==="personnel-draft"){if(response.status===404)throw new PersonnelError(404,"Der KI-Entwurf ist in dieser AI-Workforce nicht verfügbar. Bitte manuell anlegen.");let message="KI-Entwurf fehlgeschlagen. Bitte erneut versuchen.";try{const result=await response.json();if(draftErrors.includes(result?.error))message=result.error;}catch{/* use safe fallback */}throw new PersonnelError(response.status===400?400:502,message);}
  if(!response.ok)throw new PersonnelError(response.status===409?409:response.status===400?400:502,response.status===409?(endpoint==="personnel-create"?"Name bereits vorhanden oder Verzeichnis beschäftigt. Bitte Stand prüfen.":"Die Personalakte oder der Workflow wurde geändert. Bitte neu laden und vergleichen."):response.status===400?"Ungültige Personalaktenwerte.":"Personalakten-Schnittstelle meldet HTTP "+response.status+".");
  const raw=await response.text();if(raw.length>(endpoint==="stakeholders"?9_000_000:8_000_000))throw new PersonnelError(502,"Personalakten-Antwort zu groß.");
  const data=JSON.parse(raw);if(data?.version!==1)throw new PersonnelError(502,"Ungültige Personalakten-Antwort.");
@@ -98,6 +101,16 @@ export async function POST(req:NextRequest){
    const remaining=await load(config);
    if(remaining.rows.some(p=>p.memberId===current.memberId||p.workflowId===current.workflowId))throw new PersonnelError(502,"Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen.");
    return json({version:1,ok:true,memberId:current.memberId,workflowId:current.workflowId});
+  }
+  if(b?.action==="draftRuntimeAgent"){
+   if(Object.keys(b).sort().join(",")!=="action,request")return json({error:"Ungültige Entwurfsanfrage."},400);
+   let draftRequest;try{draftRequest=normalizeHireRequest(b.request);}catch(e){return json({error:e instanceof Error?e.message:"Ungültige Entwurfsanfrage."},400);}
+   const state=await load(config);if(!state.createEnabled)return json({error:"Diese AI-Workforce unterstützt die Anlage noch nicht."},409);
+   const {data}=await request(config,undefined,draftRequest,"personnel-draft");
+   let draft;try{draft=parseHireDraftResponse(data);}catch{throw new PersonnelError(502,"Der KI-Entwurf war unvollständig. Bitte erneut versuchen.");}
+   const taken=new Set(state.rows.map(p=>p.profile.name.trim().toLowerCase()));
+   const names=draft.names.filter(n=>!taken.has(n.toLowerCase()));if(!names.length)throw new PersonnelError(502,"Der KI-Entwurf war unvollständig. Bitte erneut versuchen.");
+   return json({version:1,draft:{...draft,names}});
   }
   if(b?.action==="createRuntimeAgent"){
    if(Object.keys(b).sort().join(",")!=="action,draft")return json({error:"Ungültige Anlageanfrage."},400);

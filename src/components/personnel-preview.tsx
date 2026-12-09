@@ -3,9 +3,10 @@
 import {useEffect,useId,useRef,useState,type CSSProperties} from "react";
 import Link from "next/link";
 import {useConfirmAction} from "@/components/confirm-dialog";
+import {HireAgent} from "@/components/hire-agent";
 import {providerForModel,providerLabel,descriptionForModel} from "@/lib/model-settings";
 import {fields,roles,roleDescriptions,parsePersonnel,type Personnel,type ProfileField} from "@/lib/personnel-preview";
-import {parseReadOnlyModel,type ReadOnlyModel,editableFields,editablePersonnel,validEditableMail,applyEditable,capabilityKeys,capabilityDiff,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDisplayLabel,capabilityMatchesQuery,type CapabilityGroup,type CapabilityPolicy,type LiveCapabilities,type PersonnelHistory,type RuntimeAgentCreate,isRuntimeAgentId,normalizeRuntimeAgentCreate,personnelDismissalAvailability,confirmedPersonnelDismissal} from "@/lib/personnel-management";
+import {parseReadOnlyModel,type ReadOnlyModel,editableFields,editablePersonnel,validEditableMail,applyEditable,capabilityKeys,capabilityDiff,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDisplayLabel,capabilityMatchesQuery,type CapabilityGroup,type CapabilityPolicy,type LiveCapabilities,type PersonnelHistory,isRuntimeAgentId,personnelDismissalAvailability,confirmedPersonnelDismissal} from "@/lib/personnel-management";
 import "./personnel-preview.css";
 import {workflowEditorUrl} from "@/lib/n8n-links";
 import {avatarDataUrl} from "@/lib/avatar-image";
@@ -50,7 +51,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const [serverWriteEnabled,setWriteEnabled]=useState(false),[saving,setSaving]=useState(false),[confirmSave,setConfirmSave]=useState(false),[uncertain,setUncertain]=useState(false),[detailBusy,setDetailBusy]=useState(false),[detailError,setDetailError]=useState(""),[caps,setCaps]=useState<LiveCapabilities|null>(null),[history,setHistory]=useState<PersonnelHistory[]>([]);
   const capabilityLabel=(name:string,group:string)=>capabilityDisplayLabel(name,group,caps?.stakeholderLabels);
   const [capDraft,setCapDraft]=useState<CapabilityPolicy|null>(null),[capCategory,setCapCategory]=useState<CapabilityGroup>("Tools"),[capQuery,setCapQuery]=useState(""),[capFilter,setCapFilter]=useState<"all"|"on"|"off">("all"),[compare,setCompare]=useState<string|null>(null);
-  const [createEnabled,setCreateEnabled]=useState(false),[createDraft,setCreateDraft]=useState<RuntimeAgentCreate|null>(null),[createError,setCreateError]=useState(""),[createUncertain,setCreateUncertain]=useState(false);
+  const [createEnabled,setCreateEnabled]=useState(false),[hiring,setHiring]=useState(false);
   const [dismissEnabled,setDismissEnabled]=useState(false),[dismissibleIds,setDismissibleIds]=useState<number[]>([]),[dismissTarget,setDismissTarget]=useState<Personnel|null>(null);
   const [dismissHelpMember,setDismissHelpMember]=useState<number|null>(null);
   const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarInput=useRef<HTMLInputElement>(null),avatarLock=useRef(false);
@@ -82,7 +83,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
       setN8nMainUrl(typeof value.n8nMainUrl==="string"?value.n8nMainUrl:"");
       setTeamNames(Object.fromEntries((Array.isArray(value.teams)?value.teams:[]).filter((t:{id?:unknown;name?:unknown})=>typeof t.id==="string"&&typeof t.name==="string").map((t:{id:string;name:string})=>[t.id,t.name])));
       setWriteEnabled(admin&&value.admin===true&&value.writeEnabled===true);setCreateEnabled(admin&&value.admin===true&&value.createEnabled===true);const dismissal=personnelDismissalAvailability(admin&&value.admin===true&&value.dismissEnabled===true,value.dismissibleMemberIds,rows);setDismissEnabled(dismissal.enabled);setDismissibleIds(dismissal.memberIds);setUncertain(false);lastLoad.current=Date.now();setData(rows);setOriginal(rows);setId(old=>rows.some(r=>r.memberId===old)?old:rows.find(r=>r.workflowId===initialAgent)?.memberId??rows[0]?.memberId??null);setPreview("");setShowImage(false);
-      if(hireRequested.current){hireRequested.current=false;if(admin&&value.admin===true&&value.createEnabled===true&&value.writeEnabled===true){setCreateError("");setCreateUncertain(false);setCreateDraft({name:"",jobTitle:"",summary:"",responsibility:"",behavior:""});}else setError("Diese AI-Workforce unterstützt die Einstellung derzeit nicht.");}
+      if(hireRequested.current){hireRequested.current=false;if(admin&&value.admin===true&&value.createEnabled===true&&value.writeEnabled===true)setHiring(true);else setError("Diese AI-Workforce unterstützt die Einstellung derzeit nicht.");}
     }catch(e){if(!cancelled){setData([]);setOriginal([]);setId(null);setCaps(null);setHistory([]);setCapDraft(null);setPreview("");setWriteEnabled(false);setCreateEnabled(false);setDismissEnabled(false);setDismissibleIds([]);setError(e instanceof Error?e.message:"Laden fehlgeschlagen.");}}
     finally{if(!cancelled)setLoading(false);}})();
     return ()=>{cancelled=true;controller.abort();};
@@ -100,8 +101,8 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const dirty=profileDirty||capDirty;
   const locked=!writeEnabled||saving||uncertain||capDirty;
   const canEdit=(k:ProfileField)=>editableFields.some(f=>f===k)&&!locked;
-  useEffect(()=>{onEditState?.(dirty||!!createDraft,saving||detailBusy||confirmSave||!!createDraft||!!dismissTarget||confirmationOpen);return()=>onEditState?.(false,false);},[dirty,saving,detailBusy,confirmSave,createDraft,dismissTarget,confirmationOpen,onEditState]);
-  useEffect(()=>{if(!dirty&&!createDraft)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty,createDraft]);
+  useEffect(()=>{onEditState?.(dirty||hiring,saving||detailBusy||confirmSave||hiring||!!dismissTarget||confirmationOpen);return()=>onEditState?.(false,false);},[dirty,saving,detailBusy,confirmSave,hiring,dismissTarget,confirmationOpen,onEditState]);
+  useEffect(()=>{if(!dirty&&!hiring)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty,hiring]);
   const capEditable=!!(writeEnabled&&caps?.policyEditable&&capDraft&&caps.personnelVersion===base?.version&&!profileDirty&&!saving&&!uncertain&&!detailBusy);
   const capValid=!!(caps?.policyEditable&&capDraft&&capabilityPolicyWithinCatalog(capDraft,caps.catalog));
   const capChanges=caps?.policyEditable&&capDraft?capabilityDiff(caps.policy,capDraft):[];
@@ -118,9 +119,9 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     setCapDraft({...capDraft,groups:{...capDraft.groups,[group]:active?capDraft.groups[group].filter(t=>t!==name):[...capDraft.groups[group],name].sort()}});setNotice("");
   }
   useEffect(()=>{
-    function visible(){if(document.visibilityState==="visible"&&!dirty&&!saving&&!detailBusy&&!confirmSave&&!createDraft&&!dismissTarget&&!confirmationOpen&&!showImage&&!avatarLock.current&&Date.now()-lastLoad.current>=30000)setReload(v=>v+1);}
+    function visible(){if(document.visibilityState==="visible"&&!dirty&&!saving&&!detailBusy&&!confirmSave&&!hiring&&!dismissTarget&&!confirmationOpen&&!showImage&&!avatarLock.current&&Date.now()-lastLoad.current>=30000)setReload(v=>v+1);}
     document.addEventListener("visibilitychange",visible);return ()=>document.removeEventListener("visibilitychange",visible);
-  },[dirty,saving,detailBusy,confirmSave,createDraft,dismissTarget,confirmationOpen,showImage]);
+  },[dirty,saving,detailBusy,confirmSave,hiring,dismissTarget,confirmationOpen,showImage]);
   useEffect(()=>{
     setCaps(null);setCapDraft(null);setCapQuery("");setHistory([]);setDetailError("");setPreview("");setDetailBusy(false);
     if(!id||loading||!["Fähigkeiten","Versionen"].includes(tab)||(!admin&&tab==="Versionen"))return;
@@ -132,23 +133,8 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   function reloadPersonnel(){const reload=()=>{setConfirmSave(false);setCaps(null);setCapDraft(null);setReload(v=>v+1);};if(dirty){confirmAction({title:"Ungespeicherte Änderungen verwerfen?",description:"Die Personalakte wird neu geladen. Deine ungespeicherten Änderungen gehen verloren.",confirmLabel:"Verwerfen & neu laden",danger:true,onConfirm:reload});return;}reload();}
   function goEdit(t:"Profil"|"DNA",anchor:string){selectTab(t);window.setTimeout(()=>{const el=document.getElementById(anchor);if(!el)return;el.scrollIntoView({behavior:"smooth",block:"start"});el.querySelector<HTMLElement>("input:not([type=hidden]),textarea,select,button")?.focus({preventScroll:true});},60);}
   function selectMember(memberId:number,confirmed=false){if(memberId===id||saving||dismissTarget)return;if(dirty&&!confirmed){confirmAction({title:"Ungespeicherte Änderungen verwerfen?",description:"Beim Wechsel der Personalakte gehen deine ungespeicherten Änderungen verloren.",confirmLabel:"Verwerfen & wechseln",danger:true,onConfirm:()=>selectMember(memberId,true)});return;}setData(original);setCapDraft(null);setCaps(null);setCapCategory("Tools");setConfirmSave(false);setId(memberId);setDismissHelpMember(null);setTab("Übersicht");setShowImage(false);setPreview("");setNotice("");}
-  async function createAgent(){
-    if(!admin||!createEnabled||!createDraft||saving||createUncertain)return;
-    let draft:RuntimeAgentCreate;try{draft=normalizeRuntimeAgentCreate(createDraft);}catch(e){setCreateError(e instanceof Error?e.message:"Ungültige Eingabe.");return;}
-    setSaving(true);setCreateError("");setNotice("");
-    try{
-      const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"createRuntimeAgent",draft})});
-      const v=await res.json();
-      if(!res.ok){if(![400,413].includes(res.status))setCreateUncertain(true);setCreateError(v.error||"Anlage nicht bestätigt.");return;}
-      if(v.ok!==true||!v.record)throw Error("Anlage nicht eindeutig bestätigt.");
-      const next=parsePersonnel(JSON.stringify([v.record]))[0];
-      if(next.profile.name!==draft.name||next.workflowId!=="runtime-"+next.memberId)throw Error("Anlage nicht eindeutig bestätigt.");
-      setData(old=>[...old,next]);setOriginal(old=>[...old,next]);setId(next.memberId);setTab("Übersicht");setQuery("");setCreateDraft(null);setNotice(next.profile.name+" wurde eingestellt.");setCaps(null);setCapDraft(null);setReload(v=>v+1);onSaved?.();
-    }catch(e){setCreateUncertain(true);setCreateError((e instanceof Error?e.message:"Anlage fehlgeschlagen.")+" Bitte Stand prüfen, nicht erneut anlegen.");}
-    finally{setSaving(false);}
-  }
   function beginDismiss(){
-    if(!admin||!dismissEnabled||!base||!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||createDraft)return;
+    if(!admin||!dismissEnabled||!base||!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||hiring)return;
     setError("");setDismissTarget(base);
   }
   async function dismissAgent(){
@@ -163,7 +149,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     }catch(e){setUncertain(true);setError(e instanceof Error?e.message:"Entlassung nicht bestätigt. Bitte Stand prüfen, nicht erneut ausführen.");setDismissTarget(null);}
     finally{setSaving(false);}
   }
-  const avatarEditable=!!(admin&&writeEnabled&&base&&!dirty&&!saving&&!uncertain&&!detailBusy&&!loading&&!confirmSave&&!createDraft&&!dismissTarget);
+  const avatarEditable=!!(admin&&writeEnabled&&base&&!dirty&&!saving&&!uncertain&&!detailBusy&&!loading&&!confirmSave&&!hiring&&!dismissTarget);
   async function changeAvatar(file?:File,remove=false){
     if(!avatarEditable||!base||avatarLock.current||(!file&&!remove))return;
     const target=base;avatarLock.current=true;setSaving(true);setError("");setNotice("");
@@ -195,16 +181,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     {confirmationDialog}
     {embedded?<div className="personnel-drawer-bar"><span className="eyebrow" id={embedded.titleId}>AI-XFORCE · PERSONALAKTE{p?" · "+p.profile.name:""}</span><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}{p&&embedded.chatHref&&p.workflowId&&embedded.chatHref(p.workflowId)?(dirty?<span className="personnel-chat disabled" title="Erst speichern oder verwerfen">Chat starten</span>:<Link className="personnel-chat" href={embedded.chatHref(p.workflowId)!}>Chat starten</Link>):null}<button type="button" className="secondary personnel-close" aria-label="Personalakte schließen" onClick={embedded.onClose}>×</button></div>:<div className="personnel-crumbs"><nav aria-label="Brotkrumen"><span>Teams</span><span aria-hidden="true">/</span><span>Personalakten</span>{p&&<><span aria-hidden="true">/</span><select aria-label="Personalakte wählen" value={p.memberId} disabled={saving||detailBusy||confirmSave||loading} onChange={e=>selectMember(Number(e.target.value))}>{data.map(r=><option key={r.memberId} value={r.memberId}>{r.profile.name}{r.profile.employeeType==="Human"?" (Mensch)":""}</option>)}</select></>}</nav><div className="personnel-heading-actions"><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}</div></div>}
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success" role="status">{notice}</p>}
-    {createDraft&&<div className="personnel-dialog-backdrop" role="presentation"><article className="panel stack personnel-dialog" role="dialog" aria-modal="true" aria-labelledby="create-agent-title"><h2 id="create-agent-title">Neues Teammitglied einstellen</h2><p className="muted">Der neue Mitarbeiter nutzt die gemeinsame Agent Runtime. Im Prototyp nur im globalen Admin-Chat verfügbar; keine persönliche E-Mail-Identität oder Teamzuordnung. DNA, Belbin-Profil und optionale Fähigkeiten können anschließend in der Personalakte konfiguriert werden.</p>
-    <form className="stack" onSubmit={e=>{e.preventDefault();void createAgent();}}>
-      <label>Name<input autoFocus required maxLength={100} disabled={saving||createUncertain} value={createDraft.name} onChange={e=>setCreateDraft(d=>d?{...d,name:e.target.value}:d)}/></label>
-      <label>Jobtitel<input required maxLength={120} disabled={saving||createUncertain} value={createDraft.jobTitle} onChange={e=>setCreateDraft(d=>d?{...d,jobTitle:e.target.value}:d)}/></label>
-      <label>Kurzbeschreibung<textarea rows={2} maxLength={1000} disabled={saving||createUncertain} value={createDraft.summary} onChange={e=>setCreateDraft(d=>d?{...d,summary:e.target.value}:d)}/></label>
-      <label>Verantwortung und Auftrag<textarea required rows={3} maxLength={20000} disabled={saving||createUncertain} value={createDraft.responsibility} onChange={e=>setCreateDraft(d=>d?{...d,responsibility:e.target.value}:d)}/></label>
-      <label>Verhaltensregeln und Tonalität<textarea required rows={3} maxLength={20000} disabled={saving||createUncertain} value={createDraft.behavior} onChange={e=>setCreateDraft(d=>d?{...d,behavior:e.target.value}:d)}/></label>
-      {createError&&<p role="alert" className="error">{createError}</p>}
-      <div className="personnel-actions"><button type="button" className="secondary" disabled={saving} onClick={()=>{setCreateDraft(null);if(createUncertain)setReload(v=>v+1);}}>{createUncertain?"Schließen und Stand prüfen":"Abbrechen"}</button><button type="submit" disabled={saving||createUncertain}>{saving?"Wird eingestellt …":"Neues Teammitglied einstellen"}</button></div>
-    </form></article></div>}
+    {hiring&&<HireAgent teams={Object.entries(teamNames).map(([id,name])=>({id,name}))} chatHref={embedded?.chatHref} onClose={()=>{setHiring(false);setReload(v=>v+1);}} onCreated={next=>{setData(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setOriginal(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setId(next.memberId);setTab("Übersicht");setQuery("");setNotice(next.profile.name+" wurde eingestellt.");setCaps(null);setCapDraft(null);onSaved?.();}}/>}
     {loading&&<div className="panel" role="status">Personalakten werden aus der AI-Workforce geladen …</div>}
     {!loading&&!error&&!data.length&&<div className="panel">Keine Personalakten in der AI-Workforce vorhanden.</div>}
     {!loading&&p&&base&&<div className="personnel-layout single">
@@ -305,7 +282,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
         {!writeEnabled&&<p className="muted">{admin?"Die verbundene Installation bestätigt keine operative Schreibschnittstelle. Die Personalakte wird nur angezeigt.":"Du hast Leserechte für die dir freigegebenen KI-Mitarbeiter."}</p>}
         {(writeEnabled||(admin&&dismissEnabled))&&<div className="personnel-savebar" aria-label="Personalakte Aktionen">
           {admin&&dismissEnabled&&<div className="personnel-offboard-action">
-            <button type="button" className="personnel-dismiss personnel-dismiss-link" aria-label="Teammitglied entlassen" disabled={!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||!!createDraft||!!dismissTarget} onClick={beginDismiss}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M17 11h5"/></svg>Entlassen</button>
+            <button type="button" className="personnel-dismiss personnel-dismiss-link" aria-label="Teammitglied entlassen" disabled={!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||hiring||!!dismissTarget} onClick={beginDismiss}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M17 11h5"/></svg>Entlassen</button>
             {(!dismissibleIds.includes(base.memberId)||dirty||uncertain)&&<span className="personnel-action-help"><button type="button" className="personnel-action-info" aria-label="Hinweis zur Entlassung" aria-describedby="personnel-dismiss-help" aria-expanded={dismissHelpMember===base.memberId} onClick={()=>setDismissHelpMember(open=>open===base.memberId?null:base.memberId)}>ⓘ</button><span id="personnel-dismiss-help" className="personnel-action-tooltip" role="tooltip" data-open={dismissHelpMember===base.memberId}>{uncertain?"Der letzte Vorgang ist nicht eindeutig bestätigt. Bitte Stand prüfen.":!dismissibleIds.includes(base.memberId)?"Für diesen Mitarbeiter ist eine Entlassung derzeit nicht freigegeben. Individuelle Workflows oder operative Abhängigkeiten müssen zuerst berücksichtigt werden.":"Bitte zuerst Änderungen speichern oder verwerfen."}</span></span>}
           </div>}
           {writeEnabled&&<div className="personnel-save-actions">

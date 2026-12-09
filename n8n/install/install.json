@@ -160,6 +160,10 @@
       "key": "Runtime Personnel Create"
     },
     {
+      "slug": "personnel-draft",
+      "key": "Personnel Draft"
+    },
+    {
       "slug": "teams-write-api",
       "key": "Teams Write API"
     },

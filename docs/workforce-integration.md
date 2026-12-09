@@ -20,7 +20,8 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | `GET /system-version` | n8n-Version und Verbindungsstatus | `portal-api` | `src/lib/workforce-gateway.ts` |
 | `POST /prompts` | System-Prompt und Company-Brain-Prompts lesen/veröffentlichen | `prompt-api` | `src/lib/prompt-gateway.ts` |
 | `GET`/`POST /personnel` | Personalakten lesen, Profil/Fähigkeiten/Modell/E-Mail veröffentlichen | `personnel-api` | `src/app/api/workforce/personnel/route.ts` |
-| `POST /personnel-create` | KI-Mitarbeiter einstellen (Runtime-Agent `runtime-<memberId>`) | `runtime-personnel-create` | `src/app/api/workforce/personnel/route.ts` |
+| `POST /personnel-draft` | KI-Entwurf einer Personalakte, schreibt nichts: `{version:1,description,teamId[,revision,previous]}` → `{version:1,draft:{names,namingNote,jobTitle,summary,mission,responsibility,behavior,dna,dnaReasons,symbol,color,capabilities[{group,name,reason,selected}],teamId,teamNote}}`; Fehler 400/502/503 mit `error`. Fehlt der Endpunkt (404), bietet das Portal nur die manuelle Anlage an | `personnel-draft` | `src/app/api/workforce/personnel/route.ts` |
+| `POST /personnel-create` | KI-Mitarbeiter einstellen (Runtime-Agent `runtime-<memberId>`): `name`, `jobTitle`, `summary`, `responsibility`, `behavior`; optional vollständig zusätzlich `mission`, `symbol`, `color`, `dna`, `capabilities`, `teamIds` (geprüft gegen Teams und Fähigkeitenkatalog) | `runtime-personnel-create` | `src/app/api/workforce/personnel/route.ts` |
 | `POST /personnel-dismiss` | KI-Mitarbeiter entlassen (Archiv, keine Löschung von Chats/Memory) | `runtime-personnel-dismiss` | `src/app/api/workforce/personnel/route.ts` |
 | `GET /teams` | Teams, Mitglieder, Mission | `teams-api` | `src/lib/team-directory-gateway.ts` |
 | `POST /teams` | Teams anlegen, ändern, löschen | `teams-write-api` | `src/lib/team-directory-gateway.ts` |

@@ -38,6 +38,7 @@
     "memory-api",
     "model-pricing-resolve",
     "personnel-api",
+    "personnel-draft",
     "portal-api",
     "processes-api",
     "prompt-api",

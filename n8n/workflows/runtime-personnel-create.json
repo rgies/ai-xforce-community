@@ -35,7 +35,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const b=$json.body??$json;if(!b||Object.keys(b).sort().join(',')!=='behavior,jobTitle,name,responsibility,summary'||!['name','jobTitle','summary','responsibility','behavior'].every(k=>typeof b[k]==='string'))throw Error('Ungültige Eingabe.');const name=b.name.trim(),jobTitle=b.jobTitle.trim(),summary=b.summary.trim(),responsibility=b.responsibility.trim(),behavior=b.behavior.trim();const single=s=>!/[\\u0000-\\u001f\\u007f<>]/.test(s);const multi=s=>!/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(s);if(!name||name.length>100||!single(name)||!jobTitle||jobTitle.length>120||!single(jobTitle)||summary.length>1000||!multi(summary)||!responsibility||responsibility.length>20000||!multi(responsibility)||!behavior||behavior.length>20000||!multi(behavior))throw Error('Ungültige Personalaktenwerte.');return [{json:{name,jobTitle,summary,responsibility,behavior}}];"
+        "jsCode": "const b=$json.body??$json;\nconst base=['behavior','jobTitle','name','responsibility','summary'];\nconst extra=['capabilities','color','dna','mission','symbol','teamIds'];\nconst keys=b&&typeof b==='object'&&!Array.isArray(b)?Object.keys(b).sort().join(','):'';\nconst extended=keys===[...base,...extra].sort().join(',');\nif(!(extended||keys===base.join(','))||!base.every(k=>typeof b[k]==='string'))throw Error('Ungültige Eingabe.');\nconst name=b.name.trim(),jobTitle=b.jobTitle.trim(),summary=b.summary.trim(),responsibility=b.responsibility.trim(),behavior=b.behavior.trim();\nconst single=s=>!/[\\u0000-\\u001f\\u007f<>]/.test(s);\nconst multi=s=>!/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(s);\nif(!name||name.length>100||!single(name)||!jobTitle||jobTitle.length>120||!single(jobTitle)||summary.length>1000||!multi(summary)||!responsibility||responsibility.length>20000||!multi(responsibility)||!behavior||behavior.length>20000||!multi(behavior))throw Error('Ungültige Personalaktenwerte.');\nlet ext=null;\nif(extended){\n  const COLORS=[\"#e68a40\",\"#e9a93b\",\"#e3c443\",\"#b5c95a\",\"#78a957\",\"#3c9a6a\",\"#2f9a8f\",\"#30a3b8\",\"#4a9bd9\",\"#3f74c4\",\"#4f5fb0\",\"#7a52b3\",\"#9a6bc7\",\"#b5609f\",\"#d9668f\",\"#d9584f\",\"#b27556\",\"#a3845a\",\"#c7b8a5\",\"#97a3b1\",\"#677589\",\"#34465e\",\"#1f2a3a\",\"#ead9c3\"];\n  const TRAITS=[\"openness\",\"conscientiousness\",\"extraversion\",\"agreeableness\",\"composure\"],STYLES=[\"D\",\"I\",\"S\",\"G\"],ROLES=[\"Beobachter\",\"Spezialist\",\"Erfinder\",\"Teamarbeiter\",\"Wegbereiter\",\"Koordinator\",\"Umsetzer\",\"Macher\",\"Perfektionist\"];\n  const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);\n  const exact=(v,k)=>obj(v)&&Object.keys(v).sort().join(',')===[...k].sort().join(',');\n  const mission=typeof b.mission==='string'?b.mission.trim():null;\n  if(mission===null||mission.length>1000||!multi(mission))throw Error('Ungültige Mission.');\n  const symbol=typeof b.symbol==='string'?b.symbol.trim():'';\n  const seg=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter('de',{granularity:'grapheme'}):null;\n  if(!symbol||symbol.length>16||/[\\u0000-\\u001f\\u007f\\s<>]/.test(symbol)||(seg&&[...seg.segment(symbol)].length!==1))throw Error('Ungültiges Symbol.');\n  if(!COLORS.includes(b.color))throw Error('Ungültige Farbe.');\n  let dna=null;\n  if(b.dna!==null){\n    const d=b.dna;\n    if(!exact(d,['version','traits','communication','team'])||d.version!==1||!exact(d.traits,TRAITS)||!TRAITS.every(k=>Number.isInteger(d.traits[k])&&d.traits[k]>=1&&d.traits[k]<=5)||!exact(d.communication,['primary','secondary'])||!exact(d.team,['primary','secondary']))throw Error('Ungültige Agenten-DNA.');\n    const c=d.communication,t=d.team;\n    if(!STYLES.includes(c.primary)||!(c.secondary===null||(STYLES.includes(c.secondary)&&c.secondary!==c.primary))||!(t.primary===null||ROLES.includes(t.primary))||!(t.secondary===null||(t.primary!==null&&ROLES.includes(t.secondary)&&t.secondary!==t.primary)))throw Error('Ungültige Agenten-DNA.');\n    dna={version:1,traits:Object.fromEntries(TRAITS.map(k=>[k,d.traits[k]])),communication:{primary:c.primary,secondary:c.secondary},team:{primary:t.primary,secondary:t.secondary}};\n  }\n  const groups=['Tools','Skills','Stakeholder','Experts'];\n  const names=v=>Array.isArray(v)&&v.length<=200&&v.every(n=>typeof n==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(n))&&new Set(v).size===v.length;\n  if(!exact(b.capabilities,groups)||!groups.every(g=>names(b.capabilities[g])))throw Error('Ungültige Fähigkeiten.');\n  const capabilities=Object.fromEntries(groups.map(g=>[g,[...b.capabilities[g]].sort()]));\n  if(!Array.isArray(b.teamIds)||b.teamIds.length>20||!b.teamIds.every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(t))||new Set(b.teamIds).size!==b.teamIds.length)throw Error('Ungültige Teams.');\n  ext={mission,symbol,color:b.color,dna,capabilities,teamIds:[...b.teamIds]};\n}\nreturn [{json:{name,jobTitle,summary,responsibility,behavior,ext}}];\n"
       }
     },
     {
@@ -230,7 +230,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];if(rows.length>=200||rows.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(rows.map(r=>r.memberId)).size!==rows.length)return fail('Personalaktenverzeichnis inkonsistent.');if(rows.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name bereits vorhanden.');if(archived.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(archived.map(r=>r.memberId)).size!==archived.length||archived.some(r=>rows.some(a=>a.memberId===r.memberId)))return fail('Personalaktenarchiv inkonsistent.');if(archived.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name eines ehemaligen Mitarbeiters ist reserviert.');const memberId=Math.max(0,...rows.map(r=>r.memberId),...archived.map(r=>r.memberId))+1;if(memberId>999999999||rows.some(r=>r.workflowId==='runtime-'+memberId))return fail('Keine freie Mitarbeiter-ID.');const profile={jobTitle:q.jobTitle,employeeType:'AI',summary:q.summary,image:'',color:'blue',symbol:'🤖',phone:'',contactPerson:'',language:'Deutsch',timezone:'Europe/Berlin',mission:''};const belbin=Object.fromEntries(['Beobachter','Spezialist','Erfinder','Teamarbeiter','Wegbereiter','Koordinator','Umsetzer','Macher','Perfektionist'].map(k=>[k,2]));const row={memberId,name:q.name,workflowId:'runtime-'+memberId,email:'',emailAliases:'[]',profile:JSON.stringify(profile),responsibility:q.responsibility,behavior:q.behavior,belbin:JSON.stringify(belbin),dna:'',teamIds:'[]',tools:'[]',skills:'[]',stakeholders:'[]',experts:'[]',version:'1.0'};return [{json:{valid:true,row}}];"
+        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=(error,status=409)=>[{json:{valid:false,status,body:{version:1,error}}}];if(rows.length>=200||rows.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(rows.map(r=>r.memberId)).size!==rows.length)return fail('Personalaktenverzeichnis inkonsistent.');if(rows.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name bereits vorhanden.');if(archived.some(r=>!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.name!=='string')||new Set(archived.map(r=>r.memberId)).size!==archived.length||archived.some(r=>rows.some(a=>a.memberId===r.memberId)))return fail('Personalaktenarchiv inkonsistent.');if(archived.some(r=>r.name.trim().toLowerCase()===q.name.toLowerCase()))return fail('Name eines ehemaligen Mitarbeiters ist reserviert.');const memberId=Math.max(0,...rows.map(r=>r.memberId),...archived.map(r=>r.memberId))+1;if(memberId>999999999||rows.some(r=>r.workflowId==='runtime-'+memberId))return fail('Keine freie Mitarbeiter-ID.');\nconst x=q.ext;const ROLES=['Beobachter','Spezialist','Erfinder','Teamarbeiter','Wegbereiter','Koordinator','Umsetzer','Macher','Perfektionist'];\nif(x){\n  const teams=new Set($('Read Directory Lock').all().map(i=>i.json).filter(r=>r.id!==undefined&&typeof r.teamId==='string').map(r=>r.teamId));\n  if(!x.teamIds.every(t=>teams.has(t)))return fail('Team nicht gefunden.',400);\n  const cat=$('Read Capability Catalog').first().json;const groups=['Tools','Skills','Stakeholder','Experts'];\n  if(cat?.version!==1||cat.complete!==true||!groups.every(g=>Array.isArray(cat.groups?.[g])))return fail('Fähigkeitenkatalog nicht verfügbar.',503);\n  if(!groups.every(g=>x.capabilities[g].every(n=>cat.groups[g].includes(n))))return fail('Unbekannte Fähigkeit.',400);\n}\nconst profile={jobTitle:q.jobTitle,employeeType:'AI',summary:q.summary,image:'',color:x?x.color:'blue',symbol:x?x.symbol:'🤖',phone:'',contactPerson:'',language:'Deutsch',timezone:'Europe/Berlin',mission:x?x.mission:''};\nconst belbin=Object.fromEntries(ROLES.map(k=>[k,x?.dna?.team.primary===k?5:x?.dna?.team.secondary===k?4:2]));\nconst c=x?x.capabilities:{Tools:[],Skills:[],Stakeholder:[],Experts:[]};\nconst row={memberId,name:q.name,workflowId:'runtime-'+memberId,email:'',emailAliases:'[]',profile:JSON.stringify(profile),responsibility:q.responsibility,behavior:q.behavior,belbin:JSON.stringify(belbin),dna:x?.dna?JSON.stringify(x.dna):'',teamIds:JSON.stringify(x?x.teamIds:[]),tools:JSON.stringify(c.Tools),skills:JSON.stringify(c.Skills),stakeholders:JSON.stringify(c.Stakeholder),experts:JSON.stringify(c.Experts),version:'1.0'};\nreturn [{json:{valid:true,row}}];\n"
       }
     },
     {
@@ -478,7 +478,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const expected=$('Prepare Personnel').first().json.row;const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const hits=rows.filter(r=>r.memberId===expected.memberId||r.name.toLowerCase()===expected.name.toLowerCase()||r.workflowId===expected.workflowId);if(hits.length!==1||Object.keys(expected).some(k=>hits[0][k]!==expected[k]))throw Error('Anlage nicht eindeutig bestätigt. Verzeichnissperre vor manueller Freigabe prüfen.');const r=hits[0];const record={memberId:r.memberId,workflowId:r.workflowId,teamIds:[],profile:{name:r.name,...JSON.parse(r.profile),email:r.email},belbin:JSON.parse(r.belbin),dna:null,responsibility:r.responsibility,behavior:r.behavior,version:r.version,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:''};return [{json:{status:201,body:{version:1,ok:true,record}}}];"
+        "jsCode": "const expected=$('Prepare Personnel').first().json.row;const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const hits=rows.filter(r=>r.memberId===expected.memberId||r.name.toLowerCase()===expected.name.toLowerCase()||r.workflowId===expected.workflowId);if(hits.length!==1||Object.keys(expected).some(k=>hits[0][k]!==expected[k]))throw Error('Anlage nicht eindeutig bestätigt. Verzeichnissperre vor manueller Freigabe prüfen.');const r=hits[0];const record={memberId:r.memberId,workflowId:r.workflowId,teamIds:JSON.parse(r.teamIds),profile:{name:r.name,...JSON.parse(r.profile),email:r.email},belbin:JSON.parse(r.belbin),dna:r.dna?JSON.parse(r.dna):null,responsibility:r.responsibility,behavior:r.behavior,version:r.version,capabilities:[],integratedTools:[],workflowVersion:null,promptKey:null,promptSuffix:'',masterVersion:'',sourceVersion:''};return [{json:{status:201,body:{version:1,ok:true,record}}}];\n"
       }
     },
     {
@@ -583,7 +583,7 @@
         48
       ],
       "parameters": {
-        "content": "## Teammitglied einstellen\nGeschützte Anlage für den Runtime-Prototyp mit gemeinsamer Verzeichnissperre. IDs und Namen entlassener Mitarbeiter bleiben durch das Personnel-Departures-Archiv reserviert. Keine zusätzlichen Agentenworkflows, Teams, E-Mail-Adressen oder MCP-Freigaben bei Anlage. Bei unklarer Mutation Sperre vor manueller Freigabe prüfen.",
+        "content": "## Teammitglied einstellen\n**Funktion:** Legt ein neues KI-Teammitglied für die gemeinsame Runtime atomar an: Verzeichnissperre, Prüfung von Name und ID, Einfügen, Rücklesen, Sperre freigeben.\n**Übergabeparameter:** POST `name`, `jobTitle`, `summary`, `responsibility`, `behavior`; optional vollständig zusätzlich `mission`, `symbol`, `color` (Identitätsfarbe), `dna` (oder null), `capabilities` {Tools, Skills, Stakeholder, Experts}, `teamIds`. Antwort 201 mit `record` oder `error`.\n**Konfiguration:** Keine.\n**Besonderheiten:** Header-Auth. Teams werden gegen die Teams-Tabelle, Fähigkeiten gegen den Fähigkeitenkatalog geprüft. IDs und Namen entlassener Mitarbeiter bleiben durch Personnel Departures reserviert. Keine Agentenworkflows, E-Mail-Adressen oder MCP-Freigaben bei Anlage. Bei unklarer Mutation Sperre vor manueller Freigabe prüfen.",
         "width": 1056,
         "height": 304
       }
@@ -608,6 +608,36 @@
       },
       "alwaysOutputData": true,
       "executeOnce": true
+    },
+    {
+      "name": "Read Capability Catalog",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        336,
+        416
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Capability Catalog Get}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -626,7 +656,7 @@
       "main": [
         [
           {
-            "node": "Read Directory Lock",
+            "node": "Read Capability Catalog",
             "type": "main",
             "index": 0
           }
@@ -813,6 +843,17 @@
         [
           {
             "node": "Prepare Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Capability Catalog": {
+      "main": [
+        [
+          {
+            "node": "Read Directory Lock",
             "type": "main",
             "index": 0
           }

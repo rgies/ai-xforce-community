@@ -95,7 +95,7 @@ function loadCatalog(){
 const RECENT_KEY="ai-xforce.recent-emoji";
 const readRecent=():string[]=>{try{const v=JSON.parse(localStorage.getItem(RECENT_KEY)??"[]");return Array.isArray(v)?v.filter(validSymbol).slice(0,16):[];}catch{return [];}};
 const rememberRecent=(u:string)=>{try{localStorage.setItem(RECENT_KEY,JSON.stringify([u,...readRecent().filter(x=>x!==u)].slice(0,16)));}catch{}};
-function EmojiPicker({value,onPick,onClose}:{value:string;onPick:(v:string)=>void;onClose:()=>void}){
+export function EmojiPicker({value,onPick,onClose}:{value:string;onPick:(v:string)=>void;onClose:()=>void}){
   const [data,setData]=useState<EmojiCatalog|null>(null),[error,setError]=useState(""),[query,setQuery]=useState(""),[group,setGroup]=useState(-1),[selected,setSelected]=useState<EmojiEntry|null>(null),[choice,setChoice]=useState(value);
   const [recent]=useState(readRecent);
   useEffect(()=>{let live=true;loadCatalog().then(d=>{if(live){setData(d);if(!recent.length)setGroup(d.groups[0]?.key??0);}}).catch(()=>{if(live)setError("Emoji-Katalog konnte nicht geladen werden.");});return ()=>{live=false;};},[recent.length]);
