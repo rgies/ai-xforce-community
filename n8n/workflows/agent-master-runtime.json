@@ -551,7 +551,8 @@
           "value": {
             "knowledge": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('knowledge', `Der Fakt in einem eigenständig verständlichen Satz, ohne unklare Pronomen`, 'string') }}",
             "agentName": "={{ $('Set System Context').first().json.agentName }}",
-            "teamId": "={{ $('Set System Context').first().json.teamId }}"
+            "teamId": "={{ $('Set System Context').first().json.teamId }}",
+            "requestedBy": "={{ $('Set System Context').first().json.portalUser?.type === 'human' ? ($('Set System Context').first().json.portalUser.displayName || '') : '' }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -583,6 +584,16 @@
               "display": true,
               "canBeUsedToMatch": true,
               "defaultMatch": false,
+              "removed": false
+            },
+            {
+              "id": "requestedBy",
+              "displayName": "requestedBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
               "removed": false
             }
           ],
