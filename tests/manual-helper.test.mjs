@@ -47,6 +47,7 @@ test("manual helper is mounted for signed-in users, hidden without capability an
   assert.match(ui,/prefers-reduced-motion/);
   assert.match(ui,/Escape/);
   assert.match(ui,/ChatMarkdown/);
+  assert.match(ui,/className="chat-thinking" role="status"/);
   assert.doesNotMatch(ui,/localStorage|sessionStorage|window\.confirm|alert\(|setInterval/);
   assert.equal(/maxQuestionLength = (\d+)/.exec(ui)[1],/maxManualQuestionLength = (\d+)/.exec(read("src/lib/manual-gateway.ts"))[1]);
   assert.doesNotMatch(read("src/components/manual-helper.css")+ui,/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
