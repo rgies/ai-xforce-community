@@ -54,7 +54,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
           <div className="sprint-teaser-tag"><span className="sprint-eyebrow">TEAM-SPRINT</span><StatusPill status={order.status} dark />{order.testMode && <span className="sprint-test">TEST</span>}</div>
           <h1>{order.title}</h1>
           {order.goal && <p>{order.goal}</p>}
-          <small>Verantwortlich: <b>{order.owner?.displayName ?? "Unbekannt"}</b> · {data.teamName ?? "Team"}</small>
+          <small>Verantwortlich: <b>{order.owner?.displayName ?? "nicht hinterlegt"}</b>{data.teamName && <> · {data.teamName}</>}</small>
         </div>
         <div className="sprint-detail-controls">
           <Avatars names={data.members.map(m => m.name)} />
