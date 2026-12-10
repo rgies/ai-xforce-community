@@ -34,6 +34,18 @@ function chatDay(value: string) {
   return Number.isNaN(date.getTime()) ? "" : chatDate.format(date);
 }
 
+const JUMP_THRESHOLD = 160;
+
+// Marks the search hit without changing the stored title; skips locales where lowercasing changes length.
+function highlightTitle(title: string, term: string) {
+  const lower = title.toLocaleLowerCase("de");
+  const index = term ? lower.indexOf(term) : -1;
+  if (index < 0 || lower.length !== title.length) return title;
+  return <>{title.slice(0, index)}<mark>{title.slice(index, index + term.length)}</mark>{title.slice(index + term.length)}</>;
+}
+
+const PencilIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>;
+
 // The existing directory returns only authorized, validated portraits.
 function LocalChatImage({file}:{file:File}){
   const [url,setUrl]=useState("");
@@ -125,6 +137,14 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
   const [syncError, setSyncError] = useState("");
   const retryHistoryRef = useRef<(() => void) | null>(null);
   const stickToBottom = useRef(true);
+  const [showJump, setShowJump] = useState(false);
+  const [query, setQuery] = useState("");
+  const [renameTarget, setRenameTarget] = useState<{ id: string; value: string } | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [recipientOpen, setRecipientOpen] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const recipientRef = useRef<HTMLDivElement>(null);
+  const recipientChipRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const sendingRef = useRef(false);
@@ -224,8 +244,42 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
   }, [activeConversationId]);
 
   useEffect(() => {
-    if (threadRef.current && stickToBottom.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
+    const el = threadRef.current;
+    if (!el) return;
+    if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+    setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > JUMP_THRESHOLD);
   }, [messages, sending, loadingMessages]);
+
+  // The workspace fills the visible area below the unchanged hero; history scrolls inside it.
+  useEffect(() => {
+    const el = workspaceRef.current;
+    if (!el) return;
+    const measure = () => el.style.setProperty("--chat-top", Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)) + "px");
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [loadingConversations]);
+
+  // Auto-grow the composer up to its CSS max-height.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [input]);
+
+  useEffect(() => {
+    if (!recipientOpen) return;
+    function outside(event: PointerEvent) {
+      if (!recipientRef.current?.contains(event.target as Node)) setRecipientOpen(false);
+    }
+    function escape(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") { setRecipientOpen(false); recipientChipRef.current?.focus(); }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [recipientOpen]);
 
   // Only fresh pending messages need periodic history reads. Old/uncertain requests
   // remain visible and are checked on tab return, never resubmitted.
@@ -284,6 +338,9 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
   const scopedAgents=useMemo(()=>agentsForTeam(agents,teams,teamFilter),[agents,teams,teamFilter]);
   const visibleAgents=useMemo<Agent[]>(()=>[...scopedAgents,...(teamAvailable&&(teamFilter?scopedTeams&&scopedAgents.length>=2:globalTeamAvailable)?[{id:TEAM_RECIPIENT_ID,name:teamFilter?"Gesamtes Team":"alle",jobTitle:teamFilter?"Aktuelles Team · Execution Plan":"Gesamte Workforce · Execution Plan"}]:[])],[scopedAgents,teamAvailable,globalTeamAvailable,scopedTeams,teamFilter]);
   const selectedScope=teamFilter||GLOBAL_TEAM_ID;
+  const searchTerm = query.trim().toLocaleLowerCase("de");
+  const visibleConversations = useMemo(() => searchTerm
+    ? conversations.filter(c => c.title.toLocaleLowerCase("de").includes(searchTerm)) : conversations, [conversations, searchTerm]);
   const mention = useMemo(() => findMention(input, caret), [input, caret]);
   const suggestions = useMemo(() => {
     if (!mention) return [];
@@ -383,7 +440,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
 
   async function newChat() {
     if (sending || mutating) return;
-    setMutating(true); setError("");
+    setMutating(true); setError(""); setQuery("");
     try {
       await createConversation();
       inputRef.current?.focus();
@@ -420,6 +477,32 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Chat konnte nicht gelöscht werden.");
     } finally { setMutating(false); }
+  }
+
+  async function saveRename() {
+    const target = renameTarget;
+    if (!target || renaming) return;
+    const title = target.value.replace(/\s+/g, " ").trim();
+    if (!title) { setError("Bitte einen Namen für das Gespräch eingeben."); return; }
+    if (conversations.find(c => c.id === target.id)?.title === title) { setRenameTarget(null); return; }
+    setRenaming(true); setError("");
+    try {
+      const data = await api<{ conversation: Conversation }>("/api/chat/conversations/" + encodeURIComponent(target.id), {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }),
+      });
+      setConversations(previous => previous.map(c => c.id === data.conversation.id ? { ...c, title: data.conversation.title } : c));
+      setRenameTarget(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Name konnte nicht gespeichert werden.");
+    } finally { setRenaming(false); }
+  }
+
+  function jumpToLatest() {
+    const el = threadRef.current;
+    if (!el) return;
+    stickToBottom.current = true;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
   }
 
   function updateInput(value: string, position: number) {
@@ -541,7 +624,13 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
   // Do not hide saved conversations when agents are unavailable.
   // Sending stays disabled until a valid agent list has loaded.
 
-  return <div className="chat-workspace">
+  const recipientName = visibleAgents.find(a => a.id === selectedAgentId)?.name ?? (visibleAgents.length ? "Empfänger wählen" : "Keine Agenten verfügbar");
+  const showTeamContext = teams.length > 0 && teamContext || !!teamFilter;
+  const teamLabel = teamFilter ? teams.find(t => t.id === teamFilter)?.name ?? "Nicht verfügbares Team" : "Global";
+  const sendLabel = sending ? "Wird ausgeführt …" : teamTarget ? (teamRun?"Plan anpassen":"Plan erstellen") : "Senden";
+  const canAttach = teamTarget ? teamUploadsAvailable : uploadsAvailable;
+
+  return <div className="chat-workspace" ref={workspaceRef}>
     {approveTarget&&<ConfirmDialog title={"Plan V"+approveTarget.revision+" freigeben?"} confirmLabel="Freigeben & starten" onCancel={()=>setApproveTarget(null)} onConfirm={()=>void approveTeamPlan()}>
       <p>Die aufgeführten operativen Aufgaben werden nach deiner Freigabe gestartet.</p>
       <p className="xf-confirm-subject">{approveTarget.title}<br/><small>{approveTarget.steps} {approveTarget.steps===1?"Aufgabe":"Aufgaben"}</small></p>
@@ -557,16 +646,46 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
     <aside className="chat-sidebar" aria-label="Gespeicherte Gespräche">
       <button type="button" className="chat-new-button" onClick={() => void newChat()}
         disabled={sending || mutating}>+ Neuer Chat</button>
-      <div className="chat-sidebar-heading">Deine Gespräche</div>
+      {conversations.length > 0 && <div className="chat-search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" aria-label="Gespräche durchsuchen" placeholder="Gespräche durchsuchen …" value={query}
+          onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
+      </div>}
+      <div className="chat-sidebar-heading"><span>Deine Gespräche</span>
+        {searchTerm && <span className="chat-sidebar-count" role="status">{visibleConversations.length} Treffer</span>}</div>
       <div className="chat-conversation-list">
         {conversations.length === 0 && <p className="chat-sidebar-empty">Noch keine Gespräche gespeichert.</p>}
-        {conversations.map(conversation => <div key={conversation.id}
+        {searchTerm && visibleConversations.length === 0 && <div className="chat-sidebar-empty chat-search-empty">
+          <span>Keine Gespräche zu „{query.trim()}“</span>
+          <button type="button" className="secondary" onClick={() => setQuery("")}>Suche zurücksetzen</button>
+        </div>}
+        {visibleConversations.map(conversation => renameTarget?.id === conversation.id
+          ? <form key={conversation.id} className="chat-conversation-rename" onSubmit={event => { event.preventDefault(); void saveRename(); }}>
+            <input autoFocus aria-label="Neuer Name des Gesprächs" value={renameTarget.value} maxLength={120} disabled={renaming}
+              onFocus={event => event.currentTarget.select()}
+              onChange={event => setRenameTarget({ id: conversation.id, value: event.target.value })}
+              onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setRenameTarget(null); } }} />
+            <button type="submit" className="chat-conversation-action" title="Namen speichern" aria-label="Namen speichern"
+              disabled={renaming || !renameTarget.value.trim()}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+            </button>
+            <button type="button" className="chat-conversation-action" title="Abbrechen" aria-label="Umbenennen abbrechen"
+              disabled={renaming} onClick={() => setRenameTarget(null)}>×</button>
+          </form>
+          : <div key={conversation.id}
           className={"chat-conversation-row" + (conversation.id === activeConversationId ? " selected" : "")}>
           <button type="button" className="chat-conversation-choice"
             title={conversation.title} disabled={sending || mutating}
             aria-current={conversation.id === activeConversationId ? "page" : undefined}
-            onClick={() => selectConversation(conversation.id)}>
-            {conversation.title}
+            onClick={() => selectConversation(conversation.id)}
+            onDoubleClick={() => setRenameTarget({ id: conversation.id, value: conversation.title })}>
+            {highlightTitle(conversation.title, searchTerm)}
+          </button>
+          <button type="button" className="chat-conversation-action chat-conversation-edit"
+            title="Gespräch umbenennen" aria-label={'Gespräch "' + conversation.title + '" umbenennen'}
+            disabled={mutating || renaming}
+            onClick={() => setRenameTarget({ id: conversation.id, value: conversation.title })}>
+            <PencilIcon />
           </button>
           <button type="button" className="chat-conversation-delete"
             title="Gespräch löschen" aria-label={'Gespräch "' + conversation.title + '" löschen'}
@@ -579,9 +698,12 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
     </aside>
 
     <div className="chat-panel">
+      <div className="chat-thread-frame">
       <div className="chat-thread" ref={threadRef} onScroll={event => {
         const el = event.currentTarget;
-        stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
+        const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+        stickToBottom.current = distance <= 48;
+        setShowJump(distance > JUMP_THRESHOLD);
       }} role="log" aria-label="Chatverlauf" aria-live="polite">
         {loadingMessages && <p className="muted">Gespräch wird geladen …</p>}
         {!loadingMessages && messages.length === 0 && <div className="chat-empty">
@@ -629,14 +751,32 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
           <span className="chat-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
         </div>}
       </div>
+      {showJump && <button type="button" className="chat-jump" onClick={jumpToLatest}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+        Zur neuesten Nachricht
+      </button>}
+      </div>
       {configured === false && <p className="muted" role="status">
         Die AI-Workforce ist nicht verbunden oder vorübergehend nicht erreichbar. Gespeicherte Gespräche bleiben lesbar.
       </p>}
       {error && <p className="error" role="alert">{error}</p>}
       {syncError && activeConversationId && <p className="muted" role="status">{syncError} {<button type="button" className="secondary" disabled={sending || mutating || loadingMessages} onClick={() => retryHistoryRef.current?.()}>Erneut versuchen</button>}</p>}
+      <div className="chat-dock">
       <div className="chat-composer" onDragOver={event=>{if(event.dataTransfer.types.includes("Files"))event.preventDefault();}} onDrop={event=>{if(event.dataTransfer.files.length){event.preventDefault();addFiles(Array.from(event.dataTransfer.files));}}}>
-        <div className="chat-recipient">
-          {(teams.length>0&&teamContext||!!teamFilter)&&<><label htmlFor="chat-team-filter">Teamkontext</label><select id="chat-team-filter" value={teamFilter} disabled={sending||mutating||loadingMessages} onChange={e=>{
+        {explicitTeam&&explicitTeam.teamId===null&&<p className="muted" role="status">@Team benötigt einen ausgewählten Teamkontext. Für die gesamte Workforce nutze @alle.</p>}
+        {files.length>0&&<div aria-label="Ausgewählte Anhänge" style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>{files.map((file,index)=><span key={index} style={{display:"inline-flex",alignItems:"center",gap:".4rem",border:"1px solid #d6e0ea",borderRadius:8,padding:".35rem .5rem",fontSize:".8rem"}}><LocalChatImage file={file}/>📎 {file.name} <small>{chatFileSize(file.size)}</small><button className="secondary" type="button" aria-label={file.name+" entfernen"} disabled={sending} onClick={()=>setFiles(previous=>previous.filter((_,i)=>i!==index))}>×</button></span>)}</div>}
+        <div className="chat-bar">
+          {canAttach&&<><input ref={fileInputRef} type="file" accept={CHAT_FILE_ACCEPT} multiple hidden onChange={event=>{addFiles(Array.from(event.currentTarget.files??[]));event.currentTarget.value="";}}/><button type="button" className="chat-icon-button" aria-label="Datei anhängen" disabled={sending||mutating||loadingMessages} title="PDF, Word, Excel, JPG, PNG, TXT, MD, CSV hinzufügen" onClick={()=>fileInputRef.current?.click()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg></button></>}
+          <div className="chat-recipient-picker" ref={recipientRef}>
+            <button type="button" ref={recipientChipRef} className="chat-recipient-chip" aria-haspopup="true" aria-expanded={recipientOpen}
+              aria-controls="chat-recipient-menu" title="Empfänger und Teamkontext wählen" disabled={sending}
+              onClick={() => setRecipientOpen(open => !open)}>
+              <span className="chat-recipient-name">{recipientName}</span>
+              {showTeamContext && <span className="chat-recipient-team">· {teamLabel}</span>}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={recipientOpen ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"}/></svg>
+            </button>
+            {recipientOpen && <div id="chat-recipient-menu" className="chat-recipient-menu" role="group" aria-label="Empfänger wählen">
+          {showTeamContext&&<><label htmlFor="chat-team-filter">Teamkontext</label><select id="chat-team-filter" value={teamFilter} disabled={sending||mutating||loadingMessages} onChange={e=>{
             const next=e.target.value;setTeamFilter(next);const list=agentsForTeam(agents,teams,next);
             if(selectedAgentId===TEAM_RECIPIENT_ID&&teamAvailable&&(next?scopedTeams&&list.length>=2:globalTeamAvailable))return;
             if(!list.some(a=>a.id===selectedAgentId))setSelectedAgentId(list[0]?.id??"");
@@ -644,11 +784,12 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
           <label htmlFor="chat-agent">Nachricht an</label>
           <select id="chat-agent" aria-label="Agent auswählen" value={selectedAgentId}
             disabled={sending || visibleAgents.length === 0}
-            onChange={event => setSelectedAgentId(event.target.value)}>
+            onChange={event => { setSelectedAgentId(event.target.value); setRecipientOpen(false); inputRef.current?.focus(); }}>
             {(!selectedAgentId||visibleAgents.length===0)&&<option value="">{visibleAgents.length?"Empfänger auswählen":"Keine Agenten verfügbar"}</option>}
             {visibleAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
           </select>
-        </div>
+            </div>}
+          </div>
         <div className="chat-entry">
           {mention && suggestions.length > 0 && <div className="chat-suggestions"
             role="listbox" aria-label="Agenten-Schnellauswahl">
@@ -660,7 +801,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
               <span>@{agent.name}</span>{agent.jobTitle && <small>{agent.jobTitle}</small>}
             </button>)}
           </div>}
-          <textarea ref={inputRef} aria-label="Chat-Nachricht" aria-describedby="chat-ai-notice" value={input}
+          <textarea ref={inputRef} rows={1} aria-label="Chat-Nachricht" aria-describedby="chat-ai-notice" value={input}
             placeholder={teamTarget?(teamRun&&canReviseTeam(teamRun)?"Was soll am Plan geändert werden?":"Beschreibe dein Ziel für das Team …"):"Nachricht schreiben … @ für Agentenwahl"} maxLength={teamTarget&&teamRun?4000:8000}
             disabled={sending || mutating || loadingMessages || visibleAgents.length === 0}
             onChange={event => updateInput(event.target.value, event.target.selectionStart)}
@@ -673,20 +814,20 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
             onKeyDown={handleKeyDown}
           />
         </div>
-        {explicitTeam&&explicitTeam.teamId===null&&<p className="muted" role="status">@Team benötigt einen ausgewählten Teamkontext. Für die gesamte Workforce nutze @alle.</p>}
-        {files.length>0&&<div aria-label="Ausgewählte Anhänge" style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>{files.map((file,index)=><span key={index} style={{display:"inline-flex",alignItems:"center",gap:".4rem",border:"1px solid #d6e0ea",borderRadius:8,padding:".35rem .5rem",fontSize:".8rem"}}><LocalChatImage file={file}/>📎 {file.name} <small>{chatFileSize(file.size)}</small><button className="secondary" type="button" aria-label={file.name+" entfernen"} disabled={sending} onClick={()=>setFiles(previous=>previous.filter((_,i)=>i!==index))}>×</button></span>)}</div>}
-        <div className="chat-composer-footer">
-          {(teamTarget?teamUploadsAvailable:uploadsAvailable)&&<><input ref={fileInputRef} type="file" accept={CHAT_FILE_ACCEPT} multiple hidden onChange={event=>{addFiles(Array.from(event.currentTarget.files??[]));event.currentTarget.value="";}}/><button type="button" className="secondary" disabled={sending||mutating||loadingMessages} title="PDF, Word, Excel, JPG, PNG, TXT, MD, CSV hinzufügen" onClick={()=>fileInputRef.current?.click()}>📎 Datei</button></>}
-          <span className="chat-hint">@Name wählt Agent oder Team · Enter senden · Shift+Enter Zeilenumbruch</span>
-          <button type="button" disabled={sending || mutating || loadingMessages || (!selectedAgentId&&!explicitTeam&&!explicitAgent) || !input.trim() || teamSendBlocked || (files.length>0&&!(teamTarget?teamUploadsAvailable:uploadsAvailable))}
+          <button type="button" className={"chat-send" + (teamTarget && !sending ? " chat-send-text" : "")} aria-label={sendLabel} title={sendLabel}
+            disabled={sending || mutating || loadingMessages || (!selectedAgentId&&!explicitTeam&&!explicitAgent) || !input.trim() || teamSendBlocked || (files.length>0&&!canAttach)}
             onClick={() => void sendMessage()}>
-            {sending ? "Wird ausgeführt …" : teamTarget ? (teamRun?"Plan anpassen":"Plan erstellen") : "Senden"}
+            {teamTarget && !sending ? sendLabel : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>}
           </button>
         </div>
       </div>
-      <p id="chat-ai-notice" className="muted" style={{ fontSize: ".78rem", textAlign: "center", margin: 0 }}>
-        KI-generierte Inhalte können fehlerhaft sein. Prüfe wichtige Informationen und Ergebnisse vor ihrer Verwendung.
-      </p>
+      <div className="chat-dock-foot">
+        <span className="chat-hint">@Name wählt Agent oder Team · Enter senden · Shift+Enter Zeilenumbruch</span>
+        <p id="chat-ai-notice">
+          KI-generierte Inhalte können fehlerhaft sein. Prüfe wichtige Informationen und Ergebnisse vor ihrer Verwendung.
+        </p>
+      </div>
+      </div>
     </div>
   </div>;
 }

@@ -14,7 +14,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 
 ## Funktionsumfang
 
-- **Chat** mit KI-Mitarbeitern und Teams: Empfängerwahl und `@`-Schnellauswahl, Teamkontext, gespeicherte Gespräche, Dateianhänge
+- **Chat** mit KI-Mitarbeitern und Teams: Empfängerwahl und `@`-Schnellauswahl, Teamkontext, gespeicherte Gespräche mit Suche und eigenen Namen, fest unten sichtbares Eingabefeld, Dateianhänge
 - **KI-Mitarbeiter:** einstellen, Personalakte (Rolle, Mission, Agenten-DNA für Arbeitsweise und Ton, Modell, Fähigkeiten, E-Mail-Adresse, Telefon) pflegen, entlassen; Start-Mitarbeiter wird bei der Installation angelegt
 - **Teams** mit Mission und Mitgliedern; **Experten**, **Skills** und **Stakeholder** anlegen und testen
 - **Aufgaben:** einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; n8n-Workflows als Aufgaben (Tag `XForce Task`)
