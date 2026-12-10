@@ -130,7 +130,7 @@ finish() {
 
   if [[ -z "$(json_get "$DIR/instance.json" "['n8nApiKey']")" ]]; then
   log "Lege n8n-API-Key an"
-  local jar; jar=$(mktemp); trap 'rm -f "$jar"' RETURN
+  local jar; jar=$(mktemp); trap 'rm -f "${jar:-}"; trap - RETURN' RETURN
   curl -fsS -c "$jar" -H 'Content-Type: application/json' \
     -d "$(python3 -c 'import json,sys;print(json.dumps({"emailOrLdapLoginId":sys.argv[1],"password":sys.argv[2]}))' "$admin_email" "$admin_pw")" \
     "http://127.0.0.1:$n8n_port/rest/login" >/dev/null || die "n8n-Login fehlgeschlagen."
