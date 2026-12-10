@@ -7,6 +7,8 @@ import {TaskWorkspace} from "@/components/task-workspace";
 import {readWorkforceConfig} from "@/lib/workforce-config";
 import {callLearningExperiment} from "@/lib/learning-experiment-gateway";
 import {uuid,type ExperimentTaskDraft} from "@/lib/learning-experiments";
+import {sprintsAvailable} from "@/lib/sprint-server";
+import {SprintTeaser} from "@/components/sprint-teaser";
 export const dynamic="force-dynamic";
 export default async function TasksPage({searchParams}:{searchParams:Promise<{experiment?:string|string[]}>}){
  const session=await getAuth().api.getSession({headers:await headers()});
@@ -20,5 +22,6 @@ export default async function TasksPage({searchParams}:{searchParams:Promise<{ex
   if(!draft)return <div className="panel"><h1>Lernexperiment nicht verfügbar</h1><p>Messplan fehlt, wurde bereits ausgewertet oder die Schnittstelle ist nicht erreichbar.</p><a href="/dashboard/knowledge?view=improvement">Zurück zu den Verbesserungspotenzialen</a></div>;
   return <TaskWorkspace key={experiment} initialExperimentDraft={draft}/>;
  }
- return <TaskWorkspace/>;
+ // Sprint Control Center nur, wenn die Workforce Team-Sprints anbietet (Order-API).
+ return <TaskWorkspace sprintTeaser={await sprintsAvailable()?<SprintTeaser/>:undefined}/>;
 }

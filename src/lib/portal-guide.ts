@@ -36,6 +36,16 @@ Unter Aufgaben verteilst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder ein
 - Liegt ein Ergebnis zur Abnahme vor, öffnest du die Aufgabe und prüfst es; danach abnehmen oder weiterplanen. Erledigte Aufgaben stehen im Reiter *Archiv*.
 - Oben filtern und sortieren: Suche, Tags, Sortierung nach Priorität, Fälligkeit, Änderung oder Name.
 
+### Team-Sprints
+Nur sichtbar, wenn die Installation Team-Sprints anbietet. Ein Team-Sprint ist ein größerer Auftrag an genau ein KI-Team: Die Auftragsleitung zerlegt ihn in Arbeitspakete, die das Team nacheinander abarbeitet; ein Prüfer kontrolliert jedes Ergebnis.
+- Auf der Aufgabenseite zeigt das *SPRINT CONTROL CENTER* den Sprint, der dich gerade am meisten braucht (offene Entscheidung zuerst). *Alle Team-Sprints →* öffnet die Übersicht mit den Filtern *Aktiv*, *Archiv*, *Wartet auf mich*, *Laufend* und *Gestoppt*.
+- *＋ Neuer Team-Sprint*: Titel, Briefing, Team und Grenzen (Agentenläufe, Budget, optional Sprintende) angeben und *Team-Sprint starten*. Das Planen kann einige Minuten dauern.
+- Im Sprint stehen oben Fortschritt, Agentenläufe, Budget und Außenwirkung. Veröffentlichungen (Landingpage, LinkedIn) geschehen nur nach deiner Freigabe.
+- Eine offene Entscheidung erscheint als orange Karte *DEINE ENTSCHEIDUNG*: *Freigeben*, *Ändern* oder *Ablehnen*; Rückfragen beantwortest du mit *Antworten*; bei erreichter Grenze *Erhöhen & fortsetzen*; bei verpassten Terminen *Jetzt*, *Neuer Termin* oder *Streichen*.
+- *■ Stoppen* hält den Sprint an, *▶ Fortsetzen* setzt ihn fort. *Sprint abbrechen …* im Menü ⋯ ist endgültig. *Protokoll einblenden* zeigt alle Schritte.
+- Ein Klick auf ein Arbeitspaket öffnet Auftrag, Prüfkriterium, Versuche und Ergebnis. Dort kannst du einen Hinweis geben, das Paket *Neu starten*, die Zuständigkeit ändern oder das Paket *Paket streichen*.
+- Steuern dürfen der Verantwortliche (wer den Sprint gestartet hat), Administratoren und Systembetreuer. Andere Teammitglieder sehen den Sprint nur lesend.
+
 ## Teams und Personalakten
 Unter Teams verwaltest du Teams, KI-Mitarbeiter (Personalakten), Experten, Skills und Stakeholder.
 - *＋ Neues Team* (nur mit Verwaltungsrecht) legt ein Team mit Name, Mission und Mitgliedern an; *Team konfigurieren* ändert es. Änderungen werden erst mit *Team speichern* übernommen.
