@@ -103,7 +103,7 @@
 /* Paket-Seitenfenster */
 .sprint-drawer-layer{position:fixed;inset:0;z-index:40}
 .sprint-drawer-backdrop{position:absolute;inset:0;width:100%;background:var(--color-overlay);border:0;border-radius:0;padding:0}
-.sprint-drawer{position:absolute;top:0;right:0;bottom:0;width:min(100%,600px);background:var(--color-surface);box-shadow:var(--shadow-md);overflow-y:auto;display:flex;flex-direction:column}
+.sprint-drawer{position:absolute;top:0;right:0;bottom:0;width:min(100%,600px);background:var(--color-surface);box-shadow:var(--shadow-md);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
 .sprint-drawer>section,.sprint-drawer-head{padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--color-border);display:flex;flex-direction:column;gap:var(--space-2)}
 .sprint-drawer h2{font-size:1.4rem}.sprint-drawer h3{font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--color-text-muted);margin:0}.sprint-drawer p{margin:0}
 .sprint-drawer-meta{display:flex;align-items:center;gap:var(--space-2)}.sprint-drawer-meta small{color:var(--color-text-muted);font-weight:700}.sprint-drawer-meta button{margin-left:auto;width:40px;height:40px;font-size:1.2rem}

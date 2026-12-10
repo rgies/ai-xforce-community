@@ -20,7 +20,7 @@
 .personnel button.personnel-dismiss.confirm{background:#a52c2c;border-color:#a52c2c;color:white}
 .personnel button.personnel-dismiss.confirm:not(:disabled):hover{background:#862020}
 .personnel button.personnel-dismiss:disabled{opacity:.5;cursor:not-allowed}
-.personnel-dialog{max-height:calc(100dvh - 40px);overflow-y:auto}
+.personnel-dialog{max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain}
 
 /* Shared footer in normal document flow: never overlay personnel fields. */
 .personnel-savebar{position:static;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding:9px 12px;border:1px solid #e3e8ee;border-radius:12px;background:white}

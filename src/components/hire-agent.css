@@ -1,6 +1,6 @@
 /* KI-gestützte Einstellung: Seitenfenster über Teams und Personalakten. Nur Design-Tokens. */
 .hire-backdrop{position:fixed;inset:0;z-index:1000;background:color-mix(in srgb,var(--color-primary) 35%,transparent)}
-.hire-panel{position:absolute;inset:0 0 0 auto;width:min(1080px,100vw);overflow-y:auto;background:var(--color-bg);box-shadow:var(--shadow-md);padding:var(--space-4) var(--space-5) calc(56px + 24px + var(--space-4));display:flex;flex-direction:column;gap:var(--space-3)}
+.hire-panel{position:absolute;inset:0 0 0 auto;width:min(1080px,100vw);overflow-y:auto;overscroll-behavior:contain;background:var(--color-bg);box-shadow:var(--shadow-md);padding:var(--space-4) var(--space-5) calc(56px + 24px + var(--space-4));display:flex;flex-direction:column;gap:var(--space-3)}
 .hire-bar{display:flex;align-items:center;gap:var(--space-2)}
 .hire-describe,.hire-review{display:flex;flex-direction:column;gap:var(--space-3)}
 .hire-bar .eyebrow{flex:1}
