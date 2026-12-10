@@ -35,7 +35,7 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh openai-key ws1
 
 Alternativ in n8n das Credential „AI-XForce OpenAI“ bearbeiten.
 
-Optional: Für die OpenAI-Rechnungskosten im Activity Center braucht die Installation zusätzlich einen OpenAI-Admin-Key (`sk-admin-…`, anzulegen unter *Organization settings → Admin keys*, Lesezugriff genügt). Ein normaler API-Key reicht dafür nicht. Das Skript prüft den Key gegen die OpenAI-Kosten-API und setzt ihn erst dann (Eingabe verdeckt):
+Optional: Für die OpenAI-Rechnungskosten im Activity Center braucht die Installation zusätzlich einen OpenAI-Admin-Key (`sk-admin-…`, anzulegen unter *Organization settings → Admin keys* mit der Berechtigung **Read only**). Read only genügt und wird empfohlen, weil das Portal die Kosten nur liest; ein Key mit Schreibrechten könnte z. B. weitere Keys anlegen. Ein normaler API-Key reicht dafür nicht. Das Skript prüft den Key gegen die OpenAI-Kosten-API und setzt ihn erst dann (Eingabe verdeckt):
 
 ```bash
 bash /opt/ai-xforce-community/ops/workforce-instance.sh openai-admin-key ws1

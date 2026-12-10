@@ -245,7 +245,7 @@ set_openai_admin_key() { # admin key as $1; checked against the OpenAI Costs API
     "https://api.openai.com/v1/organization/costs?start_time=$(( $(date +%s) - 86400 ))&limit=1" || true)
   case "$code" in
     200) ;;
-    401|403) die "OpenAI lehnt den Key für die Kosten-API ab (HTTP $code). Admin-Key mit Lesezugriff verwenden.";;
+    401|403) die "OpenAI lehnt den Key für die Kosten-API ab (HTTP $code). Admin-Key (Read only) der richtigen Organisation verwenden.";;
     *) log "Hinweis: Key nicht prüfbar (OpenAI HTTP ${code:-keine Antwort}); wird trotzdem gesetzt.";;
   esac
   port=$(envval N8N_HOST_PORT)
