@@ -101,7 +101,7 @@ test("agent filter fetches workflow-scoped history instead of scanning unrelated
 });
 
 const providerOut=await build({entryPoints:["src/lib/provider-cost-policy.ts"],bundle:true,write:false,platform:"node",format:"esm"});
-const {parseProviderCosts,providerCostPeriod,providerCostTrend,providerCostRefreshMs,providerCostMoney,providerCostBreakdown,dashboardCostMetric}=await import("data:text/javascript;base64,"+Buffer.from(providerOut.outputFiles[0].text).toString("base64"));
+const {lastGoodProviderCosts,parseProviderCosts,providerCostPeriod,providerCostTrend,providerCostRefreshMs,providerCostMoney,providerCostBreakdown,dashboardCostMetric}=await import("data:text/javascript;base64,"+Buffer.from(providerOut.outputFiles[0].text).toString("base64"));
 const providerFixture=()=>({version:1,source:"openai",currency:"USD",scope:"organization",budgetUsd:120,asOf:"2026-11-29T07:00:00Z",days:trendRanges("months","UTC",Date.parse("2026-11-29T07:00:00Z")).map(r=>({day:r.key,amountUsd:r.key==="2026-11-29"?1.25:r.key==="2026-11-28"?-0.25:r.key==="2026-10-01"?35.79:r.key.startsWith("2026-11")?0:null}))});
 test("provider totals are UTC native USD, credits are signed, missing days remain unknown",()=>{
  const data=parseProviderCosts(providerFixture());
@@ -119,9 +119,19 @@ test("provider validator rejects duplicate days, malformed values and wrong curr
  assert.throws(()=>parseProviderCosts({...x,days:[x.days[0],...x.days.slice(0,-1)]}));
  assert.throws(()=>parseProviderCosts({...x,days:x.days.map((r,i)=>i===0?{...r,amountUsd:"0"}:r)}));
 });
+test("provider costs keep the last valid value while a refresh is slow or fails",async()=>{
+ const read=lastGoodProviderCosts(2),a=parseProviderCosts(providerFixture()),b={...a,budgetUsd:99};
+ assert.equal(await read("k",async()=>a),a);
+ let release;const slow=new Promise(r=>release=r);
+ assert.equal(await read("k",()=>slow),a);
+ release(b);await slow;await new Promise(r=>setImmediate(r));
+ assert.equal(await read("k",()=>Promise.reject(Error("timeout"))),b);
+ assert.equal(await read("k",()=>{throw Error("Cache busy");}),b);
+ await assert.rejects(read("other",()=>Promise.reject(Error("timeout"))));
+});
 test("provider cost route is cached, activity aggregation does not request execution cost backfill",()=>{
  const server=readFileSync("src/lib/activity-server.ts","utf8"),provider=readFileSync("src/components/activity-provider.tsx","utf8"),monitor=readFileSync("src/components/activity-monitor.tsx","utf8"),route=readFileSync("src/app/api/workforce/network-activity/route.ts","utf8");
- assert.match(server,/providerCostCache=boundedCache<ProviderCosts>\(2,providerCostRefreshMs\)/);
+ assert.match(server,/providerCostCache=boundedCache<ProviderCosts>\(2,providerCostRefreshMs\)/);assert.match(server,/providerCostLastGood\(key,\(\)=>providerCostCache\(key,/);
  assert.match(provider,/providerDue\.current=Date\.now\(\)\+providerCostRefreshMs\(data\)/);
  assert.match(route,/view==="providerCosts"/);assert.doesNotMatch(server,/fillCostBatch/);assert.doesNotMatch(provider,/data\.costPending/);
  assert.match(monitor,/providerCostPeriod\(providerCosts,period\)/);assert.match(provider,/chartMode!=="activity"/);

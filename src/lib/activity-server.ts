@@ -7,7 +7,7 @@ import {createWorkforceGateway} from "./workforce-gateway";
 import {createTrendCache} from "./activity-trend-cache";
 import {trendRanges,combineTrend,projectTrendDay,selectTrendDays,type TrendMode,type TrendSnapshot,type TrendDay} from "./activity-trend-policy";
 import {mergeExecutionRows,inRange,parseWorkLog,classifyWorkRows,type WorkActivity,type WorkLog} from "./activity-policy";
-import {parseProviderCosts,providerCostRefreshMs,type ProviderCosts} from "./provider-cost-policy";
+import {parseProviderCosts,providerCostRefreshMs,lastGoodProviderCosts,type ProviderCosts} from "./provider-cost-policy";
 
 export const installationKey=(config:WorkforceConfig)=>createHash("sha256")
   .update(JSON.stringify([config.directoryUrl, config.headerToken, config.updatedAt])).digest("hex");
@@ -78,9 +78,11 @@ export async function readSummary(config:WorkforceConfig,since:string,until:stri
   // Activity statistics are metadata-only. Provider costs use a separate authoritative endpoint.
   return summarizeActivity(data.rows,new Map(),data.complete,data.asOf,timeZone,hourly);
 }
-const providerCostCache=boundedCache<ProviderCosts>(2,providerCostRefreshMs);
+const providerCostCache=boundedCache<ProviderCosts>(2,providerCostRefreshMs),providerCostLastGood=lastGoodProviderCosts(2);
+/** The OpenAI Costs API can be slow; viewers get the last valid value (with its asOf) instead of waiting for or losing it. */
 export function readProviderCosts(config:WorkforceConfig){
- return providerCostCache(installationKey(config),async()=>parseProviderCosts(await fetchActivity(config,{view:"providerCosts"},85_000,150_000)));
+ const key=installationKey(config);
+ return providerCostLastGood(key,()=>providerCostCache(key,async()=>parseProviderCosts(await fetchActivity(config,{view:"providerCosts"},85_000,150_000))));
 }
 
 export class CostBusy extends Error{}

@@ -73,6 +73,7 @@ Ein SMTP-Zugang je Installation; Empfänger ist fest der Freigabeempfänger (Sta
 ## Aktivität und Kosten
 - Activity Center nur für Administratoren, nur Metadaten (keine Inhalte). Agentenarbeit wird über Directory-ID, Spezialworkflow-Zuordnung oder eindeutiges Agent-Log erkannt; Logs von Runtime-Agenten (`runtime-N`) ordnen die Execution der gemeinsamen Runtime dem Agenten zu.
 - Kosten: Einzelkosten aus Traces auf Anforderung; Monatskosten direkt vom Provider (OpenAI-Admin-Key). Unbekannt ist nie null; Teilbeträge werden gekennzeichnet. Caches im Portal-Volume, keine neue Datenbank.
+- Providerkosten (Entscheidung 2026-12-10): Die OpenAI Costs API antwortet für den 12-Monats-Zeitraum teils erst nach über 20 s oder gar nicht. Das Portal zeigt deshalb sofort den letzten gültigen Wert (mit seinem Stand) und aktualisiert im Hintergrund; ein Fehlschlag verdrängt ihn nicht. Nur der erste Abruf nach dem Portalstart wartet. Verworfen: längere n8n-Timeouts (verlängern nur die Wartezeit) und eine eigene Kostendatenbank.
 
 ## n8n Prozesse
 - Admin-Übersicht aller zeitgesteuerten Workflows über die Fassade `processes-api` (interne n8n-API), nicht direkt aus dem Portal. Alle sind schaltbar (Entscheidung 2026-12-08); die Fassade selbst und Workflows ohne Zeitplan-Trigger nie. Dient ein Workflow zugleich als Unterprozess oder hat weitere Auslöser, warnt die Bestätigung.

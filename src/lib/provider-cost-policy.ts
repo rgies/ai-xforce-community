@@ -19,6 +19,19 @@ export function providerCostRefreshMs(data:ProviderCosts):number{
  const today=data.asOf.slice(0,10),last=data.days.at(-1);
  return last?.day===today&&last.amountUsd!==null?15*60_000:5*60_000;
 }
+/** Last valid provider costs per installation: served at once while a refresh runs or fails; only the very first load waits. */
+export function lastGoodProviderCosts(max=2){
+ const last=new Map<string,ProviderCosts>();
+ return (key:string,fresh:()=>Promise<ProviderCosts>):Promise<ProviderCosts>=>{
+  const known=last.get(key);
+  let pending:Promise<ProviderCosts>;
+  try{pending=fresh();}catch(e){if(known)return Promise.resolve(known);throw e;}
+  const tracked=pending.then(v=>{last.delete(key);last.set(key,v);while(last.size>max)last.delete(last.keys().next().value as string);return v;});
+  if(!known)return tracked;
+  tracked.catch(()=>{});
+  return Promise.resolve(known);
+ };
+}
 function dates(asOf:string){
  const end=new Date(asOf),first=Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-11,1);
  const result:string[]=[];
