@@ -8,6 +8,7 @@ import type { PortalTeam } from "@/lib/team-access-policy";
 import { DashboardTeamGrid } from "@/components/dashboard-team-grid";
 import { DashboardActivityChart } from "@/components/dashboard-activity-chart";
 import { ActivityBlock, DashboardCostMetric } from "@/components/activity-monitor";
+import { LocalTime } from "@/components/local-time";
 
 type Identity = {userId:string;name:string;role:string|null|undefined};
 function HeroFrame({name,agents,status,teams=[],globalChat=false,teamChatEnabled=false}:{name:string;agents:DashboardAgent[];status:string;teams?:PortalTeam[];globalChat?:boolean;teamChatEnabled?:boolean}){
@@ -41,7 +42,7 @@ async function Team({userId,role}:Identity){const d=await dashboardVisualDirecto
   </section>;}
 async function SystemActivity({userId,role}:Identity){const d=await dashboardVisualDirectory(userId,role);return <ActivityBlock agents={d.agents}/>;}
 async function Recent({userId}:Identity){const a=await dashboardActivity(userId);if(!a)return null;return <section className="mc-card"><div className="mc-card-head"><h2>Letzte Gespräche</h2><Link className="mc-small-link" href="/dashboard/chat">Verlauf ↗</Link></div>
-    {a.recent.length?a.recent.map(c=><div key={c.id} className="mc-event"><span className="mc-icon">◫</span><div><strong>{c.title}</strong><p className="mc-muted">Eigenes Gespräch</p></div><time dateTime={c.updatedAt}>{new Intl.DateTimeFormat("de-DE",{dateStyle:"short",timeStyle:"short",timeZone:"UTC"}).format(new Date(c.updatedAt))} UTC</time></div>):<p className="mc-muted">Deine letzten Gespräche erscheinen hier.</p>}
+    {a.recent.length?<ul className="mc-recent">{a.recent.map(c=><li key={c.id}><Link className="mc-recent-row" href={"/dashboard/chat?conversation="+encodeURIComponent(c.id)}><span className="mc-icon" aria-hidden="true">◫</span><span className="mc-recent-text"><strong title={c.title}>{c.title}</strong><LocalTime value={c.updatedAt}/></span><span className="mc-arrow" aria-hidden="true">↗</span></Link></li>)}</ul>:<p className="mc-muted">Deine letzten Gespräche erscheinen hier.</p>}
   </section>;}
 async function QuickActions({userId,role}:Identity){const admin=isAdministrator(role);const d=await dashboardDirectory(userId,role);const p=admin?await dashboardPrompt(role):null;
   const links=[...(d.agents.length?[["＋","Chat starten","/dashboard/chat"],["♙","Team entdecken","/dashboard/teams"]]:[]),...(p?.status==="ready"?[["≡","Master Prompt verwalten","/dashboard/prompts"]]:[]),...(admin?[["⚙","Benutzer & Berechtigungen","/dashboard/users"]]:[]),...(isSystemAdministrator(role)?[["↔","n8n-Anbindung","/dashboard/workforce"]]:[]),["◎","Mein Profil","/dashboard/profile"]];

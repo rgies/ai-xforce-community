@@ -28,7 +28,7 @@ test("Agent deep link is restricted to the live filtered list and does not auto-
  assert.match(page,/initialAgentId=\{initialAgentId\}/);
  assert.match(chat,/const realAgents = directoryResult\.value\.agents \?\? \[\]/);
  assert.match(chat,/realAgents\.find\(a => a.id === initialAgentId\)/);
- assert.match(chat,/const first = initialAgentId \? null/);
+ assert.match(chat,/const first = requested \?\? \(initialAgentId \? null/);
 });
 
 test("Dashboard cost metric uses the existing admin activity provider and does not request executions",()=>{
@@ -39,4 +39,16 @@ test("Dashboard cost metric uses the existing admin activity provider and does n
  assert.match(metric,/href="\/dashboard\/activity"/);
  assert.doesNotMatch(metric,/fetch\(|requestCost\(|readCost\(/);
  assert.match(provider,/if\(stopped\|\|!admin\|\|document.hidden\|\|providerBusy/);
+});
+test("Recent conversations open the exact chat, clamp titles and show local time",()=>{
+ const ui=read("src/components/mission-control.tsx"),time=read("src/components/local-time.tsx"),page=read("src/app/dashboard/chat/page.tsx"),chat=read("src/components/chat-panel.tsx"),css=read("src/app/globals.css");
+ assert.match(ui,/href=\{"\/dashboard\/chat\?conversation="\+encodeURIComponent\(c\.id\)\}/);
+ assert.match(ui,/<strong title=\{c\.title\}>\{c\.title\}<\/strong>/);
+ assert.doesNotMatch(ui,/Eigenes Gespräch|timeZone:"UTC"/);
+ assert.match(css,/\.mc-recent-text strong\{[^}]*-webkit-line-clamp:2/);
+ assert.match(time,/^"use client";/);
+ assert.doesNotMatch(time,/timeZone/);
+ assert.match(page,/\/\^\[A-Za-z0-9_-\]\{1,80\}\$\/\.test\(conversation\)/);
+ // Nur Gespräche aus der eigenen, serverseitig gefilterten Historie dürfen geöffnet werden.
+ assert.match(chat,/historyResult\.value\.conversations\.find\(c => c\.id === initialConversationId\)/);
 });
