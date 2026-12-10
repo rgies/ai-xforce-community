@@ -6,11 +6,10 @@ const node=(f,name)=>wf(f).nodes.find(n=>n.name===name);
 const composeCode=node("set-global-context","Compose Agent Prompt").parameters.jsCode;
 const lib=new Function(composeCode.slice(0,composeCode.indexOf("const result=compose("))+"\nreturn {compose,decodePersonnel,renderDna,normalizeDna};")();
 
-const roles=["Beobachter","Spezialist","Erfinder","Teamarbeiter","Wegbereiter","Koordinator","Umsetzer","Macher","Perfektionist"];
 const dna={version:1,traits:{openness:3,conscientiousness:5,extraversion:3,agreeableness:5,composure:4},communication:{primary:"S",secondary:"G"},team:{primary:"Umsetzer",secondary:"Perfektionist"}};
 const row=(over={})=>({id:1,memberId:1,name:"Pia",workflowId:"wf-pia",email:"pia@example.org",emailAliases:"[]",
   profile:JSON.stringify({jobTitle:"Assistenz",employeeType:"AI",summary:"",image:"",color:"blue",symbol:"☀",phone:"+491234567",contactPerson:"",language:"Deutsch",timezone:"Europe/Berlin",mission:"Klarheit schaffen."}),
-  responsibility:"Organisieren.",behavior:"Offene Punkte nachhalten.",belbin:JSON.stringify(Object.fromEntries(roles.map(r=>[r,1]))),dna:JSON.stringify(dna),
+  responsibility:"Organisieren.",behavior:"Offene Punkte nachhalten.",dna:JSON.stringify(dna),
   teamIds:"[]",tools:"[]",skills:"[]",stakeholders:"[]",experts:"[]",version:"1.0",...over});
 const compose=r=>lib.compose([r],{masterContent:"MASTER",masterVersion:"1.0"},{agentName:"Pia",teamId:"global"},{version:1,insidePersona:"",afterPersona:"",skillKeys:[]}).col_1;
 
@@ -75,7 +74,7 @@ test("portal contract matches the n8n DNA contract and validates phone",async()=
  assert.ok(validPhone("")&&validPhone("+4915112345678"));
  assert.ok(!validPhone("015112345678")&&!validPhone("+49 151 123"));
  const {normalizeEditable,editablePersonnel,editableFields}=await bundle("src/lib/personnel-management.ts");
- const p={memberId:1,workflowId:"a",profile:{name:"A",email:"",...Object.fromEntries(editableFields.map(k=>[k,""])),jobTitle:"J",language:"de",timezone:"Europe/Berlin"},belbin:Object.fromEntries(roles.map(r=>[r,0])),dna,responsibility:"r",behavior:"b",version:"1.0"};
+ const p={memberId:1,workflowId:"a",profile:{name:"A",email:"",...Object.fromEntries(editableFields.map(k=>[k,""])),jobTitle:"J",language:"de",timezone:"Europe/Berlin"},dna,responsibility:"r",behavior:"b",version:"1.0"};
  const e=editablePersonnel(p);
  assert.deepEqual(e.dna,dna);
  assert.equal(normalizeEditable({...e,dna:null}).dna,null);

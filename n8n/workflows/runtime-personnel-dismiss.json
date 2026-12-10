@@ -273,7 +273,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$('Read Departures').all().map(i=>i.json).filter(r=>r.id!==undefined);const tasks=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];const hits=rows.filter(r=>r.memberId===q.memberId);if(hits.length!==1)return fail('Personalakte nicht eindeutig vorhanden.');const r=hits[0];try{if(r.version!==q.expectedVersion||JSON.parse(r.profile).employeeType!=='AI'||!['runtime-'+r.memberId,q.masterRuntimeId].includes(r.workflowId)||rows.filter(x=>x.workflowId===r.workflowId).length!==1||r.email!==''||JSON.parse(r.emailAliases??'[]').length!==0)return fail('Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.');if(archived.some(x=>x.memberId===r.memberId||x.workflowId===r.workflowId||x.name.trim().toLowerCase()===r.name.trim().toLowerCase()))return fail('Archivkonflikt.');if(tasks.some(t=>(t.assigneeId===r.workflowId||t.reviewerId===r.workflowId)&&(!['done','cancelled','archived'].includes(t.status)||t.nextRunAt!=null)))return fail('Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.');const columns=['memberId','name','workflowId','email','emailAliases','profile','responsibility','behavior','belbin','dna','teamIds','tools','skills','stakeholders','experts','version'];const expected=Object.fromEntries(columns.map(k=>[k,r[k]]));return [{json:{valid:true,rowId:r.id,expected,archive:{memberId:r.memberId,name:r.name,workflowId:r.workflowId,snapshot:JSON.stringify(r),dismissedAt:new Date().toISOString()}}}];}catch{return fail('Personalakte oder Abhängigkeiten inkonsistent.');}"
+        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$('Read Departures').all().map(i=>i.json).filter(r=>r.id!==undefined);const tasks=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];const hits=rows.filter(r=>r.memberId===q.memberId);if(hits.length!==1)return fail('Personalakte nicht eindeutig vorhanden.');const r=hits[0];try{if(r.version!==q.expectedVersion||JSON.parse(r.profile).employeeType!=='AI'||!['runtime-'+r.memberId,q.masterRuntimeId].includes(r.workflowId)||rows.filter(x=>x.workflowId===r.workflowId).length!==1||r.email!==''||JSON.parse(r.emailAliases??'[]').length!==0)return fail('Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.');if(archived.some(x=>x.memberId===r.memberId||x.workflowId===r.workflowId||x.name.trim().toLowerCase()===r.name.trim().toLowerCase()))return fail('Archivkonflikt.');if(tasks.some(t=>(t.assigneeId===r.workflowId||t.reviewerId===r.workflowId)&&(!['done','cancelled','archived'].includes(t.status)||t.nextRunAt!=null)))return fail('Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.');const columns=['memberId','name','workflowId','email','emailAliases','profile','responsibility','behavior','dna','teamIds','tools','skills','stakeholders','experts','version'];const expected=Object.fromEntries(columns.map(k=>[k,r[k]]));return [{json:{valid:true,rowId:r.id,expected,archive:{memberId:r.memberId,name:r.name,workflowId:r.workflowId,snapshot:JSON.stringify(r),dismissedAt:new Date().toISOString()}}}];}catch{return fail('Personalakte oder Abhängigkeiten inkonsistent.');}"
       }
     },
     {
@@ -478,11 +478,6 @@
               "keyName": "behavior",
               "condition": "eq",
               "keyValue": "={{ $json.expected.behavior ?? '' }}"
-            },
-            {
-              "keyName": "belbin",
-              "condition": "eq",
-              "keyValue": "={{ $json.expected.belbin ?? '' }}"
             },
             {
               "keyName": "dna",

@@ -42,7 +42,7 @@ git -C /opt/ai-xforce-community pull
 bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 ```
 
-`update` holt das aktuelle Portal-Image, startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten, ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
+`update` holt das aktuelle Portal-Image, startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten (außer Spalten, die der Kern ausmustert: `retiredColumns` in `n8n/seed/data-tables.json`, derzeit `Personnel.belbin`; sie werden nach dem Veröffentlichen der Workflows entfernt), ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
 ## Zurücksetzen
 

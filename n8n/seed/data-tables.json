@@ -3,6 +3,9 @@
     {
       "key": "Personnel",
       "name": "Personnel",
+      "retiredColumns": [
+        "belbin"
+      ],
       "columns": [
         {
           "name": "memberId",
@@ -34,10 +37,6 @@
         },
         {
           "name": "behavior",
-          "type": "string"
-        },
-        {
-          "name": "belbin",
           "type": "string"
         },
         {
