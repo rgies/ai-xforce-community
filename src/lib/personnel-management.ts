@@ -62,6 +62,8 @@ export function normalizeCapabilityPolicy(x:unknown):CapabilityPolicy{
  if(!exact(x,["version","groups"])||x.version!==1)throw Error("Ungültige Fähigkeitenkonfiguration.");
  return {version:1,groups:normalizeCapabilityGroups(x.groups)};
 }
+// Fähigkeitenbestätigung: abgeleitete Zählung und Version ändern sich erwartungsgemäß; alle übrigen Felder müssen unverändert bleiben.
+export function sameUnchangedPersonnel(current:Personnel,next:Personnel){const strip=({capabilityCounts:_c,version:_v,...rest}:Personnel)=>rest;return JSON.stringify(strip(next))===JSON.stringify(strip(current));}
 export function sameCapabilityPolicy(a:CapabilityPolicy,b:CapabilityPolicy){return JSON.stringify(normalizeCapabilityPolicy(a))===JSON.stringify(normalizeCapabilityPolicy(b));}
 export function capabilityPolicyWithinCatalog(p:CapabilityPolicy,catalog:CapabilityGroups){return capabilityKeys.every(k=>p.groups[k].every(t=>catalog[k].includes(t)));}
 export function capabilityDiff(a:CapabilityPolicy,b:CapabilityPolicy){
