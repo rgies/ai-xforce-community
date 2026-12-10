@@ -60,3 +60,19 @@ test("canvas groups name existing nodes (node ids are not part of a template)", 
     }
   }
 });
+
+test("retired columns are neither seeded nor used by templates and are dropped after publishing", () => {
+  const installer = readFileSync(new URL("../ops/n8n-install.mjs", import.meta.url), "utf8");
+  assert.ok(installer.indexOf("await dropRetiredColumns(ctx)") > installer.indexOf("await activateWorkflows(ctx, templates)"));
+  for (const t of seed.tables) for (const c of t.retiredColumns ?? []) {
+    assert.ok(!t.columns.some((x) => x.name === c), `${t.name}.${c} still seeded`);
+    for (const f of files) assert.doesNotMatch(readFileSync(new URL("../n8n/workflows/" + f, import.meta.url), "utf8"), new RegExp(`\\b${c}\\b`), `${f} uses ${t.name}.${c}`);
+  }
+});
+
+test("order tool allowlist renders to a JS array literal", () => {
+  const code = JSON.parse(readFileSync(new URL("../n8n/workflows/set-global-context.json", import.meta.url), "utf8"))
+    .nodes.find((n) => n.name === "Apply Order Tool Policy").parameters.jsCode;
+  assert.match(code, /const ALLOW=\{\{CONFIG:Order Tool Allowlist\}\};/);
+  assert.ok(Array.isArray(JSON.parse(install.config["Order Tool Allowlist"])));
+});

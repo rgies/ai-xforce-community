@@ -34,6 +34,7 @@ Templates are exported from the reference installation and are not edited by han
 2. Creates the data tables from `seed/data-tables.json`, adds columns that are new in the seed to existing tables, migrates personnel profiles (`whatsapp` → `phone`, new `mission`) and fills empty tables with start rows (team, master prompt, model settings).
 3. Applies `seed/postgres.sql` (pgvector tables, MCP context, team runs, agent log, Smart Files), `seed/company-brain.sql` and `seed/brains.sql` (Innovation and Learning Brain) through a temporary webhook workflow that is deleted afterwards; the installer needs no direct database access.
 4. Creates one workflow per template (with its description), renders all placeholders (for `keepTools` workflows — skills, experts, stakeholders — the tools maintained through the portal are kept on update) (`install/install.json` holds the neutral configuration), writes, tags and publishes them, tags every core workflow `xforce-core` in addition to the manifest tags (existing tags are kept; the system manual indexes this tag), and creates a starter agent with the tools in `starterAgentTools`.
+5. Drops columns listed under `retiredColumns` in `seed/data-tables.json` (currently `Personnel.belbin`) from existing tables, only after all workflows are published so no old workflow runs against a missing column (`DELETE /data-tables/{id}/columns/{columnId}`; `--dry-run` lists them). Data in those columns is lost; back it up first if needed.
 
 ```bash
 node ops/n8n-install.mjs instance.json   # see install/instance.example.json
@@ -42,3 +43,5 @@ node ops/n8n-install.mjs instance.json   # see install/instance.example.json
 `ops/workforce-instance.sh` builds a complete installation (PostgreSQL, n8n, portal) with `compose.workforce.yaml`, runs the installer and connects the portal; see [docs/workforce-installation.md](../docs/workforce-installation.md).
 
 The MCP servers for tools, skills, experts and stakeholders require the header from the `MCP Server Auth` credential; their paths are random per installation.
+
+`Set Global Context` restricts the tools in channel `Order` to the list `Order Tool Allowlist` (`install/install.json` `config`, JSON array of tool names). The Community default is `[]`: no tools in that channel, since the core has no order mode yet; an installation can override it in its instance file under `config`.

@@ -28,6 +28,7 @@ const inst = JSON.parse(readFileSync(instancePath, "utf8"));
 const statePath = opt("--state") || instancePath.replace(/\.json$/, "") + ".state.json";
 const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : {};
 for (const k of ["tables", "credentials", "workflows", "secrets", "config"]) state[k] ??= {};
+const knownTables = { ...state.tables }; // dry-run: real table IDs from the previous run
 
 const manifest = JSON.parse(readFileSync(join(root, "n8n/install/install.json"), "utf8"));
 const seed = JSON.parse(readFileSync(join(root, "n8n/seed/data-tables.json"), "utf8"));
@@ -204,6 +205,21 @@ async function migratePersonnelProfiles(ctx) {
     const next = { ...rest, phone: rest.phone ?? whatsapp ?? "", mission: rest.mission ?? "" };
     await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "id", condition: "eq", value: r.id }, { columnName: "profile", condition: "eq", value: r.profile }] }, data: { profile: JSON.stringify(next) } });
     log(`  ~ Personnel ${r.memberId}: Profil auf phone/mission umgestellt`);
+  }
+}
+
+// Seed tables may name retiredColumns. They are dropped only after the new workflows are
+// published, so no old workflow runs against a missing column. Idempotent.
+async function dropRetiredColumns(ctx) {
+  const tables = seed.tables.filter((t) => t.retiredColumns?.length);
+  if (tables.length) log("Ausgemusterte Spalten");
+  for (const t of tables) {
+    const id = dryRun ? knownTables[t.key] : ctx.tables[t.key];
+    if (!id) { log(`  [dry-run] ${t.name}: ${t.retiredColumns.join(", ")} entfernen, falls vorhanden`); continue; }
+    for (const c of (await api("GET", `/data-tables/${id}/columns`)).filter((c) => t.retiredColumns.includes(c.name))) {
+      await api("DELETE", `/data-tables/${id}/columns/${c.id}`);
+      log(`  - ${t.name}.${c.name}`);
+    }
   }
 }
 
@@ -404,6 +420,7 @@ async function main() {
   await putWorkflows(ctx, templates);
   await ensureTags(ctx, templates);
   await activateWorkflows(ctx, templates);
+  await dropRetiredColumns(ctx);
   await ensureStarterAgent(ctx);
   log("\nFertig. Portal-Verbindung (Einstellungen > Workforce):");
   log(`  Webhook-Adresse: ${ctx.config["Internal n8n URL"]}/webhook/ai-xforce/directory`);
