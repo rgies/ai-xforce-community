@@ -5,7 +5,7 @@ import Link from "next/link";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {HireAgent} from "@/components/hire-agent";
 import {providerForModel,providerLabel,descriptionForModel} from "@/lib/model-settings";
-import {fields,roles,roleDescriptions,parsePersonnel,type Personnel,type ProfileField} from "@/lib/personnel-preview";
+import {fields,parsePersonnel,type Personnel,type ProfileField} from "@/lib/personnel-preview";
 import {parseReadOnlyModel,type ReadOnlyModel,editableFields,editablePersonnel,validEditableMail,applyEditable,capabilityKeys,capabilityDiff,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDisplayLabel,capabilityMatchesQuery,type CapabilityGroup,type CapabilityPolicy,type LiveCapabilities,type PersonnelHistory,isRuntimeAgentId,personnelDismissalAvailability,confirmedPersonnelDismissal} from "@/lib/personnel-management";
 import "./personnel-preview.css";
 import {workflowEditorUrl} from "@/lib/n8n-links";
@@ -30,15 +30,6 @@ function Avatar({p,large=false}:{p:Personnel;large?:boolean}){
   const safe=/^https:\/\//i.test(url)||/^data:image\/(png|jpeg|webp|gif);base64,/i.test(url);
   const color=displayColor(p.profile.color);
   return <span className={"personnel-avatar"+(large?" large":"")+(color?" with-color":"")} style={color?{"--agent-color":color} as CSSProperties:undefined}>{safe&&!failed?<img src={url} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:p.profile.name.slice(0,2).toUpperCase()}</span>;
-}
-function Radar({p}:{p:Personnel}){
-  const pt=(i:number,n:number)=>[180+100*n/5*Math.sin(i*2*Math.PI/9),137-100*n/5*Math.cos(i*2*Math.PI/9)];
-  return <svg className="personnel-radar" viewBox="0 0 360 280" role="img" aria-label="Belbin Teamrollenprofil">
-    {[1,2,3,4,5].map(n=><polygon key={n} points={roles.map((_,i)=>pt(i,n).join(",")).join(" ")} fill="none" stroke="#d8dfe8"/>)}
-    {roles.map((r,i)=>{const [x,y]=pt(i,5),[lx,ly]=pt(i,5.65);return <g key={r}><line x1="180" y1="137" x2={x} y2={y} stroke="#d8dfe8"/><text x={lx} y={ly+3} textAnchor={i===0?"middle":i<5?"start":"end"} fontSize="10" fill="#475569">{r}</text></g>;})}
-    <polygon points={roles.map((r,i)=>pt(i,p.belbin[r]).join(",")).join(" ")} fill="#f4783629" stroke="#f47836" strokeWidth="2.4"/>
-    {roles.map((r,i)=><circle key={r} cx={pt(i,p.belbin[r])[0]} cy={pt(i,p.belbin[r])[1]} r="4" fill="#f47836" stroke="white"/>)}
-  </svg>;
 }
 function ChangeList({changes}:{changes:PersonnelChange[]}){
   if(!changes.length)return <p className="muted">Keine fachliche Änderung.</p>;
@@ -195,7 +186,6 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   }
   async function loadPrompt(){if(!admin||!p?.workflowId||detailBusy)return;const member=p.memberId;setDetailBusy(true);setDetailError("");setPreview("");try{const res=await fetch("/api/workforce/personnel?view=prompt&memberId="+member,{cache:"no-store"});const v=await res.json();if(!res.ok||v.memberId!==member||typeof v.content!=="string")throw Error(v.error||"Operativer Prompt nicht verfügbar.");setMasterVersion(v.masterVersion);setPreview(v.content);}catch(e){setDetailError(e instanceof Error?e.message:"Vorschau nicht verfügbar.");}finally{setDetailBusy(false);}}
   function textField(key:"responsibility"|"behavior",label:string){return p&&<label>{label}<textarea rows={12} value={p[key]} readOnly={!writeEnabled||saving||uncertain} onChange={e=>update(r=>({...r,[key]:e.target.value}))}/></label>;}
-  const groups=[{name:"Handlungsorientiert",roles:["Macher","Umsetzer","Perfektionist"] as const},{name:"Kommunikationsorientiert",roles:["Koordinator","Teamarbeiter","Wegbereiter"] as const},{name:"Wissensorientiert",roles:["Erfinder","Beobachter","Spezialist"] as const}];
   return <section className="personnel stack">
     {confirmationDialog}
     {embedded?<div className="personnel-drawer-bar"><span className="eyebrow" id={embedded.titleId}>AI-XFORCE · PERSONALAKTE{p?" · "+p.profile.name:""}</span><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}{p&&embedded.chatHref&&p.workflowId&&embedded.chatHref(p.workflowId)?(dirty?<span className="personnel-chat disabled" title="Erst speichern oder verwerfen">Chat starten</span>:<Link className="personnel-chat" href={embedded.chatHref(p.workflowId)!}>Chat starten</Link>):null}<button type="button" className="secondary personnel-close" aria-label="Personalakte schließen" onClick={embedded.onClose}>×</button></div>:<div className="personnel-crumbs"><nav aria-label="Brotkrumen"><span>Teams</span><span aria-hidden="true">/</span><span>Personalakten</span>{p&&<><span aria-hidden="true">/</span><select aria-label="Personalakte wählen" value={p.memberId} disabled={saving||detailBusy||confirmSave||loading} onChange={e=>selectMember(Number(e.target.value))}>{data.map(r=><option key={r.memberId} value={r.memberId}>{r.profile.name}{r.profile.employeeType==="Human"?" (Mensch)":""}</option>)}</select></>}</nav><div className="personnel-heading-actions"><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}</div></div>}
@@ -251,7 +241,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             </article>
           </div>
         </div>}
-        {tab==="DNA"&&<DnaTab p={p} disabled={!writeEnabled||saving||uncertain||capDirty} onDna={dna=>update(r=>({...r,dna}))} onBehavior={text=>update(r=>({...r,behavior:text}))} ai={ai} belbin={<div className="stack"><p className="muted">Planungsreferenz für Teamaufträge · unabhängige Ausprägungen von 0 bis 5, keine feste Gesamtsumme.</p><Radar p={p}/><div className="personnel-role-groups">{groups.map(g=><div key={g.name}><h3>{g.name}</h3>{g.roles.map(r=><div key={r} className="personnel-range"><div className="personnel-range-heading"><label htmlFor={"personnel-role-"+r}>{r}</label><span className="personnel-role-help"><button type="button" className="personnel-role-help-button" aria-label={"Erklärung: "+r} aria-describedby={"personnel-help-"+r} onClick={e=>e.currentTarget.focus()} onKeyDown={e=>{if(e.key==="Escape")e.currentTarget.blur();}}>?</button><span className="personnel-role-tooltip" role="tooltip" id={"personnel-help-"+r}>{roleDescriptions[r]}</span></span><strong>{p.belbin[r]}</strong></div><input id={"personnel-role-"+r} aria-describedby={"personnel-help-"+r} type="range" min={0} max={5} step={1} disabled={!writeEnabled||saving||uncertain} value={p.belbin[r]} onChange={e=>update(a=>({...a,belbin:{...a.belbin,[r]:Number(e.target.value)}}))}/></div>)}</div>)}</div></div>}/>}
+        {tab==="DNA"&&<DnaTab p={p} disabled={!writeEnabled||saving||uncertain||capDirty} onDna={dna=>update(r=>({...r,dna}))} onBehavior={text=>update(r=>({...r,behavior:text}))} ai={ai}/>}
         {tab==="Fähigkeiten"&&<div className="stack">
           <div className="personnel-section-heading"><div><h2>Was {p.profile.name} nutzen darf</h2><p className="muted">{admin?"Werkzeuge, Skills und Zugriff auf Spezialisten. Änderungen gelten ab dem nächsten Auftrag.":"Fachliche Fähigkeiten dieses KI-Mitarbeiters · nur lesen."}</p></div></div>
           {detailBusy&&<p role="status">Aktive Konfiguration und Katalog werden gelesen …</p>}{detailError&&<p className="error">{detailError}</p>}{!p.workflowId&&<p>Kein ausführbarer Agent.</p>}

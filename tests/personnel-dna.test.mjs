@@ -126,8 +126,7 @@ test("change list names DNA, team and profile changes for the publish dialog",as
  const o=await build({entryPoints:["src/lib/personnel-changes.ts"],bundle:true,write:false,platform:"node",format:"esm"});
  const {personnelChanges,changeSummary}=await import("data:text/javascript;base64,"+Buffer.from(o.outputFiles[0].text).toString("base64"));
  const profile={jobTitle:"A",summary:"",image:"",color:"blue",symbol:"",phone:"",contactPerson:"",language:"Deutsch",timezone:"Europe/Berlin",mission:""};
- const belbin=Object.fromEntries(roles.map(r=>[r,1]));
- const a={profile,belbin,dna:{...dna,team:{primary:null,secondary:null}},responsibility:"r",behavior:"b"};
+ const a={profile,dna:{...dna,team:{primary:null,secondary:null}},responsibility:"r",behavior:"b"};
  const b={...a,profile:{...profile,mission:"Klarheit",color:"#e68a40"},dna:{...dna,traits:{...dna.traits,conscientiousness:4},team:{primary:"Umsetzer",secondary:null}}};
  const c=personnelChanges(a,b);
  assert.deepEqual(c.map(x=>x.key).sort(),["color","dna.conscientiousness","dna.team","mission"].sort());

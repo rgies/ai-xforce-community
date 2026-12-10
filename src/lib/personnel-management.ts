@@ -1,11 +1,11 @@
-import {roles,validModelId,type Personnel,type ProfileField,type Category} from "@/lib/personnel-preview";
+import {validModelId,type Personnel,type ProfileField,type Category} from "@/lib/personnel-preview";
 import {normalizeDna,validPhone} from "@/lib/agent-dna";
 import {identityColors,validSymbol} from "@/lib/agent-identity";
 import {validTeamId} from "@/lib/team-access-policy";
 export const editableFields=["jobTitle","summary","image","color","symbol","phone","contactPerson","language","timezone","mission"] as const satisfies readonly ProfileField[];
 export type EditableField=typeof editableFields[number];
 export type EditableMail={email:string;signature:string};
-export type PersonnelEditable={profile:Record<EditableField,string>;belbin:Personnel["belbin"];dna:Personnel["dna"];responsibility:string;behavior:string;mail?:EditableMail;modelId?:string|null};
+export type PersonnelEditable={profile:Record<EditableField,string>;dna:Personnel["dna"];responsibility:string;behavior:string;mail?:EditableMail;modelId?:string|null};
 export type PersonnelHistory={version:string;revision:string;editable:PersonnelEditable;recordedAt:string;changedBy:string;status:"observed"|"published"};
 export const capabilityKeys=["Tools","Skills","Stakeholder","Experts"] as const;
 export type CapabilityGroup=typeof capabilityKeys[number];
@@ -34,14 +34,14 @@ export function validEditableMail(value:unknown):value is EditableMail{
  return exact(value,["email","signature"])&&typeof value.email==="string"&&value.email.length<=254&&value.email===value.email.trim().toLowerCase()&&(!value.email||/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(value.email))&&typeof value.signature==="string"&&value.signature.length<=2000&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.signature);
 }
 export function normalizeEditable(x:unknown):PersonnelEditable {
-  if(!object(x)||!exact(x,["profile","belbin","dna","responsibility","behavior",...(Object.hasOwn(x,"mail")?["mail"]:[]),...(Object.hasOwn(x,"modelId")?["modelId"]:[])])||(Object.hasOwn(x,"mail")&&!validEditableMail(x.mail))||(Object.hasOwn(x,"modelId")&&x.modelId!==null&&!validModelId(x.modelId))||!exact(x.profile,editableFields)||!exact(x.belbin,roles))throw Error("Ungültige Personalaktenfelder.");
-  const profile=x.profile,belbin=x.belbin;
-  if(!editableFields.every(k=>typeof profile[k]==="string"&&String(profile[k]).length<=limits[k])||!roles.every(k=>Number.isInteger(belbin[k])&&Number(belbin[k])>=0&&Number(belbin[k])<=5)||typeof x.responsibility!=="string"||x.responsibility.length>20000||typeof x.behavior!=="string"||x.behavior.length>20000||!validPhone(profile.phone))throw Error("Ungültige Personalaktenwerte.");
+  if(!object(x)||!exact(x,["profile","dna","responsibility","behavior",...(Object.hasOwn(x,"mail")?["mail"]:[]),...(Object.hasOwn(x,"modelId")?["modelId"]:[])])||(Object.hasOwn(x,"mail")&&!validEditableMail(x.mail))||(Object.hasOwn(x,"modelId")&&x.modelId!==null&&!validModelId(x.modelId))||!exact(x.profile,editableFields))throw Error("Ungültige Personalaktenfelder.");
+  const profile=x.profile;
+  if(!editableFields.every(k=>typeof profile[k]==="string"&&String(profile[k]).length<=limits[k])||typeof x.responsibility!=="string"||x.responsibility.length>20000||typeof x.behavior!=="string"||x.behavior.length>20000||!validPhone(profile.phone))throw Error("Ungültige Personalaktenwerte.");
   const dna=normalizeDna(x.dna);
-  return {profile:Object.fromEntries(editableFields.map(k=>[k,profile[k]])) as PersonnelEditable["profile"],belbin:Object.fromEntries(roles.map(k=>[k,belbin[k]])) as PersonnelEditable["belbin"],dna,responsibility:x.responsibility,behavior:x.behavior,...(validEditableMail(x.mail)?{mail:{email:x.mail.email,signature:x.mail.signature}}:{}),...(x.modelId===null||validModelId(x.modelId)?{modelId:x.modelId}:{})};
+  return {profile:Object.fromEntries(editableFields.map(k=>[k,profile[k]])) as PersonnelEditable["profile"],dna,responsibility:x.responsibility,behavior:x.behavior,...(validEditableMail(x.mail)?{mail:{email:x.mail.email,signature:x.mail.signature}}:{}),...(x.modelId===null||validModelId(x.modelId)?{modelId:x.modelId}:{})};
 }
-export function editablePersonnel(p:Personnel,includeMail=true,includeModel=true):PersonnelEditable{return normalizeEditable({profile:Object.fromEntries(editableFields.map(k=>[k,p.profile[k]])),belbin:p.belbin,dna:p.dna,responsibility:p.responsibility,behavior:p.behavior,...(includeMail&&p.mailConfiguration?{mail:{email:p.profile.email,signature:p.mailConfiguration.signature}}:{}),...(includeModel&&p.modelConfiguration?{modelId:p.modelConfiguration.selectedModelId}:{})});}
-export function applyEditable(p:Personnel,e:PersonnelEditable):Personnel{return {...p,profile:{...p.profile,...e.profile,...(p.mailConfiguration?.addressEditable&&e.mail?{email:e.mail.email}:{})},belbin:e.belbin,dna:e.dna,responsibility:e.responsibility,behavior:e.behavior,...(p.mailConfiguration&&e.mail?{mailConfiguration:{...p.mailConfiguration,signature:e.mail.signature}}:{}),...(p.modelConfiguration&&e.modelId!==undefined&&(e.modelId===null||p.modelConfiguration.allowedModelIds.includes(e.modelId))?{modelConfiguration:{...p.modelConfiguration,selectedModelId:e.modelId}}:{})};}
+export function editablePersonnel(p:Personnel,includeMail=true,includeModel=true):PersonnelEditable{return normalizeEditable({profile:Object.fromEntries(editableFields.map(k=>[k,p.profile[k]])),dna:p.dna,responsibility:p.responsibility,behavior:p.behavior,...(includeMail&&p.mailConfiguration?{mail:{email:p.profile.email,signature:p.mailConfiguration.signature}}:{}),...(includeModel&&p.modelConfiguration?{modelId:p.modelConfiguration.selectedModelId}:{})});}
+export function applyEditable(p:Personnel,e:PersonnelEditable):Personnel{return {...p,profile:{...p.profile,...e.profile,...(p.mailConfiguration?.addressEditable&&e.mail?{email:e.mail.email}:{})},dna:e.dna,responsibility:e.responsibility,behavior:e.behavior,...(p.mailConfiguration&&e.mail?{mailConfiguration:{...p.mailConfiguration,signature:e.mail.signature}}:{}),...(p.modelConfiguration&&e.modelId!==undefined&&(e.modelId===null||p.modelConfiguration.allowedModelIds.includes(e.modelId))?{modelConfiguration:{...p.modelConfiguration,selectedModelId:e.modelId}}:{})};}
 export function publicPersonnel(p:Personnel):Personnel{return {...p,promptSuffix:"",capabilities:[],integratedTools:[]};}
 export function sameEditable(a:PersonnelEditable,b:PersonnelEditable){return JSON.stringify(normalizeEditable(a))===JSON.stringify(normalizeEditable(b));}
 export function validMemberId(v:unknown):v is number{return typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=999999999;}

@@ -1,5 +1,5 @@
 /** Fachliche Änderungsliste zwischen zwei Ständen einer Personalakte (Speichern-Dialog, Versionen; UI-10/UI-11). */
-import {fields,roles} from "@/lib/personnel-preview";
+import {fields} from "@/lib/personnel-preview";
 import {dnaTraits,dnaTraitLabels,dnaLevelLabels,dnaStyleLabels,type AgentDna} from "@/lib/agent-dna";
 import type {PersonnelEditable} from "@/lib/personnel-management";
 
@@ -26,8 +26,6 @@ export function personnelChanges(before:PersonnelEditable,after:PersonnelEditabl
   }
   if(team(da?.team.primary??null)!==team(db?.team.primary??null)||team(da?.team.secondary??null)!==team(db?.team.secondary??null))
     out.push({key:"dna.team",label:"Teamrolle",from:[da?.team.primary,da?.team.secondary].filter(Boolean).join(" / ")||"keine",to:[db?.team.primary,db?.team.secondary].filter(Boolean).join(" / ")||"keine",kind:"team",note:"Wirkt nur im Teamkontext"});
-  const belbin=roles.filter(r=>before.belbin[r]!==after.belbin[r]);
-  if(belbin.length)out.push({key:"belbin",label:"Belbin-Profil",from:belbin.map(r=>r+" "+before.belbin[r]).join(", "),to:belbin.map(r=>r+" "+after.belbin[r]).join(", "),kind:"team",note:"Planungsreferenz"});
   if(before.responsibility!==after.responsibility)out.push({key:"responsibility",label:"Rolle und Verantwortung",from:"",to:"geändert",kind:"text"});
   if(before.behavior!==after.behavior)out.push({key:"behavior",label:"Verhaltensregeln",from:"",to:"geändert",kind:"text"});
   if(before.mail&&after.mail){if(before.mail.email!==after.mail.email)out.push({key:"mail.email",label:"E-Mail-Adresse",from:short(before.mail.email),to:short(after.mail.email),kind:"field"});if(before.mail.signature!==after.mail.signature)out.push({key:"mail.signature",label:"E-Mail-Signatur",from:"",to:"geändert",kind:"text"});}
