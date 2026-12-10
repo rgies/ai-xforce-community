@@ -131,6 +131,7 @@ label{display:flex;flex-direction:column;gap:.45rem;font-size:.85rem;font-weight
 .chat-bar .chat-entry{flex:1 1 12rem;min-width:0}
 .chat-workspace .chat-entry textarea{display:block;height:44px;min-height:44px;max-height:11rem;resize:none;overflow-y:auto;border:0;border-radius:var(--radius-sm);padding:.6rem .5rem;line-height:1.5}
 .chat-workspace .chat-entry textarea:focus-visible{outline:none}
+.chat-workspace .chat-entry textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chat-icon-button,.chat-send{width:44px;height:44px;flex:none;display:grid;place-items:center;padding:0;border-radius:var(--radius-sm)}
 .chat-icon-button{background:transparent;border:0;color:var(--color-text-muted)}
 .chat-icon-button:hover:not(:disabled){filter:none;background:var(--color-bg);color:var(--color-text)}
@@ -165,6 +166,8 @@ label{display:flex;flex-direction:column;gap:.45rem;font-size:.85rem;font-weight
  .chat-conversation-list{max-height:174px}
  .chat-workspace .chat-panel{height:auto}
  .chat-thread-frame{flex:none;height:62dvh}
+ .chat-dock{padding-right:0}
+ .chat-dock-foot{min-height:4.5rem;padding-right:4.5rem}
  .chat-workspace .chat-refresh{margin-left:0}
 }
 
