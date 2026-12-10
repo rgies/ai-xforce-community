@@ -51,7 +51,7 @@ export function DnaOverview({p,onEdit,aside}:{p:Personnel;onEdit?:Edit;aside?:Re
 }
 
 /** Reiter „DNA“ (Mockup 03): Regler, Stilkarten, Teampräferenz, Verhaltensregeln. */
-export function DnaTab({p,disabled,onDna,onBehavior,belbin,ai}:{p:Personnel;disabled:boolean;onDna:(dna:AgentDna|null)=>void;onBehavior:(text:string)=>void;belbin:ReactNode;ai?:(topic:"traits"|"communication"|"team"|"behavior")=>ReactNode}){
+export function DnaTab({p,disabled,onDna,onBehavior,ai}:{p:Personnel;disabled:boolean;onDna:(dna:AgentDna|null)=>void;onBehavior:(text:string)=>void;ai?:(topic:"traits"|"communication"|"team"|"behavior")=>ReactNode}){
   const d=p.dna;
   const set=(fn:(d:AgentDna)=>AgentDna)=>{if(d&&!disabled)onDna(fn(d));};
   return <div className="stack dna-tab">
@@ -80,7 +80,6 @@ export function DnaTab({p,disabled,onDna,onBehavior,belbin,ai}:{p:Personnel;disa
       <label>Verhalten<textarea rows={6} value={p.behavior} readOnly={disabled} onChange={e=>onBehavior(e.target.value)}/></label>
     </article>
     <details className="panel dna-card"><summary>So steht es im Prompt</summary><pre className="personnel-dna-preview" aria-label="Vorschau working_style">{"<working_style>\n"+renderDnaPreview(d)+"\n- Verhaltensregeln & Tonalität:\n"+p.behavior+"\n</working_style>"}</pre></details>
-    <details className="panel dna-card"><summary>Belbin-Profil · Planungsreferenz bis zum Teamkontext</summary>{belbin}</details>
   </div>;
 }
 
