@@ -6,11 +6,12 @@
 #        --admin-email <mail> --company "<Firma>" [--description "<Text>"] [--image-tag <tag>]
 #   bash ops/workforce-instance.sh update <name>       # workflows/templates again (idempotent)
 #   bash ops/workforce-instance.sh openai-key <name>   # reads the key from stdin, never from argv
+#   bash ops/workforce-instance.sh openai-admin-key <name>  # optional admin key for billing costs (stdin)
 #   bash ops/workforce-instance.sh smtp <name>         # SMTP access for agent e-mail (password hidden)
 #   bash ops/workforce-instance.sh status <name>
 #   bash ops/workforce-instance.sh check <name>        # smoke test (no LLM calls)
 #   bash ops/workforce-instance.sh errors <name> [n]   # last failed executions (workflow, node, message)
-#   bash ops/workforce-instance.sh reset <name>        # back to a fresh install; keeps OpenAI key, domains, login
+#   bash ops/workforce-instance.sh reset <name>        # back to a fresh install; keeps OpenAI keys, domains, login
 #
 # Instance data (secrets, state) lives in $XFORCE_HOME/<name> (default /opt/xforce-instances).
 set -Eeuo pipefail
@@ -26,7 +27,7 @@ rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 json_get() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval('d'+sys.argv[2]))" "$1" "$2"; }
 
 cmd="${1:-}"; name="${2:-}"; shift 2 || true
-[[ "$cmd" =~ ^(create|update|openai-key|smtp|status|check|errors|reset)$ ]] || die "Befehl: create|update|openai-key|smtp|status|check|errors|reset <name> ..."
+[[ "$cmd" =~ ^(create|update|openai-key|openai-admin-key|smtp|status|check|errors|reset)$ ]] || die "Befehl: create|update|openai-key|openai-admin-key|smtp|status|check|errors|reset <name> ..."
 [[ "$name" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "Name: Kleinbuchstaben, Ziffern, Bindestrich (2-31 Zeichen)."
 DIR="$XFORCE_HOME/$name"
 compose() { docker compose --project-directory "$REPO" -f "$REPO/compose.workforce.yaml" --env-file "$DIR/.env" "$@"; }
@@ -236,11 +237,35 @@ d=json.load(open(sys.argv[1])); d["openAiKeyConfigured"]=True; json.dump(d,open(
 PY
 }
 
-read_openai_key() { # decrypted OpenAI credential from the running n8n; stdout only, the temp file stays in the container
-  local cred; cred=$(json_get "$DIR/instance.state.json" "['credentials']['OpenAI']" 2>/dev/null) || return 1
-  compose exec -T n8n sh -c 'f=$(mktemp) && n8n export:credentials --id="$1" --decrypted --output="$f" >/dev/null 2>&1 && cat "$f"; r=$?; rm -f "$f"; exit $r' _ "$cred" \
-    | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d[0] if isinstance(d,list) else d;print(d["data"]["apiKey"])' 2>/dev/null
+set_openai_admin_key() { # admin key as $1; checked against the OpenAI Costs API, then set as header credential
+  [[ "$1" =~ ^sk-admin-[A-Za-z0-9_-]{20,}$ ]] || die "Das sieht nicht nach einem OpenAI-Admin-Key aus (sk-admin-…). Normale API-Keys reichen für die Kosten nicht."
+  local code port api cred
+  # Key via stdin header, never in argv
+  code=$(printf 'Authorization: Bearer %s\n' "$1" | curl -sS -o /dev/null -w '%{http_code}' -H @- \
+    "https://api.openai.com/v1/organization/costs?start_time=$(( $(date +%s) - 86400 ))&limit=1" || true)
+  case "$code" in
+    200) ;;
+    401|403) die "OpenAI lehnt den Key für die Kosten-API ab (HTTP $code). Admin-Key mit Lesezugriff verwenden.";;
+    *) log "Hinweis: Key nicht prüfbar (OpenAI HTTP ${code:-keine Antwort}); wird trotzdem gesetzt.";;
+  esac
+  port=$(envval N8N_HOST_PORT)
+  api=$(json_get "$DIR/instance.json" "['n8nApiKey']"); cred=$(json_get "$DIR/instance.state.json" "['credentials']['OpenAI Admin']")
+  curl -fsS -o /dev/null -X PATCH -H "X-N8N-API-KEY: $api" -H 'Content-Type: application/json' \
+    --data-binary @- "http://127.0.0.1:$port/api/v1/credentials/$cred" <<<"$(KEY="$1" python3 -c 'import json,os;print(json.dumps({"data":{"name":"Authorization","value":"Bearer "+os.environ["KEY"]}}))')" \
+    || die "Admin-Key konnte nicht gesetzt werden."
+  python3 - "$DIR/instance.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1])); d["openAiAdminKeyConfigured"]=True; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
+PY
 }
+
+read_credential() { # $1 credential key, $2 data field; decrypted from the running n8n; stdout only, the temp file stays in the container
+  local cred; cred=$(json_get "$DIR/instance.state.json" "['credentials']['$1']" 2>/dev/null) || return 1
+  compose exec -T n8n sh -c 'f=$(mktemp) && n8n export:credentials --id="$1" --decrypted --output="$f" >/dev/null 2>&1 && cat "$f"; r=$?; rm -f "$f"; exit $r' _ "$cred" \
+    | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d[0] if isinstance(d,list) else d;print(d["data"][sys.argv[1]])' "$2" 2>/dev/null
+}
+read_openai_key() { read_credential OpenAI apiKey; }
+read_openai_admin_key() { local v; v=$(read_credential "OpenAI Admin" value) || return 1; echo "${v#Bearer }"; }
 
 reset_instance_json() { # back to the fields create() writes; the n8n API key is created again by finish()
   python3 - "$DIR/instance.json" <<'PY'
@@ -253,13 +278,13 @@ if dropped: print("  zurückgesetzt in instance.json:", ", ".join(dropped))
 PY
 }
 
-reset() { # fresh install with the same .env (domains, ports, DB secrets) and zugang.txt (login); OpenAI key carried over
+reset() { # fresh install with the same .env (domains, ports, DB secrets) and zugang.txt (login); OpenAI keys carried over
   [[ -f "$DIR/.env" && -f "$DIR/zugang.txt" && -f "$DIR/instance.json" ]] || die "$name existiert nicht oder ist unvollständig."
   echo "ACHTUNG: $name wird auf den Zustand einer Neuinstallation zurückgesetzt."
   echo "  Gelöscht: n8n (Workflows, Credentials, Ausführungen, Tabellen), Datenbank (Company Brain, Wissen),"
   echo "            Portal (Benutzer, Chats, Einstellungen), SMTP-Zugang."
-  echo "  Erhalten: OpenAI-Key, Domains, Firma sowie Admin-E-Mail und Passwort (Portal und n8n)."
-  local answer key=""
+  echo "  Erhalten: OpenAI-Key und Admin-Key, Domains, Firma sowie Admin-E-Mail und Passwort (Portal und n8n)."
+  local answer key="" admin_key=""
   read -r -p "Zum Bestätigen den Namen der Installation eingeben: " answer
   [[ "$answer" == "$name" ]] || die "Abgebrochen, nichts geändert."
 
@@ -268,6 +293,14 @@ reset() { # fresh install with the same .env (domains, ports, DB secrets) and zu
     if ! key=$(read_openai_key) || [[ "$key" != sk-* ]]; then
       key=""
       read -r -p "OpenAI-Key nicht lesbar (läuft n8n?). Ohne Key zurücksetzen? (ja/nein): " answer
+      [[ "$answer" == ja ]] || die "Abgebrochen, nichts geändert."
+    fi
+  fi
+  if [[ "$(json_get "$DIR/instance.json" ".get('openAiAdminKeyConfigured',False)")" == True ]]; then
+    log "Sichere OpenAI-Admin-Key (nur im Arbeitsspeicher)"
+    if ! admin_key=$(read_openai_admin_key) || [[ "$admin_key" != sk-admin-* ]]; then
+      admin_key=""
+      read -r -p "Admin-Key nicht lesbar (läuft n8n?). Ohne Admin-Key zurücksetzen? (ja/nein): " answer
       [[ "$answer" == ja ]] || die "Abgebrochen, nichts geändert."
     fi
   fi
@@ -280,6 +313,7 @@ reset() { # fresh install with the same .env (domains, ports, DB secrets) and zu
   OPENAI_KEY_RESTORE="$key"
   finish
   if [[ -n "$key" ]]; then set_openai_key "$key"; log "OpenAI-Key übernommen."; fi
+  if [[ -n "$admin_key" ]]; then set_openai_admin_key "$admin_key"; log "OpenAI-Admin-Key übernommen."; fi
   log "$name ist zurückgesetzt."
 }
 
@@ -317,6 +351,8 @@ print(len(ids)-len(inactive), len(ids), ",".join(inactive) or "-", left)' "$REPO
   [[ "$left" == 0 ]] || echo "  HINWEIS $left temporäre Setup-Workflows (verschwinden mit update)"
   [[ "$(json_get "$DIR/instance.json" "['openAiApiKey']")" != not-configured || "$(json_get "$DIR/instance.json" ".get('openAiKeyConfigured',False)")" == True ]] \
     && ok "OpenAI-Key per Skript gesetzt" || echo "  HINWEIS OpenAI-Key nicht per Skript gesetzt (Teilnehmer trägt ihn in n8n ein)"
+  [[ "$(json_get "$DIR/instance.json" ".get('openAiAdminKeyConfigured',False)")" == True ]] \
+    && ok "OpenAI-Admin-Key gesetzt (Rechnungskosten)" || echo "  HINWEIS Kein OpenAI-Admin-Key per Skript gesetzt: keine Rechnungskosten im Activity Center (openai-admin-key)"
   [[ $fails == 0 ]] && log "$name: alles in Ordnung" || log "$name: $fails Prüfung(en) fehlgeschlagen"
   return "$fails"
 }
@@ -330,6 +366,12 @@ case "$cmd" in
     read -r -s -p "OpenAI-API-Key: " key; echo
     set_openai_key "$key"
     log "OpenAI-Key gesetzt."
+    ;;
+  openai-admin-key)
+    [[ -f "$DIR/instance.state.json" ]] || die "$name existiert nicht."
+    read -r -s -p "OpenAI-Admin-Key (sk-admin-…): " key; echo
+    set_openai_admin_key "$key"
+    log "OpenAI-Admin-Key gesetzt. Rechnungskosten erscheinen im Activity Center (erster Abruf bis ca. 20 s)."
     ;;
   smtp)
     [[ -f "$DIR/instance.state.json" ]] || die "$name existiert nicht."
