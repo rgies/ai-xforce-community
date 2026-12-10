@@ -14,7 +14,9 @@ test("Team Studio uses explicit accessible confirmations and preserves existing 
 });
 test("Compact page heroes reuse Mission Control styling and do not replace live visualizations",()=>{
  const hero=read("src/components/page-hero.tsx");assert.match(hero,/mc-hero xf-page-hero/);
- for(const p of ["src/app/dashboard/chat/page.tsx","src/components/teams-workspace.tsx"])assert.match(read(p),/<PageHero/);
+ assert.match(read("src/components/teams-workspace.tsx"),/<PageHero/);
+ // Chat has its own compact header (2026-12-10) to leave the visible height to the conversation.
+ assert.match(read("src/app/dashboard/chat/page.tsx"),/<ChatHeader\/>/);assert.doesNotMatch(read("src/app/dashboard/chat/page.tsx"),/<PageHero/);
  assert.doesNotMatch(read("src/app/dashboard/knowledge/page.tsx"),/<PageHero/);assert.match(read("src/components/knowledge-map.tsx"),/<h1>Wissen<\/h1>/);
  assert.match(read("src/components/mission-control.tsx"),/<DashboardGalaxy/);assert.match(read("src/components/activity-monitor.tsx"),/<IntelligenceEngine/);
 });

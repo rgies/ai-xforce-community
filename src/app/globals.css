@@ -20,6 +20,8 @@
 --radius-sm:8px;--radius-md:13px;--radius-lg:18px;--radius-pill:999px;
 --space-1:.35rem;--space-2:.65rem;--space-3:1rem;--space-4:1.5rem;--space-5:2.5rem;
 --shadow-sm:0 3px 10px #162c4405;--shadow-md:0 12px 32px #17223426;
+--color-chat-header-ink:#f5f8ff;--color-chat-header-muted:#b7c8dd;--color-chat-header-eyebrow:#f2b786;--color-chat-header-border:#2d4863;
+--color-chat-header-bg:#121f2f;--color-chat-header-bg-mid:#172c41;--color-chat-header-bg-end:#142235;--color-chat-header-glow:#244663;
 }
 :root{color-scheme:light;font-family:var(--font-sans);color:var(--color-text);background:var(--color-bg)}
 *{box-sizing:border-box}body{margin:0}a{color:inherit;text-decoration:none}h1{font-size:var(--text-xl);margin:0}h2{font-size:var(--text-lg);margin:0}p{line-height:1.5;margin:.4rem 0}input,select,button{font:inherit}button{cursor:pointer;background:var(--color-primary);color:var(--color-on-primary);border:1px solid var(--color-primary);border-radius:9px;padding:.65rem .95rem;font-weight:600}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{background:var(--color-surface);color:var(--color-text);border-color:#dce1e7;padding:.42rem .65rem;font-size:.83rem}button.link-button{background:transparent;border:0;color:#31445d;padding:.3rem .55rem}button:hover:not(:disabled){filter:brightness(1.08)}
@@ -103,16 +105,13 @@ label{display:flex;flex-direction:column;gap:.45rem;font-size:.85rem;font-weight
 .chat-sidebar-heading{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-1);text-transform:uppercase;font-size:.7rem;letter-spacing:.09em;color:var(--color-text-muted);font-weight:800;padding:0 .35rem}
 .chat-conversation-list{display:flex;flex-direction:column;gap:.3rem;flex:1;min-height:0;overflow-y:auto}
 .chat-sidebar-empty{font-size:.82rem;color:#7c8a9d;padding:.3rem}
-.chat-conversation-row{display:flex;align-items:center;gap:.12rem;border-radius:9px;border:1px solid transparent;min-width:0}
+.chat-conversation-row{position:relative;display:flex;align-items:center;border-radius:9px;border:1px solid transparent;min-width:0}
 .chat-conversation-row:hover{background:#f4f7fc}
 .chat-conversation-row.selected{background:#eaf0fb;border-color:#dce6f7}
 .chat-conversation-choice{background:transparent;border:0;color:#30425c;padding:.72rem .5rem;min-width:0;flex:1;font-size:.82rem;font-weight:550;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
 .chat-conversation-choice:hover:not(:disabled){filter:none}
 .chat-conversation-row.selected .chat-conversation-choice{font-weight:750;color:#172a52}
-.chat-conversation-delete{border:0;background:transparent;color:#8190a2;padding:.25rem .5rem;min-width:28px;font-size:1.25rem;line-height:1.2}
-.chat-conversation-delete:hover:not(:disabled){background:#fff0f2;color:#ac2442;filter:none}
 .chat-message-status{font-size:.73rem;margin-top:.55rem;color:#687c98}
-.chat-conversation-row.selected .chat-conversation-delete{color:#63748f}
 .chat-workspace .chat-panel{min-width:0;min-height:0;height:var(--chat-fit);gap:var(--space-2)}
 .chat-workspace .chat-thread{flex:1;height:auto;min-height:0}
 .chat-workspace .chat-recipient{gap:.65rem}
@@ -155,9 +154,20 @@ label{display:flex;flex-direction:column;gap:.45rem;font-size:.85rem;font-weight
 .chat-conversation-choice mark{background:color-mix(in srgb,var(--color-accent-soft) 55%,transparent);color:inherit;border-radius:3px}
 .chat-conversation-action{flex:none;min-width:28px;min-height:28px;display:grid;place-items:center;padding:.25rem .4rem;background:transparent;border:0;color:var(--color-text-muted);font-size:1.25rem;line-height:1}
 .chat-conversation-action:hover:not(:disabled){filter:none;background:var(--color-bg);color:var(--color-text)}
-.chat-conversation-row .chat-conversation-edit{opacity:0}
-.chat-conversation-row:hover .chat-conversation-edit,.chat-conversation-row.selected .chat-conversation-edit,.chat-conversation-row:focus-within .chat-conversation-edit{opacity:1}
-@media(hover:none){.chat-conversation-row .chat-conversation-edit{opacity:1}}
+/* Row actions live in one "…" menu that appears on hover or keyboard focus, so titles keep the full width. */
+.chat-conversation-more{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:none;place-items:center;padding:0;background:var(--color-surface);border:0;border-radius:var(--radius-sm);color:var(--color-text-muted)}
+.chat-conversation-row.selected .chat-conversation-more{background:transparent}
+.chat-conversation-more:hover:not(:disabled){filter:none;background:var(--color-border);color:var(--color-text)}
+.chat-conversation-row:is(:hover,:focus-within,.menu-open) .chat-conversation-more{display:grid}
+.chat-conversation-row:is(:hover,:focus-within,.menu-open) .chat-conversation-choice{padding-right:2.4rem}
+@media(hover:none){.chat-conversation-more{display:grid}.chat-conversation-choice{padding-right:2.4rem}}
+.chat-conversation-menu{position:fixed;z-index:950;width:210px;display:flex;flex-direction:column;gap:2px;padding:var(--space-1);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);box-shadow:var(--shadow-md)}
+.chat-conversation-menu button{display:flex;align-items:center;gap:var(--space-2);width:100%;min-height:40px;padding:0 var(--space-2);background:transparent;border:0;border-radius:var(--radius-sm);color:var(--color-text);font-size:var(--text-sm);font-weight:550;text-align:left}
+.chat-conversation-menu button:is(:hover,:focus-visible):not(:disabled){filter:none;background:var(--color-bg)}
+.chat-conversation-menu button.danger{color:var(--color-danger)}
+.chat-conversation-menu button.danger:is(:hover,:focus-visible):not(:disabled){background:var(--color-danger-bg)}
+.chat-list-label{padding:.15rem .5rem;font-size:var(--text-xs);font-weight:700;color:var(--color-text-muted)}
+.chat-list-divider{width:100%;margin:var(--space-1) 0;border:0;border-top:1px solid var(--color-border)}
 .chat-conversation-rename{display:flex;align-items:center;gap:2px;padding:3px;background:var(--color-surface);border:1px solid var(--color-focus);border-radius:9px}
 .chat-conversation-rename input{min-height:34px;padding:.35rem .5rem;font-size:var(--text-sm)}
 @media(max-width:700px){

@@ -1,0 +1,11 @@
+/* AI-XForce Compact Chat Header v1.0: Kommunikationsband Anfrage → KI-Dialog → Antwort.
+   Farben über --color-chat-header-* (globals.css); Grafik als statisches Asset in public/images. */
+.xf-chat-header{position:relative;isolation:isolate;container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;min-height:132px;padding:14px 24px;overflow:hidden;border:1px solid var(--color-chat-header-border);border-radius:var(--radius-lg);background:radial-gradient(ellipse at 74% 48%,var(--color-chat-header-glow) 0%,transparent 58%),linear-gradient(112deg,var(--color-chat-header-bg) 0%,var(--color-chat-header-bg-mid) 67%,var(--color-chat-header-bg-end) 100%);box-shadow:0 7px 22px color-mix(in srgb,var(--color-chat-header-bg-mid) 10%,transparent),inset 0 1px 0 color-mix(in srgb,var(--color-chat-header-muted) 8%,transparent);color:var(--color-chat-header-ink)}
+.xf-chat-header__copy{position:relative;z-index:1;min-width:0}
+.xf-chat-header__eyebrow{display:flex;align-items:center;gap:7px;margin:0 0 4px;font-size:10px;line-height:1.3;font-weight:720;letter-spacing:.135em;text-transform:uppercase;color:var(--color-chat-header-eyebrow)}
+.xf-chat-header__eyebrow::before{content:"";flex:0 0 5px;width:5px;height:5px;border-radius:50%;background:var(--color-chat-header-eyebrow);box-shadow:0 0 8px color-mix(in srgb,var(--color-chat-header-eyebrow) 53%,transparent)}
+.xf-chat-header .xf-chat-header__title{margin:0;font-size:34px;font-weight:720;line-height:1.06;letter-spacing:-.035em;color:var(--color-chat-header-ink)}
+.xf-chat-header .xf-chat-header__description{margin:6px 0 0;max-width:none;font-size:13px;line-height:1.4;font-weight:450;color:var(--color-chat-header-muted)}
+.xf-chat-header__art{position:absolute;right:12px;top:50%;transform:translateY(-50%);display:block;width:min(52%,650px);height:124px;object-fit:contain;pointer-events:none;user-select:none}
+@container (max-width:760px){.xf-chat-header .xf-chat-header__title{font-size:30px}.xf-chat-header .xf-chat-header__description{font-size:12px}.xf-chat-header__art{width:46%}}
+@media(max-width:700px){.xf-chat-header{min-height:108px;padding:12px 16px;grid-template-columns:1fr}.xf-chat-header__art{display:none}.xf-chat-header .xf-chat-header__title{font-size:28px}.xf-chat-header .xf-chat-header__description{font-size:12px}}
