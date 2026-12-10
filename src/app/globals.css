@@ -176,6 +176,9 @@ label{display:flex;flex-direction:column;gap:.45rem;font-size:.85rem;font-weight
  .chat-conversation-list{max-height:174px}
  .chat-workspace .chat-panel{height:auto}
  .chat-thread-frame{flex:none;height:62dvh}
+ /* Phones: full-width composer; when the help launcher exists it sits in a strip below the composer. */
+ .chat-dock{padding-right:0}
+ .site:has(.xfc-launcher) .chat-dock{padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + 56px + var(--space-1))}
  .chat-workspace .chat-refresh{margin-left:0}
 }
 
