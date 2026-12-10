@@ -8,7 +8,7 @@ import {agentPersonnel,scopedPersonnel,scopedCapabilities} from "@/lib/personnel
 import {readWorkforceConfig,type WorkforceConfig} from "@/lib/workforce-config";
 import {safeN8nMainUrl} from "@/lib/n8n-links";
 import {parsePersonnel} from "@/lib/personnel-preview";
-import {parseReadOnlyModel,editablePersonnel,normalizeEditable,publicPersonnel,sameEditable,parseLiveCapabilities,validMemberId,validPersonnelVersion,nextPersonnelVersion,normalizeCapabilityPolicy,sameCapabilityPolicy,capabilityPolicyWithinCatalog,normalizeRuntimeAgentCreate,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal} from "@/lib/personnel-management";
+import {parseReadOnlyModel,editablePersonnel,normalizeEditable,publicPersonnel,sameEditable,parseLiveCapabilities,validMemberId,validPersonnelVersion,nextPersonnelVersion,normalizeCapabilityPolicy,sameCapabilityPolicy,sameUnchangedPersonnel,capabilityPolicyWithinCatalog,normalizeRuntimeAgentCreate,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal} from "@/lib/personnel-management";
 import {observePersonnel,readPersonnelHistory} from "@/lib/personnel-history";
 import {normalizeHireRequest,parseHireDraftResponse,normalizeSuggestRequest,parseSuggestion} from "@/lib/personnel-hire";
 import {readWorkforceTeams} from "@/lib/team-directory-gateway";
@@ -150,7 +150,7 @@ export async function POST(req:NextRequest){
    const rawRecord=typeof data.record.profile==="string"?JSON.parse(data.record.profile):data.record;
    const next=publicPersonnel(parsePersonnel(JSON.stringify([data.record]))[0]);
    const version=changed?nextPersonnelVersion(current.version):current.version;
-   if(next.version!==version||JSON.stringify({...next,version:current.version})!==JSON.stringify(current)||!sameCapabilityPolicy(normalizeCapabilityPolicy(rawRecord.capabilityPolicy),changes))throw new PersonnelError(502,"Fähigkeitenveröffentlichung nicht eindeutig bestätigt. Bitte neu laden, nicht erneut speichern.");
+   if(next.version!==version||!sameUnchangedPersonnel(current,next)||!sameCapabilityPolicy(normalizeCapabilityPolicy(rawRecord.capabilityPolicy),changes))throw new PersonnelError(502,"Fähigkeitenveröffentlichung nicht eindeutig bestätigt. Bitte neu laden, nicht erneut speichern.");
    if(changed)await observePersonnel(config.directoryUrl,next,session.user.email||session.user.id,"published");
    return json({version:1,ok:true,changed,record:next});
   }
