@@ -35,6 +35,14 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh openai-key ws1
 
 Alternativ in n8n das Credential „AI-XForce OpenAI“ bearbeiten.
 
+Optional: Für die OpenAI-Rechnungskosten im Activity Center braucht die Installation zusätzlich einen OpenAI-Admin-Key (`sk-admin-…`, anzulegen unter *Organization settings → Admin keys* mit der Berechtigung **Read only**). Read only genügt und wird empfohlen, weil das Portal die Kosten nur liest; ein Key mit Schreibrechten könnte z. B. weitere Keys anlegen. Ein normaler API-Key reicht dafür nicht. Das Skript prüft den Key gegen die OpenAI-Kosten-API und setzt ihn erst dann (Eingabe verdeckt):
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh openai-admin-key ws1
+```
+
+Der Admin-Key zeigt die Kosten der ganzen OpenAI-Organisation. Auf Demo- oder Workshop-Installationen sehen das alle Administratoren; dort besser eine eigene OpenAI-Organisation verwenden oder die Anzeige über `openAiCostProjectIds` (Configuration-Node der Activity API) auf Projekte begrenzen.
+
 ## Aktualisieren
 
 ```bash
@@ -50,7 +58,7 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 bash /opt/ai-xforce-community/ops/workforce-instance.sh reset ws1
 ```
 
-Setzt eine Installation auf den Zustand direkt nach `create` zurück, etwa nach einem Workshop. Zur Sicherheit muss der Name der Installation eingetippt werden. Gelöscht werden alle Container und Volumes dieser Installation (n8n mit Workflows, Credentials und Ausführungen, Datenbank mit Company Brain und Wissen, Portal mit Benutzern, Chats und Einstellungen) sowie der SMTP-Zugang. Erhalten bleiben Domains, Ports, Firma, Admin-E-Mail und Passwort (`zugang.txt`, gilt wieder für Portal und n8n) und der OpenAI-Key: Das Skript liest ihn vorher aus n8n aus, hält ihn nur im Arbeitsspeicher und setzt ihn nach der Neuinstallation wieder. Ist er nicht lesbar (n8n läuft nicht), fragt das Skript, ob ohne Key fortgefahren werden soll. Andere Installationen auf demselben Server sind nicht betroffen; das Portal-Image wird nicht aktualisiert (dafür `update`).
+Setzt eine Installation auf den Zustand direkt nach `create` zurück, etwa nach einem Workshop. Zur Sicherheit muss der Name der Installation eingetippt werden. Gelöscht werden alle Container und Volumes dieser Installation (n8n mit Workflows, Credentials und Ausführungen, Datenbank mit Company Brain und Wissen, Portal mit Benutzern, Chats und Einstellungen) sowie der SMTP-Zugang. Erhalten bleiben Domains, Ports, Firma, Admin-E-Mail und Passwort (`zugang.txt`, gilt wieder für Portal und n8n) und die per Skript gesetzten OpenAI-Keys (API-Key und Admin-Key): Das Skript liest sie vorher aus n8n aus, hält sie nur im Arbeitsspeicher und setzt sie nach der Neuinstallation wieder. Ist ein Key nicht lesbar (n8n läuft nicht), fragt das Skript, ob ohne ihn fortgefahren werden soll. Andere Installationen auf demselben Server sind nicht betroffen; das Portal-Image wird nicht aktualisiert (dafür `update`).
 
 ## E-Mail
 
@@ -87,6 +95,6 @@ Leitfaden für die Administratoren einer Installation: [Erste Schritte](workforc
 - Stakeholder, Experten und Skills lassen sich im Portal anlegen, testen und bearbeiten.
 - Company Brain (lesen und schreiben) und Smart Files nutzen PostgreSQL mit pgvector.
 - Innovation Brain (Ideen erfassen, durchsuchen, befragen, versioniert pflegen) und Learning Brain (Erkenntnisse erfassen und befragen, Messpläne) unter *Wissen*. Lernmuster, Artikelentwürfe und Verbesserungsvorschläge bleiben leer, weil die automatische Auswertung (Curator/Transfer) nicht im Kernpaket ist.
-- Activity Center: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Einzelkosten. Die OpenAI-Rechnungskosten (Monatsbudget) brauchen einen OpenAI-Admin-Key im Credential „AI-XForce OpenAI Admin“ (Header `Authorization`, Wert `Bearer <Admin-Key>`); ohne ihn zeigt das Portal „Providerkosten nicht verfügbar“.
+- Activity Center: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Einzelkosten. Die OpenAI-Rechnungskosten (Monatsbudget) brauchen einen OpenAI-Admin-Key im Credential „AI-XForce OpenAI Admin“ (Befehl `openai-admin-key` oder Header `Authorization`, Wert `Bearer <Admin-Key>`); ohne ihn zeigt das Portal „Providerkosten nicht verfügbar“.
 - E-Mail der Agenten: siehe [E-Mail](#e-mail).
 - Team-Pläne (Team-Chat mit mehreren Agenten) benötigen weitere, noch nicht im Kernpaket enthaltene Workflows.

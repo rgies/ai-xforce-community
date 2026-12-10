@@ -35,7 +35,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
   bash ops/workforce-instance.sh create ws1 --portal-domain ws1.example.com \
     --n8n-domain n8n.ws1.example.com --admin-email admin@example.com --company "Beispiel GmbH"
   ```
-  Danach: OpenAI-Key setzen (`openai-key`), prüfen (`check`), aktualisieren (`update`), Fehler ansehen (`errors`), SMTP einrichten (`smtp`).
+  Danach: OpenAI-Key setzen (`openai-key`), optional Admin-Key für die Rechnungskosten (`openai-admin-key`), prüfen (`check`), aktualisieren (`update`), Fehler ansehen (`errors`), SMTP einrichten (`smtp`).
 - **Portal zu einer vorhandenen AI-Workforce:** [Portal als Add-on](docs/customer-installation.md) (`bash ops/install.sh`, Web-Assistent unter `/setup`)
 - **Kernpaket in eine vorhandene n8n-Instanz:** [n8n/README.md](n8n/README.md)
 
