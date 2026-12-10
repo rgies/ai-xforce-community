@@ -189,6 +189,27 @@ export async function deleteConversation(userId: string, conversationId: string)
   return (result.rowCount ?? 0) > 0;
 }
 
+export const CONVERSATION_TITLE_MAX = 120;
+
+/** Normalizes a user-chosen title; null when empty, too long or containing control characters. */
+export function validConversationTitle(value: unknown): string | null {
+  if (typeof value !== "string" || /[\u0000-\u001f\u007f]/.test(value.replace(/\s/g, " "))) return null;
+  const title = value.replace(/\s+/g, " ").trim();
+  return title && title.length <= CONVERSATION_TITLE_MAX ? title : null;
+}
+
+/** Portal-only rename: keeps the sort order (updated_at); the AI-Workforce is not involved. */
+export async function renameConversation(
+  userId: string, conversationId: string, title: string,
+): Promise<ChatConversation | null> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query(`
+    UPDATE ai_portal.conversations SET title = $3
+    WHERE id = $1 AND user_id = $2
+    RETURNING ${conversationFields}`, [conversationId, userId, title]);
+  return (result.rows[0] as ChatConversation | undefined) ?? null;
+}
+
 export type BeginMessageResult = "created" | "not-found" | "duplicate";
 
 /**

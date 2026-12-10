@@ -12,9 +12,10 @@ Die Startseite zeigt dein AI-Team, letzte Gespräche, Kennzahlen und den Systemz
 
 ## Chat
 Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
-- Empfänger oben auswählen oder im Eingabefeld „@“ tippen und einen KI-Mitarbeiter oder ein Team aus der Liste wählen. Jede Nachricht geht an genau einen Empfänger.
-- Optional einen *Teamkontext* wählen: Der KI-Mitarbeiter arbeitet dann mit der Mission und den Kollegen dieses Teams.
-- Mit *+ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche* und lassen sich löschen. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
+- Den Empfänger wählst du über das Feld mit seinem Namen links neben dem Eingabefeld oder indem du im Eingabefeld „@“ tippst und einen KI-Mitarbeiter oder ein Team aus der Liste wählst. Jede Nachricht geht an genau einen Empfänger.
+- Im selben Auswahlmenü optional einen *Teamkontext* wählen: Der KI-Mitarbeiter arbeitet dann mit der Mission und den Kollegen dieses Teams.
+- Das Eingabefeld bleibt unten sichtbar und wächst mit dem Text. Hast du im Verlauf nach oben gescrollt, bringt dich *Zur neuesten Nachricht* zurück ans Ende.
+- Mit *+ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche*. Das Suchfeld darüber filtert nach Namen. Über den Stift (oder Doppelklick) gibst du einem Gespräch einen eigenen Namen; Enter speichert, Esc bricht ab. Gespräche lassen sich auch löschen. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
 - Dateien und Bilder lassen sich an eine Nachricht anhängen.
 - Läuft eine Antwort lange oder bricht ab, wird nichts automatisch erneut gesendet. Prüfe zuerst den Verlauf, bevor du die Nachricht noch einmal schickst.
 - Du kannst einen KI-Mitarbeiter im Chat auch bitten, eine Aufgabe für dich anzulegen; er nutzt dafür seine Werkzeuge, sofern sie in seiner Personalakte freigegeben sind.

@@ -110,3 +110,41 @@ test("Conversation titles are kept intact and the delete dialog truncates visual
   assert.ok(ui.includes('title={deleteTarget.title}><span className="xf-confirm-subject-title">{deleteTarget.title}</span>'));
   assert.match(css, /\.xf-confirm-subject-title\{[^}]*-webkit-line-clamp:2;[^}]*overflow:hidden;[^}]*text-overflow:ellipsis/);
 });
+
+test("Conversations can be renamed by their owner only, without reordering or touching n8n", () => {
+  const store = read("src/lib/chat-store.ts");
+  const item = read("src/app/api/chat/conversations/[id]/route.ts");
+  const rename = store.slice(store.indexOf("export async function renameConversation"), store.indexOf("export type BeginMessageResult"));
+  assert.ok(rename.includes("UPDATE ai_portal.conversations SET title = $3"));
+  assert.ok(rename.includes("WHERE id = $1 AND user_id = $2"));
+  assert.ok(!rename.includes("updated_at"));
+  assert.ok(store.includes("CONVERSATION_TITLE_MAX = 120"));
+  const patch = item.slice(item.indexOf("export async function PATCH"));
+  assert.ok(patch.includes("chatUser(request, true)"));
+  assert.ok(patch.includes("validChatUuid(id)"));
+  assert.ok(patch.includes("validConversationTitle(body?.title)"));
+  assert.ok(patch.includes("renameConversation(userId, id, title)"));
+  // An own name survives the first message: only the default title is replaced automatically.
+  assert.ok(store.includes("title = CASE WHEN title = 'Neuer Chat' THEN $3 ELSE title END"));
+});
+
+test("Chat list offers search and inline renaming; history keeps a pinned compact composer", () => {
+  const ui = read("src/components/chat-panel.tsx");
+  const css = read("src/app/globals.css");
+  assert.ok(ui.includes('aria-label="Gespräche durchsuchen"'));
+  assert.ok(ui.includes('toLocaleLowerCase("de").includes(searchTerm)'));
+  assert.ok(ui.includes("Suche zurücksetzen"));
+  assert.ok(ui.includes('method: "PATCH"'));
+  assert.ok(ui.includes('event.key === "Escape"'));
+  assert.ok(ui.includes("Zur neuesten Nachricht"));
+  assert.ok(ui.includes("prefers-reduced-motion: reduce"));
+  assert.ok(ui.includes('className="chat-recipient-chip"'));
+  assert.ok(ui.includes("rows={1}"));
+  assert.ok(ui.includes('"--chat-top"'));
+  assert.match(css, /\.chat-dock\{position:sticky;bottom:0/);
+  assert.match(css, /--chat-fit:max\(30rem,calc\(100dvh - var\(--chat-top/);
+  // Search and rename never send messages or touch the composer state.
+  const rename = ui.slice(ui.indexOf("async function saveRename"), ui.indexOf("function jumpToLatest"));
+  assert.ok(!rename.includes("setInput("));
+  assert.ok(!rename.includes("/api/workforce/"));
+});

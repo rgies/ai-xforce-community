@@ -166,7 +166,7 @@ bereits vorhandenen Portal-Schema `ai_portal` angelegt:
 Der Portal-Datenbankbenutzer braucht dafür CREATE **im eigenen Schema**.
 An n8n-Tabellen oder n8n-Workflows wird nichts geändert.
 
-- Nur der angemeldete Besitzer kann Gespräche lesen, fortsetzen und löschen.
+- Nur der angemeldete Besitzer kann Gespräche lesen, fortsetzen, umbenennen und löschen.
 - Benutzer-Nachrichten werden vor dem Agentenaufruf gespeichert; eine eindeutige
   `requestId` verhindert die erneute Ausführung derselben Anfrage.
 - Agentenantworten werden gespeichert. Bei Timeout bleibt der Status
