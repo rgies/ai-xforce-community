@@ -146,7 +146,7 @@
       "main": [
         [
           {
-            "node": "Apply Order Tool Policy",
+            "node": "Set System Prompt",
             "type": "main",
             "index": 0
           }
@@ -559,17 +559,6 @@
         [
           {
             "node": "Restore Optional Binary",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Apply Order Tool Policy": {
-      "main": [
-        [
-          {
-            "node": "Set System Prompt",
             "type": "main",
             "index": 0
           }
@@ -1736,19 +1725,6 @@
         "options": {
           "queryReplacement": "={{ [ JSON.stringify($json.agentMemoryIds || []) ] }}"
         }
-      }
-    },
-    {
-      "name": "Apply Order Tool Policy",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        -2640,
-        272
-      ],
-      "parameters": {
-        "jsCode": "// Auftragsmodus: Im Kanal Order nur Werkzeuge ohne Außenwirkung. Positivliste: neue Werkzeuge bleiben automatisch gesperrt.\nconst ch=$('When Executed by Another Workflow').first().json.sourceChannel;\nif(ch!=='Order')return $input.all();\nconst ALLOW={{CONFIG:Order Tool Allowlist}};\nconst j=$input.first().json,g=j.capabilityPolicy.groups;\nreturn [{json:{...j,capabilityPolicy:{...j.capabilityPolicy,groups:{...g,Tools:g.Tools.filter(t=>ALLOW.includes(t))}}}}];",
-        "mode": "runOnceForAllItems"
       }
     }
   ],
