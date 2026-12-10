@@ -325,3 +325,10 @@ test("qualified costs distinguish measured amounts, standard scenarios and verif
  const unknown=parseCost({...base,costUsd:null,costEur:null,quality:"unavailable"},"123");
  assert.equal(executionCostQuality(unknown),"Nicht verfügbar");
 });
+test("activity agent avatars use the light avatar token so initials stay readable without a photo",()=>{
+ const src=readFileSync("src/components/activity-monitor.tsx","utf8");
+ const colors=[...src.matchAll(/<AgentAvatar [^>]*color="([^"]+)"/g)].map(m=>m[1]);
+ assert.ok(colors.length>=2);
+ for(const c of colors)assert.equal(c,"var(--color-avatar-bg)");
+ assert.match(readFileSync("src/app/globals.css","utf8"),/--color-avatar-bg:#dceafb;/);
+});
