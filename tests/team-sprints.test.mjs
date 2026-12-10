@@ -145,3 +145,17 @@ test("capability hidden state, server-side identity and UX standards", () => {
     assert.doesNotMatch(read(f), /window\.(confirm|alert|prompt)|X-Internal-Token|headerToken/);
   assert.doesNotMatch(read("src/components/sprints.css"), /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });
+
+test("browser never sees foreign owner person ids", () => run(`
+  import {maskSprintOwner,waitsOnViewer} from ${JSON.stringify(policy)};
+  import assert from "node:assert/strict";
+  const me={personId:"portal:me",role:"member"};
+  const own={owner:{personId:"portal:me",displayName:"Ich"},pending:{kind:"approval"},status:"running"};
+  const other={owner:{personId:"portal:other",displayName:"Eva"},pending:{kind:"approval"},status:"running"};
+  assert.equal(maskSprintOwner(own,me).owner.personId,"portal:me");
+  assert.equal(maskSprintOwner(other,me).owner.personId,"");
+  assert.equal(maskSprintOwner(other,me).owner.displayName,"Eva");
+  assert.equal(waitsOnViewer(maskSprintOwner(own,me),me),true);
+  assert.equal(waitsOnViewer(maskSprintOwner(other,me),me),false);
+  assert.equal(maskSprintOwner({owner:null},me).owner,null);
+`));

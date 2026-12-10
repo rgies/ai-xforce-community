@@ -301,6 +301,10 @@ export function dependentPackages(packages: readonly Pick<SprintPackage, "id" | 
   return packages.filter(p => set.has(p.id) && p.status === "open").map(p => p.id);
 }
 
+/** Für den Browser: fremde Personen-IDs des Verantwortlichen ausblenden, nur die eigene bleibt erkennbar. */
+export function maskSprintOwner<T extends { owner: SprintOwner | null }>(o: T, viewer: Pick<SprintViewer, "personId">): T {
+  return o.owner && o.owner.personId !== viewer.personId ? { ...o, owner: { personId: "", displayName: o.owner.displayName } } : o;
+}
 /** Wartet ein Sprint auf eine Entscheidung genau dieses Benutzers? Teamleser zählen nicht. */
 export const waitsOnViewer = (row: Pick<SprintRow, "pending" | "owner" | "status">, viewer: Pick<SprintViewer, "personId" | "role">) =>
   !!row.pending && canControlSprint(viewer, row);

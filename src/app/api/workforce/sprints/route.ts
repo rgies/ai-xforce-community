@@ -4,7 +4,7 @@ import { guardWorkforceRequest } from "@/lib/workforce-auth";
 import { forgetSprintCapability, postOrderRequest, SprintGatewayError } from "@/lib/sprint-gateway";
 import { sprintContext, type SprintContext } from "@/lib/sprint-server";
 import {
-  canControlSprint, canReadSprint, decisionFits, ORDER_ID, orderPayload, parseSprintRequest, parseSprintRows, projectSprintOrder,
+  canControlSprint, canReadSprint, maskSprintOwner, decisionFits, ORDER_ID, orderPayload, parseSprintRequest, parseSprintRows, projectSprintOrder,
   type SprintOrder,
 } from "@/lib/sprint-policy";
 
@@ -28,7 +28,7 @@ function failure(error: unknown, write: boolean) {
 }
 const detail = (ctx: SprintContext, order: SprintOrder) => {
   const team = ctx.teams.find(t => t.id === order.teamId);
-  return { order, canAct: canControlSprint(ctx.viewer, order), teamName: team?.name ?? null, members: team?.members ?? [] };
+  return { order: maskSprintOwner(order, ctx.viewer), canAct: canControlSprint(ctx.viewer, order), teamName: team?.name ?? null, members: team?.members ?? [] };
 };
 async function readOrder(ctx: SprintContext, orderId: string): Promise<SprintOrder> {
   const order = projectSprintOrder(await postOrderRequest(ctx.config, { action: "get", orderId, viewer: ctx.viewer }), ctx.viewer);
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     }
     const rows = parseSprintRows(await postOrderRequest(ctx.config, { action: "list", viewer: ctx.viewer }))
       .filter(r => canReadSprint(ctx.viewer, r))
-      .map(r => ({ ...r, teamName: ctx.teams.find(t => t.id === r.teamId)?.name ?? null, members: (ctx.teams.find(t => t.id === r.teamId)?.members ?? []).map(m => m.name) }));
+      .map(r => ({ ...maskSprintOwner(r, ctx.viewer), teamName: ctx.teams.find(t => t.id === r.teamId)?.name ?? null, members: (ctx.teams.find(t => t.id === r.teamId)?.members ?? []).map(m => m.name) }));
     return reply({
       version: 1, available: true, rows, viewer: { personId: ctx.viewer.personId, role: ctx.viewer.role },
       teams: ctx.teams.filter(t => t.members.length).map(t => ({ id: t.id, name: t.name, members: t.members.length })),
