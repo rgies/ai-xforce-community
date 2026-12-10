@@ -44,4 +44,3 @@ node ops/n8n-install.mjs instance.json   # see install/instance.example.json
 
 The MCP servers for tools, skills, experts and stakeholders require the header from the `MCP Server Auth` credential; their paths are random per installation.
 
-`Set Global Context` restricts the tools in channel `Order` to the list `Order Tool Allowlist` (`install/install.json` `config`, JSON array of tool names). The Community default is `[]`: no tools in that channel, since the core has no order mode yet; an installation can override it in its instance file under `config`.
