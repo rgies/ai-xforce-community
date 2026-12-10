@@ -125,6 +125,20 @@ function render(v, ctx) {
 }
 
 // ---------- steps ----------
+// Display names differing from "AI-XForce <key>". The key stays (placeholders, state, core export).
+// `previous` is renamed once on update; a name the user chose stays untouched.
+const credentialLabels = {
+  "OpenAI Admin": { name: "AI-XForce OpenAI Admin (Kosten, Read only)", previous: "AI-XForce OpenAI Admin" },
+};
+async function renameCredential(id, { name, previous }) {
+  if (dryRun) return;
+  try {
+    const current = await api("GET", `/credentials/${id}`, undefined, { allow404: true });
+    if (current?.name !== previous) return;
+    await api("PATCH", `/credentials/${id}`, { name }); // without data: n8n keeps the stored secret
+    log(`  ~ ${previous} -> ${name}`);
+  } catch (e) { log(`  Hinweis: ${previous} nicht umbenannt (${e.message.slice(0, 160)})`); }
+}
 async function ensureCredentials(ctx) {
   log("Credentials");
   const pg = inst.postgres;
@@ -148,8 +162,9 @@ async function ensureCredentials(ctx) {
     "n8n API - XForce Management": { type: "n8nApi", data: { apiKey: inst.n8nApiKey, baseUrl: ctx.config["Internal n8n URL"] + "/api/v1" } },
   };
   for (const [key, def] of Object.entries(defs)) {
-    if (state.credentials[key]) { ctx.credentials[key] = state.credentials[key]; continue; }
-    const name = `AI-XForce ${key}`;
+    const label = credentialLabels[key];
+    if (state.credentials[key]) { ctx.credentials[key] = state.credentials[key]; if (label) await renameCredential(state.credentials[key], label); continue; }
+    const name = label?.name ?? `AI-XForce ${key}`;
     const res = await api("POST", "/credentials", { name, type: def.type, data: def.data });
     state.credentials[key] = ctx.credentials[key] = res.id;
     log(`  + ${name} (${res.id})`);

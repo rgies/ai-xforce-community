@@ -95,6 +95,6 @@ Leitfaden für die Administratoren einer Installation: [Erste Schritte](workforc
 - Stakeholder, Experten und Skills lassen sich im Portal anlegen, testen und bearbeiten.
 - Company Brain (lesen und schreiben) und Smart Files nutzen PostgreSQL mit pgvector.
 - Innovation Brain (Ideen erfassen, durchsuchen, befragen, versioniert pflegen) und Learning Brain (Erkenntnisse erfassen und befragen, Messpläne) unter *Wissen*. Lernmuster, Artikelentwürfe und Verbesserungsvorschläge bleiben leer, weil die automatische Auswertung (Curator/Transfer) nicht im Kernpaket ist.
-- Activity Center: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Einzelkosten. Die OpenAI-Rechnungskosten (Monatsbudget) brauchen einen OpenAI-Admin-Key im Credential „AI-XForce OpenAI Admin“ (Befehl `openai-admin-key` oder Header `Authorization`, Wert `Bearer <Admin-Key>`); ohne ihn zeigt das Portal „Providerkosten nicht verfügbar“.
+- Activity Center: laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Einzelkosten. Die OpenAI-Rechnungskosten (Monatsbudget) brauchen einen OpenAI-Admin-Key im Credential „AI-XForce OpenAI Admin (Kosten, Read only)“ (Befehl `openai-admin-key` oder Header `Authorization`, Wert `Bearer <Admin-Key>`); ohne ihn zeigt das Portal „Providerkosten nicht verfügbar“.
 - E-Mail der Agenten: siehe [E-Mail](#e-mail).
 - Team-Pläne (Team-Chat mit mehreren Agenten) benötigen weitere, noch nicht im Kernpaket enthaltene Workflows.
