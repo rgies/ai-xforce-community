@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import Link from "next/link";
 import {useActivity,activityRange,type Period} from "./activity-provider";
 import {AgentAvatar} from "./dashboard-live-network";
@@ -145,6 +145,19 @@ function CostChart({agents,rows,complete,period}:{agents:DashboardAgent[];rows:E
   const provider=providerCostTrend(providerCosts,trendMode),month=providerCostPeriod(providerCosts,"month");
   const diagnostics=providerCosts?.days.at(-1)?.provisionalDiagnostics;
   const isCost=mode==="cost";
+  const [tip,setTip]=useState<{i:number;x:number;top:number}|null>(null);
+  const barsWrap=useRef<HTMLDivElement>(null),tipBox=useRef<HTMLDivElement>(null);
+  useEffect(()=>setTip(null),[isCost,trendMode]);
+  useLayoutEffect(()=>{
+    const w=barsWrap.current,t=tipBox.current;if(!tip||!w||!t)return;
+    const left=Math.max(0,Math.min(tip.x-t.offsetWidth/2,w.clientWidth-t.offsetWidth));
+    t.style.left=left+"px";t.style.top=tip.top-t.offsetHeight-10+"px";t.style.setProperty("--am-tip-arrow",tip.x-left+"px");
+  },[tip]);
+  const showTip=(i:number,slot:HTMLElement)=>{
+    const w=barsWrap.current,bar=slot.querySelector(".am-bar");if(!w||!bar)return;
+    const o=w.getBoundingClientRect(),s=slot.getBoundingClientRect(),b=bar.getBoundingClientRect();
+    setTip({i,x:s.left+s.width/2-o.left,top:Math.min(b.top,s.top+s.height-30)-o.top});
+  };
   const counts=agents.map(a=>({agent:a,count:rows.filter(r=>r.kind==="agent"&&r.agentId===a.id).length})).sort((a,b)=>b.count-a.count);
   const unidentified=rows.filter(r=>r.kind==="agent"&&!r.agentId).length,peak=Math.max(1,...counts.map(a=>a.count),unidentified);
   if(!isCost)return <section className="mc-card am-chart" id="activity-trend">
@@ -152,12 +165,16 @@ function CostChart({agents,rows,complete,period}:{agents:DashboardAgent[];rows:E
     <div className="am-agent-bars">{counts.map(a=><div className="am-agent-bar-row" key={a.agent.id}><AgentAvatar agent={a.agent} color="var(--color-avatar-bg)"/><span>{a.agent.name}</span><div className="am-agent-bar-track"><div style={{width:100*a.count/peak+"%"}}/></div><strong>{complete?"":"≥ "}{fmtNum(a.count)}</strong></div>)}{unidentified>0&&<div className="am-agent-bar-row"><span/><span>Nicht zugeordnet</span><div className="am-agent-bar-track"><div style={{width:100*unidentified/peak+"%"}}/></div><strong>{fmtNum(unidentified)}</strong></div>}</div>
     <p className="mc-muted am-footnote">Gezählt werden eindeutige fachliche Executions, nicht Tool-Aufrufe oder einzelne Log-Einträge. Fehlende Zuordnungen bleiben sichtbar.</p>
   </section>;
-  const buckets=isCost?(provider?.buckets??[]).map(b=>({key:b.key,value:b.amountUsd,complete:b.knownDays+b.provisionalDays===b.totalDays&&!b.provisionalPartial,detail:providerCostBreakdown(b),provisionalShare:b.amountUsd!==null&&b.amountUsd>0&&b.provisionalUsd!==null&&(b.billedUsd??0)>=0?Math.min(100,b.provisionalUsd/b.amountUsd*100):0})):(trend?.mode===trendMode?trend.buckets:[]).map(b=>({key:b.key,value:b.count,complete:b.complete,detail:b.loadedDays+"/"+b.totalDays+" Tage gelesen",provisionalShare:0}));
+  const buckets=isCost?(provider?.buckets??[]).map(b=>({key:b.key,value:b.amountUsd,complete:b.knownDays+b.provisionalDays===b.totalDays&&!b.provisionalPartial,detail:providerCostBreakdown(b),money:providerCostMoney(b),provisionalShare:b.amountUsd!==null&&b.amountUsd>0&&b.provisionalUsd!==null&&(b.billedUsd??0)>=0?Math.min(100,b.provisionalUsd/b.amountUsd*100):0})):(trend?.mode===trendMode?trend.buckets:[]).map(b=>({key:b.key,value:b.count,complete:b.complete,detail:b.loadedDays+"/"+b.totalDays+" Tage gelesen",money:b.count===null?"—":fmtNum(b.count)+" Executions",provisionalShare:0}));
   const max=Math.max(0.000001,...buckets.map(b=>Math.abs(b.value??0))),signed=buckets.some(b=>(b.value??0)<0);
   const total=isCost?providerMoney(provider):!trend||trend.count===null?"—":(trend.complete?"":"≥ ")+fmtNum(trend.count);
   const average=!isCost&&trend?.complete&&trend.totalDays>0?(trend.count??0)/trend.totalDays:null;
   const budget=providerCosts?.budgetUsd??0,usage=month?.complete&&month.amountUsd!==null&&budget>0?month.amountUsd/budget*100:null;
   const label=(key:string)=>trendMode==="days"?key.slice(8,10)+"."+key.slice(5,7)+".":new Intl.DateTimeFormat("de-DE",{month:"short",year:"2-digit",timeZone:"UTC"}).format(new Date(key+"-01T00:00:00Z"));
+  const tipDate=(key:string)=>new Intl.DateTimeFormat("de-DE",trendMode==="days"?{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC"}:{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(key+(trendMode==="days"?"T00:00:00Z":"-01T00:00:00Z")));
+  const tipBucket=tip?buckets[tip.i]:undefined,periodTotal=isCost?provider?.amountUsd??null:trend?.count??null;
+  const tipState=!tipBucket?"":tipBucket.value===null?"Keine Daten":tipBucket.provisionalShare>0?"Vorläufig":!tipBucket.complete?"Unvollständig":isCost?"Gemeldet":"Vollständig";
+  const tipShare=tipBucket&&tipBucket.value!==null&&tipBucket.value>0&&periodTotal&&periodTotal>0?Math.round(tipBucket.value/periodTotal*1000)/10:null;
   const scope=providerCosts?.scope==="projects"?"Konfigurierte OpenAI-Projekte":"OpenAI-Organisation";
   return <section className="mc-card am-chart" id="activity-trend">
     <div className="mc-card-head"><div><h2>{isCost?"Kostenentwicklung":"Aktivitätsentwicklung"}</h2><p className="mc-muted">{trendMode==="days"?"Letzte 30 Tage":"Letzte 12 Kalendermonate"} · {isCost?"OpenAI Costs API · UTC":"lokale Zeitzone"}</p></div><div className="am-chart-controls">
@@ -168,11 +185,11 @@ function CostChart({agents,rows,complete,period}:{agents:DashboardAgent[];rows:E
     <p className="mc-muted">{isCost?(provider&&providerCosts?scope+" · "+provider.knownDays+" von "+provider.totalDays+" Tagen gemeldet"+(provider.knownDays+provider.provisionalDays<provider.totalDays?" · Teilbetrag":"")+" · Stand "+new Date(providerCosts.asOf).toLocaleString("de-DE",{timeZone:"UTC"})+" UTC":providerError?"Providerkosten nicht verfügbar.":"Providerkosten werden geladen …"):(trend?trend.loadedDays+" von "+trend.totalDays+" Tagen gelesen"+(!trend.complete?" · Historie teilweise verfügbar":""):"Historie wird schrittweise geladen …")}</p>
     {isCost&&diagnostics&&<p className="mc-muted am-footnote">Heutige Usage: {fmtNum(diagnostics.pricedRows)} / {fmtNum(diagnostics.pricedRows+diagnostics.unpricedRows)} Datensätze bepreist · {fmtNum(diagnostics.pricedRequests)} Aufrufe{!diagnostics.sourcesComplete?" · Usage-Buckets unvollständig":""}{diagnostics.unpricedRows?" · nicht bepreisbare Datensätze: "+fmtNum(diagnostics.unpricedRows):""}.</p>}
     {(isCost?providerError:trendError)&&<p className="mc-muted" role="status">Die Aktualisierung ist eingeschränkt; vorhandene Messwerte behalten ihren ausgewiesenen Datenstand.</p>}
-    {buckets.length>0?<div className="am-bars am-trend-bars" role="img" aria-label={buckets.map(b=>b.key+": "+(isCost?formatUsd(b.value):b.value??"unbekannt")).join("; ")}>
-      {buckets.map((b,i)=>{const value=b.value;return <div key={b.key} className="am-bar-slot" title={b.key+" · "+(isCost?formatUsd(value):value===null?"—":value+" Executions")+" · "+b.detail+(b.complete?"":" · unvollständig")}>
+    {buckets.length>0?<div className="am-bars-wrap" ref={barsWrap} onPointerLeave={e=>{if(e.pointerType==="mouse")setTip(null);}}><div className={"am-bars am-trend-bars"+(tipBucket?" has-tip":"")} role="img" aria-label={buckets.map(b=>b.key+": "+(isCost?formatUsd(b.value):b.value??"unbekannt")).join("; ")}>
+      {buckets.map((b,i)=>{const value=b.value;return <div key={b.key} className={"am-bar-slot"+(tip?.i===i?" is-active":"")} onPointerEnter={e=>{if(e.pointerType==="mouse")showTip(i,e.currentTarget);}} onClick={e=>tip?.i===i?setTip(null):showTip(i,e.currentTarget)}>
         <div className={"am-bar-track"+(signed?" am-signed":"")}><div className={"am-bar "+(value===null?"unknown":!b.complete?"partial":"")+((value??0)<0?" am-negative":"")} style={{height:value===null?"3px":value===0?"0px":Math.max(1,Math.abs(value)/max*(signed?48:100))+"%",...(b.provisionalShare>0?{background:`linear-gradient(to bottom,#8598a9 0%,#8598a9 ${b.provisionalShare}%,#efb276 ${b.provisionalShare}%,#dc8540 100%)`}:{})}}/></div><small>{trendMode==="months"||i%5===0||i===buckets.length-1?label(b.key):"\u00a0"}</small>
       </div>;})}
-    </div>:<p className="mc-muted">Zeitraumstatistik wird geladen oder ist nicht verfügbar.</p>}{isCost&&provider?.provisionalDays? <p className="am-cost-legend"><span>● Gemeldet</span><span>● Vorläufig heute</span></p>:null}
+    </div>{tipBucket&&<div ref={tipBox} className="am-bar-tip" aria-hidden="true"><small>{tipDate(tipBucket.key)}{isCost?" · UTC":""}</small><strong>{tipBucket.money}</strong>{tipBucket.detail&&<span>{tipBucket.detail}</span>}<span className="am-bar-tip-meta"><i className={"am-bar-tip-dot"+(tipBucket.provisionalShare>0||tipBucket.value===null?" is-muted":"")}/>{tipState}{tipShare!==null?" · "+tipShare.toLocaleString("de-DE")+" % des Zeitraums":""}</span></div>}</div>:<p className="mc-muted">Zeitraumstatistik wird geladen oder ist nicht verfügbar.</p>}{isCost&&provider?.provisionalDays? <p className="am-cost-legend"><span>● Gemeldet</span><span>● Vorläufig heute</span></p>:null}
     {isCost?<><div className="am-chart-stats"><div><small>Aktueller Monat (UTC)</small><strong>{providerMoney(month)}</strong>{month&&<small>{providerCostBreakdown(month)}</small>}</div><div><small>Monatsbudget verbraucht</small><strong>{usage===null?"—":usage.toLocaleString("de-DE",{maximumFractionDigits:1})+" %"}</strong></div></div>
     {budget>0&&<><div className="am-budget-track"><div style={{width:Math.max(0,Math.min(100,usage??0))+"%"}}/></div><div className="am-budget-label"><small>Verbleibendes Monatsbudget · {formatUsd(budget)} Budget</small><strong>{usage===null?"—":formatUsd(budget-month!.amountUsd!)}</strong></div></>}
     <p className="mc-muted am-footnote">API-Kosten in USD, UTC-Abrechnungszeiträume. Bei fehlendem aktuellem Tageswert: vorläufige, ggf. unvollständige Modellkosten aus OpenAI Usage (Text und Embeddings), ohne Doppelzählung. Aktueller Tag und Monat sind noch nicht abgeschlossen; Providerdaten können zeitverzögert eintreffen. Nicht gelieferte Tage bleiben unbekannt. Andere Provider, ChatGPT-Abos und Steuern sind nicht Teil dieser Kostenanzeige. Einzel- und Aufgabenkosten in den Details sind davon getrennte Diagnoseschätzungen; sie werden nicht zur Providerabrechnung addiert.</p></>:<><div className="am-chart-stats"><div><small>Durchschnitt pro Tag</small><strong>{average===null?"—":Math.round(average).toLocaleString("de-DE")}</strong></div><div><small>Historienabdeckung</small><strong>{!trend?"—":Math.round(trend.loadedDays/trend.totalDays*100)+" %"}</strong></div></div><p className="mc-muted am-footnote">Historie umfasst nur gespeicherte n8n-Ausführungen. Fehlende oder gekürzte Metadaten bleiben gekennzeichnet.</p></>}

@@ -68,4 +68,5 @@ Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur f�
 ## Aktivität
 Die Aktivität (nur Administratoren und Systembetreuer) zeigt laufende und vergangene Ausführungen mit Status, Dauer, Tokens und Kosten.
 - Zeitraum und Filter oben wählen; ein Klick auf eine Zeile öffnet die Details mit Ablauf und Kosten der Ausführung.
+- In der Entwicklung (Aktivität oder Kosten, Tage oder Monate) zeigt das Überfahren eines Balkens sofort Datum, Wert, Aufschlüsselung und Anteil am Zeitraum; auf Touchgeräten genügt ein Tipp.
 `;

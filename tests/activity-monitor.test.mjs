@@ -332,3 +332,11 @@ test("activity agent avatars use the light avatar token so initials stay readabl
  for(const c of colors)assert.equal(c,"var(--color-avatar-bg)");
  assert.match(readFileSync("src/app/globals.css","utf8"),/--color-avatar-bg:#dceafb;/);
 });
+
+test("trend bars show an instant hover info block instead of a delayed native tooltip",()=>{
+ const monitor=readFileSync("src/components/activity-monitor.tsx","utf8"),css=readFileSync("src/components/activity-monitor.css","utf8");
+ assert.doesNotMatch(monitor,/className="am-bar-slot" title=/);
+ assert.match(monitor,/onPointerEnter=\{e=>\{if\(e\.pointerType==="mouse"\)showTip\(i,e\.currentTarget\);\}\}/);
+ assert.match(monitor,/className="am-bar-tip" aria-hidden="true"/);assert.match(monitor,/role="img" aria-label=/);
+ assert.match(css,/\.am-bar-tip\{[^}]*pointer-events:none/);assert.doesNotMatch(css,/\.am-bar-tip\{[^}]*transition-delay/);
+});
