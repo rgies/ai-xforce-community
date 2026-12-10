@@ -109,6 +109,13 @@ PY
 
 envval() { grep "^$1=" "$DIR/.env" | cut -d= -f2-; }
 
+brand_label() { # company name as login label (PORTAL_BRAND_LABEL) unless already set; single-quoted = no interpolation
+  grep -q '^PORTAL_BRAND_LABEL=' "$DIR/.env" && return
+  local c; c=$(json_get "$DIR/instance.json" "['companyName']" | tr -d '\000-\037')
+  [[ -n "$c" ]] || return 0
+  printf "PORTAL_BRAND_LABEL='%s'\n" "${c//\'/’}" >> "$DIR/.env"
+}
+
 openai_hint() {
   [[ -n "${OPENAI_KEY_RESTORE:-}" ]] && return
   log "OpenAI-Key setzen oder ändern:"
@@ -123,6 +130,7 @@ finish() {
   admin_pw=$(sed -n 's/^Passwort (Portal und n8n): //p' "$DIR/zugang.txt")
   [[ -n "$admin_pw" ]] || die "Passwort in $DIR/zugang.txt nicht gefunden."
 
+  brand_label
   log "Starte Container ($name)"
   compose up -d
   wait_http "http://127.0.0.1:$n8n_port/healthz/readiness" 120 || die "n8n startet nicht (compose logs n8n)."
@@ -315,7 +323,7 @@ print(len(ids)-len(inactive), len(ids), ",".join(inactive) or "-", left)' "$REPO
 
 case "$cmd" in
   create) create "$@";;
-  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; compose pull -q portal; compose up -d; run_installer; connect_portal
+  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; brand_label; compose pull -q portal; compose up -d; run_installer; connect_portal
     write_caddy "$(envval PORTAL_DOMAIN)" "$(envval PORTAL_HOST_PORT)" "$(envval N8N_DOMAIN)" "$(envval N8N_HOST_PORT)"; openai_hint;;
   openai-key)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
