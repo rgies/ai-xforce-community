@@ -801,7 +801,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
               <span>@{agent.name}</span>{agent.jobTitle && <small>{agent.jobTitle}</small>}
             </button>)}
           </div>}
-          <textarea ref={inputRef} rows={1} aria-label="Chat-Nachricht" aria-describedby="chat-ai-notice" value={input}
+          <textarea ref={inputRef} rows={1} aria-label="Chat-Nachricht" aria-describedby="chat-ai-notice chat-input-keys" value={input}
             placeholder={teamTarget?(teamRun&&canReviseTeam(teamRun)?"Was soll am Plan geändert werden?":"Beschreibe dein Ziel für das Team …"):"Nachricht schreiben … @ für Agentenwahl"} maxLength={teamTarget&&teamRun?4000:8000}
             disabled={sending || mutating || loadingMessages || visibleAgents.length === 0}
             onChange={event => updateInput(event.target.value, event.target.selectionStart)}
@@ -813,6 +813,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
             }}
             onKeyDown={handleKeyDown}
           />
+          <span id="chat-input-keys" className="chat-visually-hidden">Enter senden · Shift+Enter Zeilenumbruch · @Name wählt Agent oder Team</span>
         </div>
           <button type="button" className={"chat-send" + (teamTarget && !sending ? " chat-send-text" : "")} aria-label={sendLabel} title={sendLabel}
             disabled={sending || mutating || loadingMessages || (!selectedAgentId&&!explicitTeam&&!explicitAgent) || !input.trim() || teamSendBlocked || (files.length>0&&!canAttach)}
@@ -821,12 +822,9 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
           </button>
         </div>
       </div>
-      <div className="chat-dock-foot">
-        <span className="chat-hint">@Name wählt Agent oder Team · Enter senden · Shift+Enter Zeilenumbruch</span>
-        <p id="chat-ai-notice">
-          KI-generierte Inhalte können fehlerhaft sein. Prüfe wichtige Informationen und Ergebnisse vor ihrer Verwendung.
-        </p>
-      </div>
+      <p id="chat-ai-notice" className="chat-visually-hidden">
+        KI-generierte Inhalte können fehlerhaft sein. Prüfe wichtige Informationen und Ergebnisse vor ihrer Verwendung.
+      </p>
       </div>
     </div>
   </div>;
