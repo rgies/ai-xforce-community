@@ -146,6 +146,13 @@ test("Chat list offers search and inline renaming; history keeps a pinned compac
   assert.match(css, /max-width:700px\)\{[^}]*\}?[\s\S]*?\.chat-dock\{padding-right:0\}/);
   assert.match(css, /\.site:has\(\.xfc-launcher\) \.chat-dock\{padding-bottom:calc\(max\(24px,env\(safe-area-inset-bottom,0px\)\) \+ 56px/);
   assert.match(css, /--chat-fit:max\(30rem,calc\(100dvh - var\(--chat-top/);
+  // Phones: list collapsed behind a toggle, panel fits below its measured top, composer row never wraps.
+  assert.ok(ui.includes('className="chat-list-toggle" aria-expanded={listOpen}'));
+  assert.ok(ui.includes('"--chat-panel-top"'));
+  assert.match(css, /\.chat-sidebar:not\(\.list-open\) :is\(\.chat-search,\.chat-sidebar-heading,\.chat-conversation-list\)\{display:none\}/);
+  assert.match(css, /\.chat-workspace \.chat-panel\{height:max\(22rem,calc\(100dvh - var\(--chat-panel-top/);
+  assert.match(css, /\.chat-bar \.chat-recipient-picker\{order:-1;flex:1 0 100%/);
+  assert.match(css, /\.chat-list-toggle\{display:none/);
   // Search and rename never send messages or touch the composer state.
   const rename = ui.slice(ui.indexOf("async function saveRename"), ui.indexOf("function jumpToLatest"));
   assert.ok(!rename.includes("setInput("));

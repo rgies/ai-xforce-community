@@ -155,9 +155,12 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
   const [renaming, setRenaming] = useState(false);
   const [recipientOpen, setRecipientOpen] = useState(false);
   const [rowMenu, setRowMenu] = useState<{ id: string; top: number; left: number } | null>(null);
+  // Phones only (CSS): the conversation list collapses behind a toggle so the chat itself gets the screen.
+  const [listOpen, setListOpen] = useState(false);
   const rowMenuRef = useRef<HTMLDivElement>(null);
   const rowMenuTrigger = useRef<HTMLButtonElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const recipientRef = useRef<HTMLDivElement>(null);
   const recipientChipRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -270,11 +273,13 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
   useEffect(() => {
     const el = workspaceRef.current;
     if (!el) return;
-    const measure = () => el.style.setProperty("--chat-top", Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)) + "px");
+    const top = (node: HTMLElement | null) => Math.max(0, Math.round((node?.getBoundingClientRect().top ?? 0) + window.scrollY)) + "px";
+    // --chat-panel-top: on phones the panel sits below the (collapsible) conversation list.
+    const measure = () => { el.style.setProperty("--chat-top", top(el)); el.style.setProperty("--chat-panel-top", top(panelRef.current)); };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [loadingConversations]);
+  }, [loadingConversations, listOpen]);
 
   // Auto-grow the composer up to its CSS max-height.
   useEffect(() => {
@@ -480,7 +485,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
 
   async function newChat() {
     if (sending || mutating) return;
-    setMutating(true); setError(""); setQuery("");
+    setMutating(true); setError(""); setQuery(""); setListOpen(false);
     try {
       await createConversation();
       inputRef.current?.focus();
@@ -490,6 +495,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
   }
 
   function selectConversation(id: string) {
+    setListOpen(false);
     if (sending || mutating || id === activeRef.current) return;
     stickToBottom.current = true;
     setError(""); setSyncError(""); setMessages([]); setInput(""); setCaret(0); setFiles([]);
@@ -702,6 +708,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
   const sendLabel = sending ? "Wird ausgeführt …" : teamTarget ? (teamRun?"Plan anpassen":"Plan erstellen") : "Senden";
   const canAttach = teamTarget ? teamUploadsAvailable : uploadsAvailable;
   const rowMenuConversation = rowMenu ? conversations.find(c => c.id === rowMenu.id) ?? null : null;
+  const activeTitle = conversations.find(c => c.id === activeConversationId)?.title ?? "";
 
   return <div className="chat-workspace" ref={workspaceRef}>
     {approveTarget&&<ConfirmDialog title={"Plan V"+approveTarget.revision+" freigeben?"} confirmLabel="Freigeben & starten" onCancel={()=>setApproveTarget(null)} onConfirm={()=>void approveTeamPlan()}>
@@ -716,9 +723,16 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
       <p className="xf-confirm-subject" title={deleteTarget.title}><span className="xf-confirm-subject-title">{deleteTarget.title}</span></p>
       <p className="xf-confirm-note">Laufende Team-Aufträge werden dadurch nicht abgebrochen.</p>
     </ConfirmDialog>}
-    <aside className="chat-sidebar" aria-label="Gespeicherte Gespräche">
+    <aside className={"chat-sidebar" + (listOpen ? " list-open" : "")} aria-label="Gespeicherte Gespräche">
+      <div className="chat-sidebar-top">
       <button type="button" className="chat-new-button" onClick={() => void newChat()}
         disabled={sending || mutating}>+ Neuer Chat</button>
+      <button type="button" className="chat-list-toggle" aria-expanded={listOpen} aria-controls="chat-conversation-list"
+        title={activeTitle || "Deine Gespräche"} onClick={() => setListOpen(open => !open)}>
+        <span className="chat-list-toggle-label">{activeTitle || "Deine Gespräche"}</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={listOpen ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"}/></svg>
+      </button>
+      </div>
       {conversations.length > 0 && <div className="chat-search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input type="search" aria-label="Gespräche durchsuchen" placeholder="Gespräche durchsuchen …" value={query}
@@ -726,7 +740,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
       </div>}
       <div className="chat-sidebar-heading"><span>Deine Gespräche</span>
         {searchTerm && <span className="chat-sidebar-count" role="status">{visibleConversations.length} Treffer</span>}</div>
-      <div className="chat-conversation-list">
+      <div className="chat-conversation-list" id="chat-conversation-list">
         {conversations.length === 0 && <p className="chat-sidebar-empty">Noch keine Gespräche gespeichert.</p>}
         {searchTerm && visibleConversations.length === 0 && <div className="chat-sidebar-empty chat-search-empty">
           <span>Keine Gespräche zu „{query.trim()}“</span>
@@ -781,7 +795,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
       </div>}
     </aside>
 
-    <div className="chat-panel">
+    <div className="chat-panel" ref={panelRef}>
       <div className="chat-thread-frame">
       <div className="chat-thread" ref={threadRef} onScroll={event => {
         const el = event.currentTarget;
