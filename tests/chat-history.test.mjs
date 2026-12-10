@@ -142,6 +142,9 @@ test("Chat list offers search and inline renaming; history keeps a pinned compac
   assert.ok(ui.includes("rows={1}"));
   assert.ok(ui.includes('"--chat-top"'));
   assert.match(css, /\.chat-dock\{position:sticky;bottom:0/);
+  // Phones: no right-hand reserve; the help launcher gets a strip below the composer instead.
+  assert.match(css, /max-width:700px\)\{[^}]*\}?[\s\S]*?\.chat-dock\{padding-right:0\}/);
+  assert.match(css, /\.site:has\(\.xfc-launcher\) \.chat-dock\{padding-bottom:calc\(max\(24px,env\(safe-area-inset-bottom,0px\)\) \+ 56px/);
   assert.match(css, /--chat-fit:max\(30rem,calc\(100dvh - var\(--chat-top/);
   // Search and rename never send messages or touch the composer state.
   const rename = ui.slice(ui.indexOf("async function saveRename"), ui.indexOf("function jumpToLatest"));
