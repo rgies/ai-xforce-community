@@ -41,7 +41,7 @@ function CardActionMenu({task,busy,onDetails,onComplete,onArchive}:{task:Task;bu
 }
 function Status({task}:{task:Task}){return <span className="task-status" data-status={task.status}>{taskStatusLabel[task.status]}</span>;}
 function Avatar({agent,name,team=false,workflow=false}:{agent?:TaskAgent;name:string;team?:boolean;workflow?:boolean}){const [broken,setBroken]=useState(false);useEffect(()=>setBroken(false),[agent?.image]);return <span className="task-avatar" aria-hidden="true">{agent?.image&&!broken?<img src={agent.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setBroken(true)}/>:workflow?"⚙":team?"✦":initials(name)}</span>;}
-export function TaskWorkspace({initialExperimentDraft}:{initialExperimentDraft?:import("@/lib/learning-experiments").ExperimentTaskDraft}={}){
+export function TaskWorkspace({initialExperimentDraft,sprintTeaser}:{initialExperimentDraft?:import("@/lib/learning-experiments").ExperimentTaskDraft;sprintTeaser?:ReactNode}={}){
  const [tasks,setTasks]=useState<Task[]>([]),[directory,setDirectory]=useState<Directory|null>(null),[cursor,setCursor]=useState<number|null>(null);
  const [automationAvailable,setAutomationAvailable]=useState(false),[extendedScheduleAvailable,setExtendedScheduleAvailable]=useState(false),[manualRepeatAvailable,setManualRepeatAvailable]=useState(false);
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -136,6 +136,7 @@ export function TaskWorkspace({initialExperimentDraft}:{initialExperimentDraft?:
   <PageHero eyebrow="XFORCE · TASK WORKSPACE" title="Aufgaben" description="Arbeitsaufträge vorbereiten, delegieren und gemeinsam Ergebnisse erreichen." motif="tasks" visual={<TaskHeroMotion enabled={!dialogOpen}/>}>
    <div className="xf-hero-metrics"><div><strong>{loaded?activeCount:"–"}</strong><small>Aktiv{cursor?" (geladen)":""}</small></div><div><strong>{loaded?tasks.filter(t=>t.status==="running").length:"–"}</strong><small>In Arbeit</small></div><div><strong>{loaded?tasks.filter(t=>["review","approval","agentReview","reviewing"].includes(t.status)).length:"–"}</strong><small>Zur Freigabe / Abnahme</small></div></div>
   </PageHero>
+  {sprintTeaser}
   <div className="task-toolbar"><div className="task-tabs" role="tablist" aria-label="Aufgabenansicht"><button role="tab" aria-selected={active} onClick={()=>tab(true)}>Aktiv <small>{loaded?activeCount:""}</small></button><button role="tab" aria-selected={!active} onClick={()=>tab(false)}>Archiv <small>{loaded?tasks.length-activeCount:""}</small></button></div><button className="task-primary" disabled={!loaded||!directory||(!agents.length&&!(workflowTasksAvailable&&workflows.length))||busy} onClick={create}>＋ Neue Aufgabe</button></div>
   {!dialogOpen&&error&&<div className="error" role="alert">{error} <button className="secondary" disabled={busy} onClick={()=>{void load();void loadDirectory();}}>Erneut prüfen</button></div>}
   {!dialogOpen&&notice&&<p className="success" role="status">{notice}</p>}

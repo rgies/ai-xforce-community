@@ -18,6 +18,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **KI-Mitarbeiter:** einstellen, Personalakte (Rolle, Mission, Agenten-DNA für Arbeitsweise und Ton, Modell, Fähigkeiten, E-Mail-Adresse, Telefon) pflegen, entlassen; Start-Mitarbeiter wird bei der Installation angelegt
 - **Teams** mit Mission und Mitgliedern; **Experten**, **Skills** und **Stakeholder** anlegen und testen
 - **Aufgaben:** einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; n8n-Workflows als Aufgaben (Tag `XForce Task`)
+- **Team-Sprints** (optional, wenn die Workforce die Order-API anbietet): größere Aufträge an ein KI-Team mit Arbeitspaketen, Prüfer, Freigaben und Grenzen für Läufe, Kosten und Termin; steuerbar unter Aufgaben
 - **Wissen:** Company Brain – firmenspezifisches Wissen, das für alle Mitarbeitenden wertvoll ist (fragen, erfassen, pflegen, Wissensgraph; lernt nachts automatisch aus den Gesprächen), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Erkenntnisse und Messpläne)
 - **Gedächtnis:** Gesprächsverlauf je Sitzung und Langzeitgedächtnis je KI-Mitarbeiter, Person und Team (stündlich aus den Agentenprotokollen gebildet, ausdrückliche „Merk dir“-Bitten bleiben ein Jahr); im Reiter „Erinnerung“ der Personalakte sieht und pflegt jede Person ihre eigenen Erinnerungen
 - **Aktivität:** laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten
@@ -26,7 +27,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **E-Mail der KI-Mitarbeiter** über einen SMTP-Zugang je Installation (Empfänger ist der Administrator)
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser
 
-**Grenzen:** Kein E-Mail-Empfang (IMAP). Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten (`@alle`, `@Team`) sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
+**Grenzen:** Kein E-Mail-Empfang (IMAP). Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten (`@alle`, `@Team`) und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
 
 ## Installation
 

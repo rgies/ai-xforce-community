@@ -45,4 +45,21 @@ Agenten nutzen zusätzlich MCP-Server (Tools, Skills, Experten, Stakeholder) mit
 ## Nicht im Kernpaket
 
 - `POST /team` – Team-Ausführungspläne für `@alle`/`@Team` (Planner, Runner, Team-API; Portal: `src/lib/team-gateway.ts`). Ohne Capability bietet das Portal diese Empfänger nicht an.
+- `POST /order` – Team-Sprints (Auftragsakten), Vertrag unten. Ohne erreichbaren Endpunkt blendet das Portal Team-Sprints aus.
 - E-Mail-Empfang (IMAP) und die automatische Auswertung des Learning Brain (Curator, Transfer).
+
+## Team-Sprints (`POST /order`)
+
+Portal: `src/app/api/workforce/sprints/route.ts` (Fassade), `src/lib/sprint-gateway.ts` (Aufruf, Fähigkeit), `src/lib/sprint-policy.ts` (Prüfung, Projektion). Header-Auth wie alle Portal-Endpunkte. Antwort immer `{ok, order|rows, error}`; Fehler 400/403/404/409 mit deutschem `error`, Sperre durch die laufende Arbeitsschleife = 409.
+
+| `action` | Eingabe (vom Portalserver gebildet) | Antwort |
+| --- | --- | --- |
+| `list` | `viewer {personId, role, teamIds[]}` | `rows[]`: `orderId, title, status, owner, teamId, testMode, pending {type, packageId, text}, usage, limits, progress {done,total}, nextAction, updatedAt` |
+| `get` | `orderId`, `viewer` (das Portal sendet ihn immer) | `order {orderId, status, steps, file}` |
+| `start` | `title` (≤200), `briefing` (≤40000), `owner {personId, displayName}`, `teamId`, `limits {maxRuns 1–200, maxCostEur >0–200, endsAt ≤90 Tage}`; kein `testMode` aus dem Portal | `order` (Pakete plant der KI-Initialisierer) |
+| `stop`, `resume`, `cancel` | `orderId`, `actor {personId, role}`, optional `text` | `order`, bei `resume` ggf. `overdue[]` |
+| `budget` | `orderId`, `actor`, `addRuns`, `addCostEur` | `order`, `resumed` bei Limit-Stopp |
+| `package` | `orderId`, `actor`, `packageId`, `op` `hint`\|`restart`\|`reassign`\|`drop`, `text`, `assignee` (Name eines KI-Teammitglieds) | `order`, bei `drop` `blocked[]` |
+| `reply` | `orderId`, `actor`, `decision` `approve`\|`revise`\|`answer`\|`publish-now`\|`reschedule`\|`drop`, `text`, `notBefore` | `order` |
+
+`role` ist `admin`, `operator` oder `member`; ändern dürfen nur Owner, `admin` und `operator`. Akte (`file`, Version 2): `owner`, `teamId`, `status` `running|stopped|cancelled|done`, `limits`, `usage {runs, costEur, costUnknownRuns}`, `packages[{id, title, description, acceptance, type work|approval|action, assignee, dependsOn, status open|passed|dropped, attempts, hints, feedback, history, result, tool, notBefore, payload, approved, execution}]`, `pending {type approval|action|question|limit|overdue, kind stuck|execution}` (höchstens eine), `rules`, `log[{at, actor, action, detail}]`. Das Portal gibt an den Browser keine Execution-IDs, Freigabe-Hashes, Rohantworten der Aktionen oder fremde Personen-IDs weiter. Fähigkeit: lesende `list`-Anfrage mit einem Betrachter ohne Teams; 404 des Webhooks blendet die Funktion aus.
