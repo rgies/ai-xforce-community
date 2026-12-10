@@ -159,3 +159,7 @@ test("browser never sees foreign owner person ids", () => run(`
   assert.equal(waitsOnViewer(maskSprintOwner(other,me),me),false);
   assert.equal(maskSprintOwner({owner:null},me).owner,null);
 `));
+
+test("detail hero never stretches the KPI cards (column flex without wrap)", () => {
+  assert.match(read("src/components/sprints.css"), /\.sprint-detail-hero\{flex-direction:column;flex-wrap:nowrap;/);
+});

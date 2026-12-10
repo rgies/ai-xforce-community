@@ -45,7 +45,7 @@ export function SprintList({ initialFilter }: { initialFilter?: string }) {
         <div className="sprint-row-main">
           <strong className="sprint-clamp" title={r.title}>{r.title}{r.testMode && <span className="sprint-test">TEST</span>}</strong>
           {!!r.members.length && <span className="sprint-row-team"><Avatars names={r.members} size="sm" /><span className="sprint-clamp">{r.members.join(" · ")}</span></span>}
-          <small>Verantwortlich: <b>{r.owner?.displayName ?? "Unbekannt"}</b> · {r.teamName ?? "Team"}</small>
+          <small>Verantwortlich: <b>{r.owner?.displayName ?? "nicht hinterlegt"}</b>{r.teamName && <> · {r.teamName}</>}</small>
         </div>
         <div className="sprint-row-cell">
           {mine ? <span className="sprint-wait-pill">● Wartet auf dich</span> : <StatusPill status={r.status} />}
