@@ -116,7 +116,7 @@ function teamApi<T>(body:Record<string,unknown>,signal?:AbortSignal,files:readon
   return api<T>("/api/workforce/team",{...chatRequest(body,files),signal});
 }
 
-export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: string;initialTeamId?:string } = {}) {
+export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }: { initialAgentId?: string;initialTeamId?:string;initialConversationId?:string } = {}) {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [teams,setTeams]=useState<PortalTeam[]>([]);
   const [teamFilter,setTeamFilter]=useState("");
@@ -211,7 +211,8 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
         }
         if (historyResult.status === "fulfilled") {
           setConversations(historyResult.value.conversations);
-          const first = initialAgentId ? null : initialTeamId ? null : mostRecent(historyResult.value.conversations)?.id || null;
+          const requested = initialConversationId ? historyResult.value.conversations.find(c => c.id === initialConversationId)?.id : undefined;
+          const first = requested ?? (initialAgentId ? null : initialTeamId ? null : mostRecent(historyResult.value.conversations)?.id || null);
           activeRef.current = first;
           setActiveConversationId(first);
         } else {
@@ -225,7 +226,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
       }
     })();
     return () => { cancelled = true; };
-  }, [initialAgentId,initialTeamId]);
+  }, [initialAgentId,initialTeamId,initialConversationId]);
 
   useEffect(() => {
     if (!activeConversationId) {

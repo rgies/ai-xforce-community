@@ -6,7 +6,7 @@ Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Ad
 - Der XForce AI Bot unten rechts beantwortet Fragen zum System. Er führt nichts aus.
 
 ## Übersicht
-Die Startseite zeigt dein AI-Team, letzte Gespräche, Kennzahlen und den Systemzustand.
+Die Startseite zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gespräch direkt im Chat), Kennzahlen und den Systemzustand.
 - *＋ Chat starten* öffnet einen neuen Chat, *Team entdecken* führt zu den Teams.
 - Unter *System Health* siehst du, ob die AI-Workforce erreichbar ist.
 
