@@ -85,7 +85,7 @@ test("Chat history uses bounded visible-tab read-only auto-sync instead of a per
   const deletion = ui.slice(ui.indexOf("async function removeConversation"), ui.indexOf("function updateInput"));
   assert.ok(!deletion.includes("window.confirm"));
   assert.ok(deletion.includes('method: "DELETE"'));
-  assert.ok(ui.includes("onClick={() => setDeleteTarget(conversation)}"));
+  assert.ok(ui.includes("onClick={() => { setRowMenu(null); setDeleteTarget(rowMenuConversation); }}"));
   assert.ok(ui.includes('<ConfirmDialog title="Gespräch löschen?"'));
   assert.ok(ui.includes("onCancel={() => setDeleteTarget(null)}"));
   assert.ok(ui.includes("onConfirm={() => void removeConversation(deleteTarget.id)}"));
@@ -114,7 +114,7 @@ test("Conversation titles are kept intact and the delete dialog truncates visual
 test("Conversations can be renamed by their owner only, without reordering or touching n8n", () => {
   const store = read("src/lib/chat-store.ts");
   const item = read("src/app/api/chat/conversations/[id]/route.ts");
-  const rename = store.slice(store.indexOf("export async function renameConversation"), store.indexOf("export type BeginMessageResult"));
+  const rename = store.slice(store.indexOf("export async function renameConversation"), store.indexOf("/** Portal-only pin state"));
   assert.ok(rename.includes("UPDATE ai_portal.conversations SET title = $3"));
   assert.ok(rename.includes("WHERE id = $1 AND user_id = $2"));
   assert.ok(!rename.includes("updated_at"));
@@ -147,4 +147,29 @@ test("Chat list offers search and inline renaming; history keeps a pinned compac
   const rename = ui.slice(ui.indexOf("async function saveRename"), ui.indexOf("function jumpToLatest"));
   assert.ok(!rename.includes("setInput("));
   assert.ok(!rename.includes("/api/workforce/"));
+});
+
+test("Conversations can be pinned by their owner; pinned ones are listed first without changing activity order", () => {
+  const store = read("src/lib/chat-store.ts");
+  const item = read("src/app/api/chat/conversations/[id]/route.ts");
+  const ui = read("src/components/chat-panel.tsx");
+  assert.ok(store.includes("ALTER TABLE ai_portal.conversations ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ"));
+  assert.ok(store.includes("ORDER BY (pinned_at IS NULL), updated_at DESC, id DESC"));
+  const pin = store.slice(store.indexOf("export async function setConversationPinned"), store.indexOf("export type BeginMessageResult"));
+  assert.ok(pin.includes("WHERE id = $1 AND user_id = $2"));
+  assert.ok(pin.includes("COALESCE(pinned_at, NOW())"));
+  assert.ok(!pin.includes("updated_at ="));
+  const patch = item.slice(item.indexOf("export async function PATCH"));
+  assert.ok(patch.includes('typeof body?.pinned !== "boolean"'));
+  assert.ok(patch.includes("setConversationPinned(userId, id, body?.pinned === true)"));
+  assert.ok(patch.includes("hasTitle === hasPinned"));
+  // One "…" menu per row holds every action; the chat still opens the most recent conversation.
+  assert.ok(ui.includes('className="chat-conversation-more"'));
+  assert.ok(ui.includes('role="menu"'));
+  for (const label of ["Umbenennen", '"Lösen" : "Anheften"', "Löschen", "Angeheftet"]) assert.ok(ui.includes(label), label);
+  assert.ok(ui.includes("JSON.stringify({ pinned: !conversation.pinnedAt })"));
+  assert.ok(ui.includes("mostRecent(historyResult.value.conversations)"));
+  const css = read("src/app/globals.css");
+  assert.match(css, /\.chat-conversation-row:is\(:hover,:focus-within,\.menu-open\) \.chat-conversation-more\{display:grid\}/);
+  assert.match(css, /@media\(hover:none\)\{\.chat-conversation-more\{display:grid\}/);
 });

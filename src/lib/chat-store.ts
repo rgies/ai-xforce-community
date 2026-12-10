@@ -9,6 +9,7 @@ export type ChatConversation = {
   title: string;
   createdAt: string;
   updatedAt: string;
+  pinnedAt: string | null;
 };
 
 export type ChatMessage = {
@@ -67,6 +68,8 @@ async function initializeSchema() {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )`);
       await client.query("ALTER TABLE ai_portal.messages ADD COLUMN IF NOT EXISTS team_id TEXT NOT NULL DEFAULT 'global'");
+      // Additive: pinned conversations are listed first; NULL means not pinned.
+      await client.query("ALTER TABLE ai_portal.conversations ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ");
       await client.query(`
         CREATE TABLE IF NOT EXISTS ai_portal.chat_attachments (
           id UUID PRIMARY KEY,
@@ -114,7 +117,7 @@ export async function ensureChatSchema() {
   await schemaReady;
 }
 
-const conversationFields = `id, title, created_at AS "createdAt", updated_at AS "updatedAt"`;
+const conversationFields = `id, title, created_at AS "createdAt", updated_at AS "updatedAt", pinned_at AS "pinnedAt"`;
 const conversationReadFields = `${conversationFields},
   CASE WHEN char_length(title) BETWEEN 40 AND 80 THEN (
     SELECT m.content FROM ai_portal.messages m
@@ -147,7 +150,7 @@ export async function listConversations(userId: string): Promise<ChatConversatio
   const result = await portalDataPool().query(`
     SELECT ${conversationReadFields} FROM ai_portal.conversations
     WHERE user_id = $1
-    ORDER BY updated_at DESC, id DESC`, [userId]);
+    ORDER BY (pinned_at IS NULL), updated_at DESC, id DESC`, [userId]);
   return result.rows.map(restoreConversationTitle);
 }
 
@@ -207,6 +210,18 @@ export async function renameConversation(
     UPDATE ai_portal.conversations SET title = $3
     WHERE id = $1 AND user_id = $2
     RETURNING ${conversationFields}`, [conversationId, userId, title]);
+  return (result.rows[0] as ChatConversation | undefined) ?? null;
+}
+
+/** Portal-only pin state; like renaming it keeps updated_at, so pinning never reorders the unpinned list. */
+export async function setConversationPinned(
+  userId: string, conversationId: string, pinned: boolean,
+): Promise<ChatConversation | null> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query(`
+    UPDATE ai_portal.conversations SET pinned_at = CASE WHEN $3::boolean THEN COALESCE(pinned_at, NOW()) END
+    WHERE id = $1 AND user_id = $2
+    RETURNING ${conversationFields}`, [conversationId, userId, pinned]);
   return (result.rows[0] as ChatConversation | undefined) ?? null;
 }
 

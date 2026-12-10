@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="128" viewBox="0 0 650 128" fill="none">
+  <title>AI-XForce Kommunikationsfluss</title>
+  <desc>Eine Anfrage fließt durch einen KI-Knoten und wird zur Antwort.</desc>
+  <defs>
+    <linearGradient id="gridFade" x1="0" x2="650" gradientUnits="userSpaceOnUse"><stop stop-color="#86B8E9" stop-opacity="0"/><stop offset=".35" stop-color="#86B8E9" stop-opacity=".12"/><stop offset=".75" stop-color="#86B8E9" stop-opacity=".12"/><stop offset="1" stop-color="#86B8E9" stop-opacity="0"/></linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" stroke="white" stroke-width=".7"/></pattern>
+    <mask id="gridMask"><rect width="650" height="128" fill="url(#gridFade)"/></mask>
+    <radialGradient id="halo"><stop stop-color="#4F9FFF" stop-opacity=".29"/><stop offset="1" stop-color="#4F9FFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="wire" x1="117" y1="0" x2="535" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#E9A76F"/><stop offset=".49" stop-color="#7CAEFF"/><stop offset="1" stop-color="#75E1D2"/></linearGradient>
+    <linearGradient id="request" x1="51" y1="23" x2="112" y2="79" gradientUnits="userSpaceOnUse"><stop stop-color="#364759"/><stop offset="1" stop-color="#1B2C40"/></linearGradient>
+    <linearGradient id="response" x1="533" y1="20" x2="601" y2="80" gradientUnits="userSpaceOnUse"><stop stop-color="#244E58"/><stop offset="1" stop-color="#193947"/></linearGradient>
+    <radialGradient id="core"><stop stop-color="#305C91"/><stop offset="1" stop-color="#1A304B"/></radialGradient>
+    <filter id="glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <style>
+      .incoming { animation: incoming 5.6s cubic-bezier(.27,.58,.68,1) infinite; opacity:0 }
+      .outgoing { animation: outgoing 5.6s cubic-bezier(.24,.54,.66,1) infinite; opacity:0 }
+      .orbit { transform-origin:325px 57px; animation: spin 14s linear infinite }
+      .core-pulse { transform-origin:325px 57px; animation: pulse 5.6s ease-out infinite }
+      .typing { animation: typing 5.6s ease-in-out infinite }
+      .typing:nth-child(2) { animation-delay:.16s }
+      .typing:nth-child(3) { animation-delay:.32s }
+      @keyframes incoming { 0%, 5% {transform:translateX(0);opacity:0} 10% {opacity:1} 33% {transform:translateX(164px);opacity:1} 38%,100% {transform:translateX(164px);opacity:0} }
+      @keyframes outgoing { 0%,49% {transform:translateX(0);opacity:0} 54% {opacity:1} 80% {transform:translateX(164px);opacity:1} 85%,100% {transform:translateX(164px);opacity:0} }
+      @keyframes spin {to{transform:rotate(360deg)}}
+      @keyframes pulse {0%,30%,100%{opacity:0;transform:scale(.94)} 39%{opacity:.8;transform:scale(1)} 61%{opacity:0;transform:scale(1.34)}}
+      @keyframes typing {0%,28%,64%,100%{opacity:.62} 40%,48%{opacity:1}}
+      @media (prefers-reduced-motion: reduce) {.incoming,.outgoing,.orbit,.core-pulse,.typing{animation:none!important}.incoming{opacity:.9;transform:translateX(60px)}.outgoing{opacity:.9;transform:translateX(85px)}.core-pulse{opacity:0}}
+    </style>
+  </defs>
+  <rect x="0" y="0" width="650" height="128" fill="url(#grid)" mask="url(#gridMask)"/>
+  <ellipse cx="325" cy="57" rx="122" ry="64" fill="url(#halo)"/>
+  <path d="M117 57H533" stroke="url(#wire)" stroke-width="1.25" opacity=".55"/>
+  <path d="M117 57H274 M376 57H533" stroke="url(#wire)" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round" opacity=".75"/>
+  <path d="M175 52l5 5-5 5M465 52l5 5-5 5" stroke="#9CB6D4" stroke-opacity=".5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M250 36C269 14 300 7 325 7s56 7 75 29M250 78c19 22 50 29 75 29s56-7 75-29" stroke="#6F9FD9" stroke-opacity=".18"/>
+  <circle cx="325" cy="57" r="44" stroke="#6FAAF5" stroke-opacity=".22"/>
+  <circle cx="325" cy="57" r="37" stroke="#7BABE9" stroke-opacity=".28" stroke-dasharray="1 5"/>
+  <circle class="core-pulse" cx="325" cy="57" r="37" stroke="#84C2FF" stroke-width="1.3"/>
+  <g class="orbit"><circle cx="325" cy="57" r="44" stroke="#79B5FF" stroke-width="1.6" stroke-dasharray="22 255" stroke-linecap="round" transform="rotate(-75 325 57)"/><circle cx="325" cy="13" r="2.6" fill="#A4CEFF" filter="url(#glow)"/><circle cx="325" cy="101" r="2" fill="#E9A76F"/></g>
+  <!-- Animated data packets, clipped by their fade before reaching nodes. -->
+  <g class="incoming"><path d="M124 57h18" stroke="#F0B17B" stroke-width="2" stroke-linecap="round" opacity=".48"/><circle cx="143" cy="57" r="3.1" fill="#FFC58D" filter="url(#glow)"/></g>
+  <g class="outgoing"><path d="M348 57h18" stroke="#79DDD0" stroke-width="2" stroke-linecap="round" opacity=".48"/><circle cx="367" cy="57" r="3.1" fill="#91F6E5" filter="url(#glow)"/></g>
+  <!-- User request -->
+  <rect x="50" y="27" width="74" height="56" rx="12" stroke="#E9AB77" stroke-opacity=".18" fill="#1C3449"/>
+  <path d="M58 32h52a10 10 0 0 1 10 10v24a10 10 0 0 1-10 10H80L65 86V76h-7a10 10 0 0 1-10-10V42a10 10 0 0 1 10-10Z" fill="url(#request)" stroke="#D6A579" stroke-opacity=".84" stroke-width="1.2"/>
+  <circle cx="66" cy="49" r="3.9" fill="#F0B17B"/>
+  <path d="M77 49h30M61 60h46M61 67h31" stroke="#CAD8E7" stroke-width="1.6" stroke-linecap="round" opacity=".83"/>
+  <!-- Dialogue core -->
+  <circle cx="325" cy="57" r="31" fill="url(#core)" stroke="#8CBDF8" stroke-opacity=".66" stroke-width="1.2"/>
+  <path d="M308 41h23a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5h-13l-8 6v-6h-2a5 5 0 0 1-5-5V46a5 5 0 0 1 5-5Z" fill="#213D60" stroke="#D4E8FF" stroke-width="1.45" stroke-linejoin="round"/>
+  <path d="M310 49h19M310 54h13" stroke="#D4E8FF" stroke-width="1.25" stroke-linecap="round"/>
+  <path d="M325 56h18a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5h-2v5l-7-5h-9a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5Z" fill="#284C73" stroke="#C1DEFF" stroke-width="1.45" stroke-linejoin="round"/>
+  <g fill="#F2B883"><circle class="typing" cx="327" cy="65" r="1.75"/><circle class="typing" cx="334" cy="65" r="1.75"/><circle class="typing" cx="341" cy="65" r="1.75"/></g>
+  <!-- Agent response -->
+  <rect x="530" y="27" width="74" height="56" rx="12" stroke="#8AE3D2" stroke-opacity=".18" fill="#1D3D49"/>
+  <path d="M542 32h52a10 10 0 0 1 10 10v24a10 10 0 0 1-10 10h-7v10l-15-10h-30a10 10 0 0 1-10-10V42a10 10 0 0 1 10-10Z" fill="url(#response)" stroke="#83D9C9" stroke-opacity=".9" stroke-width="1.2"/>
+  <path d="M546 47h43M546 56h43M546 65h28" stroke="#A8E8DD" stroke-width="1.65" stroke-linecap="round"/>
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="9" font-weight="650" letter-spacing="1.55" text-anchor="middle">
+    <text x="84" y="105" fill="#EABC95">ANFRAGE</text>
+    <text x="325" y="119" fill="#AFCDF0">KI-DIALOG</text>
+    <text x="568" y="105" fill="#9FE2D5">ANTWORT</text>
+  </g>
+</svg>

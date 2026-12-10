@@ -12,7 +12,17 @@ import { TeamPlanCard } from "@/components/team-plan-card";
 import { TEAM_RECIPIENT_ID, canApproveTeam, canReviseTeam, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, teamPlanAnchor, teamStatusContext, checkedTeamStatus, type TeamRun } from "@/lib/team-contract";
 
 type Agent = { id: string; name: string; jobTitle?: string; image?: string; scopeId?:string };
-type Conversation = { id: string; title: string; createdAt: string; updatedAt: string };
+type Conversation = { id: string; title: string; createdAt: string; updatedAt: string; pinnedAt?: string | null };
+
+// Pinned conversations first, then by last activity, matching the server order.
+function sortConversations(list: Conversation[]) {
+  return [...list].sort((a, b) => Number(Boolean(b.pinnedAt)) - Number(Boolean(a.pinnedAt))
+    || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+}
+// Opening the chat continues the most recently active conversation, pinned or not.
+function mostRecent(list: Conversation[]) {
+  return list.reduce<Conversation | undefined>((best, c) => !best || Date.parse(c.updatedAt) > Date.parse(best.updatedAt) ? c : best, undefined);
+}
 type Message = {
   id: string;
   role: "user" | "agent";
@@ -44,6 +54,8 @@ function highlightTitle(title: string, term: string) {
   return <>{title.slice(0, index)}<mark>{title.slice(index, index + term.length)}</mark>{title.slice(index + term.length)}</>;
 }
 
+const PinIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 4 4v2H6v-2l4-4z"/></svg>;
+const TrashIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14"/></svg>;
 const PencilIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>;
 
 // The existing directory returns only authorized, validated portraits.
@@ -142,6 +154,9 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
   const [renameTarget, setRenameTarget] = useState<{ id: string; value: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [recipientOpen, setRecipientOpen] = useState(false);
+  const [rowMenu, setRowMenu] = useState<{ id: string; top: number; left: number } | null>(null);
+  const rowMenuRef = useRef<HTMLDivElement>(null);
+  const rowMenuTrigger = useRef<HTMLButtonElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const recipientRef = useRef<HTMLDivElement>(null);
   const recipientChipRef = useRef<HTMLButtonElement>(null);
@@ -196,7 +211,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
         }
         if (historyResult.status === "fulfilled") {
           setConversations(historyResult.value.conversations);
-          const first = initialAgentId ? null : initialTeamId ? null : historyResult.value.conversations[0]?.id || null;
+          const first = initialAgentId ? null : initialTeamId ? null : mostRecent(historyResult.value.conversations)?.id || null;
           activeRef.current = first;
           setActiveConversationId(first);
         } else {
@@ -281,6 +296,28 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, [recipientOpen]);
 
+  // Row menu: focus the first entry, close on outside click, Escape, scrolling or resizing.
+  useEffect(() => {
+    if (!rowMenu) return;
+    rowMenuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    function outside(event: PointerEvent) {
+      const target = event.target as Node;
+      if (!rowMenuRef.current?.contains(target) && !rowMenuTrigger.current?.contains(target)) setRowMenu(null);
+    }
+    function escape(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") { setRowMenu(null); rowMenuTrigger.current?.focus(); }
+    }
+    function close(event: Event) { if (!rowMenuRef.current?.contains(event.target as Node)) setRowMenu(null); }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape);
+      window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close);
+    };
+  }, [rowMenu]);
+
   // Only fresh pending messages need periodic history reads. Old/uncertain requests
   // remain visible and are checked on tab return, never resubmitted.
   const pendingUntil = messages.reduce((until, item) => item.role === "user" && item.status === "pending"
@@ -339,8 +376,10 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
   const visibleAgents=useMemo<Agent[]>(()=>[...scopedAgents,...(teamAvailable&&(teamFilter?scopedTeams&&scopedAgents.length>=2:globalTeamAvailable)?[{id:TEAM_RECIPIENT_ID,name:teamFilter?"Gesamtes Team":"alle",jobTitle:teamFilter?"Aktuelles Team · Execution Plan":"Gesamte Workforce · Execution Plan"}]:[])],[scopedAgents,teamAvailable,globalTeamAvailable,scopedTeams,teamFilter]);
   const selectedScope=teamFilter||GLOBAL_TEAM_ID;
   const searchTerm = query.trim().toLocaleLowerCase("de");
-  const visibleConversations = useMemo(() => searchTerm
-    ? conversations.filter(c => c.title.toLocaleLowerCase("de").includes(searchTerm)) : conversations, [conversations, searchTerm]);
+  const visibleConversations = useMemo(() => {
+    const sorted = sortConversations(conversations);
+    return searchTerm ? sorted.filter(c => c.title.toLocaleLowerCase("de").includes(searchTerm)) : sorted;
+  }, [conversations, searchTerm]);
   const mention = useMemo(() => findMention(input, caret), [input, caret]);
   const suggestions = useMemo(() => {
     if (!mention) return [];
@@ -468,7 +507,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
       const remaining = conversations.filter(c => c.id !== id);
       setConversations(remaining);
       if (activeRef.current === id) {
-        const next = remaining[0]?.id || null;
+        const next = mostRecent(remaining)?.id || null;
         stickToBottom.current = true;
         activeRef.current = next;
         setActiveConversationId(next);
@@ -495,6 +534,38 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Name konnte nicht gespeichert werden.");
     } finally { setRenaming(false); }
+  }
+
+  function openRowMenu(conversation: Conversation, trigger: HTMLButtonElement) {
+    if (rowMenu?.id === conversation.id) { setRowMenu(null); return; }
+    const rect = trigger.getBoundingClientRect(), width = 210, height = 150;
+    rowMenuTrigger.current = trigger;
+    setRowMenu({
+      id: conversation.id,
+      left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+      top: rect.bottom + 4 + height > window.innerHeight ? Math.max(8, rect.top - height - 4) : rect.bottom + 4,
+    });
+  }
+
+  function rowMenuKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Tab") { setRowMenu(null); return; }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+
+  async function togglePin(conversation: Conversation) {
+    setRowMenu(null); setError("");
+    try {
+      const data = await api<{ conversation: Conversation }>("/api/chat/conversations/" + encodeURIComponent(conversation.id), {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pinned: !conversation.pinnedAt }),
+      });
+      setConversations(previous => previous.map(c => c.id === data.conversation.id ? { ...c, pinnedAt: data.conversation.pinnedAt } : c));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Anheften konnte nicht gespeichert werden.");
+    }
   }
 
   function jumpToLatest() {
@@ -629,6 +700,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
   const teamLabel = teamFilter ? teams.find(t => t.id === teamFilter)?.name ?? "Nicht verfügbares Team" : "Global";
   const sendLabel = sending ? "Wird ausgeführt …" : teamTarget ? (teamRun?"Plan anpassen":"Plan erstellen") : "Senden";
   const canAttach = teamTarget ? teamUploadsAvailable : uploadsAvailable;
+  const rowMenuConversation = rowMenu ? conversations.find(c => c.id === rowMenu.id) ?? null : null;
 
   return <div className="chat-workspace" ref={workspaceRef}>
     {approveTarget&&<ConfirmDialog title={"Plan V"+approveTarget.revision+" freigeben?"} confirmLabel="Freigeben & starten" onCancel={()=>setApproveTarget(null)} onConfirm={()=>void approveTeamPlan()}>
@@ -659,8 +731,11 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
           <span>Keine Gespräche zu „{query.trim()}“</span>
           <button type="button" className="secondary" onClick={() => setQuery("")}>Suche zurücksetzen</button>
         </div>}
-        {visibleConversations.map(conversation => renameTarget?.id === conversation.id
-          ? <form key={conversation.id} className="chat-conversation-rename" onSubmit={event => { event.preventDefault(); void saveRename(); }}>
+        {visibleConversations.map((conversation, index) => <Fragment key={conversation.id}>
+          {index === 0 && conversation.pinnedAt && <div className="chat-list-label">Angeheftet</div>}
+          {index > 0 && !conversation.pinnedAt && visibleConversations[index - 1].pinnedAt && <hr className="chat-list-divider" />}
+          {renameTarget?.id === conversation.id
+          ? <form className="chat-conversation-rename" onSubmit={event => { event.preventDefault(); void saveRename(); }}>
             <input autoFocus aria-label="Neuer Name des Gesprächs" value={renameTarget.value} maxLength={120} disabled={renaming}
               onFocus={event => event.currentTarget.select()}
               onChange={event => setRenameTarget({ id: conversation.id, value: event.target.value })}
@@ -672,8 +747,7 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
             <button type="button" className="chat-conversation-action" title="Abbrechen" aria-label="Umbenennen abbrechen"
               disabled={renaming} onClick={() => setRenameTarget(null)}>×</button>
           </form>
-          : <div key={conversation.id}
-          className={"chat-conversation-row" + (conversation.id === activeConversationId ? " selected" : "")}>
+          : <div className={"chat-conversation-row" + (conversation.id === activeConversationId ? " selected" : "") + (rowMenu?.id === conversation.id ? " menu-open" : "")}>
           <button type="button" className="chat-conversation-choice"
             title={conversation.title} disabled={sending || mutating}
             aria-current={conversation.id === activeConversationId ? "page" : undefined}
@@ -681,20 +755,29 @@ export function ChatPanel({ initialAgentId,initialTeamId }: { initialAgentId?: s
             onDoubleClick={() => setRenameTarget({ id: conversation.id, value: conversation.title })}>
             {highlightTitle(conversation.title, searchTerm)}
           </button>
-          <button type="button" className="chat-conversation-action chat-conversation-edit"
-            title="Gespräch umbenennen" aria-label={'Gespräch "' + conversation.title + '" umbenennen'}
-            disabled={mutating || renaming}
-            onClick={() => setRenameTarget({ id: conversation.id, value: conversation.title })}>
-            <PencilIcon />
+          <button type="button" className="chat-conversation-more" title="Weitere Aktionen"
+            aria-label={'Aktionen für Gespräch "' + conversation.title + '"'} aria-haspopup="menu"
+            aria-expanded={rowMenu?.id === conversation.id} aria-controls={rowMenu?.id === conversation.id ? "chat-row-menu" : undefined}
+            onClick={event => openRowMenu(conversation, event.currentTarget)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
           </button>
-          <button type="button" className="chat-conversation-delete"
-            title="Gespräch löschen" aria-label={'Gespräch "' + conversation.title + '" löschen'}
-            disabled={sending || mutating}
-            onClick={() => setDeleteTarget(conversation)}>
-            ×
-          </button>
-        </div>)}
+        </div>}
+        </Fragment>)}
       </div>
+      {rowMenuConversation && <div id="chat-row-menu" ref={rowMenuRef} className="chat-conversation-menu" role="menu"
+        aria-label={'Aktionen für Gespräch "' + rowMenuConversation.title + '"'} style={{ top: rowMenu!.top, left: rowMenu!.left }} onKeyDown={rowMenuKeys}>
+        <button type="button" role="menuitem" disabled={mutating || renaming}
+          onClick={() => { setRowMenu(null); setRenameTarget({ id: rowMenuConversation.id, value: rowMenuConversation.title }); }}>
+          <PencilIcon />Umbenennen
+        </button>
+        <button type="button" role="menuitem" disabled={mutating} onClick={() => void togglePin(rowMenuConversation)}>
+          <PinIcon />{rowMenuConversation.pinnedAt ? "Lösen" : "Anheften"}
+        </button>
+        <button type="button" role="menuitem" className="danger" disabled={sending || mutating}
+          onClick={() => { setRowMenu(null); setDeleteTarget(rowMenuConversation); }}>
+          <TrashIcon />Löschen
+        </button>
+      </div>}
     </aside>
 
     <div className="chat-panel">
