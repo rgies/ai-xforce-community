@@ -23,6 +23,8 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh create ws1 \
 
 Ablauf: Secrets und Ports erzeugen, Container starten, n8n-Owner aus der Konfiguration übernehmen, n8n-API-Key anlegen, Kernworkflows installieren, Portal einrichten (Datenbank, Administrator) und mit n8n verbinden, Caddy-Route schreiben. Zugangsdaten stehen danach in `/opt/xforce-instances/ws1/zugang.txt` (nur root lesbar). Portal und n8n nutzen dieselbe E-Mail und dasselbe Passwort.
 
+`--company` ist der Firmenname für die KI-Mitarbeiter in n8n und zugleich die Kennung über der Wortmarke auf der Login-Seite (`PORTAL_BRAND_LABEL` in der `.env`, max. 60 Zeichen, sonst `AI WORKFORCE`). Ein vorhandener Wert bleibt erhalten; zum Ändern die Zeile in `/opt/xforce-instances/ws1/.env` anpassen und `update` ausführen. Ältere Installationen bekommen den Wert beim nächsten `update`.
+
 ## OpenAI-Key
 
 Ohne Key laufen alle Workflows, die KI-Antworten schlagen aber fehl. Key setzen (Eingabe verdeckt, nicht in der Shell-Historie):

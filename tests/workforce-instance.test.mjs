@@ -53,3 +53,26 @@ test("reset_instance_json keeps only the create() fields and clears the n8n API 
   const { openAiKeyConfigured, emailSender, n8nApiKey, ...kept } = before;
   assert.deepEqual(after, { ...kept, n8nApiKey: "" });
 });
+
+test("brand_label writes the company name once, literal and single-quoted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "inst-"));
+  writeFileSync(join(dir, ".env"), "XFORCE_PROJECT=xforce-ws1\n");
+  writeFileSync(join(dir, "instance.json"), JSON.stringify({ companyName: "Müller's $HOME GmbH" }));
+  const run = () => execFileSync("bash", ["-c", `
+    set -euo pipefail
+    eval "$(sed -n '/^json_get()/p;/^brand_label()/,/^}/p' "$1")"
+    DIR="$2"; brand_label`, "_", script, dir]);
+  run(); run();
+  assert.equal(readFileSync(join(dir, ".env"), "utf8"), "XFORCE_PROJECT=xforce-ws1\nPORTAL_BRAND_LABEL='Müller’s $HOME GmbH'\n");
+});
+
+test("brand_label keeps an existing PORTAL_BRAND_LABEL", () => {
+  const dir = mkdtempSync(join(tmpdir(), "inst-"));
+  writeFileSync(join(dir, ".env"), "PORTAL_BRAND_LABEL='Eigenes Label'\n");
+  writeFileSync(join(dir, "instance.json"), JSON.stringify({ companyName: "Beispiel GmbH" }));
+  execFileSync("bash", ["-c", `
+    set -euo pipefail
+    eval "$(sed -n '/^json_get()/p;/^brand_label()/,/^}/p' "$1")"
+    DIR="$2"; brand_label`, "_", script, dir]);
+  assert.equal(readFileSync(join(dir, ".env"), "utf8"), "PORTAL_BRAND_LABEL='Eigenes Label'\n");
+});
