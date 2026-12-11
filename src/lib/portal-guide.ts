@@ -1,10 +1,18 @@
 // Bedienleitfaden des Portals für den Hilfe-Bot. Liegt im Code, damit er im Image steckt und zur Portal-Version passt.
 // Abschnitte beginnen mit "## " und einem zusammenfassenden Satz. Bei Änderungen an der Oberfläche im selben PR anpassen.
 export const portalGuide = String.raw`## Navigation
-Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren und Systembetreuer) Aktivität; rechts liegen Einstellungen, das eigene Profil und Abmelden.
+Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren und Systembetreuer) Aktivität; rechts liegen bei offenen Vorgängen die Nachrichten, außerdem Einstellungen, das eigene Profil und Abmelden.
 - Menüpunkte erscheinen nur, wenn die Funktion in der Installation verfügbar ist und du sie nutzen darfst. Fehlt ein Menüpunkt, fehlt die Berechtigung oder die Funktion.
 - Auf dem Smartphone und anderen schmalen Bildschirmen führt das Logo *AI-XForce* zur Übersicht. Chat, Aufgaben, Teams und Wissen stehen direkt in der Leiste; Aktivität öffnet das Drei-Punkte-Menü (*Weitere Menüpunkte*). Rechts stehen nur Symbole: Zahnrad für Einstellungen, dein Bild für das Profil und ein Pfeil zum Abmelden.
 - Der XForce AI Bot unten rechts beantwortet Fragen zum System. Er führt nichts aus.
+
+## Nachrichten und Freigaben
+Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint nur, wenn etwas auf dich wartet; sie öffnet die Seite *Nachrichten*.
+- Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*) oder ein Team-Sprint, der auf deine Entscheidung wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast.
+- Eine Freigabe entsteht, wenn ein KI-Mitarbeiter ein Werkzeug nutzen will, das er nach seiner Autonomiestufe nicht ohne Zustimmung ausführen darf. Die Seite zeigt Werkzeug, Grund, Auslöser und unter *Das soll ausgeführt werden* genau die Angaben, mit denen es ausgeführt würde; *Technische Details* zeigt sie unverändert.
+- *Freigeben* führt die Aktion nach einer Rückfrage sofort und genau einmal aus und zeigt danach das Ergebnis oder die Fehlermeldung des Werkzeugs. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
+- Entscheiden darf, wer den Lauf ausgelöst hat; gibt es keinen Auslöser, die in der Personalakte hinterlegte Person, sonst Administratoren und Systembetreuer. Offene Freigaben verfallen nach einigen Tagen.
+- Ist nach dem Freigeben unklar, ob die Aktion ausgeführt wurde, steht die Freigabe auf *Wird ausgeführt*. Sie wird nicht automatisch wiederholt; prüfe das Ergebnis am Ziel, bevor du den Auftrag neu gibst.
 
 ## Übersicht
 Die Startseite zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gespräch direkt im Chat), Kennzahlen und den Systemzustand.
