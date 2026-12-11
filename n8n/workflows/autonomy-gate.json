@@ -1,0 +1,828 @@
+{
+  "name": "🛡️ Autonomy - Gate",
+  "description": "Prüft vor jedem Werkzeugaufruf Laufkontext, Zuordnung und Autonomiestufe; führt aus, lehnt ab oder legt eine Freigabe an und führt Freigegebenes genau einmal aus.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tool"
+            },
+            {
+              "name": "target"
+            },
+            {
+              "name": "effect"
+            },
+            {
+              "name": "args",
+              "type": "object"
+            },
+            {
+              "name": "mcpContextHeader"
+            },
+            {
+              "name": "mode"
+            },
+            {
+              "name": "approvalId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-ttl",
+              "name": "approvalTtlDays",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "cfg-level",
+              "name": "defaultAgentLevel",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "cfg-ctx",
+              "name": "executionContextMinutes",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "cfg-args",
+              "name": "maxArgsChars",
+              "value": 250000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-result",
+              "name": "maxResultChars",
+              "value": 20000,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "name": "Execute Approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "execute-approval",
+              "leftValue": "={{ $json.mode === 'execute' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const i=$input.first().json;\nif(typeof i.tool!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(i.tool)||typeof i.target!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(i.target))throw Error('Autonomy Gate: Werkzeugdefinition ungültig (tool/target).');\nlet args=i.args;if(typeof args==='string'){try{args=JSON.parse(args)}catch{args=null}}\nif(args===undefined||args===null||args==='')args={};\nif(typeof args!=='object'||Array.isArray(args))throw Error('Autonomy Gate: args muss ein Objekt sein.');\nconst canon=v=>Array.isArray(v)?'['+v.map(canon).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}':JSON.stringify(v===undefined?null:v);\nconst canonical=canon({tool:i.tool,target:i.target,args});\nif(canonical.length>i.maxArgsChars)throw Error('Autonomy Gate: Parameter zu groß.');\n// Wirkung: fester Wert oder Zuordnung je Parameterwert; alles Unbekannte gilt als Außenwirkung.\nconst EFFECTS=['read','internal','external'];let effect='external';const raw=typeof i.effect==='string'?i.effect.trim():'';\nif(EFFECTS.includes(raw))effect=raw;else{try{const m=JSON.parse(raw);const key=String(args[m.field]??'');const v=m&&typeof m.field==='string'&&m.map&&typeof m.map==='object'&&Object.hasOwn(m.map,key)?m.map[key]:m?.default;if(EFFECTS.includes(v))effect=v;}catch{}}\nconst token=typeof i.mcpContextHeader==='string'&&/^v1\\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(i.mcpContextHeader)?i.mcpContextHeader:'';\nreturn [{json:{tool:i.tool,target:i.target,effect,args,canonical,token,approvalTtlDays:i.approvalTtlDays,defaultAgentLevel:i.defaultAgentLevel}}];"
+      }
+    },
+    {
+      "name": "Resolve Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT context FROM public.ai_xforce_mcp_context WHERE $1::text ~ '^v1[.][0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' AND token_hash=encode(sha256(convert_to($1::text,'UTF8')),'hex') AND expires_at>now() AND context->>'purpose'='agent-task' AND context->>'version'='1') AS context;",
+        "options": {
+          "queryReplacement": "={{ [ $json.token ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read Agent Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ $json.context?.callerWorkflowId ?? '-' }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Read Task Run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "runId",
+              "condition": "eq",
+              "keyValue": "={{ (((($('Resolve Context').first().json.context ?? {}).sessionId ?? '') + '').match(/(?:^|_)portal_chat_0{8}([a-f0-9]{32})$/)?.[1] ?? '').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') || '-' }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 2
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const call=$('Validate Call').first().json;\nconst ctx=$('Resolve Context').first().json.context;\nconst people=$('Read Agent Personnel').all().map(x=>x.json).filter(x=>x.id!==undefined);\nconst tasks=$input.all().map(x=>x.json).filter(x=>x.id!==undefined);\nconst blocked=message=>[{json:{route:'blocked',reply:{status:'blocked',message}}}];\nif(!ctx||ctx.version!==1||typeof ctx.callerWorkflowId!=='string'||typeof ctx.agentName!=='string'||!ctx.agentName.trim())return blocked('Kein gültiger Laufkontext. Das Werkzeug wurde nicht ausgeführt.');\nconst mine=people.filter(r=>r.workflowId===ctx.callerWorkflowId&&r.name===ctx.agentName);\nlet granted=null,profile=null;try{granted=JSON.parse(mine[0]?.tools);profile=JSON.parse(mine[0]?.profile)}catch{}\nif(mine.length!==1||profile?.employeeType!=='AI'||!Array.isArray(granted)||!granted.includes(call.tool))return blocked('Dieses Werkzeug ist dem KI-Mitarbeiter nicht zugeordnet. Nicht erneut versuchen.');\nconst valid=n=>Number.isSafeInteger(n)&&n>=1&&n<=5;\nconst agentLevel=valid(Number(mine[0].autonomy))?Number(mine[0].autonomy):call.defaultAgentLevel;\n// Aufgabenstufe überschreibt die Standardstufe, nur für den laufenden Lauf genau dieser Agentenaufgabe.\nconst task=tasks.find(t=>t.assigneeType==='agent'&&t.assigneeId===ctx.callerWorkflowId&&['running','reviewing'].includes(t.status));\nconst taskLevel=task&&valid(Number(task.autonomy))?Number(task.autonomy):null;\nconst level=taskLevel??agentLevel;\nconst rule={read:[0,0,0,0,0],internal:[2,1,1,0,0],external:[2,2,1,1,0]}[call.effect][level-1]; // 0 frei, 1 Freigabe, 2 gesperrt\nconst names={1:'Beobachten',2:'Vorbereiten',3:'Ausführen mit Freigabe',4:'Freigabe bei Außenwirkung',5:'Vollautonom'};\nif(rule===2)return blocked('Auf Autonomiestufe '+level+' ('+names[level]+') ist diese Aktion gesperrt. Nicht erneut versuchen; teile dem Auftraggeber mit, was du tun würdest.');\nif(rule===0)return [{json:{route:'allow',target:call.target,payload:{...call.args,mcpContextHeader:call.token}}}];\nconst u=ctx.userContext;const human=u&&u.type==='human'&&typeof u.personId==='string'&&/^portal:[a-f0-9]{40}$/.test(u.personId);\nconst contact=typeof mine[0].contactPersonId==='string'&&/^portal:[a-f0-9]{40}$/.test(mine[0].contactPersonId)?mine[0].contactPersonId:'';\nreturn [{json:{route:'approval',params:[ctx.callerWorkflowId,call.canonical,call.tool,call.target,call.effect,JSON.stringify(call.args),ctx.agentName,level,task?String(task.id):'',JSON.stringify(human?{personId:u.personId,displayName:String(u.displayName??'').slice(0,120)}:null),human?u.personId:contact,JSON.stringify(ctx),call.approvalTtlDays],approver:human?String(u.displayName??'').slice(0,120):''}}];"
+      }
+    },
+    {
+      "name": "Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "allowed",
+              "leftValue": "={{ $json.route === 'allow' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Tool Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        60
+      ],
+      "parameters": {
+        "jsCode": "return [{json:$input.first().json.payload}];"
+      }
+    },
+    {
+      "name": "Execute Tool",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2200,
+        60
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Decide').first().json.target }}"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Approval Needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "approval-needed",
+              "leftValue": "={{ $json.route === 'approval' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Create Approval",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH existing AS (SELECT id FROM public.ai_xforce_approvals WHERE status='pending' AND expires_at>now() AND agent_workflow_id=$1 AND args_hash=encode(sha256(convert_to($2,'UTF8')),'hex') ORDER BY id DESC LIMIT 1),\nins AS (INSERT INTO public.ai_xforce_approvals (tool,target,effect,args,args_hash,agent_name,agent_workflow_id,level,task_id,initiator,approver_person_id,context,expires_at)\n SELECT $3,$4,$5,$6::jsonb,encode(sha256(convert_to($2,'UTF8')),'hex'),$7,$1,$8::smallint,NULLIF($9,'')::bigint,NULLIF($10,'null')::jsonb,NULLIF($11,''),$12::jsonb,now()+make_interval(days=>$13::int)\n WHERE NOT EXISTS (SELECT 1 FROM existing) RETURNING id)\nSELECT COALESCE((SELECT id FROM ins),(SELECT id FROM existing)) AS id;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Approval Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const id=$input.first().json.id;const who=$('Decide').first().json.approver;if(!Number(id))throw Error('Autonomy Gate: Freigabe konnte nicht angelegt werden.');\nreturn [{json:{status:'approval_requested',approvalId:Number(id),message:'Freigabe Nr. '+id+' angefragt. Die Aktion wurde NICHT ausgeführt und wird nach der Freigabe automatisch genau einmal ausgeführt. Nicht erneut aufrufen. '+(who?who+' entscheidet':'Die zuständige Person entscheidet')+' in der Nachrichtenzentrale; melde, dass die Freigabe aussteht.'}}];"
+      }
+    },
+    {
+      "name": "Blocked Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        360
+      ],
+      "parameters": {
+        "jsCode": "return [{json:$input.first().json.reply}];"
+      }
+    },
+    {
+      "name": "Claim Approval",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        -200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH claimed AS (UPDATE public.ai_xforce_approvals SET status='executing' WHERE id=$1::bigint AND status='approved' RETURNING id,tool,target,args,context),\nt AS MATERIALIZED (SELECT 'v1.'||gen_random_uuid()::text AS token FROM claimed),\nissued AS (INSERT INTO public.ai_xforce_mcp_context (token_hash,context,expires_at) SELECT encode(sha256(convert_to(t.token,'UTF8')),'hex'),c.context,now()+make_interval(mins=>$2::int) FROM t, claimed c RETURNING token_hash)\nSELECT c.id,c.tool,c.target,c.args,t.token AS \"mcpContextHeader\" FROM claimed c, t, issued;",
+        "options": {
+          "queryReplacement": "={{ [ String($json.approvalId ?? ''), $json.executionContextMinutes ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "claimed",
+              "leftValue": "={{ !!$json.id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Approved Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -280
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json;return [{json:{...r.args,mcpContextHeader:r.mcpContextHeader}}];"
+      }
+    },
+    {
+      "name": "Execute Approved Tool",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1320,
+        -280
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Claim Approval').first().json.target }}"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Collect Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -340
+      ],
+      "parameters": {
+        "jsCode": "const max=$('Configuration').first().json.maxResultChars;let out=$input.all().map(x=>x.json);let s=JSON.stringify(out);if(s.length>max)out={truncated:true,text:s.slice(0,max)};\nreturn [{json:{id:$('Claim Approval').first().json.id,status:'executed',result:JSON.stringify(out)}}];"
+      }
+    },
+    {
+      "name": "Collect Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "const e=$input.first().json;return [{json:{id:$('Claim Approval').first().json.id,status:'failed',result:JSON.stringify({error:String(e.error?.message??e.error??e.message??'Werkzeug fehlgeschlagen').slice(0,2000)})}}];"
+      }
+    },
+    {
+      "name": "Record Outcome",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1760,
+        -280
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_approvals SET status=$2,executed_at=now(),result=$3::jsonb WHERE id=$1::bigint AND status='executing' RETURNING id,status,result;",
+        "options": {
+          "queryReplacement": "={{ [ String($json.id), $json.status, $json.result ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Outcome Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -280
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json;if(!r.id)throw Error('Autonomy Gate: Ergebnis der Freigabe konnte nicht gespeichert werden.');return [{json:{status:r.status,approvalId:Number(r.id),result:r.result}}];"
+      }
+    },
+    {
+      "name": "Not Executed Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:'not_executed',message:'Freigabe ist nicht (mehr) zur Ausführung freigegeben.'}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -760
+      ],
+      "parameters": {
+        "content": "## 🛡️ Autonomy - Gate\n\n**Funktion:** Steht vor jedem Werkzeug mit Wirkung. Prüft Laufkontext und Werkzeugzuordnung, bestimmt die wirksame Autonomiestufe (Aufgabe vor Personalakte) und führt das Werkzeug aus, lehnt ab oder legt eine Freigabe an. Freigegebene Aktionen führt es genau einmal mit den gespeicherten Parametern aus.\n\n**Übergabeparameter:** `tool` (MCP-Name), `target` (Workflow-ID des Werkzeugs), `effect` (`read`, `internal`, `external` oder JSON `{\"field\",\"map\",\"default\"}` für Wirkung je Parameterwert), `args` (Objekt mit den Werkzeugparametern), `mcpContextHeader`. Für freigegebene Aktionen: `mode: execute`, `approvalId`. Rückgabe: Ergebnis des Werkzeugs oder `status` (`approval_requested`, `blocked`, `executed`, `failed`, `not_executed`) mit `message`.\n\n**Konfiguration:** `approvalTtlDays` (Verfall offener Freigaben in Tagen), `defaultAgentLevel` (Stufe ohne Eintrag in der Personalakte), `executionContextMinutes` (Gültigkeit des Laufkontexts bei freigegebener Ausführung), `maxArgsChars`, `maxResultChars`.\n\n**Besonderheiten:** Stufen: Lesen immer frei; intern ab Stufe 4 frei, auf 2–3 mit Freigabe, auf 1 gesperrt; außen auf 5 frei, auf 3–4 mit Freigabe, auf 1–2 gesperrt. Unbekannte Wirkung gilt als außen. Ohne gültigen Laufkontext oder Werkzeugzuordnung wird nichts ausgeführt. Freigeber ist die auslösende Person, sonst die Kontaktperson der Personalakte, sonst Administratoren und Systembetreuer. Nur von Agent Tools und der Approvals API aufrufbar; Werkzeuge sollten nur das Gate als Aufrufer zulassen.",
+        "width": 760,
+        "height": 520,
+        "color": 5
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Execute Approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Approval?": {
+      "main": [
+        [
+          {
+            "node": "Claim Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validate Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Call": {
+      "main": [
+        [
+          {
+            "node": "Resolve Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Context": {
+      "main": [
+        [
+          {
+            "node": "Read Agent Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Agent Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Task Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Task Run": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Tool Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Approval Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Tool Call": {
+      "main": [
+        [
+          {
+            "node": "Execute Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval Needed?": {
+      "main": [
+        [
+          {
+            "node": "Create Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Blocked Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Approval": {
+      "main": [
+        [
+          {
+            "node": "Approval Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Approval": {
+      "main": [
+        [
+          {
+            "node": "Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Approved Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Executed Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Approved Call": {
+      "main": [
+        [
+          {
+            "node": "Execute Approved Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Approved Tool": {
+      "main": [
+        [
+          {
+            "node": "Collect Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Result": {
+      "main": [
+        [
+          {
+            "node": "Record Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Error": {
+      "main": [
+        [
+          {
+            "node": "Record Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Outcome": {
+      "main": [
+        [
+          {
+            "node": "Outcome Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{CONFIG:Autonomy Gate Caller IDs}}"
+  },
+  "nodeGroups": []
+}

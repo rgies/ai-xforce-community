@@ -1,0 +1,475 @@
+{
+  "name": "🔌 AI-XForce - Approvals API",
+  "description": "Listet und entscheidet Freigaben des Autonomy Gate. Freigegebene Aktionen werden genau einmal ausgeführt; Ablehnung und Änderungswunsch werden festgehalten.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Approvals API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/approvals",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-limit",
+              "name": "listLimit",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "cfg-history",
+              "name": "historyDays",
+              "value": 30,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body??{};const cfg=$('Configuration').first().json;\nconst bad=(status,error)=>[{json:{route:'respond',status,body:{version:1,error}}}];\nconst person=p=>!!p&&typeof p==='object'&&!Array.isArray(p)&&typeof p.personId==='string'&&/^portal:[a-f0-9]{40}$/.test(p.personId)&&['admin','operator','member'].includes(p.role);\nconst id=b.id;const validId=Number.isSafeInteger(id)&&id>0;\nif(b.action==='list'||b.action==='get'){\n  if(!person(b.viewer)||Object.keys(b).some(k=>!['action','viewer','id'].includes(k))||(b.action==='get'&&!validId))return bad(400,'Ungültige Anfrage.');\n  return [{json:{route:'read',personId:b.viewer.personId,privileged:['admin','operator'].includes(b.viewer.role),id:b.action==='get'?id:0,single:b.action==='get',limit:cfg.listLimit,historyDays:cfg.historyDays}}];\n}\nif(b.action==='decide'){\n  const a=b.actor;const note=b.note??'';\n  if(!person(a)||typeof a.displayName!=='string'||!a.displayName.trim()||a.displayName.length>120||/[\\u0000-\\u001f\\u007f]/.test(a.displayName)||!validId||!['approve','reject','revise'].includes(b.decision)||typeof note!=='string'||note.length>2000||(b.decision==='revise'&&!note.trim())||Object.keys(b).some(k=>!['action','actor','id','decision','note'].includes(k)))return bad(400,'Ungültige Entscheidung.');\n  return [{json:{route:'decide',id,decision:b.decision,personId:a.personId,privileged:['admin','operator'].includes(a.role),params:[String(id),{approve:'approved',reject:'rejected',revise:'changes_requested'}[b.decision],JSON.stringify({personId:a.personId,displayName:a.displayName.trim()}),note.trim(),['admin','operator'].includes(a.role),a.personId]}}];\n}\nreturn bad(400,'Unbekannte Aktion.');"
+      }
+    },
+    {
+      "name": "Read Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "read-request",
+              "leftValue": "={{ $json.route === 'read' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Approvals",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        -120
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id,CASE WHEN status='pending' AND expires_at<=now() THEN 'expired' ELSE status END AS status,tool,effect,args,agent_name,level,task_id,initiator,approver_person_id,decided_by,decision_note,result,created_at,decided_at,executed_at,expires_at\nFROM public.ai_xforce_approvals\nWHERE ($2::boolean OR approver_person_id=$1 OR initiator->>'personId'=$1) AND ($3::bigint=0 OR id=$3::bigint) AND (status='pending' OR created_at>now()-make_interval(days=>$5::int) OR $3::bigint<>0)\nORDER BY (status='pending' AND expires_at>now()) DESC, id DESC LIMIT $4::int;",
+        "options": {
+          "queryReplacement": "={{ [ $json.personId, $json.privileged, $json.id, $json.single ? 1 : $json.limit, $json.historyDays ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Project Approvals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const q=$('Validate Request').first().json;\nconst rows=$input.all().map(x=>x.json).filter(r=>r.id!==undefined&&r.id!==null);\nconst view=r=>{const open=r.status==='pending';const addressed=r.approver_person_id?r.approver_person_id===q.personId:q.privileged;\n  return {id:Number(r.id),status:r.status,tool:r.tool,effect:r.effect,args:r.args,agentName:r.agent_name,level:r.level,taskId:r.task_id===null?null:Number(r.task_id),\n   initiatorName:r.initiator?.displayName??null,requestedByMe:r.initiator?.personId===q.personId,forMe:open&&addressed,canDecide:open&&(addressed||q.privileged),\n   decidedByName:r.decided_by?.displayName??null,note:r.decision_note??null,result:r.result??null,createdAt:r.created_at,decidedAt:r.decided_at,executedAt:r.executed_at,expiresAt:r.expires_at};};\nif(q.single)return [{json:{route:'respond',status:rows.length?200:404,body:rows.length?{version:1,approval:view(rows[0])}:{version:1,error:'Freigabe nicht gefunden.'}}}];\nconst list=rows.map(view);return [{json:{route:'respond',status:200,body:{version:1,approvals:list,openForMe:list.filter(a=>a.forMe).length}}}];"
+      }
+    },
+    {
+      "name": "Decision?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "decision",
+              "leftValue": "={{ $json.route === 'decide' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Record Decision",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        60
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_approvals SET status=$2,decided_by=$3::jsonb,decision_note=$4,decided_at=now()\nWHERE id=$1::bigint AND status='pending' AND expires_at>now() AND ($5::boolean OR approver_person_id=$6) RETURNING id,status;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "After Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        60
+      ],
+      "parameters": {
+        "jsCode": "const q=$('Validate Request').first().json;const r=$input.first().json;\nif(!r.id)return [{json:{route:'respond',status:409,body:{version:1,error:'Freigabe ist nicht mehr offen oder du darfst sie nicht entscheiden.'}}}];\nif(r.status!=='approved')return [{json:{route:'respond',status:200,body:{version:1,id:Number(r.id),status:r.status}}}];\nreturn [{json:{route:'execute',mode:'execute',approvalId:String(r.id)}}];"
+      }
+    },
+    {
+      "name": "Execute?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "execute",
+              "leftValue": "={{ $json.route === 'execute' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Execute Approved Action",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "After Execution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const id=Number($('After Decision').first().json.approvalId);const r=$input.first()?.json??{};\n// Unklarer Ausgang wird nicht automatisch wiederholt; der Status bleibt in der Freigabe sichtbar.\nif(r.error||!['executed','failed'].includes(r.status))return [{json:{route:'respond',status:502,body:{version:1,id,status:'executing',error:'Ausführung nicht bestätigt. Stand der Freigabe prüfen; nicht blind wiederholen.'}}}];\nlet result=null;try{result=typeof r.result==='string'?JSON.parse(r.result):r.result}catch{}\nreturn [{json:{route:'respond',status:200,body:{version:1,id,status:r.status,result}}}];"
+      }
+    },
+    {
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2200,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -560
+      ],
+      "parameters": {
+        "content": "## 🔌 AI-XForce - Approvals API\n\n**Funktion:** Liest und entscheidet Freigaben, die das Autonomy Gate angelegt hat. Eine Freigabe führt die gespeicherte Aktion über das Gate genau einmal aus.\n\n**Übergabeparameter:** POST `ai-xforce/approvals`. `{action:\"list\", viewer:{personId, role}}`, `{action:\"get\", id, viewer}`, `{action:\"decide\", id, decision:\"approve\"|\"reject\"|\"revise\", note, actor:{personId, displayName, role}}`; `role` ist `admin`, `operator` oder `member`. Antwort `{version, approvals, openForMe}`, `{version, approval}` bzw. `{version, id, status, result}`; Fehler `{version, error}`.\n\n**Konfiguration:** `listLimit` (maximale Zeilen), `historyDays` (wie lange entschiedene Freigaben in der Liste bleiben).\n\n**Besonderheiten:** Sichtbar für den Freigeber, die auslösende Person sowie Administratoren und Systembetreuer. Entscheiden dürfen der Freigeber, Administratoren und Systembetreuer. Abgelaufene offene Freigaben erscheinen als `expired` und lassen sich nicht mehr entscheiden. Bei unklarem Ausgang der Ausführung bleibt der Status `executing`; keine automatische Wiederholung. Identität und Rolle liefert der Aufrufer serverseitig; Zugriff nur mit dem Portal-Header.",
+        "width": 760,
+        "height": 400,
+        "color": 5
+      }
+    }
+  ],
+  "connections": {
+    "Approvals API": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Read Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Approvals": {
+      "main": [
+        [
+          {
+            "node": "Project Approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Project Approvals": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Decision": {
+      "main": [
+        [
+          {
+            "node": "After Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After Decision": {
+      "main": [
+        [
+          {
+            "node": "Execute?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Approved Action": {
+      "main": [
+        [
+          {
+            "node": "After Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After Execution": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Request?": {
+      "main": [
+        [
+          {
+            "node": "Read Approvals",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Decision?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision?": {
+      "main": [
+        [
+          {
+            "node": "Record Decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute?": {
+      "main": [
+        [
+          {
+            "node": "Execute Approved Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "nodeGroups": []
+}

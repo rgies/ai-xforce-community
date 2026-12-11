@@ -7,34 +7,75 @@
         "description": "Liest den Inhalt einer bekannten Webseite.\n\nLädt Text einer bekannten Webseite per vollständiger HTTPS-URL. Keine Websuche.",
         "workflowId": {
           "__rl": true,
-          "value": "{{WORKFLOW:Webpage Read}}",
-          "mode": "list",
-          "cachedResultUrl": "/workflow/{{WORKFLOW:Webpage Read}}",
-          "cachedResultName": "Read Webpage (Sub-Workflow)"
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "url": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('url', `Vollständige URL inklusive https://`, 'string') }}"
+            "tool": "Webpage_Read",
+            "target": "{{WORKFLOW:Webpage Read}}",
+            "effect": "read",
+            "args": "={{ { url: $fromAI('url', `Vollständige URL inklusive https://`, 'string') } }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
           },
-          "matchingColumns": [
-            "url"
-          ],
+          "matchingColumns": [],
           "schema": [
             {
-              "id": "url",
-              "displayName": "url",
+              "id": "tool",
+              "displayName": "tool",
+              "type": "string",
               "required": false,
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "target",
+              "displayName": "target",
               "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "effect",
+              "displayName": "effect",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "args",
+              "displayName": "args",
+              "type": "object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mcpContextHeader",
+              "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
               "removed": false
             }
           ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": false
-        }
+        },
+        "source": "database"
       },
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "typeVersion": 2.2,
@@ -77,14 +118,16 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "{{WORKFLOW:Tasks Agent Access}}"
+          "value": "{{WORKFLOW:Autonomy Gate}}"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
             "tool": "Task_Create",
-            "payload": "={{ $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') }}",
-            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? 'none' }}"
+            "target": "{{WORKFLOW:Tasks Agent Access}}",
+            "effect": "internal",
+            "args": "={{ { tool: 'Task_Create', payload: $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') } }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -99,9 +142,29 @@
               "removed": false
             },
             {
-              "id": "payload",
-              "displayName": "payload",
+              "id": "target",
+              "displayName": "target",
               "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "effect",
+              "displayName": "effect",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "args",
+              "displayName": "args",
+              "type": "object",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -138,14 +201,16 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "{{WORKFLOW:Tasks Agent Access}}"
+          "value": "{{WORKFLOW:Autonomy Gate}}"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
             "tool": "Task_Search",
-            "payload": "={{ $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') }}",
-            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? 'none' }}"
+            "target": "{{WORKFLOW:Tasks Agent Access}}",
+            "effect": "read",
+            "args": "={{ { tool: 'Task_Search', payload: $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') } }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -160,9 +225,29 @@
               "removed": false
             },
             {
-              "id": "payload",
-              "displayName": "payload",
+              "id": "target",
+              "displayName": "target",
               "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "effect",
+              "displayName": "effect",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "args",
+              "displayName": "args",
+              "type": "object",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -199,14 +284,16 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "{{WORKFLOW:Tasks Agent Access}}"
+          "value": "{{WORKFLOW:Autonomy Gate}}"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
             "tool": "Task_Update",
-            "payload": "={{ $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') }}",
-            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? 'none' }}"
+            "target": "{{WORKFLOW:Tasks Agent Access}}",
+            "effect": "internal",
+            "args": "={{ { tool: 'Task_Update', payload: $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') } }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -221,9 +308,29 @@
               "removed": false
             },
             {
-              "id": "payload",
-              "displayName": "payload",
+              "id": "target",
+              "displayName": "target",
               "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "effect",
+              "displayName": "effect",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "args",
+              "displayName": "args",
+              "type": "object",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -258,37 +365,80 @@
         "description": "Beantwortet Fragen zum AI-XForce-System: welche Workflows, Tools und KI-Mitarbeiter es gibt, wofür sie da sind und wie sie funktionieren. Bei solchen Fragen immer dieses Tool nutzen statt aus eigenem Kontext zu antworten. Quelle ist die Live-Konfiguration (Workflow-Beschreibungen, Dokumentation, Personalakten, MCP-Katalog). Nicht für Firmenwissen (Company Brain Ask) oder Ideen (Innovation Brain Ask). Nur lesend.",
         "workflowId": {
           "__rl": true,
-          "cachedResultName": "📘 XForce Manual - Ask",
-          "cachedResultUrl": "/workflow/{{WORKFLOW:XForce Manual Ask}}",
-          "mode": "list",
-          "value": "{{WORKFLOW:XForce Manual Ask}}"
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
         },
         "workflowInputs": {
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": false,
           "mappingMode": "defineBelow",
+          "value": {
+            "tool": "Manual_Ask",
+            "target": "{{WORKFLOW:XForce Manual Ask}}",
+            "effect": "read",
+            "args": "={{ { question: $fromAI('question', `Pflicht: konkrete Frage zum AI-XForce-System, maximal 500 Zeichen.`, 'string') } }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
+          },
           "matchingColumns": [],
           "schema": [
             {
-              "canBeUsedToMatch": true,
+              "id": "tool",
+              "displayName": "tool",
+              "type": "string",
+              "required": false,
               "defaultMatch": false,
               "display": true,
-              "displayName": "question",
-              "id": "question",
-              "removed": false,
-              "required": true,
-              "type": "string"
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "target",
+              "displayName": "target",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "effect",
+              "displayName": "effect",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "args",
+              "displayName": "args",
+              "type": "object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mcpContextHeader",
+              "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
             }
           ],
-          "value": {
-            "question": "={{ $fromAI('question', \"Pflicht: konkrete Frage zum AI-XForce-System, maximal 500 Zeichen.\", 'string') }}"
-          }
-        }
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "source": "database"
       }
     },
     {
       "parameters": {
-        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Task_Create, Task_Search und Task_Update laufen über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers. Weitere Werkzeuge werden als Sub-Workflow angebunden und per Personalakte freigegeben.",
+        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Jeder Werkzeug-Node zeigt auf „🛡️ Autonomy - Gate“ und erklärt dort Ziel-Workflow (`target`), Wirkung (`effect`: `read`, `internal`, `external` oder Zuordnung je Parameterwert) und Parameter (`args`). Das Gate prüft Laufkontext, Zuordnung und Autonomiestufe und ruft erst dann das Werkzeug auf. Task_Create, Task_Search und Task_Update laufen danach über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers. Eigene Werkzeuge werden genauso angebunden und per Personalakte freigegeben.",
         "height": 520,
         "width": 560,
         "color": 7
