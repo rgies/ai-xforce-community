@@ -125,8 +125,8 @@
           "value": {
             "tool": "Task_Create",
             "target": "{{WORKFLOW:Tasks Agent Access}}",
-            "effect": "internal",
-            "args": "={{ { tool: 'Task_Create', payload: $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') } }}",
+            "effect": "{\"field\":\"mode\",\"map\":{\"directory\":\"read\"},\"default\":\"internal\"}",
+            "args": "={{ (() => { const payload = $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string'); let mode = 'write'; try { const p = JSON.parse(payload); if (p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 1 && p.assignments === true) mode = 'directory'; } catch {} return { tool: 'Task_Create', payload, mode }; })() }}",
             "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
           },
           "matchingColumns": [],

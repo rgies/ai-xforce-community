@@ -100,12 +100,20 @@ test("every tool node of the MCP server goes through the gate and declares targe
     const v = n.parameters.workflowInputs.value;
     assert.equal(v.tool, n.name.replace(/ /g, "_"), n.name);
     assert.match(v.target, /^\{\{WORKFLOW:[^{}]+\}\}$/, n.name);
-    assert.ok(["read", "internal", "external"].includes(v.effect), n.name);
-    assert.match(v.args, /^=\{\{ \{ .*\$fromAI\(.*\} \}\}$/s, n.name);
+    assert.ok(["read", "internal", "external"].includes(v.effect) || n.name === "Task_Create", n.name);
+    assert.match(v.args, /^=\{\{ .*\$fromAI\(.*\}\}$/s, n.name);
+    assert.equal((v.args.match(/\$fromAI\(/g) ?? []).length > 0, true, n.name);
     assert.equal(v.mcpContextHeader, "={{ $json.headers?.['x-xforce-context'] ?? '' }}", n.name);
   }
   const effect = Object.fromEntries(nodes.map((n) => [n.parameters.workflowInputs.value.tool, n.parameters.workflowInputs.value.effect]));
-  assert.deepEqual(effect, { Webpage_Read: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "internal", Task_Update: "internal" });
+  // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (payload genau {"assignments":true}) liest nur, Anlegen ändert.
+  const create = JSON.parse(effect.Task_Create);
+  assert.deepEqual(create, { field: "mode", map: { directory: "read" }, default: "internal" });
+  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal" });
+  const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
+  const mode = (payload) => new Function("$fromAI", "return " + args.slice(3, -2))(() => payload).mode;
+  assert.equal(mode('{"assignments":true}'), "directory");
+  for (const p of ['{"task":{"title":"x"}}', '{"assignments":true,"task":{}}', '{"assignments":"true"}', '{"assignments":false}', "[]", "kein json", ""]) assert.equal(mode(p), "write", p);
 });
 
 test("only the MCP server and the approvals API may call the gate; agents cannot set a task level", () => {
