@@ -7,6 +7,17 @@ export const memoryTypeLabels:Record<MemoryType,string>={
 };
 export const MEMORY_TEXT_MAX=2000, MEMORY_QUERY_MAX=500;
 
+/** Erinnerungen sind im Notizstil gespeichert („Hat …“, „Bevorzugt …“); die Person steckt in der Zuordnung, nicht im Text.
+ *  Nur für die Anzeige wird der Name vorangestellt („Alex hat …“), wenn der Eintrag mit einem Verb beginnt
+ *  (Hilfs-/Modalverb oder großgeschriebenes Wort auf -t, gefolgt von einem kleingeschriebenen Wort). Sonst bleibt der Text unverändert. */
+const VERB_START=/^(?:(Hat|Ist|War|Wird|Will|Kann|Soll|Muss|Mag|Darf|Möchte|Würde|Hätte|Wäre)(?=\s)|(\p{Lu}\p{Ll}*t)(?=\s+\p{Ll}))/u;
+export function withPersonName(name:string,text:string):string{
+  const n=name.trim();
+  if(!n)return text;
+  const m=VERB_START.exec(text),verb=m?.[1]??m?.[2];
+  return verb?n+" "+verb.toLowerCase()+text.slice(verb.length):text;
+}
+
 export type Memory={
   id:string;text:string;type:MemoryType;importance:number;retention:string;teamId:string;
   createdAt:string;updatedAt:string;expiresAt:string;pinned:boolean;useCount:number;lastUsedAt:string;

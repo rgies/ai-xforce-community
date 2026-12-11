@@ -53,3 +53,23 @@ test("memory route: session, origin, agent grant and server-side person identity
  assert.match(panel,/shouldAutoSync/);
  assert.match(preview,/tabs.filter\(t=>admin\|\|t!=="Versionen"\)/);
 });
+
+test("memory display: name precedes verb-first notes only",()=>run(`
+ import {withPersonName as w} from ${lib};
+ import assert from "node:assert/strict";
+ assert.equal(w("Alex","Hat ausdrücklich gebeten, sich das zu merken."),"Alex hat ausdrücklich gebeten, sich das zu merken.");
+ assert.equal(w("Alex","Bevorzugt kurze, direkte E-Mails."),"Alex bevorzugt kurze, direkte E-Mails.");
+ assert.equal(w("Alex","Nutzt für die tägliche Arbeit Claude."),"Alex nutzt für die tägliche Arbeit Claude.");
+ assert.equal(w("Anna","Möchte Termine vormittags."),"Anna möchte Termine vormittags.");
+ for(const keep of ["Ich bevorzuge kurze Antworten.","Entschieden: Der Sprinter kommt später.","Projekt Alpha startet im Januar.","Die Person bevorzugt X."])assert.equal(w("Alex",keep),keep,keep);
+ assert.equal(w("","Hat zugesagt, zu liefern."),"Hat zugesagt, zu liefern.");
+ assert.equal(w("  ","Bevorzugt X."),"Bevorzugt X.");
+`));
+
+test("memory display: name comes from the own server-side profile, editing keeps the stored text",()=>{
+ const route=read("src/app/api/workforce/memory/route.ts"),panel=read("src/components/memory-panel.tsx");
+ assert.match(route,/readPersonalProfile\(session\.user\.id,session\.user\.name\)/);
+ assert.doesNotMatch(route,/personName:\s*req\./);
+ assert.match(panel,/withPersonName\(personName,m\.text\)/);
+ assert.match(panel,/setEdit\(\{id:m\.id,text:m\.text,type:m\.type\}\)/);
+});

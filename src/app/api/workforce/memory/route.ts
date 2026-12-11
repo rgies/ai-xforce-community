@@ -7,6 +7,7 @@ import {createWorkforceGateway} from "@/lib/workforce-gateway";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {readWorkforceConfig} from "@/lib/workforce-config";
 import {parseMemoryRequest,parseMemoryResponse} from "@/lib/agent-memory";
+import {readPersonalProfile} from "@/lib/profile-store";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -47,7 +48,9 @@ export async function POST(request:NextRequest){
     }
     const data=parseMemoryResponse(req.action,value,admin);
     if(!data)throw Error("Ungültige Antwort.");
-    return reply({version:1,...data},req.action==="create"?201:200);
+    // Anzeigename für „<Name> hat …“ ausschließlich aus dem eigenen Profil, nie aus dem Browser.
+    const personName="memories" in data?await readPersonalProfile(session.user.id,session.user.name).then(p=>(p.preferredName||p.firstName).slice(0,50)).catch(()=>""):undefined;
+    return reply({version:1,...data,...(personName!==undefined?{personName}:{})},req.action==="create"?201:200);
   }catch(error){
     if(error instanceof SyntaxError)return reply({error:"Ungültige Anfrage."},400);
     return reply({error:mutation?"Änderung nicht bestätigt. Bitte neu laden; nicht blind erneut ausführen.":"Gedächtnis nicht verfügbar."},502);
