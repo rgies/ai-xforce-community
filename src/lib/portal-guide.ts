@@ -27,6 +27,7 @@ Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
 - Das Eingabefeld bleibt unten sichtbar und wächst mit dem Text. Hast du im Verlauf nach oben gescrollt, bringt dich *Zur neuesten Nachricht* zurück ans Ende.
 - Mit *+ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche* (auf dem Smartphone öffnet der Knopf mit dem Namen des aktuellen Gesprächs neben *+ Neuer Chat* die Liste). Das Suchfeld darüber filtert nach Namen. Fährst du mit der Maus über ein Gespräch, erscheint rechts ein Menü mit drei Punkten: *Umbenennen* (auch per Doppelklick; Enter speichert, Esc bricht ab), *Anheften* (angeheftete Gespräche stehen oben unter *Angeheftet*, *Lösen* hebt das auf) und *Löschen*. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
 - Dateien und Bilder lassen sich an eine Nachricht anhängen.
+- Fährst du mit der Maus über eine Nachricht, erscheint neben der Uhrzeit ein Kopieren-Symbol; ein Klick kopiert den Nachrichtentext (Antworten mit Formatierung als Markdown), kurz bestätigt durch *Kopiert*. Auf dem Smartphone ist das Symbol dauerhaft dezent sichtbar.
 - Läuft eine Antwort lange oder bricht ab, wird nichts automatisch erneut gesendet. Prüfe zuerst den Verlauf, bevor du die Nachricht noch einmal schickst.
 - Du kannst einen KI-Mitarbeiter im Chat auch bitten, eine Aufgabe für dich anzulegen; er nutzt dafür seine Werkzeuge, sofern sie in seiner Personalakte freigegeben sind.
 
