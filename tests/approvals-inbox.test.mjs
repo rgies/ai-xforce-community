@@ -129,7 +129,7 @@ test("interface: bubble left of the gear only with open items; approve asks firs
   assert.match(ui, /if \(!count\) return null;/);
   assert.match(ui, /href="\/dashboard\/inbox" className="inbox-indicator"/);
   assert.match(ui, /count > 99 \? "99\+" : count/);
-  assert.match(ui, /confirmAction\(\{ title: "Jetzt freigeben\?"/);
+  assert.match(ui, /confirmAction\(\{ title: "Anfrage freigeben\?"/);
   assert.doesNotMatch(ui, /window\.(confirm|alert|prompt)|"revise"/);
   // Genau ein Aufruf je Entscheidung; danach wird nur gelesen.
   assert.equal(ui.match(/api\("\/api\/workforce\/approvals", \{/g)?.length, 1);
