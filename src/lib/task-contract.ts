@@ -4,7 +4,7 @@ export type TaskTrigger="manual"|"manualRepeat"|"once"|"recurring";
 export type TaskCompletion="review"|"auto"|"agent";
 export type TaskSchedule={firstAt:string;frequency:"once"|"daily"|"weekly"|"monthly"|"monthlyWeekday";timeZone:string;paused:boolean;interval?:number;weekdays?:number[]};
 export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string;executionId:string;resultPreview:string;reviewNote:string};
-export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:"agent"|"team"|"workflow";assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string};
+export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:"agent"|"team"|"workflow";assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null};
 export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean};
 export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;taskAccessVersion?:1};
 export type TaskWorkflow={id:string;name:string};
@@ -57,7 +57,8 @@ export function parseTaskDraft(value:unknown,compact=false):TaskDraft{
  const expectedOutcome=clean(t.expectedOutcome??"",2000);
  if(completionMode==="agent"&&(!agentId(reviewerId)||(!expectedOutcome&&!compact)||(type!=="team"&&reviewerId===id)))throw Error("Unabhängiger Freigeber und erwartetes Ergebnis erforderlich.");
  const schedule=parseSchedule(t.schedule,triggerType as TaskTrigger);
- return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt)};
+ const autonomy=t.autonomy??null;if(autonomy!==null&&!(typeof autonomy==="number"&&Number.isInteger(autonomy)&&autonomy>=1&&autonomy<=5))throw Error("Ungültige Autonomiestufe.");
+ return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt),autonomy:autonomy as number|null};
 }
 export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Task{
  const t=record(value);

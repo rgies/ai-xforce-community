@@ -51,6 +51,7 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 - Wartet etwas auf dich, erscheint oben rechts neben dem Zahnrad eine Sprechblase mit roter Zahl. Sie öffnet die Seite „Nachrichten“; jede Nachricht führt an die Stelle, an der du handeln musst.
 - Eine Freigabe zeigt, welcher KI-Mitarbeiter welches Werkzeug mit welchen Angaben ausführen möchte. „Freigeben“ führt die Aktion sofort und genau einmal aus, „Ablehnen“ verwirft sie.
 - Freigaben gibt es nur, wenn die Installation das Autonomy Gate und die Approvals API enthält.
+- Wann gefragt wird, bestimmt die Autonomiestufe: in der Personalakte unter *Profil → Autonomie* (ohne Auswahl Stufe 2 *Vorbereiten*), für einzelne Aufgaben im Aufgabenformular unter *Autonomie*.
 
 ## Grenzen
 

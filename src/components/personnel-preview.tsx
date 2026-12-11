@@ -15,6 +15,7 @@ import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink,AiButton} from "@/co
 import {suggestLabels,parseSuggestion,applySuggestion,type SuggestTopic} from "@/lib/personnel-hire";
 import {displayColor} from "@/lib/agent-identity";
 import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personnel-changes";
+import {AUTONOMY_LEVELS,DEFAULT_AUTONOMY,autonomyLabel} from "@/lib/autonomy";
 
 const tabs=["Übersicht","Profil","DNA","Fähigkeiten","Erinnerungen","Versionen"] as const;
 type Tab=typeof tabs[number];
@@ -225,6 +226,10 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             {admin&&<div className="profile-divider stack"><label><span className="profile-label-row">Telefonnummer<small className="profile-optional">Optional</small></span><input type="tel" inputMode="tel" maxLength={16} placeholder="+49…" readOnly={!canEdit("phone")} value={p.profile.phone} onChange={e=>field("phone",e.target.value.replace(/[\s()/-]/g,""))}/></label><small className="muted">Internationales Format (+49…). Allgemeine Kontaktinformation, unabhängig von Telefonie, WhatsApp oder SMS.</small></div>}
           </article>
           <article className="panel dna-card" id="profile-role"><CardHead icon="↗" title="Rolle und Verantwortung" sub="Auftrag, Zuständigkeiten und Ergebnisstandard" action={ai("responsibility")}/>{textField("responsibility","Verantwortung")}</article>
+          {p.profile.employeeType==="AI"&&p.autonomy!==undefined&&<article className="panel dna-card" id="profile-autonomy"><CardHead icon="◇" title="Autonomie" sub="Was der KI-Mitarbeiter ohne Rückfrage tun darf"/>
+            <label>Autonomiestufe<select disabled={!admin||locked} value={p.autonomy??""} onChange={e=>{const v=e.target.value?Number(e.target.value):null;update(r=>({...r,autonomy:v}));}}><option value="">Standard · {autonomyLabel(DEFAULT_AUTONOMY)}</option>{AUTONOMY_LEVELS.map(l=><option key={l.level} value={l.level}>{autonomyLabel(l.level)}</option>)}</select></label>
+            <small className="muted">{AUTONOMY_LEVELS.find(l=>l.level===(p.autonomy??DEFAULT_AUTONOMY))?.description} Eine Aufgabe kann für ihre Läufe eine andere Stufe festlegen. Freigaben erscheinen in deiner Nachrichtenzentrale.</small>
+          </article>}
           <div className="profile-grid">
             <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
               {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}

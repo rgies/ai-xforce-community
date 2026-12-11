@@ -78,6 +78,8 @@ Jeder Werkzeug-Node im MCP-Server „Agent Tools“ zeigt auf den Kern-Workflow 
 | 4 Freigabe bei Außenwirkung | frei | frei | Freigabe |
 | 5 Vollautonom | frei | frei | frei |
 
+Stufen pflegen: `GET /personnel` liefert bei KI-Personalakten `autonomy` (1–5 oder `null` = Standard 2); `POST /personnel` (`publish`/`validate`) akzeptiert `autonomy` optional in `expected` und `changes` (beide oder keines). `POST /tasks` `create`/`edit` akzeptiert `task.autonomy` (1–5 oder `null` = Stufe der Personalakte) nur mit `taskAccess.source` `portal`; Agentenwerkzeuge und ältere Portale behalten den gespeicherten Wert. Liefert `GET /personnel` kein `autonomy`, blendet das Portal die Einstellung aus; übernimmt eine ältere Tasks API den Wert nicht, sagt es das nach dem Speichern.
+
 Der Agent erhält bei einer Freigabe `{status:"approval_requested", approvalId, message}`, bei einer Sperre `{status:"blocked", message}`; sonst das Ergebnis des Werkzeugs. Freigaben liegen in `public.ai_xforce_approvals` (Parameter, Prüfsumme, Stufe, Auslöser, Freigeber, Laufkontext, Verfall nach 7 Tagen). Freigeber ist die auslösende Person, sonst `Personnel.contactPersonId`, sonst Administratoren und Systembetreuer.
 
 | `action` | Eingabe (vom Portalserver gebildet) | Antwort |
