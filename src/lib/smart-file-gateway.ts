@@ -62,7 +62,12 @@ export async function verifySmartOriginal(config:WorkforceConfig,scope:FileScope
 export function smartImageCandidates(reply:string):string[]{
   return [...new Set(Array.from(reply.matchAll(/\basset:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?![a-z0-9_-])/gi),m=>m[1].toLowerCase()))].slice(0,3);
 }
-export type SmartImageResult = SmartFileReference & {name:string;mimeType:"image/png"|"image/jpeg";size:number};
+// Agent results the portal may attach: name extension and leading bytes must match the declared type.
+const resultTypes={"image/png":{ext:/\.png$/i,sig:"89504e470d0a1a0a"},"image/jpeg":{ext:/\.jpe?g$/i,sig:"ffd8ff"},
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":{ext:/\.docx$/i,sig:"504b0304"},
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":{ext:/\.xlsx$/i,sig:"504b0304"}} as const;
+type SmartResultMime=keyof typeof resultTypes;
+export type SmartImageResult = SmartFileReference & {name:string;mimeType:SmartResultMime;size:number};
 export async function verifySmartImageResult(config:WorkforceConfig,scope:FileScope,assetId:string,signal:AbortSignal,maxTotalBytes=maxBytes):Promise<SmartImageResult>{
   if(!uuid.test(assetId))throw new Error("Ungültige Ergebnisreferenz.");
   const response=await request(config,JSON.stringify({version:1,operation:"resolve",...scope,assetId}),signal);
@@ -71,10 +76,10 @@ export async function verifySmartImageResult(config:WorkforceConfig,scope:FileSc
   const mimeType=response.headers.get("x-smart-file-mime"),size=Number(response.headers.get("x-smart-file-size")),expiresAt=response.headers.get("x-smart-file-expires")??"";
   if(response.headers.get("content-type")?.split(";")[0]!=="application/octet-stream"||!response.body||
      response.headers.get("x-smart-file-id")!==assetId||!name||name.length>200||/[\\/\u0000-\u001f\u007f]/.test(name)||
-     !((mimeType==="image/png"&&/\.png$/i.test(name))||(mimeType==="image/jpeg"&&/\.jpe?g$/i.test(name)))||
+     !mimeType||!Object.hasOwn(resultTypes,mimeType)||!resultTypes[mimeType as SmartResultMime].ext.test(name)||
      !Number.isSafeInteger(size)||size<1||size>Math.min(maxBytes,maxTotalBytes)||
      !Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.now()){
-    await response.body?.cancel();throw new Error("Keine bestätigte Bildreferenz.");
+    await response.body?.cancel();throw new Error("Keine bestätigte Ergebnisreferenz.");
   }
   const reader=response.body.getReader(),hash=createHash("sha256");let total=0,signature=Buffer.alloc(0);
   try{
@@ -83,6 +88,6 @@ export async function verifySmartImageResult(config:WorkforceConfig,scope:FileSc
       hash.update(value);if(signature.length<8)signature=Buffer.concat([signature,Buffer.from(value.subarray(0,8-signature.length))]);
     }
   }finally{reader.releaseLock();}
-  if(total!==size||(mimeType==="image/png"?signature.toString("hex")!=="89504e470d0a1a0a":signature.subarray(0,3).toString("hex")!=="ffd8ff"))throw new Error("Originaldatei stimmt nicht überein.");
-  return {assetId,name,mimeType:mimeType as SmartImageResult["mimeType"],size,sha256:hash.digest("hex"),expiresAt};
+  if(total!==size||!signature.toString("hex").startsWith(resultTypes[mimeType as SmartResultMime].sig))throw new Error("Originaldatei stimmt nicht überein.");
+  return {assetId,name,mimeType:mimeType as SmartResultMime,size,sha256:hash.digest("hex"),expiresAt};
 }

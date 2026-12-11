@@ -1,10 +1,19 @@
 // Bedienleitfaden des Portals für den Hilfe-Bot. Liegt im Code, damit er im Image steckt und zur Portal-Version passt.
 // Abschnitte beginnen mit "## " und einem zusammenfassenden Satz. Bei Änderungen an der Oberfläche im selben PR anpassen.
 export const portalGuide = String.raw`## Navigation
-Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren und Systembetreuer) Aktivität; rechts liegen Einstellungen, das eigene Profil und Abmelden.
+Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren und Systembetreuer) Aktivität; rechts liegen bei offenen Vorgängen die Nachrichten, außerdem Einstellungen, das eigene Profil und Abmelden.
 - Menüpunkte erscheinen nur, wenn die Funktion in der Installation verfügbar ist und du sie nutzen darfst. Fehlt ein Menüpunkt, fehlt die Berechtigung oder die Funktion.
 - Auf dem Smartphone und anderen schmalen Bildschirmen führt das Logo *AI-XForce* zur Übersicht. Chat, Aufgaben, Teams und Wissen stehen direkt in der Leiste; Aktivität öffnet das Drei-Punkte-Menü (*Weitere Menüpunkte*). Rechts stehen nur Symbole: Zahnrad für Einstellungen, dein Bild für das Profil und ein Pfeil zum Abmelden.
 - Der XForce AI Bot unten rechts beantwortet Fragen zum System. Er führt nichts aus.
+
+## Nachrichten und Freigaben
+Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint nur, wenn etwas auf dich wartet; sie öffnet die Seite *Nachrichten*.
+- Der Zähler aktualisiert sich nach jeder Chat-Antwort, bei jedem Seitenwechsel und wenn du zum Browser-Tab zurückkehrst. Entsteht eine Freigabe im Hintergrund, etwa durch eine zeitgesteuerte Aufgabe, erscheint die Sprechblase beim nächsten Seitenwechsel.
+- Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*) oder ein Team-Sprint, der auf deine Entscheidung wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast.
+- Eine Freigabe entsteht, wenn ein KI-Mitarbeiter etwas tun will, das er nach seiner Autonomiestufe nicht ohne Zustimmung tun darf. Die Seite sagt in einem Satz, was er vorhat und warum er fragt, und listet unter *Das soll passieren* die Angaben in verständlicher Form, etwa Aufgabe, Zuständig, Start und Abnahme, mit Namen statt IDs. *Technische Details* zeigt Werkzeug und Angaben unverändert.
+- *Freigeben* erlaubt dem KI-Mitarbeiter die angefragte Aktion; du führst selbst nichts aus. Nach einer Rückfrage erledigt das System sie sofort und genau einmal und zeigt danach, ob sie gelungen ist, oder die Fehlermeldung. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
+- Entscheiden darf, wer den Lauf ausgelöst hat; gibt es keinen Auslöser, die in der Personalakte hinterlegte Person, sonst Administratoren und Systembetreuer. Offene Freigaben verfallen nach einigen Tagen.
+- Ist nach dem Freigeben unklar, ob die Aktion ausgeführt wurde, steht die Freigabe auf *Wird ausgeführt*. Sie wird nicht automatisch wiederholt; prüfe das Ergebnis am Ziel, bevor du den Auftrag neu gibst.
 
 ## Übersicht
 Die Startseite zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gespräch direkt im Chat), Kennzahlen und den Systemzustand.
@@ -18,6 +27,7 @@ Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
 - Das Eingabefeld bleibt unten sichtbar und wächst mit dem Text. Hast du im Verlauf nach oben gescrollt, bringt dich *Zur neuesten Nachricht* zurück ans Ende.
 - Mit *+ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche* (auf dem Smartphone öffnet der Knopf mit dem Namen des aktuellen Gesprächs neben *+ Neuer Chat* die Liste). Das Suchfeld darüber filtert nach Namen. Fährst du mit der Maus über ein Gespräch, erscheint rechts ein Menü mit drei Punkten: *Umbenennen* (auch per Doppelklick; Enter speichert, Esc bricht ab), *Anheften* (angeheftete Gespräche stehen oben unter *Angeheftet*, *Lösen* hebt das auf) und *Löschen*. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
 - Dateien und Bilder lassen sich an eine Nachricht anhängen.
+- Fährst du mit der Maus über eine Nachricht, erscheint neben der Uhrzeit ein Kopieren-Symbol; ein Klick kopiert den Nachrichtentext (Antworten mit Formatierung als Markdown), kurz bestätigt durch *Kopiert*. Auf dem Smartphone ist das Symbol dauerhaft dezent sichtbar.
 - Läuft eine Antwort lange oder bricht ab, wird nichts automatisch erneut gesendet. Prüfe zuerst den Verlauf, bevor du die Nachricht noch einmal schickst.
 - Du kannst einen KI-Mitarbeiter im Chat auch bitten, eine Aufgabe für dich anzulegen; er nutzt dafür seine Werkzeuge, sofern sie in seiner Personalakte freigegeben sind.
 
