@@ -13,6 +13,7 @@ Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint n
 - Eine Freigabe entsteht, wenn ein KI-Mitarbeiter etwas tun will, das er nach seiner Autonomiestufe nicht ohne Zustimmung tun darf. Die Seite sagt in einem Satz, was er vorhat und warum er fragt, und listet unter *Das soll passieren* die Angaben in verständlicher Form, etwa Aufgabe, Zuständig, Start und Abnahme, mit Namen statt IDs. *Technische Details* zeigt Werkzeug und Angaben unverändert.
 - *Freigeben* erlaubt dem KI-Mitarbeiter die angefragte Aktion; du führst selbst nichts aus. Nach einer Rückfrage erledigt das System sie sofort und genau einmal und zeigt danach, ob sie gelungen ist, oder die Fehlermeldung. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
 - Entscheiden darf, wer den Lauf ausgelöst hat; gibt es keinen Auslöser, die in der Personalakte hinterlegte Person, sonst Administratoren und Systembetreuer. Offene Freigaben verfallen nach einigen Tagen.
+- Hast du die Anfrage im Chat ausgelöst, erscheint das Ergebnis danach auch in diesem Gespräch: erledigt (mit Datei als Download, falls eine entstanden ist), fehlgeschlagen, abgelehnt oder abgelaufen.
 - Ist nach dem Freigeben unklar, ob die Aktion ausgeführt wurde, steht die Freigabe auf *Wird ausgeführt*. Sie wird nicht automatisch wiederholt; prüfe das Ergebnis am Ziel, bevor du den Auftrag neu gibst.
 
 ## Übersicht

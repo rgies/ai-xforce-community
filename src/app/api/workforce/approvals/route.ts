@@ -32,7 +32,8 @@ export async function GET(request: NextRequest) {
     const id = Number(raw);
     const approval = parseApprovalDetail(await postApprovalRequest(ctx.config, { action: "get", id, viewer: ctx.viewer }), id);
     // IDs in der Beschreibung als Namen zeigen (KI-Mitarbeiter, sichtbare Teams); nur Anzeige.
-    return reply({ version: 1, approval, names: await memberNames(ctx.user, ctx.config, displayMemberIds(approval)) });
+    // Die Herkunft (Sitzung des Ursprungsgesprächs) braucht nur der Server für die Zustellung des Ergebnisses.
+    return reply({ version: 1, approval: { ...approval, origin: null }, names: await memberNames(ctx.user, ctx.config, displayMemberIds(approval)) });
   } catch (error) { return failure(error, false); }
 }
 

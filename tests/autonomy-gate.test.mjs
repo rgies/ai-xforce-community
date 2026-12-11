@@ -178,6 +178,14 @@ test("display: stored for the approval page only, never executed and not part of
   assert.match(create, /NULLIF\(\$14,'null'\)::jsonb/);
   assert.match(readFileSync(new URL("../n8n/seed/postgres.sql", import.meta.url), "utf8"), /ALTER TABLE public\.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;/);
   const api = read("n8n/workflows/approvals-api.json");
-  assert.match(api.nodes.find((n) => n.name === "Read Approvals").parameters.query, /expires_at,display\n/);
+  assert.match(api.nodes.find((n) => n.name === "Read Approvals").parameters.query, /expires_at,display,context->>'sessionId' AS origin_session,/);
   assert.match(api.nodes.find((n) => n.name === "Project Approvals").parameters.jsCode, /display:r\.display\?\?null/);
+});
+
+test("origin: only the requesting person learns the originating portal session", () => {
+  const api = read("n8n/workflows/approvals-api.json");
+  const project = api.nodes.find((n) => n.name === "Project Approvals").parameters.jsCode;
+  assert.match(project, /origin:r\.initiator\?\.personId===q\.personId\?\{session:/);
+  assert.match(project, /portal_chat_\(\[0-9a-f\]\{40\}\)\$/);
+  assert.doesNotMatch(project, /context:/);
 });

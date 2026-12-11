@@ -181,3 +181,23 @@ test("display: the tool declares a readable view; names, values and dates are tr
   for(const path of ["payload..x",".payload","payload.","payload x"])assert.equal(parseDisplay({...li,fields:[{label:"A",path}]}),null,path);
   assert.equal(approvalTitle({...a,display:null}),"Ted möchte „Task Create“ ausführen");
 `));
+
+test("outcome: origin only for the requester, one plain message per finished approval, no model call", () => run(`
+  import {parseApproval as one,approvalOutcomeText} from ${JSON.stringify(policy)};
+  import assert from "node:assert/strict";
+  const display={version:1,action:"eine Office-Datei erstellen",fields:[{label:"Format",path:"payload.format"},{label:"Titel",path:"payload.title"}]};
+  const base={id:6,status:"executed",tool:"Office_File_Create",effect:"internal",args:{tool:"Office_File_Create",payload:JSON.stringify({format:"docx",title:"Test Gate"})},agentName:"Ted Test",display,
+    requestedByMe:true,origin:{session:"a".repeat(40),agentId:"AQ4kKJJu7jZnX1Rs",teamId:"global",channel:"PortalChat"}};
+  assert.deepEqual(one(base).origin,{session:"a".repeat(40),agentId:"AQ4kKJJu7jZnX1Rs",teamId:"global"});
+  assert.equal(one({...base,requestedByMe:false}).origin,null);
+  assert.equal(one({...base,origin:{...base.origin,session:"task-run"}}).origin.session,null);
+  assert.equal(one({...base,origin:{...base.origin,agentId:"x y"}}).origin,null);
+  assert.equal(one({...base,origin:{...base.origin,teamId:undefined}}).origin.teamId,"global");
+  const t=s=>approvalOutcomeText(one({...base,...s}));
+  assert.equal(t({}),"Erledigt nach deiner Freigabe: eine Office-Datei erstellen („docx“). [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
+  assert.match(t({status:"failed",result:{error:"Datei zu groß"}}),/^Nicht erledigt: .*Fehler bei der Ausführung: Datei zu groß /);
+  assert.match(t({status:"rejected",note:"Nicht jetzt"}),/^Abgelehnt: .*Grund: Nicht jetzt\\. Die Aktion wurde nicht ausgeführt\\./);
+  assert.match(t({status:"expired"}),/^Abgelaufen: /);
+  for(const status of ["pending","approved","executing","changes_requested"])assert.equal(t({status}),null,status);
+  assert.equal(approvalOutcomeText(one({...base,display:null,args:{}})),"Erledigt nach deiner Freigabe: „Office File Create“ ausführen. [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
+`));

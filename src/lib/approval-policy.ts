@@ -14,7 +14,10 @@ export type Approval = {
   result: unknown; createdAt: string | null; decidedAt: string | null; executedAt: string | null; expiresAt: string | null;
   /** Verständliche Beschreibung, die das Werkzeug selbst deklariert; null, wenn es keine hat. */
   display: ApprovalDisplay | null;
+  /** Herkunft der Anfrage, nur für die auslösende Person: Portal-Sitzung des Gesprächs, KI-Mitarbeiter, Team. */
+  origin: ApprovalOrigin | null;
 };
+export type ApprovalOrigin = { session: string | null; agentId: string; teamId: string };
 /** Vom Werkzeug deklarierte Anzeige (siehe n8n/README, „Tools and the Autonomy Gate“). */
 export type DisplayField = { label: string; path: string; kind?: "member" | "date"; map?: Record<string, string> };
 export type ApprovalDisplay = { version: 1; action: string | { path: string; map: Record<string, string>; default: string }; fields: DisplayField[] };
@@ -66,7 +69,40 @@ export function parseApproval(raw: unknown): Approval | null {
     decidedByName: text(r.decidedByName, 120), note: text(r.note, 2000), result: r.result ?? null,
     createdAt: time(r.createdAt), decidedAt: time(r.decidedAt), executedAt: time(r.executedAt), expiresAt: time(r.expiresAt),
     display: parseDisplay(r.display),
+    origin: r.requestedByMe === true ? parseOrigin(r.origin) : null,
   };
+}
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+function parseOrigin(raw: unknown): ApprovalOrigin | null {
+  const o = obj(raw);
+  if (typeof o.agentId !== "string" || !ID.test(o.agentId)) return null;
+  return { session: typeof o.session === "string" && /^[0-9a-f]{40}$/.test(o.session) ? o.session : null,
+    agentId: o.agentId, teamId: typeof o.teamId === "string" && ID.test(o.teamId) ? o.teamId : "global" };
+}
+
+/**
+ * Nachricht für das Ursprungsgespräch, sobald eine Freigabe abgeschlossen ist (ausgeführt, fehlgeschlagen, abgelehnt,
+ * abgelaufen). Ohne Modellaufruf; „Wird ausgeführt“ meldet nichts, weil der Ausgang noch unklar ist.
+ */
+export function approvalOutcomeText(a: Approval): string | null {
+  const what = displayAction(a) ?? "„" + toolLabel(a.tool) + "“ ausführen";
+  const hint = approvalPreview(a);
+  const subject = what + (hint ? " („" + hint + "“)" : "");
+  const link = "[Freigabe Nr. " + a.id + "](/dashboard/inbox/approvals/" + a.id + ")";
+  switch (a.status) {
+    case "executed": return "Erledigt nach deiner Freigabe: " + subject + ". " + link;
+    case "failed": return "Nicht erledigt: " + subject + ". Fehler bei der Ausführung: " + failureMessage(a.result) + " " + link;
+    case "rejected": return "Abgelehnt: " + subject + (a.note ? ". Grund: " + a.note : "") + ". Die Aktion wurde nicht ausgeführt. " + link;
+    case "expired": return "Abgelaufen: " + subject + ". Die Aktion wurde nicht ausgeführt. " + link;
+    default: return null;
+  }
+}
+/** Fehlertext eines Ergebnisses für Menschen. */
+export function failureMessage(v: unknown): string {
+  if (typeof v === "string" && v.trim()) return v.trim().slice(0, 500);
+  const o = obj(v);
+  for (const k of ["error", "message", "reason"]) if (typeof o[k] === "string" && (o[k] as string).trim()) return (o[k] as string).trim().slice(0, 500);
+  return "Die Aktion konnte nicht ausgeführt werden.";
 }
 export function parseApprovalList(value: unknown): Approval[] {
   const v = obj(value);
