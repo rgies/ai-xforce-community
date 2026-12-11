@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { readPortalConfig } from "@/lib/setup-config";
 import { presentSmartAssetReferences, type ChatAttachmentMeta, type ChatAttachmentInput } from "@/lib/chat-attachment-policy";
@@ -361,4 +361,27 @@ export async function attachSmartImageResult(userId:string,conversationId:string
     "AND NOT EXISTS (SELECT 1 FROM ai_portal.chat_attachments a WHERE a.message_id=m.id AND a.smart_asset_id=$8) RETURNING id",
     [randomUUID(),userId,conversationId,replyId,file.name,file.mimeType,file.size,file.assetId,file.sha256,file.expiresAt]);
   return (result.rowCount??0)===1;
+}
+
+/** Conversations of a user keyed by their agent session (same hash as the chat route). */
+export async function conversationsBySession(userId:string):Promise<Map<string,string>>{
+  await ensureChatSchema();
+  const result=await portalDataPool().query("SELECT id FROM ai_portal.conversations WHERE user_id=$1",[userId]);
+  return new Map(result.rows.map((r:{id:string})=>[createHash("sha256").update(userId+"\0"+r.id).digest("hex").slice(0,40),r.id]));
+}
+
+/**
+ * Posts the outcome of an approval once into the originating conversation (idempotent by message ID).
+ * Returns the message ID only when it was newly written.
+ */
+export async function addApprovalOutcome(input:{userId:string;conversationId:string;id:string;agentId:string;agentName:string;teamId:string;content:string}):Promise<string|null>{
+  await ensureChatSchema();
+  const result=await portalDataPool().query(
+    "INSERT INTO ai_portal.messages (id,conversation_id,role,agent_id,agent_name,content,status,team_id) "+
+    "SELECT $1,c.id,'agent',$3,$4,$5,'completed',$6 FROM ai_portal.conversations c WHERE c.id=$2 AND c.user_id=$7 "+
+    "ON CONFLICT (id) DO NOTHING RETURNING id",
+    [input.id,input.conversationId,input.agentId,input.agentName,input.content,input.teamId,input.userId]);
+  if(!result.rowCount)return null;
+  await portalDataPool().query("UPDATE ai_portal.conversations SET updated_at=NOW() WHERE id=$1",[input.conversationId]);
+  return input.id;
 }
