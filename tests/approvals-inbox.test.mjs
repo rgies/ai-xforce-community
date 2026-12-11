@@ -201,3 +201,22 @@ test("outcome: origin only for the requester, one plain message per finished app
   for(const status of ["pending","approved","executing","changes_requested"])assert.equal(t({status}),null,status);
   assert.equal(approvalOutcomeText(one({...base,display:null,args:{}})),"Erledigt nach deiner Freigabe: „Office File Create“ ausführen. [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
 `));
+
+test("image preview: only the requester, only an image named in the approval, only from the origin conversation", () => {
+  const r = read("src/app/api/workforce/approvals/preview/route.ts"), ui = read("src/components/inbox.tsx");
+  assert.match(r, /guardWorkforceRequest/);
+  assert.match(r, /APPROVAL_ID\.test\(id\)/);
+  assert.match(r, /approval\.requestedByMe/);
+  assert.match(r, /origin\?\.session/);
+  assert.match(r, /"asset:" \+ assetId/);
+  assert.match(r, /conversationsBySession\(session\.user\.id\)/);
+  assert.match(r, /smartFileScope\(session\.user\.id, conversationId/);
+  assert.match(r, /verifySmartImageResult/);
+  assert.match(r, /isChatImage\(file\.mimeType\)/);
+  assert.match(r, /default-src 'none'; sandbox/);
+  assert.match(r, /nosniff/);
+  assert.match(r, /private, no-store/);
+  assert.doesNotMatch(r, /export async function (POST|PUT|PATCH|DELETE)/);
+  assert.match(ui, /a\.requestedByMe && <AssetPreview/);
+  assert.match(ui, /onError=\{\(\) => setFailed\(true\)\}/);
+});
