@@ -1,6 +1,7 @@
 import {parseModelDescriptions} from "@/lib/model-settings";
 import {parseTeamIds} from "@/lib/team-access-policy";
 import {normalizeDna,type AgentDna} from "@/lib/agent-dna";
+import {validAutonomy} from "@/lib/autonomy";
 export const fields = [["name","Name"],["jobTitle","Jobtitel"],["employeeType","Mitarbeitertyp"],["summary","Kurzbeschreibung"],["image","Profilbild"],["email","E-Mail"],["color","Farbkennung"],["symbol","Persönliches Symbol"],["phone","Telefon"],["contactPerson","Bezugsperson"],["language","Sprache"],["timezone","Zeitzone"],["mission","Mission"]] as const;
 export type ProfileField = typeof fields[number][0];
 export type Category = {id:string;name:string;mode:string;selected:string[];excluded:string[];catalogStatus?:string};
@@ -8,7 +9,7 @@ export const validModelId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-
 export type ModelConfiguration={provider:"openai";selectedModelId:string|null;defaultModelId:string;allowedModelIds:string[]};
 export type MailConfiguration={addressEditable:boolean;signature:string};
 export type CapabilityCounts = Record<"Tools"|"Skills"|"Experts"|"Stakeholder",number>;
-export type Personnel = {capabilityCounts?:CapabilityCounts;modelDescriptions?:Record<string,string>;modelConfiguration?:ModelConfiguration;mailConfiguration?:MailConfiguration;memberId:number;workflowId:string|null;teamIds?:string[];profile:Record<ProfileField,string>;dna:AgentDna|null;responsibility:string;behavior:string;capabilities:Category[];integratedTools:{id:string;name:string}[];workflowVersion:string|null;promptKey:string|null;promptSuffix:string;masterVersion:string;sourceVersion:string;version:string};
+export type Personnel = {capabilityCounts?:CapabilityCounts;autonomy?:number|null;modelDescriptions?:Record<string,string>;modelConfiguration?:ModelConfiguration;mailConfiguration?:MailConfiguration;memberId:number;workflowId:string|null;teamIds?:string[];profile:Record<ProfileField,string>;dna:AgentDna|null;responsibility:string;behavior:string;capabilities:Category[];integratedTools:{id:string;name:string}[];workflowVersion:string|null;promptKey:string|null;promptSuffix:string;masterVersion:string;sourceVersion:string;version:string};
 function csv(text:string):Record<string,string>[] {
   const rows:string[][]=[];let row:string[]=[],field="",quoted=false;
   const push=()=>{row.push(field);field="";};
@@ -40,9 +41,10 @@ export function parsePersonnel(raw:string):Personnel[]{
     const modelDescriptions=r.modelDescriptions===undefined?undefined:isObject(model)&&Array.isArray(model.allowedModelIds)?parseModelDescriptions(r.modelDescriptions,model.allowedModelIds as string[]):(()=>{throw Error("Modellbeschreibung ohne Modellkonfiguration.");})();
     const mail=r.mailConfiguration;
     if(mail!==undefined&&(!isObject(mail)||Object.keys(mail).length!==2||typeof mail.addressEditable!=="boolean"||typeof mail.signature!=="string"||mail.signature.length>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(mail.signature)||p.employeeType!=="AI"))throw Error("Ungültige E-Mail-Konfiguration.");
+    if(r.autonomy!==undefined&&(p.employeeType!=="AI"||!(r.autonomy===null||validAutonomy(r.autonomy))))throw Error("Ungültige Autonomiestufe.");
     const policy=r.capabilityPolicy,groups=isObject(policy)&&isObject(policy.groups)?policy.groups:null;
     const capabilityCounts=groups&&(["Tools","Skills","Experts","Stakeholder"] as const).every(k=>strings(groups[k]))?Object.fromEntries((["Tools","Skills","Experts","Stakeholder"] as const).map(k=>[k,(groups[k] as string[]).length])) as CapabilityCounts:undefined;
-    return {...(capabilityCounts?{capabilityCounts}:{}),...(model!==undefined?{modelConfiguration:model}:{}),...(modelDescriptions!==undefined?{modelDescriptions}:{}),...(mail!==undefined?{mailConfiguration:mail}:{}),memberId:r.memberId,workflowId:r.workflowId,teamIds,profile:Object.fromEntries(fields.map(([k])=>[k,p[k]])),dna:normalizeDna(r.dna===undefined?null:r.dna),responsibility:r.responsibility,behavior:r.behavior,capabilities:r.capabilities,integratedTools:r.integratedTools,workflowVersion:r.workflowVersion,promptKey:r.promptKey,promptSuffix:typeof r.promptSuffix==="string"?r.promptSuffix:"",masterVersion:r.masterVersion,sourceVersion:r.sourceVersion,version:r.version} as Personnel;
+    return {...(capabilityCounts?{capabilityCounts}:{}),...(r.autonomy!==undefined?{autonomy:r.autonomy as number|null}:{}),...(model!==undefined?{modelConfiguration:model}:{}),...(modelDescriptions!==undefined?{modelDescriptions}:{}),...(mail!==undefined?{mailConfiguration:mail}:{}),memberId:r.memberId,workflowId:r.workflowId,teamIds,profile:Object.fromEntries(fields.map(([k])=>[k,p[k]])),dna:normalizeDna(r.dna===undefined?null:r.dna),responsibility:r.responsibility,behavior:r.behavior,capabilities:r.capabilities,integratedTools:r.integratedTools,workflowVersion:r.workflowVersion,promptKey:r.promptKey,promptSuffix:typeof r.promptSuffix==="string"?r.promptSuffix:"",masterVersion:r.masterVersion,sourceVersion:r.sourceVersion,version:r.version} as Personnel;
   });
   if(new Set(result.map(r=>r.memberId)).size!==result.length)throw Error("Doppelte Personalakten-ID.");
   return result;
