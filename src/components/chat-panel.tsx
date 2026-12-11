@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { INBOX_EVENT } from "@/lib/approval-policy";
 import { findMention, insertMention, leadingAgentMention } from "@/lib/chat-mentions";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -673,6 +674,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
       sendingRef.current = false;
       setSending(false);
       if(isTeam)setTeamRefresh(v=>v+1);
+      // Der Auftrag kann eine Freigabe ausgelöst haben: Nachrichtenzähler der Kopfzeile sofort neu laden.
+      window.dispatchEvent(new Event(INBOX_EVENT));
     }
   }
 

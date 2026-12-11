@@ -44,9 +44,17 @@ test("projection: strict contract, decisions only on open approvals, nothing sho
   assert.equal(detail({version:1,approval:raw},15).id,15);assert.throws(()=>detail({version:1,approval:raw},16));assert.throws(()=>detail({version:1,error:"x"},15));
   assert.deepEqual(result({version:1,id:15,status:"executed",result:{ok:true}},15),{id:15,status:"executed",result:{ok:true}});
   assert.throws(()=>result({version:1,id:16,status:"executed"},15));assert.throws(()=>result({version:1,id:15,status:"done"},15));
-  const e=argEntries({content:"Zeile 1\\nZeile 2",title:"Hallo",n:3,list:["a"]});
-  assert.deepEqual(e.map(x=>x.key),["n","title","content","list"]);assert.equal(e[2].value,"Zeile 1\\nZeile 2");assert.equal(e[0].value,"3");
-  assert.equal(argPreview({content:"Text",title:" Mein  Titel "}),"Mein Titel");assert.equal(argPreview({b:"zwei",a:"eins"}),"eins");assert.equal(argPreview({n:1}),"");
+  const e=argEntries({content:"Zeile 1\\nZeile 2",title:"Hallo",n:3,list:["a","b"],empty:"",none:null,nothing:[]});
+  assert.deepEqual(e.map(x=>x.key),["list","n","title","content"]);assert.equal(e[3].value,"Zeile 1\\nZeile 2");assert.equal(e[1].value,"3");assert.equal(e[0].value,"a, b");
+  // Als JSON-Zeichenkette durchgereichte Parameter werden entpackt; leere Felder entfallen, Werte bleiben vollständig.
+  const payload=JSON.stringify({task:{title:"Freigabetest",description:"x".repeat(300),tags:[],dueAt:null,schedule:null,assigneeType:"agent"}});
+  const n=argEntries({tool:"Task_Create",mode:"write",payload});
+  assert.deepEqual(n.map(x=>x.key),["mode","payload › task › assigneeType","payload › task › title","tool","payload › task › description"]);
+  assert.equal(n[4].value.length,300);
+  assert.deepEqual(argEntries({payload:"{kein json}"}).map(x=>x.value),["{kein json}"]);assert.deepEqual(argEntries({payload:'{"assignments":true}'}),[{key:"payload › assignments",value:"true",long:false}]);
+  assert.equal(argPreview({tool:"Task_Create",mode:"write",payload}),"Freigabetest");
+  assert.equal(argPreview({content:"Text",title:" Mein  Titel "}),"Mein Titel");assert.equal(argPreview({b:"zwei",a:"eins"}),"eins");assert.equal(argPreview({n:1}),"1");assert.equal(argPreview({}),"");
+  assert.equal(argPreview({tool:"X",text:"kurz"}),"kurz");assert.equal(argPreview({mode:"a",body:"y".repeat(60),zeta:"z"}),"y".repeat(60));
   assert.equal(argPreview({title:"x".repeat(500)}).length,160);
   assert.equal(approvalTitle(a),"Rudi möchte „LinkedIn Post“ ausführen");
   assert.equal(approvalReason(a),"Stufe 4 (Freigabe bei Außenwirkung) · nach außen nur mit Freigabe");
@@ -125,6 +133,9 @@ test("interface: bubble left of the gear only with open items; approve asks firs
   assert.equal(ui.match(/api\("\/api\/workforce\/approvals", \{/g)?.length, 1);
   assert.match(ui, /if \(busy\) return;/);
   assert.match(ui, /polls\.current < 30/);
+  // Nach jeder Chat-Antwort neu zählen: Der Auftrag kann eine Freigabe ausgelöst haben.
+  assert.match(read("src/components/chat-panel.tsx"), /setSending\(false\);[\s\S]{0,200}window\.dispatchEvent\(new Event\(INBOX_EVENT\)\)/);
+  assert.match(ui, /window\.addEventListener\(INBOX_EVENT, onChange\)/);
   assert.match(ui, /if \(!open\) return;/);
   assert.match(css, /overscroll-behavior:contain/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);

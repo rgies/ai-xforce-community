@@ -8,8 +8,9 @@ Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Ad
 
 ## Nachrichten und Freigaben
 Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint nur, wenn etwas auf dich wartet; sie öffnet die Seite *Nachrichten*.
+- Der Zähler aktualisiert sich nach jeder Chat-Antwort, bei jedem Seitenwechsel und wenn du zum Browser-Tab zurückkehrst. Entsteht eine Freigabe im Hintergrund, etwa durch eine zeitgesteuerte Aufgabe, erscheint die Sprechblase beim nächsten Seitenwechsel.
 - Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*) oder ein Team-Sprint, der auf deine Entscheidung wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast.
-- Eine Freigabe entsteht, wenn ein KI-Mitarbeiter ein Werkzeug nutzen will, das er nach seiner Autonomiestufe nicht ohne Zustimmung ausführen darf. Die Seite zeigt Werkzeug, Grund, Auslöser und unter *Das soll ausgeführt werden* genau die Angaben, mit denen es ausgeführt würde; *Technische Details* zeigt sie unverändert.
+- Eine Freigabe entsteht, wenn ein KI-Mitarbeiter ein Werkzeug nutzen will, das er nach seiner Autonomiestufe nicht ohne Zustimmung ausführen darf. Die Seite zeigt Werkzeug, Grund, Auslöser und unter *Das soll ausgeführt werden* die ausgefüllten Angaben, mit denen es ausgeführt würde; *Technische Details* zeigt alle Angaben unverändert, auch leere Felder.
 - *Freigeben* führt die Aktion nach einer Rückfrage sofort und genau einmal aus und zeigt danach das Ergebnis oder die Fehlermeldung des Werkzeugs. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
 - Entscheiden darf, wer den Lauf ausgelöst hat; gibt es keinen Auslöser, die in der Personalakte hinterlegte Person, sonst Administratoren und Systembetreuer. Offene Freigaben verfallen nach einigen Tagen.
 - Ist nach dem Freigeben unklar, ob die Aktion ausgeführt wurde, steht die Freigabe auf *Wird ausgeführt*. Sie wird nicht automatisch wiederholt; prüfe das Ergebnis am Ziel, bevor du den Auftrag neu gibst.
