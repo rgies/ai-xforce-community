@@ -3,14 +3,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  approvalReason, approvalTitle, argEntries, effectLabel, statusLabel, toolLabel,
+  approvalReason, approvalTitle, argEntries, effectLabel, INBOX_EVENT, statusLabel, toolLabel,
   type Approval, type ApprovalStatus, type InboxMessage,
 } from "@/lib/approval-policy";
 import { useConfirmAction } from "./confirm-dialog";
 import "./inbox.css";
 
-/** Nach einer Entscheidung sofort neu zählen, ohne auf den nächsten Seitenwechsel zu warten. */
-const INBOX_EVENT = "xforce:inbox";
 type InboxData = { version: 1; count: number; messages: InboxMessage[]; partial: boolean };
 const when = (v: string | null) => v ? new Date(v).toLocaleString("de-DE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
 
@@ -26,7 +24,7 @@ async function api<T>(url: string, body?: object): Promise<T> {
 }
 
 /**
- * Lädt beim Öffnen, bei Rückkehr zum sichtbaren Tab und nach eigenen Entscheidungen.
+ * Lädt beim Öffnen, bei Seitenwechsel, bei Rückkehr zum sichtbaren Tab, nach jeder Chat-Antwort und nach eigenen Entscheidungen.
  * Zeitlich begrenztes Polling nur, solange etwas offen ist (AGENTS.md: UX-Standard für alle Ansichten).
  */
 function useInbox(pathKey?: string) {
@@ -131,7 +129,7 @@ export function ApprovalDetail({ id }: { id: number }) {
         {a.decidedByName && <div><dt>Entschieden von</dt><dd>{a.decidedByName} · {when(a.decidedAt)}</dd></div>}
       </dl>
       <h2>{a.status === "pending" ? "Das soll ausgeführt werden" : a.status === "executed" ? "Das wurde ausgeführt" : "Angefragte Aktion"}</h2>
-      {args.length ? <dl className="inbox-args">{args.map(e => <div key={e.key}><dt>{e.key}</dt><dd>{e.value}</dd></div>)}</dl>
+      {args.length ? <dl className="inbox-args">{args.map(e => <div key={e.key} data-long={e.long}><dt>{e.key}</dt><dd>{e.value}</dd></div>)}</dl>
         : <p className="inbox-note">Dieses Werkzeug wird ohne Parameter aufgerufen.</p>}
       <details className="inbox-tech"><summary>Technische Details</summary><pre>{a.tool + " " + JSON.stringify(a.args, null, 1)}</pre></details>
       {a.note && <p className="inbox-decision-note"><b>Hinweis zur Entscheidung:</b> {a.note}</p>}

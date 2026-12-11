@@ -94,23 +94,52 @@ export function approvalReason(a: Pick<Approval, "level" | "effect">): string {
 }
 export const approvalTitle = (a: Pick<Approval, "agentName" | "tool">) => a.agentName + " möchte „" + toolLabel(a.tool) + "“ ausführen";
 
-/** Parameter lesbar: Text bleibt Text, alles andere als JSON; kurze Angaben zuerst. Nichts wird gekürzt oder verändert. */
+/**
+ * Angaben für die Anzeige entpacken: Manche Werkzeuge reichen ihre Parameter als JSON-Zeichenkette durch
+ * (z. B. `payload`). Solche Zeichenketten werden wie Objekte behandelt, damit die einzelnen Felder lesbar sind.
+ */
+function unwrap(v: unknown, depth: number): unknown {
+  if (typeof v === "string" && depth < 4) {
+    const t = v.trim();
+    if ((t.startsWith("{") && t.endsWith("}")) || (t.startsWith("[") && t.endsWith("]"))) { try { return unwrap(JSON.parse(t), depth + 1); } catch { /* bleibt Text */ } }
+    return v;
+  }
+  if (Array.isArray(v) && depth < 4) return v.map(x => unwrap(x, depth + 1));
+  if (v && typeof v === "object" && depth < 4) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unwrap(x, depth + 1)]));
+  return v;
+}
+const empty = (v: unknown) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length);
+function leaves(v: unknown, path: string[], out: { key: string; name: string; value: string }[]) {
+  if (empty(v)) return;
+  if (v && typeof v === "object" && !Array.isArray(v) && path.length < 4) { for (const k of Object.keys(v)) leaves((v as Record<string, unknown>)[k], [...path, k], out); return; }
+  const value = typeof v === "string" ? v : Array.isArray(v) && v.every(x => typeof x === "string" || typeof x === "number") ? v.join(", ") : JSON.stringify(v, null, 1) ?? "";
+  out.push({ key: path.join(" › "), name: path[path.length - 1] ?? "", value });
+}
+/**
+ * Parameter lesbar: ein Eintrag je ausgefülltem Feld, verschachtelte Felder mit ihrem Pfad, kurze Angaben zuerst.
+ * Werte werden nicht gekürzt; leere Felder stehen nur in den technischen Details.
+ */
 export function argEntries(args: Record<string, unknown>): { key: string; value: string; long: boolean }[] {
-  return Object.keys(args).map(key => {
-    const v = args[key], value = typeof v === "string" ? v : JSON.stringify(v, null, 1) ?? "";
-    return { key, value, long: value.length > 80 || value.includes("\n") };
-  }).sort((a, b) => Number(a.long) - Number(b.long) || a.key.localeCompare(b.key));
+  const out: { key: string; name: string; value: string }[] = [];
+  leaves(unwrap(args, 0), [], out);
+  return out.map(e => ({ key: e.key, value: e.value, long: e.value.length > 80 || e.value.includes("\n") }))
+    .sort((a, b) => Number(a.long) - Number(b.long) || a.key.localeCompare(b.key));
 }
 /** Kurzer Anhaltspunkt für die Liste, damit sich gleichartige Freigaben unterscheiden lassen. Der volle Text steht in der Freigabe. */
 export function argPreview(args: Record<string, unknown>): string {
-  const keys = Object.keys(args).sort(), strings = keys.filter(k => typeof args[k] === "string" && (args[k] as string).trim());
-  const key = ["title", "subject", "name", "titel", "betreff"].find(k => strings.includes(k)) ?? strings[0];
-  if (!key) return "";
-  const value = (args[key] as string).replace(/\s+/g, " ").trim();
+  const out: { key: string; name: string; value: string }[] = [];
+  leaves(unwrap(args, 0), [], out);
+  const texts = out.filter(e => e.value.trim()).sort((a, b) => a.key.localeCompare(b.key));
+  const pick = ["title", "subject", "name", "titel", "betreff"].map(n => texts.find(e => e.name.toLowerCase() === n)).find(Boolean)
+    ?? texts.find(e => e.value.length > 40) ?? texts.find(e => !["tool", "mode", "action"].includes(e.name)) ?? texts[0];
+  if (!pick) return "";
+  const value = pick.value.replace(/\s+/g, " ").trim();
   return value.length > 160 ? value.slice(0, 159) + "…" : value;
 }
 
 // ---------- Nachrichtenzentrale ----------
+/** Browser-Ereignis: Nachrichten neu zählen (nach einer Chat-Antwort oder einer eigenen Entscheidung). */
+export const INBOX_EVENT = "xforce:inbox";
 /** Eine Nachricht je Freigabe, die auf genau diesen Benutzer wartet. */
 export function approvalMessages(list: readonly Approval[]): InboxMessage[] {
   return list.filter(a => a.forMe && a.canDecide).map(a => ({
