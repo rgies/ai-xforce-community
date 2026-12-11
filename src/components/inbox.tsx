@@ -86,6 +86,16 @@ export function InboxList() {
 
 const tone = (s: ApprovalStatus) => s === "executed" || s === "approved" ? "ok" : s === "pending" || s === "executing" ? "wait" : s === "failed" ? "bad" : "off";
 /** Text bleibt Text; eine reine Fehlermeldung des Werkzeugs wird ohne JSON-Hülle gezeigt. */
+const ASSET_REF = /^asset:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
+/** Bild aus Smart Files direkt auf der Freigabeseite zeigen; ist es nicht (mehr) verfügbar, bleibt nur der Verweis. */
+function AssetPreview({ approvalId, value }: { approvalId: number; value: string }) {
+  const [failed, setFailed] = useState(false);
+  const asset = ASSET_REF.exec(value.trim())?.[1];
+  if (!asset || failed) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- geschützte Vorschau aus der Portal-API, kein statisches Asset
+  return <img className="inbox-preview" alt="Vorschau des Bildes" loading="lazy" onError={() => setFailed(true)}
+    src={"/api/workforce/approvals/preview?id=" + approvalId + "&asset=" + asset.toLowerCase()} />;
+}
 /** Fehlertext für Menschen; das vollständige Ergebnis steht unter „Technische Details“. */
 function failureText(v: unknown): string {
   if (typeof v === "string") return v;
@@ -133,7 +143,7 @@ export function ApprovalDetail({ id }: { id: number }) {
       <p className="inbox-status" data-tone={tone(a.status)}>{statusLabel[a.status]}{a.status === "pending" && a.expiresAt && <small>bitte bis {when(a.expiresAt)} entscheiden</small>}</p>
       <p className="inbox-reason">{approvalReason(a)}</p>
       <h2>{a.status === "pending" ? "Das soll passieren" : a.status === "executed" ? "Das wurde ausgeführt" : "Angefragt war"}</h2>
-      {fields ? (fields.length ? <dl className="inbox-args">{fields.map(f => <div key={f.label} data-long={f.long}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
+      {fields ? (fields.length ? <dl className="inbox-args">{fields.map(f => <div key={f.label} data-long={f.long}><dt>{f.label}</dt><dd>{f.value}{a.requestedByMe && <AssetPreview approvalId={a.id} value={f.value} />}</dd></div>)}</dl>
           : <p className="inbox-note">Keine weiteren Angaben.</p>)
         : args.length ? <dl className="inbox-args">{args.map(e => <div key={e.key} data-long={e.long}><dt>{e.key}</dt><dd>{e.value}</dd></div>)}</dl>
           : <p className="inbox-note">Dieses Werkzeug wird ohne Parameter aufgerufen.</p>}
