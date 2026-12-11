@@ -47,6 +47,11 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 - *Einstellungen → Limits* (nur Administratoren): Höchstanzahl für Teams, AI-Mitarbeiter, AI-Stakeholder, AI-Experten, Skills und Benutzer. Standard: 5, 10, 5, 5, 10, 10. Ist ein Limit erreicht, lehnt das Portal weitere Anlagen ab; Bestehendes bleibt erhalten.
 - *Einstellungen → n8n Prozesse*: alle zeitgesteuerten Workflows mit Zeitplan, Zustand und letztem gespeicherten Lauf. *Deaktivieren* stoppt den Zeitplan (Warnung, wenn der Workflow auch als Unterprozess dient); *Aktivieren* veröffentlicht wieder genau die zuvor laufende Version. *Kosten ermitteln* berechnet die Kosten aus bis zu drei gespeicherten Läufen und rechnet sie auf einen Monat hoch; speichert n8n erfolgreiche Läufe eines Prozesses nicht, steht dort „nicht erfasst“.
 
+## 8. Nachrichten und Freigaben
+- Wartet etwas auf dich, erscheint oben rechts neben dem Zahnrad eine Sprechblase mit roter Zahl. Sie öffnet die Seite „Nachrichten“; jede Nachricht führt an die Stelle, an der du handeln musst.
+- Eine Freigabe zeigt, welcher KI-Mitarbeiter welches Werkzeug mit welchen Angaben ausführen möchte. „Freigeben“ führt die Aktion sofort und genau einmal aus, „Ablehnen“ verwirft sie.
+- Freigaben gibt es nur, wenn die Installation das Autonomy Gate und die Approvals API enthält.
+
 ## Grenzen
 
 - E-Mails: Ist ein SMTP-Zugang eingerichtet und steht in der Personalakte eine E-Mail-Adresse, kann ein KI-Mitarbeiter dir im Chat Ergebnisse per E-Mail schicken (nur an dich als Administrator, ohne Anhänge). Ohne SMTP meldet das Werkzeug, dass E-Mail nicht eingerichtet ist.

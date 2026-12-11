@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SignOutButton } from "@/components/signout-button";
 import { SettingsMenu } from "@/components/settings-menu";
+import { InboxIndicator } from "@/components/inbox";
 import { NavMoreMenu, type NavItem } from "@/components/nav-more-menu";
 import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 import { ActivityProvider } from "@/components/activity-provider";
@@ -39,7 +40,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {isAdmin && <Link href="/dashboard/activity" className="nav-secondary">Aktivität</Link>}
         <NavMoreMenu items={moreItems} />
       </nav>
-      <div className="account"><SettingsMenu isAdmin={isAdmin} isSystemAdmin={isSystemAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil" aria-label="Mein Profil"><UserAvatar size={32}/><span className="account-name">{session.user.name}</span></Link><SignOutButton /></div>
+      <div className="account"><InboxIndicator /><SettingsMenu isAdmin={isAdmin} isSystemAdmin={isSystemAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil" aria-label="Mein Profil"><UserAvatar size={32}/><span className="account-name">{session.user.name}</span></Link><SignOutButton /></div>
     </header>
     <main className="content"><ActivityProvider admin={isAdmin}>{children}</ActivityProvider></main>
     <ManualHelper />
