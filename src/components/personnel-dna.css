@@ -162,7 +162,15 @@
 @media(hover:none){.personnel-picture-remove{opacity:1}}
 .profile-top-grid{align-items:stretch}
 .profile-top-grid>:only-child{grid-column:1/-1}
-.personnel-team-field{display:flex;flex-direction:column;gap:var(--space-1);grid-column:1}
+.personnel-team-field{display:flex;flex-direction:column;gap:var(--space-1)}
 .personnel-team-field>span{font-size:var(--text-sm);font-weight:600;color:var(--color-text)}
 .personnel-picture-edit:disabled{opacity:1;cursor:default}
 .personnel-picture-edit:disabled .personnel-pencil{opacity:.5}
+/* Mission im Kopfbereich: Klick bearbeitet, Stift nur im Editiermodus */
+.dna-mission-edit{display:flex;flex-direction:column;width:100%;padding:0;border:0;background:transparent;color:inherit;font-weight:inherit;text-align:left;border-radius:var(--radius-sm)}
+.dna-mission-edit:focus-visible{outline:2px solid var(--color-accent);outline-offset:4px}
+.dna-mission-text{margin-top:.35rem;font-size:var(--text-base);line-height:1.5;color:color-mix(in srgb,var(--color-on-primary) 88%,transparent)}
+.dna-mission-pencil{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--color-accent);border:2px solid var(--color-on-primary);color:var(--color-on-primary);box-shadow:var(--shadow-sm)}
+.dna-mission .eyebrow small{font-weight:500;letter-spacing:0;color:color-mix(in srgb,var(--color-on-primary) 65%,transparent)}
+.personnel .dna-mission-input{margin-top:.35rem;font-size:var(--text-base);color:var(--color-on-primary);background:color-mix(in srgb,var(--color-on-primary) 8%,transparent);border-color:var(--color-accent)}
+.personnel .dna-mission-input:focus{outline:2px solid var(--color-accent);outline-offset:1px}
