@@ -209,6 +209,19 @@ button.settings-trigger:hover,button.settings-trigger[aria-expanded="true"]{back
 .settings-links a{display:block;padding:.65rem .8rem;border-radius:6px;white-space:nowrap;color:#31445d}
 .settings-links a:hover,.settings-links a[aria-current="page"]{background:#edf2f7;color:#172234}
 @media(max-width:650px){.settings-links{right:auto;left:0}}
+/* Kompakte Kopfzeile unter 700px: Logo = Übersicht, Chat und Aufgaben als Text, Rest im „…“-Menü, Konto nur als Icons */
+.nav-more,.signout-icon{display:none}
+@media(max-width:700px){
+.topbar{gap:var(--space-2) var(--space-3)}
+.topbar nav{order:3;width:100%;align-items:center;gap:var(--space-3)}
+.topbar nav .nav-secondary,.account-name,.signout-label{display:none}
+.nav-more,.signout-icon{display:block}
+.nav-more button.nav-more-trigger{width:32px;height:32px;padding:0}
+.nav-more-trigger[data-active]{color:var(--color-text)}
+.nav-more .settings-links{left:0;right:auto}
+.account .settings-links{left:auto;right:0}
+button.signout-button{display:grid;place-items:center;width:36px;height:36px;padding:var(--space-1)}
+}
 
 /* System prompt overview: responsive, local vector illustration, no external assets. */
 .prompt-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,290px);align-items:center;gap:2rem;padding:1.7rem 2rem;border-radius:17px;color:#f7f9fc;background:radial-gradient(ellipse at 87% 45%,#294b67 0%,#182e43 45%,#142438 100%);border:1px solid #294057;overflow:hidden}

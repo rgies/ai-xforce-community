@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
-export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isSystemAdmin: boolean }) {
+/** Gemeinsames Auf-/Zuklappen für Kopfzeilenmenüs: schließt bei Seitenwechsel, Klick außerhalb und Escape. */
+export function useMenuDisclosure() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -26,6 +27,12 @@ export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isS
       document.removeEventListener("keydown", keyboard);
     };
   }, [open]);
+
+  return { open, setOpen, root, trigger, pathname };
+}
+
+export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isSystemAdmin: boolean }) {
+  const { open, setOpen, root, trigger, pathname } = useMenuDisclosure();
 
   return <div className="settings-menu" ref={root} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);

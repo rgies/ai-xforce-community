@@ -14,7 +14,7 @@ test("Profile projection returns only authorized summaries, never internal perso
 test("Teams page and menu require effective team access; administration remains protected",()=>{
  const page=read("src/app/dashboard/teams/page.tsx"),layout=read("src/app/dashboard/layout.tsx"),studio=read("src/app/dashboard/teams/studio/page.tsx"),api=read("src/app/api/workforce/teams/route.ts");
  assert.match(page,/!admin&&!d.teams\?\.length\)notFound/);
- assert.match(layout,/showTeams && <Link href="\/dashboard\/teams">Teams/);
+ assert.match(layout,/showTeams && <Link href="\/dashboard\/teams" className="nav-secondary">Teams/);
  assert.match(studio,/!isAdministrator\(session.user.role\)\)notFound/);
  assert.match(api,/admin:true,write:true/);
 });

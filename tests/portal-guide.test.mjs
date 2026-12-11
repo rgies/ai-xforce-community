@@ -14,7 +14,7 @@ function sources(dir) {
 }
 // Der Bedienleitfaden des Hilfe-Bots muss mit der Oberfläche Schritt halten.
 test("portal guide covers every main and settings menu entry", () => {
-  const labels = [...read("src/app/dashboard/layout.tsx").matchAll(/<Link href="\/dashboard[^"]*">([^<]+)<\/Link>/g),
+  const labels = [...read("src/app/dashboard/layout.tsx").matchAll(/<Link href="\/dashboard[^"]*"[^>]*>([^<]+)<\/Link>/g),
     ...read("src/components/settings-menu.tsx").matchAll(/<Link href="\/dashboard[^"]*".*?>([^<>{}]+)<\/Link>/g)].map(m => m[1].trim());
   assert.ok(labels.length >= 8, "Menüpunkte nicht gefunden: " + labels.join(", "));
   const missing = labels.filter(label => !guide.includes(label));

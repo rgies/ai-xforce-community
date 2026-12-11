@@ -8,7 +8,7 @@ test("Account settings are left of the name and no longer in primary navigation"
   const layout = read("src/app/dashboard/layout.tsx");
   const account = layout.match(/<div className="account">([\s\S]*?)<\/div>/)?.[1];
   assert.ok(account);
-  assert.match(account, /<SettingsMenu isAdmin=\{isAdmin\} isSystemAdmin=\{isSystemAdmin\} \/><Link href="\/dashboard\/profile"[^>]*><UserAvatar size=\{32\}\/><span>\{session.user.name\}<\/span><\/Link><SignOutButton \/>/);
+  assert.match(account, /<SettingsMenu isAdmin=\{isAdmin\} isSystemAdmin=\{isSystemAdmin\} \/><Link href="\/dashboard\/profile"[^>]*><UserAvatar size=\{32\}\/><span className="account-name">\{session.user.name\}<\/span><\/Link><SignOutButton \/>/);
   const nav = layout.match(/<nav[\s\S]*?<\/nav>/)?.[0];
   assert.ok(nav);
   assert.match(nav, /\/dashboard\/chat/);
@@ -48,7 +48,7 @@ test("Settings disclosure is keyboard accessible and dismissible", () => {
 
 test("Teams menu uses the access-controlled workspace route", () => {
   const layout = read("src/app/dashboard/layout.tsx");
-  assert.ok(layout.includes('{showTeams && <Link href="/dashboard/teams">Teams</Link>}'));
+  assert.ok(layout.includes('{showTeams && <Link href="/dashboard/teams" className="nav-secondary">Teams</Link>}'));
   assert.ok(!layout.includes('<Link href="/dashboard/agents">Agenten &amp; Experten</Link>'));
 });
 
@@ -64,4 +64,27 @@ test("Limits are admin-only, persisted in the portal schema and enforced on ever
   assert.equal(read("src/app/api/workforce/personnel/route.ts").match(/checkPortalLimit\("agents"/g)?.length, 2);
   assert.match(read("src/lib/persona-management-route.ts"), /input\.action==="create"\)\{const limit=await checkPortalLimit\(kind/);
   assert.match(read("src/lib/auth.ts"), /ctx\.path === "\/admin\/create-user"[\s\S]*?checkPortalLimit\("users"/);
+});
+
+test("Compact topbar below 700px: logo replaces Übersicht, secondary items move into the … menu, account shows icons only", () => {
+  const layout = read("src/app/dashboard/layout.tsx");
+  const css = read("src/app/globals.css");
+  const more = read("src/components/nav-more-menu.tsx");
+  const signout = read("src/components/signout-button.tsx");
+  assert.match(layout, /<Link href="\/dashboard" className="brand"/);
+  for (const [href, label] of [["", "Übersicht"], ["/teams", "Teams"], ["/knowledge", "Wissen"], ["/activity", "Aktivität"]])
+    assert.ok(layout.includes(`<Link href="/dashboard${href}" className="nav-secondary">${label}</Link>`), label);
+  assert.doesNotMatch(layout, /href="\/dashboard\/(chat|tasks)" className="nav-secondary"/);
+  for (const label of ["Teams", "Wissen", "Aktivität"]) assert.ok(layout.includes(`label: "${label}"`), label);
+  assert.match(layout, /<NavMoreMenu items=\{moreItems\} \/>/);
+  assert.match(more, /useMenuDisclosure\(\)/);
+  assert.match(more, /aria-expanded=\{open\}/);
+  assert.match(more, /if \(!items\.length\) return null/);
+  assert.match(signout, /aria-label="Abmelden"/);
+  assert.match(signout, /className="signout-icon"/);
+  const compact = css.match(/@media\(max-width:700px\)\{\n\.topbar\{[\s\S]*?\n\}\n/)?.[0];
+  assert.ok(compact, "Kompakte Kopfzeile fehlt");
+  assert.match(compact, /\.topbar nav \.nav-secondary,\.account-name,\.signout-label\{display:none\}/);
+  assert.match(compact, /\.nav-more,\.signout-icon\{display:block\}/);
+  assert.match(css, /\.nav-more,\.signout-icon\{display:none\}/);
 });
