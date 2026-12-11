@@ -278,7 +278,6 @@
   "config": {
     "Image Work Tools": "[]",
     "MCP Context Tools": "[\"Task_Create\",\"Task_Search\",\"Task_Update\"]",
-    "MCP Context Content Tools": "[]",
     "Shared Non-Isolated Sources": "externe Systeme",
     "Workspace Channel Key": "workspace",
     "Legacy Service Owner": "(kein Altdienst)",
