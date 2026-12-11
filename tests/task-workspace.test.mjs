@@ -212,3 +212,13 @@ test("Only executing task cards animate, with visibility and reduced-motion safe
  assert.ok(ui.includes('if(editorFromCard.current){editorFromCard.current=false;setSelected(null);setRun(null);}'));
  assert.match(css,/\.task-card \.task-actions\{flex-wrap:nowrap/);
  });
+
+test("Scheduled task cards toggle schedule.paused via the existing edit action",()=>{
+ const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
+ assert.ok(ui.includes('{t.schedule&&<button type="button" role="switch" className="task-switch" aria-checked={!t.schedule.paused}'));
+ assert.ok(ui.includes('disabled={busy||!t.canManage||!canEditTask(t)} onClick={()=>void toggleSchedule(t)}'));
+ assert.ok(ui.includes('const {task:fresh}=await readDetail(t);if(!fresh.canManage||!canEditTask(fresh)||!fresh.schedule)'));
+ assert.ok(ui.includes('request({action:"edit",id:fresh.id,revision:fresh.revision,task:{...draftOf(fresh),schedule:{...fresh.schedule,paused}}'));
+ assert.ok(css.includes('.task-switch[aria-checked=true]{background:var(--color-brand-navy)}'));
+});

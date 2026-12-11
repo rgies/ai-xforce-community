@@ -17,7 +17,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Chat** mit KI-Mitarbeitern und Teams: Empfängerwahl und `@`-Schnellauswahl, Teamkontext, gespeicherte Gespräche mit Suche, eigenen Namen und Anheften, fest unten sichtbares Eingabefeld, Dateianhänge
 - **KI-Mitarbeiter:** einstellen, Personalakte (Rolle, Mission, Agenten-DNA für Arbeitsweise und Ton, Modell, Fähigkeiten, E-Mail-Adresse, Telefon) pflegen, entlassen; Start-Mitarbeiter wird bei der Installation angelegt
 - **Teams** mit Mission und Mitgliedern; **Experten**, **Skills** und **Stakeholder** anlegen und testen
-- **Aufgaben:** einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; n8n-Workflows als Aufgaben (Tag `XForce Task`)
+- **Aufgaben:** einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; Zeitsteuerung per Schalter auf der Kachel pausieren; n8n-Workflows als Aufgaben (Tag `XForce Task`)
 - **Team-Sprints** (optional, wenn die Workforce die Order-API anbietet): größere Aufträge an ein KI-Team mit Arbeitspaketen, Prüfer, Freigaben und Grenzen für Läufe, Kosten und Termin; steuerbar unter Aufgaben
 - **Wissen:** Company Brain – firmenspezifisches Wissen, das für alle Mitarbeitenden wertvoll ist (fragen, erfassen, pflegen, Wissensgraph; lernt nachts automatisch aus den Gesprächen), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Erkenntnisse und Messpläne)
 - **Gedächtnis:** Gesprächsverlauf je Sitzung und Langzeitgedächtnis je KI-Mitarbeiter, Person und Team (stündlich aus den Agentenprotokollen gebildet, ausdrückliche „Merk dir“-Bitten bleiben ein Jahr); im Reiter „Erinnerung“ der Personalakte sieht und pflegt jede Person ihre eigenen Erinnerungen
