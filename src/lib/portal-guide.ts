@@ -33,6 +33,7 @@ Unter Aufgaben verteilst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder ein
 - *Ausführung → Start*: *Manuell starten (einmalig)*, *Manuell starten (dauerhaft)*, *Zeitgesteuert einmalig* (Datum und Uhrzeit) oder *Wiederkehrend* (täglich, wöchentlich, monatlich).
 - *Ergebnisfreigabe → Freigabe durch*: *Persönliche Abnahme* durch dich, einen anderen KI-Mitarbeiter oder automatisch bei technisch erfolgreicher Ausführung (nur für unkritische Aufgaben).
 - Speichern legt die Aufgabe an. Manuelle Aufgaben startest du auf der Kachel mit *▶ Aufgabe starten*; zeitgesteuerte laufen von selbst und lassen sich mit *▶ Jetzt starten* vorziehen.
+- Der Schalter oben rechts auf der Kachel einer zeitgesteuerten Aufgabe pausiert die Zeitsteuerung oder aktiviert sie wieder (nur bei offenen oder wartenden Aufgaben).
 - Liegt ein Ergebnis zur Abnahme vor, öffnest du die Aufgabe und prüfst es; danach abnehmen oder weiterplanen. Erledigte Aufgaben stehen im Reiter *Archiv*.
 - Oben filtern und sortieren: Suche, Tags, Sortierung nach Priorität, Fälligkeit, Änderung oder Name.
 
