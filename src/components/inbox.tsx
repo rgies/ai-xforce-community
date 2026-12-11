@@ -150,8 +150,8 @@ export function ApprovalDetail({ id }: { id: number }) {
       {a.status === "executing" && <p className="inbox-note" role="status">Die Aktion wurde freigegeben, ihr Ausgang ist noch nicht bestätigt. Sie wird nicht automatisch wiederholt.</p>}
       {a.status === "pending" && !a.canDecide && <p className="inbox-note" role="status">Diese Freigabe entscheidet jemand anderes.</p>}
       {a.canDecide && !rejecting && <div className="inbox-actions">
-        <button disabled={busy} onClick={() => confirmAction({ title: "Jetzt freigeben?", confirmLabel: "Freigeben und ausführen",
-          description: <p>{a.agentName} wird sofort {action ?? "„" + toolLabel(a.tool) + "“ ausführen"} – mit genau diesen Angaben. Das lässt sich nicht automatisch zurücknehmen.</p>, onConfirm: () => void decide("approve") })}>{busy ? "Wird ausgeführt …" : "Freigeben"}</button>
+        <button disabled={busy} onClick={() => confirmAction({ title: "Anfrage freigeben?", confirmLabel: "Freigeben",
+          description: <p>{a.agentName} wird danach sofort {action ?? "„" + toolLabel(a.tool) + "“ ausführen"}, mit genau diesen Angaben. Das lässt sich nicht automatisch rückgängig machen.</p>, onConfirm: () => void decide("approve") })}>{busy ? "Wird freigegeben …" : "Freigeben"}</button>
         <button className="secondary" disabled={busy} onClick={() => setRejecting(true)}>Ablehnen</button>
       </div>}
       {a.canDecide && rejecting && <form className="inbox-reject" onSubmit={e => { e.preventDefault(); void decide("reject"); }}>
