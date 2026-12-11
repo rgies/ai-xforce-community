@@ -217,6 +217,7 @@ test("image preview: only the requester, only an image named in the approval, on
   assert.match(r, /nosniff/);
   assert.match(r, /private, no-store/);
   assert.doesNotMatch(r, /export async function (POST|PUT|PATCH|DELETE)/);
-  assert.match(ui, /a\.requestedByMe && <AssetPreview/);
+  assert.match(ui, /a\.requestedByMe \? <AssetValue/);
+  assert.match(ui, /if \(!asset \|\| failed\) return <>\{value\}<\/>/);
   assert.match(ui, /onError=\{\(\) => setFailed\(true\)\}/);
 });

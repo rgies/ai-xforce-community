@@ -45,4 +45,4 @@
 .inbox-meta{margin:0;color:var(--color-text-muted);font-size:var(--text-sm)}
 .inbox-outcome{margin:0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);border:1px solid var(--color-border);font-size:var(--text-md)}
 .inbox-outcome[data-tone=ok]{border-color:var(--color-success);background:var(--color-success-bg)}.inbox-outcome[data-tone=bad]{border-color:var(--color-danger);background:var(--color-danger-bg)}
-.inbox-preview{display:block;margin-top:var(--space-2);max-width:100%;max-height:420px;border-radius:var(--radius-sm);border:1px solid var(--color-border)}
+.inbox-preview{display:block;margin-top:var(--space-1);max-width:100%;max-height:420px;border-radius:var(--radius-sm);border:1px solid var(--color-border)}
