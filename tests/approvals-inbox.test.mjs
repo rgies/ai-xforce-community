@@ -57,8 +57,10 @@ test("projection: strict contract, decisions only on open approvals, nothing sho
   assert.equal(argPreview({tool:"X",text:"kurz"}),"kurz");assert.equal(argPreview({mode:"a",body:"y".repeat(60),zeta:"z"}),"y".repeat(60));
   assert.equal(argPreview({title:"x".repeat(500)}).length,160);
   assert.equal(approvalTitle(a),"Rudi möchte „LinkedIn Post“ ausführen");
-  assert.equal(approvalReason(a),"Stufe 4 (Freigabe bei Außenwirkung) · nach außen nur mit Freigabe");
-  assert.equal(approvalReason({level:2,effect:"internal"}),"Stufe 2 (Vorbereiten) · interne Änderungen nur mit Freigabe");assert.equal(approvalReason({level:null,effect:"external"}),"nach außen nur mit Freigabe");
+  assert.equal(approvalReason(a),"Rudi darf Aktionen mit Wirkung nach außen nur mit Zustimmung ausführen (Autonomiestufe 4 „Freigabe bei Außenwirkung“).");
+  assert.equal(approvalReason({agentName:"Ted",level:3,effect:"internal"}),"Ted darf Änderungen im System nur mit Zustimmung ausführen (Autonomiestufe 3 „Ausführen mit Freigabe“).");
+  assert.equal(approvalReason({agentName:"Ted",level:null,effect:"external"}),"Ted darf Aktionen mit Wirkung nach außen nur mit Zustimmung ausführen.");
+  assert.equal(a.display,null);
 `));
 
 test("inbox: only what waits on this user, newest first, each message links to the place to act", () => run(`
@@ -67,7 +69,7 @@ test("inbox: only what waits on this user, newest first, each message links to t
   const base={status:"pending",tool:"Blog_Publish",effect:"external",args:{title:"Artikel"},agentName:"Rudi",level:4,createdAt:"2026-12-11T10:00:00Z"};
   const mine=one({...base,id:1,forMe:true,canDecide:true,initiatorName:"Ada"}),foreign=one({...base,id:2,forMe:false,canDecide:true}),done=one({...base,id:3,status:"executed",forMe:true,canDecide:true});
   const m=approvalMessages([mine,foreign,done]);
-  assert.deepEqual(m,[{id:"approval:1",kind:"approval",label:"Freigabe",title:"Rudi möchte „Blog Publish“ ausführen",context:"„Artikel“ · Außenwirkung · ausgelöst von Ada",href:"/dashboard/inbox/approvals/1",at:"2026-12-11T10:00:00.000Z"}]);
+  assert.deepEqual(m,[{id:"approval:1",kind:"approval",label:"Freigabe",title:"Rudi möchte „Blog Publish“ ausführen",context:"„Artikel“ · Wirkung nach außen · ausgelöst von Ada",href:"/dashboard/inbox/approvals/1",at:"2026-12-11T10:00:00.000Z"}]);
   const s=sprintMessages([{orderId:"Oabc123",title:"Webinar",updatedAt:"2026-12-11T12:00:00Z",context:"P3 · Freigabe"}]);
   assert.deepEqual(s,[{id:"sprint:Oabc123",kind:"sprint",label:"Team-Sprint",title:"Webinar",context:"P3 · Freigabe",href:"/dashboard/tasks/sprints/Oabc123",at:"2026-12-11T12:00:00.000Z"}]);
   assert.deepEqual(sortInbox([...m,...s,{...m[0],id:"approval:9",at:null}]).map(x=>x.id),["sprint:Oabc123","approval:1","approval:9"]);
@@ -140,3 +142,37 @@ test("interface: bubble left of the gear only with open items; approve asks firs
   assert.match(css, /overscroll-behavior:contain/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });
+
+test("display: the tool declares a readable view; names, values and dates are translated, nothing executable", () => run(`
+  import {parseApproval as one,parseDisplay,displayAction,displayFields,displayMemberIds,approvalTitle,approvalMessages} from ${JSON.stringify(policy)};
+  import assert from "node:assert/strict";
+  const display={version:1,action:"eine Aufgabe anlegen",fields:[
+    {label:"Aufgabe",path:"payload.task.title"},{label:"Zuständig",path:"payload.task.assigneeId",kind:"member"},
+    {label:"Start",path:"payload.task.triggerType",map:{manual:"Manuell starten (einmalig)",recurring:"Wiederkehrend"}},
+    {label:"Erster Start",path:"payload.task.schedule.firstAt",kind:"date"},{label:"Schlagworte",path:"payload.task.tags"},
+    {label:"Fällig",path:"payload.task.dueAt",kind:"date"},{label:"Auftrag",path:"payload.task.description"}]};
+  const payload=JSON.stringify({task:{title:"Wochenbericht",assigneeId:"AQ4kKJJu7jZnX1Rs",triggerType:"recurring",schedule:{firstAt:"2026-12-14T08:00:00Z"},tags:["bericht","woche"],dueAt:null,description:"x".repeat(120)}});
+  const a=one({id:7,status:"pending",tool:"Task_Create",effect:"internal",args:{tool:"Task_Create",mode:"write",payload},agentName:"Ted",level:3,forMe:true,canDecide:true,display});
+  assert.deepEqual(a.display,display);
+  assert.equal(approvalTitle(a),"Ted möchte eine Aufgabe anlegen");
+  assert.deepEqual(displayMemberIds(a),["AQ4kKJJu7jZnX1Rs"]);
+  const f=displayFields(a,{AQ4kKJJu7jZnX1Rs:"Ted Test"},iso=>"D:"+iso);
+  assert.deepEqual(f.map(x=>[x.label,x.value]),[["Aufgabe","Wochenbericht"],["Zuständig","Ted Test"],["Start","Wiederkehrend"],["Erster Start","D:2026-12-14T08:00:00.000Z"],["Schlagworte","bericht, woche"],["Auftrag","x".repeat(120)]]);
+  assert.equal(f.at(-1).long,true);
+  // Unbekannte ID bleibt sichtbar, statt zu verschwinden.
+  assert.equal(displayFields(a,{},x=>x)[1].value,"AQ4kKJJu7jZnX1Rs");
+  assert.equal(approvalMessages([a])[0].context,"„Wochenbericht“ · Änderung im System");
+  // Aktion abhängig von einem Parameter.
+  const upd={version:1,action:{path:"payload.operation",map:{archive:"eine Aufgabe archivieren"},default:"eine Aufgabe ändern"},fields:[{label:"Aufgabe Nr.",path:"payload.id"}]};
+  assert.equal(displayAction({display:upd,args:{payload:JSON.stringify({id:6,operation:"archive"})}}),"eine Aufgabe archivieren");
+  assert.equal(displayAction({display:upd,args:{payload:JSON.stringify({id:6,operation:"edit"})}}),"eine Aufgabe ändern");
+  assert.equal(displayAction({display:upd,args:{payload:'{"operation":"toString"}'}}),"eine Aufgabe ändern");
+  assert.equal(approvalMessages([one({id:8,status:"pending",tool:"Task_Update",effect:"internal",args:{payload:JSON.stringify({id:6,operation:"archive"})},agentName:"Ted",forMe:true,canDecide:true,display:upd})])[0].context,"„Aufgabe Nr. 6“ · Änderung im System");
+  // Fehlerhafte Beschreibungen fallen ganz weg; die Seite zeigt dann die allgemeine Ansicht.
+  for(const bad of [null,"x",[],{...display,version:2},{...display,action:""},{...display,fields:"x"},{...display,fields:[{label:"A",path:"a[0]"}]},
+    {...display,fields:[{label:"A",path:"a",kind:"script"}]},{...display,fields:[{label:"",path:"a"}]},{...display,fields:[{label:"A",path:"a",map:{x:1}}]},
+    {...display,action:{path:"a",map:{},default:""}},{...display,fields:Array(41).fill({label:"A",path:"a"})}])
+    assert.equal(parseDisplay(bad),null,JSON.stringify(bad)?.slice(0,60));
+  assert.equal(displayFields({display:null,args:{}},{},x=>x),null);
+  assert.equal(approvalTitle({...a,display:null}),"Ted möchte „Task Create“ ausführen");
+`));

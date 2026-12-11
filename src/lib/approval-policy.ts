@@ -12,7 +12,12 @@ export type Approval = {
   agentName: string; level: number | null; taskId: number | null; initiatorName: string | null;
   requestedByMe: boolean; forMe: boolean; canDecide: boolean; decidedByName: string | null; note: string | null;
   result: unknown; createdAt: string | null; decidedAt: string | null; executedAt: string | null; expiresAt: string | null;
+  /** Verständliche Beschreibung, die das Werkzeug selbst deklariert; null, wenn es keine hat. */
+  display: ApprovalDisplay | null;
 };
+/** Vom Werkzeug deklarierte Anzeige (siehe n8n/README, „Tools and the Autonomy Gate“). */
+export type DisplayField = { label: string; path: string; kind?: "member" | "date"; map?: Record<string, string> };
+export type ApprovalDisplay = { version: 1; action: string | { path: string; map: Record<string, string>; default: string }; fields: DisplayField[] };
 export type ApprovalDecision = { id: number; decision: "approve" | "reject"; note: string };
 export type InboxMessage = { id: string; kind: "approval" | "sprint"; label: string; title: string; context: string; href: string; at: string | null };
 
@@ -60,6 +65,7 @@ export function parseApproval(raw: unknown): Approval | null {
     forMe: pending && r.forMe === true, canDecide: pending && r.canDecide === true,
     decidedByName: text(r.decidedByName, 120), note: text(r.note, 2000), result: r.result ?? null,
     createdAt: time(r.createdAt), decidedAt: time(r.decidedAt), executedAt: time(r.executedAt), expiresAt: time(r.expiresAt),
+    display: parseDisplay(r.display),
   };
 }
 export function parseApprovalList(value: unknown): Approval[] {
@@ -81,18 +87,90 @@ export function parseDecisionResult(value: unknown, id: number): { id: number; s
 
 // ---------- Darstellung ----------
 export const toolLabel = (tool: string) => tool.replace(/_/g, " ");
-export const effectLabel: Record<ApprovalEffect, string> = { read: "Lesen", internal: "Interne Wirkung", external: "Außenwirkung" };
+export const effectLabel: Record<ApprovalEffect, string> = { read: "Lesen", internal: "Änderung im System", external: "Wirkung nach außen" };
 export const levelName: Record<number, string> = { 1: "Beobachten", 2: "Vorbereiten", 3: "Ausführen mit Freigabe", 4: "Freigabe bei Außenwirkung", 5: "Vollautonom" };
 export const statusLabel: Record<ApprovalStatus, string> = {
   pending: "Wartet auf Entscheidung", expired: "Abgelaufen", approved: "Freigegeben", executing: "Wird ausgeführt",
   executed: "Ausgeführt", failed: "Ausführung fehlgeschlagen", rejected: "Abgelehnt", changes_requested: "Änderung verlangt",
 };
-/** Warum braucht diese Aktion eine Freigabe? */
-export function approvalReason(a: Pick<Approval, "level" | "effect">): string {
-  const why = a.effect === "external" ? "nach außen nur mit Freigabe" : a.effect === "internal" ? "interne Änderungen nur mit Freigabe" : "nur mit Freigabe";
-  return a.level ? "Stufe " + a.level + " (" + levelName[a.level] + ") · " + why : why;
+/** Warum braucht diese Aktion eine Freigabe? Ein ganzer Satz für Menschen, die Stufe in Klammern. */
+export function approvalReason(a: Pick<Approval, "agentName" | "level" | "effect">): string {
+  const what = a.effect === "external" ? "Aktionen mit Wirkung nach außen" : a.effect === "internal" ? "Änderungen im System" : "diese Aktion";
+  return a.agentName + " darf " + what + " nur mit Zustimmung ausführen" + (a.level ? " (Autonomiestufe " + a.level + " „" + levelName[a.level] + "“)." : ".");
 }
-export const approvalTitle = (a: Pick<Approval, "agentName" | "tool">) => a.agentName + " möchte „" + toolLabel(a.tool) + "“ ausführen";
+
+// ---------- Vom Werkzeug deklarierte Anzeige ----------
+const PATH = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+){0,8}$/;
+const label = (v: unknown, max: number) => typeof v === "string" && v.trim() && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : null;
+function valueMap(v: unknown): Record<string, string> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const entries = Object.entries(v);
+  if (entries.length > 60) return null;
+  const out: Record<string, string> = {};
+  for (const [k, x] of entries) { const t = label(x, 160); if (k.length > 80 || !t) return null; out[k] = t; }
+  return out;
+}
+/** Streng prüfen: Eine fehlerhafte Beschreibung fällt ganz weg, dann zeigt die Seite die Angaben allgemein. */
+export function parseDisplay(raw: unknown): ApprovalDisplay | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const d = raw as Record<string, unknown>;
+  if (d.version !== 1 || !Array.isArray(d.fields) || d.fields.length > 40) return null;
+  let action: ApprovalDisplay["action"] | null = label(d.action, 120);
+  if (!action && d.action && typeof d.action === "object") {
+    const a = d.action as Record<string, unknown>, map = valueMap(a.map), def = label(a.default, 120);
+    action = typeof a.path === "string" && PATH.test(a.path) && map && def ? { path: a.path, map, default: def } : null;
+  }
+  if (!action) return null;
+  const fields: DisplayField[] = [];
+  for (const f of d.fields as unknown[]) {
+    const x = f && typeof f === "object" && !Array.isArray(f) ? f as Record<string, unknown> : {};
+    const l = label(x.label, 60);
+    if (!l || typeof x.path !== "string" || !PATH.test(x.path) || (x.kind !== undefined && x.kind !== "member" && x.kind !== "date")) return null;
+    const map = x.map === undefined ? undefined : valueMap(x.map);
+    if (map === null) return null;
+    fields.push({ label: l, path: x.path, ...(x.kind ? { kind: x.kind as "member" | "date" } : {}), ...(map ? { map } : {}) });
+  }
+  return { version: 1, action, fields };
+}
+const at = (root: unknown, path: string): unknown => path.split(".").reduce<unknown>((v, k) => v && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined, root);
+const blank = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+/** Satzende „… möchte <action>“; hängt die Aktion von einem Parameter ab, entscheidet dessen Wert. */
+export function displayAction(a: Pick<Approval, "display" | "args">): string | null {
+  const act = a.display?.action;
+  if (!act) return null;
+  if (typeof act === "string") return act;
+  const v = at(unwrap(a.args, 0), act.path);
+  return typeof v === "string" && Object.hasOwn(act.map, v) ? act.map[v] : act.default;
+}
+export const approvalTitle = (a: Pick<Approval, "agentName" | "tool" | "display" | "args">) =>
+  a.agentName + " möchte " + (displayAction(a) ?? "„" + toolLabel(a.tool) + "“ ausführen");
+/** IDs, die das Portal in Namen von KI-Mitarbeitern oder Teams umsetzen soll. */
+export function displayMemberIds(a: Pick<Approval, "display" | "args">): string[] {
+  const root = unwrap(a.args, 0), ids = new Set<string>();
+  for (const f of a.display?.fields ?? []) if (f.kind === "member") { const v = at(root, f.path); if (typeof v === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v)) ids.add(v); }
+  return [...ids].slice(0, 40);
+}
+/**
+ * Felder in der Reihenfolge des Werkzeugs, leere weggelassen. Namen statt IDs, übersetzte Werte, Zeiten über `formatDate`
+ * (im Browser, damit die Zeitzone des Benutzers gilt). Werte werden nicht gekürzt.
+ */
+export function displayFields(a: Pick<Approval, "display" | "args">, names: Record<string, string>, formatDate: (iso: string) => string): { label: string; value: string; long: boolean }[] | null {
+  if (!a.display) return null;
+  const root = unwrap(a.args, 0);
+  return a.display.fields.flatMap(f => {
+    const raw = at(root, f.path);
+    if (blank(raw)) return [];
+    const one = (v: unknown): string => {
+      if (f.map && (typeof v === "string" || typeof v === "number") && Object.hasOwn(f.map, String(v))) return f.map[String(v)];
+      if (f.kind === "member" && typeof v === "string") return names[v] ?? v;
+      if (f.kind === "date" && typeof v === "string" && Number.isFinite(Date.parse(v))) return formatDate(new Date(v).toISOString());
+      if (typeof v === "boolean") return v ? "Ja" : "Nein";
+      return typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v) ?? "";
+    };
+    const value = Array.isArray(raw) ? raw.map(one).join(", ") : one(raw);
+    return value.trim() ? [{ label: f.label, value, long: value.length > 80 || value.includes("\n") }] : [];
+  });
+}
 
 /**
  * Angaben für die Anzeige entpacken: Manche Werkzeuge reichen ihre Parameter als JSON-Zeichenkette durch
@@ -125,6 +203,14 @@ export function argEntries(args: Record<string, unknown>): { key: string; value:
   return out.map(e => ({ key: e.key, value: e.value, long: e.value.length > 80 || e.value.includes("\n") }))
     .sort((a, b) => Number(a.long) - Number(b.long) || a.key.localeCompare(b.key));
 }
+/** Anhaltspunkt für die Liste: das erste ausgefüllte Textfeld der Beschreibung, sonst ein allgemeiner Auszug. */
+export function approvalPreview(a: Pick<Approval, "display" | "args">): string {
+  const field = displayFields({ display: a.display ? { ...a.display, fields: a.display.fields.filter(f => !f.kind && !f.map) } : null, args: a.args }, {}, x => x)?.[0];
+  // Eine bloße Nummer ist ohne Beschriftung nichtssagend („Aufgabe Nr. 6“ statt „6“).
+  const first = field && (/^\d+$/.test(field.value) ? field.label + " " + field.value : field.value);
+  if (first) { const v = first.replace(/\s+/g, " ").trim(); return v.length > 160 ? v.slice(0, 159) + "…" : v; }
+  return argPreview(a.args);
+}
 /** Kurzer Anhaltspunkt für die Liste, damit sich gleichartige Freigaben unterscheiden lassen. Der volle Text steht in der Freigabe. */
 export function argPreview(args: Record<string, unknown>): string {
   const out: { key: string; name: string; value: string }[] = [];
@@ -144,7 +230,7 @@ export const INBOX_EVENT = "xforce:inbox";
 export function approvalMessages(list: readonly Approval[]): InboxMessage[] {
   return list.filter(a => a.forMe && a.canDecide).map(a => ({
     id: "approval:" + a.id, kind: "approval" as const, label: "Freigabe", title: approvalTitle(a),
-    context: [argPreview(a.args) && "„" + argPreview(a.args) + "“", effectLabel[a.effect], a.initiatorName && "ausgelöst von " + a.initiatorName].filter(Boolean).join(" · "),
+    context: [approvalPreview(a) && "„" + approvalPreview(a) + "“", effectLabel[a.effect], a.initiatorName && "ausgelöst von " + a.initiatorName].filter(Boolean).join(" · "),
     href: "/dashboard/inbox/approvals/" + a.id, at: a.createdAt,
   }));
 }

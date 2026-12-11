@@ -3,13 +3,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  approvalReason, approvalTitle, argEntries, effectLabel, INBOX_EVENT, statusLabel, toolLabel,
+  approvalReason, approvalTitle, argEntries, displayAction, displayFields, effectLabel, INBOX_EVENT, statusLabel, toolLabel,
   type Approval, type ApprovalStatus, type InboxMessage,
 } from "@/lib/approval-policy";
 import { useConfirmAction } from "./confirm-dialog";
 import "./inbox.css";
 
 type InboxData = { version: 1; count: number; messages: InboxMessage[]; partial: boolean };
+const fullDate = (iso: string) => new Date(iso).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " Uhr";
 const when = (v: string | null) => v ? new Date(v).toLocaleString("de-DE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
 
 async function api<T>(url: string, body?: object): Promise<T> {
@@ -85,6 +86,13 @@ export function InboxList() {
 
 const tone = (s: ApprovalStatus) => s === "executed" || s === "approved" ? "ok" : s === "pending" || s === "executing" ? "wait" : s === "failed" ? "bad" : "off";
 /** Text bleibt Text; eine reine Fehlermeldung des Werkzeugs wird ohne JSON-Hülle gezeigt. */
+/** Fehlertext für Menschen; das vollständige Ergebnis steht unter „Technische Details“. */
+function failureText(v: unknown): string {
+  if (typeof v === "string") return v;
+  const o = v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  for (const k of ["error", "message", "reason"]) if (typeof o[k] === "string" && (o[k] as string).trim()) return o[k] as string;
+  return "Die Aktion konnte nicht ausgeführt werden.";
+}
 function resultText(v: unknown): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "string") return v;
@@ -95,10 +103,11 @@ function resultText(v: unknown): string {
 
 export function ApprovalDetail({ id }: { id: number }) {
   const [approval, setApproval] = useState<Approval | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [rejecting, setRejecting] = useState(false), [note, setNote] = useState("");
   const { confirmAction, confirmationDialog } = useConfirmAction();
-  const load = useCallback(() => api<{ approval: Approval }>("/api/workforce/approvals?id=" + id)
-    .then(d => { setApproval(d.approval); return true; }).catch(e => { setError(e instanceof Error ? e.message : "Freigabe nicht erreichbar."); return false; }), [id]);
+  const load = useCallback(() => api<{ approval: Approval; names?: Record<string, string> }>("/api/workforce/approvals?id=" + id)
+    .then(d => { setApproval(d.approval); setNames(d.names ?? {}); return true; }).catch(e => { setError(e instanceof Error ? e.message : "Freigabe nicht erreichbar."); return false; }), [id]);
   useEffect(() => { void load(); }, [load]);
   // Ein Aufruf je Entscheidung; bei Fehlern wird nur der Stand neu gelesen, nie erneut entschieden.
   async function decide(decision: "approve" | "reject") {
@@ -112,7 +121,8 @@ export function ApprovalDetail({ id }: { id: number }) {
     setBusy(false); setRejecting(false);
     window.dispatchEvent(new Event(INBOX_EVENT));
   }
-  const a = approval, args = a ? argEntries(a.args) : [], result = a ? resultText(a.result) : "";
+  const a = approval, fields = a ? displayFields(a, names, fullDate) : null, args = a && !fields ? argEntries(a.args) : [];
+  const result = a ? resultText(a.result) : "", action = a ? displayAction(a) : null;
   return <section className="stack inbox-page">
     <nav className="inbox-crumbs" aria-label="Pfad"><Link href="/dashboard/inbox">Nachrichten</Link><span>/</span><strong>Freigabe</strong></nav>
     {error && <div className="error" role="alert">{error}</div>}
@@ -120,25 +130,28 @@ export function ApprovalDetail({ id }: { id: number }) {
     {a && <article className="panel inbox-approval">
       <span className="inbox-eyebrow">FREIGABE · {effectLabel[a.effect].toUpperCase()}</span>
       <h1>{approvalTitle(a)}</h1>
-      <p className="inbox-status" data-tone={tone(a.status)}>{statusLabel[a.status]}<small>angefragt {when(a.createdAt)}</small></p>
-      <dl className="inbox-facts">
-        <div><dt>Werkzeug</dt><dd>{toolLabel(a.tool)}</dd></div>
-        <div><dt>Warum Freigabe?</dt><dd>{approvalReason(a)}</dd></div>
-        <div><dt>Ausgelöst von</dt><dd>{a.initiatorName ?? "Zeitplan oder System"}{a.taskId ? " · Aufgabe Nr. " + a.taskId : ""}</dd></div>
-        {a.status === "pending" && <div><dt>Läuft ab</dt><dd>{when(a.expiresAt)}</dd></div>}
-        {a.decidedByName && <div><dt>Entschieden von</dt><dd>{a.decidedByName} · {when(a.decidedAt)}</dd></div>}
-      </dl>
-      <h2>{a.status === "pending" ? "Das soll ausgeführt werden" : a.status === "executed" ? "Das wurde ausgeführt" : "Angefragte Aktion"}</h2>
-      {args.length ? <dl className="inbox-args">{args.map(e => <div key={e.key} data-long={e.long}><dt>{e.key}</dt><dd>{e.value}</dd></div>)}</dl>
-        : <p className="inbox-note">Dieses Werkzeug wird ohne Parameter aufgerufen.</p>}
-      <details className="inbox-tech"><summary>Technische Details</summary><pre>{a.tool + " " + JSON.stringify(a.args, null, 1)}</pre></details>
+      <p className="inbox-status" data-tone={tone(a.status)}>{statusLabel[a.status]}{a.status === "pending" && a.expiresAt && <small>bitte bis {when(a.expiresAt)} entscheiden</small>}</p>
+      <p className="inbox-reason">{approvalReason(a)}</p>
+      <h2>{a.status === "pending" ? "Das soll passieren" : a.status === "executed" ? "Das wurde ausgeführt" : "Angefragt war"}</h2>
+      {fields ? (fields.length ? <dl className="inbox-args">{fields.map(f => <div key={f.label} data-long={f.long}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
+          : <p className="inbox-note">Keine weiteren Angaben.</p>)
+        : args.length ? <dl className="inbox-args">{args.map(e => <div key={e.key} data-long={e.long}><dt>{e.key}</dt><dd>{e.value}</dd></div>)}</dl>
+          : <p className="inbox-note">Dieses Werkzeug wird ohne Parameter aufgerufen.</p>}
+      {a.status === "executed" && <p className="inbox-outcome" data-tone="ok">Erfolgreich ausgeführt{a.executedAt ? " am " + fullDate(a.executedAt) : ""}.</p>}
+      {a.status === "failed" && <p className="inbox-outcome" data-tone="bad" role="alert"><b>Fehler bei der Ausführung:</b> {failureText(a.result)}</p>}
       {a.note && <p className="inbox-decision-note"><b>Hinweis zur Entscheidung:</b> {a.note}</p>}
-      {result && <><h2>{a.status === "failed" ? "Fehler bei der Ausführung" : "Ergebnis"}</h2><pre className="inbox-result">{result}</pre></>}
+      <p className="inbox-meta">
+        Angefragt von {a.agentName} {when(a.createdAt)}{a.initiatorName ? " im Auftrag von " + a.initiatorName : " (Zeitplan oder System)"}{a.taskId ? " · Aufgabe Nr. " + a.taskId : ""}
+        {a.decidedByName && <> · entschieden von {a.decidedByName} {when(a.decidedAt)}</>}
+      </p>
+      <details className="inbox-tech"><summary>Technische Details</summary>
+        <pre>{"Werkzeug: " + a.tool + (action ? " (" + toolLabel(a.tool) + ")" : "") + "\nParameter: " + JSON.stringify(a.args, null, 1) + (result ? "\nErgebnis: " + result : "")}</pre>
+      </details>
       {a.status === "executing" && <p className="inbox-note" role="status">Die Aktion wurde freigegeben, ihr Ausgang ist noch nicht bestätigt. Sie wird nicht automatisch wiederholt.</p>}
       {a.status === "pending" && !a.canDecide && <p className="inbox-note" role="status">Diese Freigabe entscheidet jemand anderes.</p>}
       {a.canDecide && !rejecting && <div className="inbox-actions">
         <button disabled={busy} onClick={() => confirmAction({ title: "Jetzt freigeben?", confirmLabel: "Freigeben und ausführen",
-          description: <p>{a.agentName} führt „{toolLabel(a.tool)}“ sofort mit genau diesen Angaben aus. Das lässt sich nicht zurücknehmen.</p>, onConfirm: () => void decide("approve") })}>{busy ? "Wird ausgeführt …" : "Freigeben"}</button>
+          description: <p>{a.agentName} wird sofort {action ?? "„" + toolLabel(a.tool) + "“ ausführen"} – mit genau diesen Angaben. Das lässt sich nicht automatisch zurücknehmen.</p>, onConfirm: () => void decide("approve") })}>{busy ? "Wird ausgeführt …" : "Freigeben"}</button>
         <button className="secondary" disabled={busy} onClick={() => setRejecting(true)}>Ablehnen</button>
       </div>}
       {a.canDecide && rejecting && <form className="inbox-reject" onSubmit={e => { e.preventDefault(); void decide("reject"); }}>

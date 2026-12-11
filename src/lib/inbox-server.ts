@@ -2,6 +2,8 @@ import { readWorkforceConfig, type WorkforceConfig } from "@/lib/workforce-confi
 import { ApprovalGatewayError, postApprovalRequest } from "@/lib/approval-gateway";
 import { approvalMessages, approvalViewer, parseApprovalList, sortInbox, sprintMessages, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
 import { portalPersonId, sprintContext } from "@/lib/sprint-server";
+import { createWorkforceGateway } from "@/lib/workforce-gateway";
+import { getDirectoryAccess } from "@/lib/agent-access";
 import { postOrderRequest } from "@/lib/sprint-gateway";
 import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/lib/sprint-policy";
 
@@ -38,4 +40,18 @@ export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; 
     messages: sortInbox([...(approvals.status === "fulfilled" ? approvals.value : []), ...(sprints.status === "fulfilled" ? sprints.value : [])]),
     partial: approvals.status === "rejected" || sprints.status === "rejected",
   };
+}
+
+/**
+ * Namen für IDs in einer Freigabe (KI-Mitarbeiter und für den Benutzer sichtbare Teams). Rein zur Anzeige:
+ * fehlt das Verzeichnis, bleibt es bei den IDs.
+ */
+export async function memberNames(user: User, config: WorkforceConfig, ids: string[]): Promise<Record<string, string>> {
+  if (!ids.length) return {};
+  try {
+    const directory = await createWorkforceGateway(config).getDirectory();
+    const access = await getDirectoryAccess(user.id, user.role, config.directoryUrl, directory.agents.map(a => a.id));
+    const all = new Map<string, string>([...directory.agents.map(a => [a.id, a.name] as [string, string]), ...access.teams.map(t => [t.id, t.name] as [string, string])]);
+    return Object.fromEntries(ids.flatMap(id => all.has(id) ? [[id, all.get(id) as string]] : []));
+  } catch { return {}; }
 }

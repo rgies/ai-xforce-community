@@ -2,17 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuth } from "@/lib/auth";
 import { guardWorkforceRequest } from "@/lib/workforce-auth";
 import { ApprovalGatewayError, postApprovalRequest } from "@/lib/approval-gateway";
-import { approvalContext, type ApprovalContext } from "@/lib/inbox-server";
-import { APPROVAL_ID, parseApprovalDecision, parseApprovalDetail, parseDecisionResult } from "@/lib/approval-policy";
+import { approvalContext, memberNames, type ApprovalContext } from "@/lib/inbox-server";
+import { APPROVAL_ID, displayMemberIds, parseApprovalDecision, parseApprovalDetail, parseDecisionResult } from "@/lib/approval-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-async function context(request: NextRequest): Promise<ApprovalContext | NextResponse> {
+async function context(request: NextRequest): Promise<(ApprovalContext & { user: { id: string; name: string; role?: string | null } }) | NextResponse> {
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return reply({ error: "Anmeldung erforderlich." }, 401);
-  return approvalContext(session.user) ?? reply({ error: "Freigaben sind in dieser Installation nicht verfügbar." }, 404);
+  const ctx = approvalContext(session.user);
+  return ctx ? { ...ctx, user: session.user } : reply({ error: "Freigaben sind in dieser Installation nicht verfügbar." }, 404);
 }
 function failure(error: unknown, write: boolean) {
   if (error instanceof ApprovalGatewayError) return reply({ error: error.message }, error.status);
@@ -29,7 +30,9 @@ export async function GET(request: NextRequest) {
   if (ctx instanceof NextResponse) return ctx;
   try {
     const id = Number(raw);
-    return reply({ version: 1, approval: parseApprovalDetail(await postApprovalRequest(ctx.config, { action: "get", id, viewer: ctx.viewer }), id) });
+    const approval = parseApprovalDetail(await postApprovalRequest(ctx.config, { action: "get", id, viewer: ctx.viewer }), id);
+    // IDs in der Beschreibung als Namen zeigen (KI-Mitarbeiter, sichtbare Teams); nur Anzeige.
+    return reply({ version: 1, approval, names: await memberNames(ctx.user, ctx.config, displayMemberIds(approval)) });
   } catch (error) { return failure(error, false); }
 }
 
