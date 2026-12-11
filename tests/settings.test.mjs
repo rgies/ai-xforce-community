@@ -48,7 +48,7 @@ test("Settings disclosure is keyboard accessible and dismissible", () => {
 
 test("Teams menu uses the access-controlled workspace route", () => {
   const layout = read("src/app/dashboard/layout.tsx");
-  assert.ok(layout.includes('{showTeams && <Link href="/dashboard/teams" className="nav-secondary">Teams</Link>}'));
+  assert.ok(layout.includes('{showTeams && <Link href="/dashboard/teams">Teams</Link>}'));
   assert.ok(!layout.includes('<Link href="/dashboard/agents">Agenten &amp; Experten</Link>'));
 });
 
@@ -66,16 +66,17 @@ test("Limits are admin-only, persisted in the portal schema and enforced on ever
   assert.match(read("src/lib/auth.ts"), /ctx\.path === "\/admin\/create-user"[\s\S]*?checkPortalLimit\("users"/);
 });
 
-test("Compact topbar below 700px: logo replaces Übersicht, secondary items move into the … menu, account shows icons only", () => {
+test("Compact topbar below 700px: logo replaces Übersicht, Aktivität moves into the … menu, account shows icons only", () => {
   const layout = read("src/app/dashboard/layout.tsx");
   const css = read("src/app/globals.css");
   const more = read("src/components/nav-more-menu.tsx");
   const signout = read("src/components/signout-button.tsx");
   assert.match(layout, /<Link href="\/dashboard" className="brand"/);
-  for (const [href, label] of [["", "Übersicht"], ["/teams", "Teams"], ["/knowledge", "Wissen"], ["/activity", "Aktivität"]])
+  for (const [href, label] of [["", "Übersicht"], ["/activity", "Aktivität"]])
     assert.ok(layout.includes(`<Link href="/dashboard${href}" className="nav-secondary">${label}</Link>`), label);
-  assert.doesNotMatch(layout, /href="\/dashboard\/(chat|tasks)" className="nav-secondary"/);
-  for (const label of ["Teams", "Wissen", "Aktivität"]) assert.ok(layout.includes(`label: "${label}"`), label);
+  assert.doesNotMatch(layout, /href="\/dashboard\/(chat|tasks|teams|knowledge)" className="nav-secondary"/);
+  assert.ok(layout.includes('label: "Aktivität"'));
+  assert.doesNotMatch(layout, /label: "(Teams|Wissen)"/);
   assert.match(layout, /<NavMoreMenu items=\{moreItems\} \/>/);
   assert.match(more, /useMenuDisclosure\(\)/);
   assert.match(more, /aria-expanded=\{open\}/);

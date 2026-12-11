@@ -3,7 +3,7 @@
 export const portalGuide = String.raw`## Navigation
 Die Leiste oben führt zu Übersicht, Chat, Aufgaben, Teams, Wissen und (für Administratoren und Systembetreuer) Aktivität; rechts liegen Einstellungen, das eigene Profil und Abmelden.
 - Menüpunkte erscheinen nur, wenn die Funktion in der Installation verfügbar ist und du sie nutzen darfst. Fehlt ein Menüpunkt, fehlt die Berechtigung oder die Funktion.
-- Auf dem Smartphone und anderen schmalen Bildschirmen führt das Logo *AI-XForce* zur Übersicht. Chat und Aufgaben stehen direkt in der Leiste; Teams, Wissen und Aktivität öffnet das Drei-Punkte-Menü (*Weitere Menüpunkte*). Rechts stehen nur Symbole: Zahnrad für Einstellungen, dein Bild für das Profil und ein Pfeil zum Abmelden.
+- Auf dem Smartphone und anderen schmalen Bildschirmen führt das Logo *AI-XForce* zur Übersicht. Chat, Aufgaben, Teams und Wissen stehen direkt in der Leiste; Aktivität öffnet das Drei-Punkte-Menü (*Weitere Menüpunkte*). Rechts stehen nur Symbole: Zahnrad für Einstellungen, dein Bild für das Profil und ein Pfeil zum Abmelden.
 - Der XForce AI Bot unten rechts beantwortet Fragen zum System. Er führt nichts aus.
 
 ## Übersicht

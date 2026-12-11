@@ -26,11 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const showTeams = isAdmin || !!directory?.teams?.length;
   const showTasks = isAdmin || directory?.taskAccessVersion === 1;
   // Unter 700px wandern diese Punkte ins „…“-Menü (globals.css); Übersicht übernimmt dort das Logo.
-  const moreItems: NavItem[] = [
-    ...(showTeams ? [{ href: "/dashboard/teams", label: "Teams" }] : []),
-    ...(knowledgeAccess !== "none" ? [{ href: "/dashboard/knowledge", label: "Wissen" }] : []),
-    ...(isAdmin ? [{ href: "/dashboard/activity", label: "Aktivität" }] : []),
-  ];
+  const moreItems: NavItem[] = isAdmin ? [{ href: "/dashboard/activity", label: "Aktivität" }] : [];
   return <CurrentUserAvatarProvider key={session.user.id} user={{id:session.user.id,name:session.user.name,image:session.user.image??null}}><div className="site">
     <header className="topbar">
       <Link href="/dashboard" className="brand" title="Übersicht">AI-XForce <span>Portal</span></Link>
@@ -38,8 +34,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Link href="/dashboard" className="nav-secondary">Übersicht</Link>
         <Link href="/dashboard/chat">Chat</Link>
         {showTasks && <Link href="/dashboard/tasks">Aufgaben</Link>}
-        {showTeams && <Link href="/dashboard/teams" className="nav-secondary">Teams</Link>}
-        {knowledgeAccess !== "none" && <Link href="/dashboard/knowledge" className="nav-secondary">Wissen</Link>}
+        {showTeams && <Link href="/dashboard/teams">Teams</Link>}
+        {knowledgeAccess !== "none" && <Link href="/dashboard/knowledge">Wissen</Link>}
         {isAdmin && <Link href="/dashboard/activity" className="nav-secondary">Aktivität</Link>}
         <NavMoreMenu items={moreItems} />
       </nav>
