@@ -127,7 +127,8 @@
             "target": "{{WORKFLOW:Tasks Agent Access}}",
             "effect": "{\"field\":\"mode\",\"map\":{\"directory\":\"read\"},\"default\":\"internal\"}",
             "args": "={{ (() => { const payload = $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string'); let mode = 'write'; try { const p = JSON.parse(payload); if (p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 1 && p.assignments === true) mode = 'directory'; } catch {} return { tool: 'Task_Create', payload, mode }; })() }}",
-            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "display": "{\"version\":1,\"action\":\"eine Aufgabe anlegen\",\"fields\":[{\"label\":\"Aufgabe\",\"path\":\"payload.task.title\"},{\"label\":\"Auftrag\",\"path\":\"payload.task.description\"},{\"label\":\"Erwartetes Ergebnis\",\"path\":\"payload.task.expectedOutcome\"},{\"label\":\"Zuständig\",\"path\":\"payload.task.assigneeId\",\"kind\":\"member\"},{\"label\":\"Teamkontext\",\"path\":\"payload.task.teamContextId\",\"kind\":\"member\"},{\"label\":\"Start\",\"path\":\"payload.task.triggerType\",\"map\":{\"manual\":\"Manuell starten (einmalig)\",\"manualRepeat\":\"Manuell starten (dauerhaft)\",\"once\":\"Zeitgesteuert einmalig\",\"recurring\":\"Wiederkehrend\"}},{\"label\":\"Erster Start\",\"path\":\"payload.task.schedule.firstAt\",\"kind\":\"date\"},{\"label\":\"Wiederholung\",\"path\":\"payload.task.schedule.frequency\",\"map\":{\"once\":\"Einmalig\",\"daily\":\"Täglich\",\"weekly\":\"Wöchentlich\",\"monthly\":\"Monatlich am Kalendertag\",\"monthlyWeekday\":\"Monatlich am Wochentag\"}},{\"label\":\"Fällig\",\"path\":\"payload.task.dueAt\",\"kind\":\"date\"},{\"label\":\"Priorität\",\"path\":\"payload.task.priority\",\"map\":{\"high\":\"Hoch\",\"normal\":\"Normal\"}},{\"label\":\"Abnahme\",\"path\":\"payload.task.completionMode\",\"map\":{\"review\":\"Durch die auftraggebende Person\",\"auto\":\"Automatisch bei erfolgreicher Ausführung\",\"agent\":\"Durch einen anderen KI-Mitarbeiter\"}},{\"label\":\"Abnahme durch\",\"path\":\"payload.task.reviewerId\",\"kind\":\"member\"},{\"label\":\"Schlagworte\",\"path\":\"payload.task.tags\"}]}"
           },
           "matchingColumns": [],
           "schema": [
@@ -174,6 +175,16 @@
             {
               "id": "mcpContextHeader",
               "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "display",
+              "displayName": "display",
               "type": "string",
               "required": false,
               "defaultMatch": false,
@@ -293,7 +304,8 @@
             "target": "{{WORKFLOW:Tasks Agent Access}}",
             "effect": "internal",
             "args": "={{ { tool: 'Task_Update', payload: $fromAI('payload', `JSON gemäß Tool-Beschreibung. Keine Identitäts- oder Freigabefelder.`, 'string') } }}",
-            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}"
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "display": "{\"version\":1,\"action\":{\"path\":\"payload.operation\",\"map\":{\"archive\":\"eine Aufgabe archivieren\"},\"default\":\"eine Aufgabe ändern\"},\"fields\":[{\"label\":\"Aufgabe Nr.\",\"path\":\"payload.id\"},{\"label\":\"Aufgabe\",\"path\":\"payload.task.title\"},{\"label\":\"Auftrag\",\"path\":\"payload.task.description\"},{\"label\":\"Erwartetes Ergebnis\",\"path\":\"payload.task.expectedOutcome\"},{\"label\":\"Zuständig\",\"path\":\"payload.task.assigneeId\",\"kind\":\"member\"},{\"label\":\"Teamkontext\",\"path\":\"payload.task.teamContextId\",\"kind\":\"member\"},{\"label\":\"Start\",\"path\":\"payload.task.triggerType\",\"map\":{\"manual\":\"Manuell starten (einmalig)\",\"manualRepeat\":\"Manuell starten (dauerhaft)\",\"once\":\"Zeitgesteuert einmalig\",\"recurring\":\"Wiederkehrend\"}},{\"label\":\"Erster Start\",\"path\":\"payload.task.schedule.firstAt\",\"kind\":\"date\"},{\"label\":\"Wiederholung\",\"path\":\"payload.task.schedule.frequency\",\"map\":{\"once\":\"Einmalig\",\"daily\":\"Täglich\",\"weekly\":\"Wöchentlich\",\"monthly\":\"Monatlich am Kalendertag\",\"monthlyWeekday\":\"Monatlich am Wochentag\"}},{\"label\":\"Fällig\",\"path\":\"payload.task.dueAt\",\"kind\":\"date\"},{\"label\":\"Priorität\",\"path\":\"payload.task.priority\",\"map\":{\"high\":\"Hoch\",\"normal\":\"Normal\"}},{\"label\":\"Abnahme\",\"path\":\"payload.task.completionMode\",\"map\":{\"review\":\"Durch die auftraggebende Person\",\"auto\":\"Automatisch bei erfolgreicher Ausführung\",\"agent\":\"Durch einen anderen KI-Mitarbeiter\"}},{\"label\":\"Abnahme durch\",\"path\":\"payload.task.reviewerId\",\"kind\":\"member\"},{\"label\":\"Schlagworte\",\"path\":\"payload.task.tags\"}]}"
           },
           "matchingColumns": [],
           "schema": [
@@ -340,6 +352,16 @@
             {
               "id": "mcpContextHeader",
               "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "display",
+              "displayName": "display",
               "type": "string",
               "required": false,
               "defaultMatch": false,

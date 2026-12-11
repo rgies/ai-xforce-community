@@ -28,7 +28,10 @@ CREATE TABLE IF NOT EXISTS public.ai_xforce_approvals (
   task_id bigint, initiator jsonb, approver_person_id text,
   context jsonb NOT NULL CHECK (jsonb_typeof(context)='object'),
   decided_by jsonb, decision_note text, result jsonb,
-  created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz, executed_at timestamptz, expires_at timestamptz NOT NULL);
+  created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz, executed_at timestamptz, expires_at timestamptz NOT NULL,
+  display jsonb);
+-- Verständliche Beschreibung des Werkzeugs für die Freigabeseite (nachträglich ergänzt).
+ALTER TABLE public.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;
 CREATE INDEX IF NOT EXISTS ai_xforce_approvals_open_idx ON public.ai_xforce_approvals (status, expires_at);
 
 -- Team plans and runs (portal team chat).

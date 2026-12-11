@@ -113,6 +113,16 @@ test("every tool node of the MCP server goes through the gate and declares targe
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
   const mode = (payload) => new Function("$fromAI", "return " + args.slice(3, -2))(() => payload).mode;
   assert.equal(mode('{"assignments":true}'), "directory");
+  // Verständliche Anzeige: statisch am Werkzeug deklariert, nur für die Freigabeseite.
+  for (const name of ["Task_Create", "Task_Update"]) {
+    const node = nodes.find((n) => n.name === name), raw = node.parameters.workflowInputs.value.display;
+    assert.doesNotMatch(raw, /\$fromAI|=\{\{/, name);
+    const d = JSON.parse(raw);
+    assert.equal(d.version, 1, name);
+    assert.ok(typeof d.action === "string" || (d.action && typeof d.action.path === "string"), name);
+    assert.ok(d.fields.length > 5 && d.fields.every((f) => typeof f.label === "string" && /^[A-Za-z0-9_.]+$/.test(f.path)), name);
+    assert.ok(node.parameters.workflowInputs.schema.some((c) => c.id === "display"), name);
+  }
   for (const p of ['{"task":{"title":"x"}}', '{"assignments":true,"task":{}}', '{"assignments":"true"}', '{"assignments":false}', "[]", "kein json", ""]) assert.equal(mode(p), "write", p);
 });
 
@@ -154,4 +164,20 @@ test("workflow conventions: German description up to 200 characters, documentati
     const note = wf.nodes.find((n) => n.name === "Documentation").parameters.content;
     for (const part of ["**Funktion:**", "**Übergabeparameter:**", "**Konfiguration:**", "**Besonderheiten:**"]) assert.ok(note.includes(part), part);
   }
+});
+
+test("display: stored for the approval page only, never executed and not part of the checksum", () => {
+  const code = (name) => gate.nodes.find((n) => n.name === name).parameters.jsCode;
+  assert.ok(gate.nodes[0].parameters.workflowInputs.values.some((v) => v.name === "display"));
+  assert.match(code("Validate Call"), /JSON\.stringify\(display\)\.length>8000\)display=null/);
+  assert.match(code("Validate Call"), /const canonical=canon\(\{tool:i\.tool,target:i\.target,args\}\)/);
+  assert.match(code("Decide"), /JSON\.stringify\(call\.display\?\?null\)\]/);
+  assert.doesNotMatch(code("Decide"), /payload:\{[^}]*display/);
+  const create = gate.nodes.find((n) => n.name === "Create Approval").parameters.query;
+  assert.match(create, /expires_at,display\)/);
+  assert.match(create, /NULLIF\(\$14,'null'\)::jsonb/);
+  assert.match(readFileSync(new URL("../n8n/seed/postgres.sql", import.meta.url), "utf8"), /ALTER TABLE public\.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;/);
+  const api = read("n8n/workflows/approvals-api.json");
+  assert.match(api.nodes.find((n) => n.name === "Read Approvals").parameters.query, /expires_at,display\n/);
+  assert.match(api.nodes.find((n) => n.name === "Project Approvals").parameters.jsCode, /display:r\.display\?\?null/);
 });
