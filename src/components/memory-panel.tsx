@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
-import {memoryTypes,memoryTypeLabels,MEMORY_TEXT_MAX,MEMORY_QUERY_MAX,type Memory,type MemoryStats,type MemoryType} from "@/lib/agent-memory";
+import {memoryTypes,memoryTypeLabels,MEMORY_TEXT_MAX,MEMORY_QUERY_MAX,withPersonName,type Memory,type MemoryStats,type MemoryType} from "@/lib/agent-memory";
 import "./memory-panel.css";
 
 type Draft={text:string;type:MemoryType};
@@ -19,7 +19,7 @@ async function call(body:object){
 
 export function MemoryPanel({agentId,agentName,admin}:{agentId:string;agentName:string;admin:boolean}){
   const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
-  const [stats,setStats]=useState<MemoryStats|null>(null),[memories,setMemories]=useState<Memory[]>([]);
+  const [stats,setStats]=useState<MemoryStats|null>(null),[memories,setMemories]=useState<Memory[]>([]),[personName,setPersonName]=useState("");
   const [query,setQuery]=useState(""),[activeQuery,setActiveQuery]=useState("");
   const [create,setCreate]=useState<Draft>({text:"",type:"context"}),[edit,setEdit]=useState<(Draft&{id:string})|null>(null);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -32,7 +32,7 @@ export function MemoryPanel({agentId,agentName,admin}:{agentId:string;agentName:
     try{
       const [s,m]=await Promise.all([call({action:"stats",agentId}),call(search?{action:"search",agentId,query:search}:{action:"list",agentId})]);
       if(seq!==sequence.current)return;
-      setStats(s.stats);setMemories(m.memories);setActiveQuery(search);
+      setStats(s.stats);setMemories(m.memories);setPersonName(typeof m.personName==="string"?m.personName:"");setActiveQuery(search);
     }catch(e){if(seq===sequence.current)setError(e instanceof Error?e.message:"Gedächtnis nicht verfügbar.");}
     finally{if(seq===sequence.current)setLoading(false);}
   },[agentId,activeQuery]);
@@ -90,7 +90,7 @@ export function MemoryPanel({agentId,agentName,admin}:{agentId:string;agentName:
             <span className="personnel-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>setEdit(null)}>Abbrechen</button><button type="submit" disabled={busy||!edit.text.trim()}>Speichern</button></span></div>
         </form>:<>
           <span className={"memory-badge type-"+m.type}>{memoryTypeLabels[m.type]}{m.pinned?" · angeheftet":""}</span>
-          <p className="memory-text">{m.text}</p>
+          <p className="memory-text" title={m.text}>{withPersonName(personName,m.text)}</p>
           <p className="muted memory-meta">{originLabel(m.origin)} · seit {date(m.createdAt)} · {m.useCount?m.useCount+"× verwendet"+(m.lastUsedAt?", zuletzt "+date(m.lastUsedAt):""):"noch nicht verwendet"}{m.similarity!==undefined?" · Relevanz "+Math.round(m.similarity*100)+" %":""} · {m.expiresAt?"gültig bis "+date(m.expiresAt):"kein Ablaufdatum"}</p>
           <div className="memory-actions">{linkAction("Bearbeiten",()=>setEdit({id:m.id,text:m.text,type:m.type}))}<span aria-hidden="true">·</span>{linkAction(m.pinned?"Lösen":"Anheften",()=>void mutate({action:"pin",memoryId:m.id,pinned:!m.pinned},m.pinned?"Anheftung gelöst.":"Erinnerung angeheftet."))}<span aria-hidden="true">·</span>{linkAction("Löschen",()=>confirmAction({title:"Erinnerung löschen?",description:<><p>Die Erinnerung wird endgültig gelöscht. {agentName} kann sie danach nicht mehr verwenden.</p><p className="muted">Sie kann erneut entstehen, wenn das Thema in einem späteren Gespräch wieder vorkommt.</p></>,confirmLabel:"Endgültig löschen",danger:true,onConfirm:()=>void mutate({action:"delete",memoryId:m.id},"Erinnerung gelöscht.")}),true)}</div>
         </>}
