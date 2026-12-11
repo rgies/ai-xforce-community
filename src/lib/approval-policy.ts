@@ -100,7 +100,8 @@ export function approvalReason(a: Pick<Approval, "agentName" | "level" | "effect
 }
 
 // ---------- Vom Werkzeug deklarierte Anzeige ----------
-const PATH = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+){0,8}$/;
+// Feldnamen dürfen Bindestriche enthalten (z. B. `image-link`); Punkte trennen Ebenen.
+const PATH = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){0,8}$/;
 const label = (v: unknown, max: number) => typeof v === "string" && v.trim() && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : null;
 function valueMap(v: unknown): Record<string, string> | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;

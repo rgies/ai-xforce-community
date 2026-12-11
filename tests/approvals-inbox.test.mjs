@@ -174,5 +174,10 @@ test("display: the tool declares a readable view; names, values and dates are tr
     {...display,action:{path:"a",map:{},default:""}},{...display,fields:Array(41).fill({label:"A",path:"a"})}])
     assert.equal(parseDisplay(bad),null,JSON.stringify(bad)?.slice(0,60));
   assert.equal(displayFields({display:null,args:{}},{},x=>x),null);
+  // Bindestrich im Feldnamen (LinkedIn: image-link); Punkt am Rand oder leere Ebene bleibt ungültig.
+  const li={version:1,action:"einen Beitrag auf LinkedIn veröffentlichen",fields:[{label:"Titel",path:"payload.title"},{label:"Bild",path:"payload.image-link"}]};
+  assert.deepEqual(parseDisplay(li),li);
+  assert.deepEqual(displayFields({display:li,args:{tool:"LinkedIn_Post",payload:JSON.stringify({title:"Hallo","image-link":"asset:1"})}},{},x=>x).map(x=>x.value),["Hallo","asset:1"]);
+  for(const path of ["payload..x",".payload","payload.","payload x"])assert.equal(parseDisplay({...li,fields:[{label:"A",path}]}),null,path);
   assert.equal(approvalTitle({...a,display:null}),"Ted möchte „Task Create“ ausführen");
 `));
