@@ -175,6 +175,7 @@ async function ensureCredentials(ctx) {
 async function ensureTables(ctx) {
   log("Datentabellen");
   const existing = dryRun ? [] : await listAll("/data-tables?limit=250");
+  const added = [];
   for (const t of seed.tables) {
     let id = state.tables[t.key];
     const found = existing.find((x) => x.id === id) ?? existing.find((x) => x.name === t.name);
@@ -185,6 +186,7 @@ async function ensureTables(ctx) {
       for (const c of t.columns.filter((c) => !dryRun && !have.includes(c.name))) {
         await api("POST", `/data-tables/${id}/columns`, { name: c.name, type: c.type });
         log(`  + ${t.name}.${c.name}`);
+        added.push(`${t.key}.${c.name}`);
       }
     } else {
       id = (await api("POST", "/data-tables", { name: t.name, columns: t.columns })).id;
@@ -194,6 +196,7 @@ async function ensureTables(ctx) {
     saveState();
   }
   await migratePersonnelProfiles(ctx);
+  if (added.includes("Personnel.autonomy")) await keepExistingAutonomy(ctx);
   // Seed rows: tables with a seedKey get every missing key; others only when empty.
   for (const t of seed.tables) {
     if (!t.rows.length) continue;
@@ -221,6 +224,16 @@ async function migratePersonnelProfiles(ctx) {
     await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "id", condition: "eq", value: r.id }, { columnName: "profile", condition: "eq", value: r.profile }] }, data: { profile: JSON.stringify(next) } });
     log(`  ~ Personnel ${r.memberId}: Profil auf phone/mission umgestellt`);
   }
+}
+
+// Autonomiestufen: KI-Mitarbeiter, die es vor der Einführung schon gab, behalten ihr bisheriges
+// Verhalten (Stufe 4: intern frei, Außenwirkung mit Freigabe). Läuft nur in dem Update, das die
+// Spalte anlegt; neue Mitarbeiter starten ohne Eintrag auf der Standardstufe des Gates (2).
+async function keepExistingAutonomy(ctx) {
+  const id = ctx.tables.Personnel;
+  const rows = (await listAll(`/data-tables/${id}/rows?limit=250`)).filter((r) => r.autonomy === null || r.autonomy === undefined);
+  for (const r of rows) await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "id", condition: "eq", value: r.id }] }, data: { autonomy: 4 } });
+  if (rows.length) log(`  ~ Personnel: ${rows.length} bestehende(r) KI-Mitarbeiter auf Autonomiestufe 4`);
 }
 
 // Seed tables may name retiredColumns. They are dropped only after the new workflows are

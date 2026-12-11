@@ -9,7 +9,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 | Baustein | Inhalt |
 | --- | --- |
 | Portal (`src/`, Image `ghcr.io/rgies/ai-xforce-community`) | Next.js, Login und Rollen (Better Auth), eigene Tabellen im Schema `ai_portal` |
-| n8n-Kernpaket (`n8n/`) | 60 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
+| n8n-Kernpaket (`n8n/`) | 62 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
 | Installer (`ops/`) | `n8n-install.mjs` installiert das Kernpaket in eine n8n-Instanz; `workforce-instance.sh` baut komplette Installationen (Portal + n8n + PostgreSQL) mit `compose.workforce.yaml`; `install.sh` ergänzt nur das Portal |
 
 ## Funktionsumfang
@@ -26,6 +26,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **n8n Prozesse (Admins):** alle zeitgesteuerten Workflows mit Zeitplan, letztem Lauf und Kosten pro Lauf; ein- und ausschalten
 - **Steuerung:** System-Prompt mit Entwürfen und Historie, Benutzer und Teamfreigaben, Rolle Systembetreuer (Betrieb ohne n8n Setup, System Prompt, n8n Prozesse, Limits und Administratorkonten), Limits je Installation (Teams, AI-Mitarbeiter, AI-Stakeholder, AI-Experten, Skills, Benutzer), n8n-Verbindung, optionale Passwort-Wiederherstellung per SMTP
 - **E-Mail der KI-Mitarbeiter** über einen SMTP-Zugang je Installation (Empfänger ist der Administrator)
+- **Autonomiestufen und Freigaben** (n8n-Kern; Bedienung im Portal folgt): fünf Stufen je KI-Mitarbeiter, überschreibbar je Aufgabe; jedes Werkzeug erklärt seine Wirkung (lesen, intern, außen), ein zentrales Gate führt aus, sperrt oder legt eine Freigabe an, die genau einmal ausgeführt wird
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser
 
 **Grenzen:** Kein E-Mail-Empfang (IMAP). Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten (`@alle`, `@Team`) und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.

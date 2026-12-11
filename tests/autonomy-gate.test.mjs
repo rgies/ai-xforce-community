@@ -1,0 +1,183 @@
+// Autonomiestufen: prüft die Entscheidungslogik des Gates direkt aus der Vorlage und die Anbindung der Werkzeuge.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (p) => JSON.parse(readFileSync(new URL("../" + p, import.meta.url), "utf8"));
+const gate = read("n8n/workflows/autonomy-gate.json");
+const api = read("n8n/workflows/approvals-api.json");
+const tools = read("n8n/workflows/agent-tools.json");
+const install = read("n8n/install/install.json");
+const code = (wf, name) => wf.nodes.find((n) => n.name === name).parameters.jsCode;
+// Führt den Code eines Code-Nodes mit nachgebildeten n8n-Zugriffen aus.
+function run(js, input, nodes = {}) {
+  const items = (rows) => rows.map((json) => ({ json }));
+  const $input = { first: () => items(input)[0], all: () => items(input) };
+  const $ = (name) => ({ first: () => items(nodes[name])[0], all: () => items(nodes[name]) });
+  return new Function("$input", "$", js)($input, $).map((i) => i.json);
+}
+
+const ME = "portal:" + "1".repeat(40), CONTACT = "portal:" + "2".repeat(40);
+const ctx = (extra = {}) => ({ version: 1, callerWorkflowId: "runtime-1", agentName: "Alex", sessionId: "s", ...extra });
+const person = (extra = {}) => ({ id: 1, workflowId: "runtime-1", name: "Alex", profile: JSON.stringify({ employeeType: "AI" }), tools: JSON.stringify(["Tool_A"]), autonomy: 4, contactPersonId: null, ...extra });
+const call = (effect) => ({ tool: "Tool_A", target: "wfTarget1", effect, args: { title: "x" }, canonical: "{}", token: "t", approvalTtlDays: 7, defaultAgentLevel: 2 });
+const decide = ({ effect = "external", context = ctx(), people = [person()], tasks = [{}] } = {}) =>
+  run(code(gate, "Decide"), tasks, { "Validate Call": [call(effect)], "Resolve Context": [{ context }], "Read Agent Personnel": people })[0];
+
+test("level table: read is free, internal and external follow the five levels", () => {
+  const want = { read: ["allow", "allow", "allow", "allow", "allow"], internal: ["blocked", "approval", "approval", "allow", "allow"], external: ["blocked", "blocked", "approval", "approval", "allow"] };
+  for (const [effect, routes] of Object.entries(want))
+    for (let level = 1; level <= 5; level++)
+      assert.equal(decide({ effect, people: [person({ autonomy: level })] }).route, routes[level - 1], `${effect} auf Stufe ${level}`);
+});
+
+test("missing or invalid level falls back to the gate default (2)", () => {
+  for (const autonomy of [null, undefined, 0, 6, "x", 2.5]) {
+    assert.equal(decide({ effect: "internal", people: [person({ autonomy })] }).route, "approval");
+    assert.equal(decide({ effect: "external", people: [person({ autonomy })] }).route, "blocked");
+  }
+});
+
+test("a running task of this agent overrides the personnel level in both directions", () => {
+  const task = (autonomy, extra = {}) => [{ id: 7, assigneeType: "agent", assigneeId: "runtime-1", status: "running", autonomy, ...extra }];
+  assert.equal(decide({ people: [person({ autonomy: 4 })], tasks: task(5) }).route, "allow");
+  assert.equal(decide({ people: [person({ autonomy: 5 })], tasks: task(1) }).route, "blocked");
+  assert.equal(decide({ people: [person({ autonomy: 5 })], tasks: task(3) }).params[8], "7");
+  assert.equal(decide({ people: [person({ autonomy: 4 })], tasks: task(null) }).route, "approval");
+  // fremde, beendete oder Team-Aufgaben erhöhen nichts
+  assert.equal(decide({ people: [person({ autonomy: 4 })], tasks: task(5, { assigneeId: "runtime-2" }) }).route, "approval");
+  assert.equal(decide({ people: [person({ autonomy: 4 })], tasks: task(5, { status: "done" }) }).route, "approval");
+  assert.equal(decide({ people: [person({ autonomy: 4 })], tasks: task(5, { assigneeType: "team" }) }).route, "approval");
+});
+
+test("without valid context or tool grant nothing runs, even for read tools", () => {
+  assert.equal(decide({ effect: "read", context: null }).route, "blocked");
+  assert.equal(decide({ effect: "read", context: ctx({ agentName: "Mallory" }) }).route, "blocked");
+  assert.equal(decide({ effect: "read", people: [person({ tools: JSON.stringify(["Other"]) })] }).route, "blocked");
+  assert.equal(decide({ effect: "read", people: [person({ profile: JSON.stringify({ employeeType: "Human" }) })] }).route, "blocked");
+  assert.equal(decide({ effect: "read", people: [person(), person()] }).route, "blocked");
+  assert.equal(decide({ effect: "read", people: [] }).route, "blocked");
+});
+
+test("approver: initiating person, else contact person, else nobody (admins and operators)", () => {
+  const human = { type: "human", personId: ME, displayName: "Robin" };
+  assert.equal(decide({ context: ctx({ userContext: human }), people: [person({ contactPersonId: CONTACT })] }).params[10], ME);
+  assert.equal(decide({ people: [person({ contactPersonId: CONTACT })] }).params[10], CONTACT);
+  assert.equal(decide({ people: [person({ contactPersonId: "robert" })] }).params[10], "");
+  assert.equal(decide({ context: ctx({ userContext: { type: "agent", personId: ME } }) }).params[10], "");
+});
+
+test("an allowed call passes the arguments and the context token to the tool", () => {
+  assert.deepEqual(decide({ effect: "read" }), { route: "allow", target: "wfTarget1", payload: { title: "x", mcpContextHeader: "t" } });
+});
+
+test("effect declaration: fixed value, per parameter value, everything unknown is external", () => {
+  const validate = (effect, args = {}, extra = {}) => run(code(gate, "Validate Call"), [{ tool: "Tool_A", target: "wfTarget1", effect, args, mcpContextHeader: "", maxArgsChars: 1000, ...extra }])[0];
+  const map = JSON.stringify({ field: "action", map: { list: "read", update: "internal", publish: "external" }, default: "internal" });
+  assert.equal(validate("read").effect, "read");
+  assert.equal(validate("internal").effect, "internal");
+  for (const bad of ["", "READ", "none", "{", "[]", undefined, 5]) assert.equal(validate(bad).effect, "external", String(bad));
+  assert.equal(validate(map, { action: "list" }).effect, "read");
+  assert.equal(validate(map, { action: "publish" }).effect, "external");
+  assert.equal(validate(map, { action: "delete" }).effect, "internal");
+  assert.equal(validate(map, {}).effect, "internal");
+  assert.equal(validate(JSON.stringify({ field: "action", map: { list: "read" } }), { action: "constructor" }).effect, "external");
+  assert.equal(validate(JSON.stringify({ field: "action", map: { list: "read" }, default: "nonsense" }), { action: "x" }).effect, "external");
+  // Kontext nur in gültiger Form, Parameter als Objekt, Größe begrenzt, gleiche Parameter ergeben dieselbe Prüfbasis
+  assert.equal(validate("read", {}, { mcpContextHeader: "v1.zzz" }).token, "");
+  assert.equal(validate("read", { b: 1, a: { d: 1, c: [2, 1] } }).canonical, validate("read", { a: { c: [2, 1], d: 1 }, b: 1 }).canonical);
+  assert.throws(() => validate("read", [1]));
+  assert.throws(() => validate("read", { text: "x".repeat(2000) }));
+  assert.throws(() => run(code(gate, "Validate Call"), [{ tool: "Tool A", target: "wfTarget1", effect: "read", args: {}, maxArgsChars: 1000 }]));
+});
+
+test("every tool node of the MCP server goes through the gate and declares target, effect and arguments", () => {
+  const nodes = tools.nodes.filter((n) => /mcpTrigger/.test(n.type) === false && n.type !== "n8n-nodes-base.stickyNote");
+  assert.ok(nodes.length >= 5);
+  for (const n of nodes) {
+    assert.equal(n.type, "@n8n/n8n-nodes-langchain.toolWorkflow", n.name);
+    assert.equal(n.parameters.workflowId.value, "{{WORKFLOW:Autonomy Gate}}", n.name);
+    const v = n.parameters.workflowInputs.value;
+    assert.equal(v.tool, n.name.replace(/ /g, "_"), n.name);
+    assert.match(v.target, /^\{\{WORKFLOW:[^{}]+\}\}$/, n.name);
+    assert.ok(["read", "internal", "external"].includes(v.effect) || n.name === "Task_Create", n.name);
+    assert.match(v.args, /^=\{\{ .*\$fromAI\(.*\}\}$/s, n.name);
+    assert.equal((v.args.match(/\$fromAI\(/g) ?? []).length > 0, true, n.name);
+    assert.equal(v.mcpContextHeader, "={{ $json.headers?.['x-xforce-context'] ?? '' }}", n.name);
+  }
+  const effect = Object.fromEntries(nodes.map((n) => [n.parameters.workflowInputs.value.tool, n.parameters.workflowInputs.value.effect]));
+  // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (payload genau {"assignments":true}) liest nur, Anlegen ändert.
+  const create = JSON.parse(effect.Task_Create);
+  assert.deepEqual(create, { field: "mode", map: { directory: "read" }, default: "internal" });
+  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal" });
+  const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
+  const mode = (payload) => new Function("$fromAI", "return " + args.slice(3, -2))(() => payload).mode;
+  assert.equal(mode('{"assignments":true}'), "directory");
+  // Verständliche Anzeige: statisch am Werkzeug deklariert, nur für die Freigabeseite.
+  for (const name of ["Task_Create", "Task_Update"]) {
+    const node = nodes.find((n) => n.name === name), raw = node.parameters.workflowInputs.value.display;
+    assert.doesNotMatch(raw, /\$fromAI|=\{\{/, name);
+    const d = JSON.parse(raw);
+    assert.equal(d.version, 1, name);
+    assert.ok(typeof d.action === "string" || (d.action && typeof d.action.path === "string"), name);
+    assert.ok(d.fields.length > 5 && d.fields.every((f) => typeof f.label === "string" && /^[A-Za-z0-9_.]+$/.test(f.path)), name);
+    assert.ok(node.parameters.workflowInputs.schema.some((c) => c.id === "display"), name);
+  }
+  for (const p of ['{"task":{"title":"x"}}', '{"assignments":true,"task":{}}', '{"assignments":"true"}', '{"assignments":false}', "[]", "kein json", ""]) assert.equal(mode(p), "write", p);
+});
+
+test("only the MCP server and the approvals API may call the gate; agents cannot set a task level", () => {
+  assert.equal(gate.settings.callerPolicy, "workflowsFromAList");
+  assert.equal(gate.settings.callerIds, "{{CONFIG:Autonomy Gate Caller IDs}}");
+  assert.equal(install.config["Autonomy Gate Caller IDs"], "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Approvals API}}");
+  assert.ok(install.config["Task Agent Access Caller IDs"].split(",").includes("{{WORKFLOW:Autonomy Gate}}"));
+  const access = JSON.stringify(read("n8n/workflows/tasks-agent-access.json"));
+  assert.match(access, /const fields=\[[^\]]*'completionMode'[^\]]*\]/);
+  assert.doesNotMatch(access.match(/const fields=\[[^\]]*\]/)[0], /autonomy/);
+});
+
+test("approvals API: strict requests, decisions only by approver, admin or operator", () => {
+  const validate = (body) => run(code(api, "Validate Request"), [{ body }], { Configuration: [{ listLimit: 100, historyDays: 30 }] })[0];
+  const actor = { personId: ME, role: "member", displayName: "Robin" };
+  assert.equal(validate({ action: "list", viewer: { personId: ME, role: "member" } }).privileged, false);
+  assert.equal(validate({ action: "list", viewer: { personId: ME, role: "operator" } }).privileged, true);
+  assert.equal(validate({ action: "list", viewer: { personId: "robin", role: "admin" } }).status, 400);
+  assert.equal(validate({ action: "list", viewer: { personId: ME, role: "owner" } }).status, 400);
+  assert.equal(validate({ action: "get", viewer: { personId: ME, role: "admin" } }).status, 400);
+  const ok = validate({ action: "decide", id: 3, decision: "approve", actor });
+  assert.deepEqual(ok.params.slice(0, 2), ["3", "approved"]);
+  assert.equal(ok.params[4], false);
+  assert.equal(validate({ action: "decide", id: 3, decision: "revise", note: "kürzer", actor }).params[1], "changes_requested");
+  for (const bad of [{ decision: "revise" }, { decision: "execute" }, { id: 0 }, { id: "3" }, { extra: 1 }, { note: "x".repeat(2001) }, { actor: { ...actor, displayName: "" } }])
+    assert.equal(validate({ action: "decide", id: 3, decision: "approve", actor, ...bad }).status, 400, JSON.stringify(bad).slice(0, 40));
+  // SQL: nur offene, nicht abgelaufene Freigaben; Berechtigung in derselben Anweisung
+  const sql = api.nodes.find((n) => n.name === "Record Decision").parameters.query;
+  assert.match(sql, /status='pending' AND expires_at>now\(\) AND \(\$5::boolean OR approver_person_id=\$6\)/);
+  const claim = gate.nodes.find((n) => n.name === "Claim Approval").parameters.query;
+  assert.match(claim, /SET status='executing' WHERE id=\$1::bigint AND status='approved'/);
+});
+
+test("workflow conventions: German description up to 200 characters, documentation note, Configuration node", () => {
+  for (const wf of [gate, api]) {
+    assert.ok(wf.description.length <= 200 && wf.description.length > 40);
+    assert.ok(wf.nodes.some((n) => n.name === "Configuration"));
+    const note = wf.nodes.find((n) => n.name === "Documentation").parameters.content;
+    for (const part of ["**Funktion:**", "**Übergabeparameter:**", "**Konfiguration:**", "**Besonderheiten:**"]) assert.ok(note.includes(part), part);
+  }
+});
+
+test("display: stored for the approval page only, never executed and not part of the checksum", () => {
+  const code = (name) => gate.nodes.find((n) => n.name === name).parameters.jsCode;
+  assert.ok(gate.nodes[0].parameters.workflowInputs.values.some((v) => v.name === "display"));
+  assert.match(code("Validate Call"), /JSON\.stringify\(display\)\.length>8000\)display=null/);
+  assert.match(code("Validate Call"), /const canonical=canon\(\{tool:i\.tool,target:i\.target,args\}\)/);
+  assert.match(code("Decide"), /JSON\.stringify\(call\.display\?\?null\)\]/);
+  assert.doesNotMatch(code("Decide"), /payload:\{[^}]*display/);
+  const create = gate.nodes.find((n) => n.name === "Create Approval").parameters.query;
+  assert.match(create, /expires_at,display\)/);
+  assert.match(create, /NULLIF\(\$14,'null'\)::jsonb/);
+  assert.match(readFileSync(new URL("../n8n/seed/postgres.sql", import.meta.url), "utf8"), /ALTER TABLE public\.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;/);
+  const api = read("n8n/workflows/approvals-api.json");
+  assert.match(api.nodes.find((n) => n.name === "Read Approvals").parameters.query, /expires_at,display\n/);
+  assert.match(api.nodes.find((n) => n.name === "Project Approvals").parameters.jsCode, /display:r\.display\?\?null/);
+});

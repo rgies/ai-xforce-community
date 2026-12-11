@@ -30,6 +30,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | `GET`/`POST /stakeholders`, `/experts`, `/skills` | Personas und Skills verwalten und testen | `stakeholder-api` | `src/lib/persona-management-route.ts` |
 | `POST /files-v1` | Smart Files: Chat-Anhänge registrieren und abrufen | `smart-files-portal-api` | `src/lib/smart-file-gateway.ts` |
 | `GET`/`POST /manual` | Systemhandbuch: Fähigkeit melden (`{version:1,manualVersion:1}`) und Fragen zum System beantworten (`{question, audience:"portal", portalGuide}` → `{version:1,answer,sources}`; Leitfaden max. 30000 Zeichen) | `xforce-manual-api` | `src/lib/manual-gateway.ts` |
+| `POST /approvals` | Freigaben des Autonomy Gate: Liste, Detail, Entscheidung (Vertrag unten) | `approvals-api` | folgt (Nachrichtenzentrale) |
 | `POST /knowledge` | Company Brain fragen | `knowledge-api` | `src/lib/knowledge-gateway.ts` |
 | `POST /knowledge-manage` | Company Brain pflegen (planen, erfassen, kuratieren, Historie) | `knowledge-assistant` | `src/app/api/workforce/knowledge/manage/route.ts` |
 | `GET /knowledge-graph` | Wissenslandkarte | `knowledge-graph-api` | `src/app/api/workforce/knowledge/graph/route.ts` |
@@ -64,3 +65,25 @@ Portal: `src/app/api/workforce/sprints/route.ts` (Fassade), `src/lib/sprint-gate
 | `reply` | `orderId`, `actor`, `decision` `approve`\|`revise`\|`answer`\|`publish-now`\|`reschedule`\|`drop`, `text`, `notBefore` | `order` |
 
 `role` ist `admin`, `operator` oder `member`; ändern dürfen nur Owner, `admin` und `operator`. Akte (`file`, Version 2): `owner`, `teamId`, `status` `running|stopped|cancelled|done`, `limits`, `usage {runs, costEur, costUnknownRuns}`, `packages[{id, title, description, acceptance, type work|approval|action, assignee, dependsOn, status open|passed|dropped, attempts, hints, feedback, history, result, tool, notBefore, payload, approved, execution}]`, `pending {type approval|action|question|limit|overdue, kind stuck|execution}` (höchstens eine), `rules`, `log[{at, actor, action, detail}]`. Das Portal gibt an den Browser keine Execution-IDs, Freigabe-Hashes, Rohantworten der Aktionen oder fremde Personen-IDs weiter. Fähigkeit: lesende `list`-Anfrage mit einem Betrachter ohne Teams; 404 des Webhooks blendet die Funktion aus.
+
+## Autonomiestufen und Freigaben (`POST /approvals`)
+
+Jeder Werkzeug-Node im MCP-Server „Agent Tools“ zeigt auf den Kern-Workflow `autonomy-gate` und erklärt dort seine Wirkung (`effect`: `read`, `internal`, `external` oder `{"field","map","default"}` je Parameterwert), sein Ziel (`target`, Workflow-ID) und seine Parameter (`args`). Das Gate liest den Laufkontext (`x-xforce-context`), prüft die Werkzeugzuordnung in der Personalakte und bestimmt die Stufe: `Tasks.autonomy` des laufenden Aufgabenlaufs, sonst `Personnel.autonomy`, sonst 2.
+
+| Stufe | Lesen | Intern | Außen |
+| --- | --- | --- | --- |
+| 1 Beobachten | frei | gesperrt | gesperrt |
+| 2 Vorbereiten | frei | Freigabe | gesperrt |
+| 3 Ausführen mit Freigabe | frei | Freigabe | Freigabe |
+| 4 Freigabe bei Außenwirkung | frei | frei | Freigabe |
+| 5 Vollautonom | frei | frei | frei |
+
+Der Agent erhält bei einer Freigabe `{status:"approval_requested", approvalId, message}`, bei einer Sperre `{status:"blocked", message}`; sonst das Ergebnis des Werkzeugs. Freigaben liegen in `public.ai_xforce_approvals` (Parameter, Prüfsumme, Stufe, Auslöser, Freigeber, Laufkontext, Verfall nach 7 Tagen). Freigeber ist die auslösende Person, sonst `Personnel.contactPersonId`, sonst Administratoren und Systembetreuer.
+
+| `action` | Eingabe (vom Portalserver gebildet) | Antwort |
+| --- | --- | --- |
+| `list` | `viewer {personId, role}` | `approvals[]`, `openForMe`; sichtbar für Freigeber, auslösende Person, `admin` und `operator` |
+| `get` | `id`, `viewer` | `approval` oder 404 |
+| `decide` | `id`, `decision` `approve`\|`reject`\|`revise`, `note` (bei `revise` Pflicht), `actor {personId, displayName, role}` | `{id, status, result}`; 409, wenn nicht mehr offen, abgelaufen oder ohne Berechtigung |
+
+`role` ist `admin`, `operator` oder `member`. Eine Freigabe: `display` (verständliche Beschreibung des Werkzeugs oder `null`, siehe n8n/README), `id, status` (`pending`, `expired`, `approved`, `executing`, `executed`, `failed`, `rejected`, `changes_requested`), `tool, effect, args, agentName, level, taskId, initiatorName, requestedByMe, forMe, canDecide, decidedByName, note, result, createdAt, decidedAt, executedAt, expiresAt`. `approve` führt die gespeicherten Parameter über das Gate genau einmal aus (Statuswechsel `approved` → `executing` gelingt nur einmal); bei unklarem Ausgang bleibt `executing` stehen und nichts wird wiederholt (502). Kontextgebundene Werkzeuge erhalten dafür einen neuen, kurzlebigen Laufkontext aus dem gespeicherten.

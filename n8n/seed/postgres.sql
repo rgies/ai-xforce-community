@@ -18,6 +18,22 @@ CREATE TABLE IF NOT EXISTS public.ai_xforce_mcp_context (
   context jsonb NOT NULL CHECK (jsonb_typeof(context)='object'),
   expires_at timestamptz NOT NULL);
 
+-- Approvals created by the Autonomy Gate: one row per tool call that waits for a human decision.
+CREATE TABLE IF NOT EXISTS public.ai_xforce_approvals (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','executing','executed','failed','rejected','changes_requested')),
+  tool text NOT NULL, target text NOT NULL, effect text NOT NULL CHECK (effect IN ('internal','external')),
+  args jsonb NOT NULL CHECK (jsonb_typeof(args)='object'), args_hash text NOT NULL CHECK (args_hash ~ '^[0-9a-f]{64}$'),
+  agent_name text NOT NULL, agent_workflow_id text NOT NULL, level smallint NOT NULL CHECK (level BETWEEN 1 AND 5),
+  task_id bigint, initiator jsonb, approver_person_id text,
+  context jsonb NOT NULL CHECK (jsonb_typeof(context)='object'),
+  decided_by jsonb, decision_note text, result jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz, executed_at timestamptz, expires_at timestamptz NOT NULL,
+  display jsonb);
+-- Verständliche Beschreibung des Werkzeugs für die Freigabeseite (nachträglich ergänzt).
+ALTER TABLE public.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;
+CREATE INDEX IF NOT EXISTS ai_xforce_approvals_open_idx ON public.ai_xforce_approvals (status, expires_at);
+
 -- Team plans and runs (portal team chat).
 CREATE TABLE IF NOT EXISTS public.ai_xforce_team_runs (
   plan_id text PRIMARY KEY, owner text NOT NULL, conversation text NOT NULL,

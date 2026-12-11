@@ -74,6 +74,14 @@
         {
           "name": "modelId",
           "type": "string"
+        },
+        {
+          "name": "autonomy",
+          "type": "number"
+        },
+        {
+          "name": "contactPersonId",
+          "type": "string"
         }
       ],
       "rows": []
@@ -216,6 +224,10 @@
         {
           "name": "taskAuthorization",
           "type": "string"
+        },
+        {
+          "name": "autonomy",
+          "type": "number"
         }
       ],
       "rows": []
