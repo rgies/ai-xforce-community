@@ -57,6 +57,27 @@ function highlightTitle(title: string, term: string) {
 
 const PinIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 4 4v2H6v-2l4-4z"/></svg>;
 const TrashIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14"/></svg>;
+const CopyIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>;
+const CheckIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>;
+
+// Copies the stored message text (agent answers keep their Markdown); the header slot next to the time costs no extra space.
+function ChatCopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = setTimeout(() => setState("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setState("copied"); } catch { setState("failed"); }
+  }
+  return <>
+    <span className={"chat-copy-status " + state} role="status">{state === "copied" ? "Kopiert" : state === "failed" ? "Kopieren nicht möglich" : ""}</span>
+    <button type="button" className={"chat-copy " + state} onClick={() => void copy()} aria-label="Nachricht kopieren" title="Kopieren">
+      {state === "copied" ? <CheckIcon /> : <CopyIcon />}
+    </button>
+  </>;
+}
 const PencilIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>;
 
 // The existing directory returns only authorized, validated portraits.
@@ -828,7 +849,10 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
               ? "Du → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName)
               : item.agentName}
             {item.teamId&&item.teamId!==GLOBAL_TEAM_ID&&item.agentId!==TEAM_RECIPIENT_ID&&<small> · {teams.find(t=>t.id===item.teamId)?.name??"Team"}</small>}</span>
-            {chatDay(item.createdAt) && <time dateTime={item.createdAt} title={chatFullDate.format(new Date(item.createdAt))} style={{ marginLeft: "auto", fontWeight: 400, letterSpacing: 0, whiteSpace: "nowrap" }}>{chatTime.format(new Date(item.createdAt))}</time>}
+            <span className="chat-sender-meta">
+              {item.content.trim() && <ChatCopyButton text={item.content} />}
+              {chatDay(item.createdAt) && <time dateTime={item.createdAt} title={chatFullDate.format(new Date(item.createdAt))} style={{ whiteSpace: "nowrap" }}>{chatTime.format(new Date(item.createdAt))}</time>}
+            </span>
           </div>
           {item.role === "agent"
             ? <ChatMarkdown text={item.content} />
