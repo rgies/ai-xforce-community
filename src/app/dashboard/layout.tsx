@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SignOutButton } from "@/components/signout-button";
 import { SettingsMenu } from "@/components/settings-menu";
+import { NavMoreMenu, type NavItem } from "@/components/nav-more-menu";
 import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 import { ActivityProvider } from "@/components/activity-provider";
 import { ManualHelper } from "@/components/manual-helper";
@@ -24,18 +25,25 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const directory = isAdmin ? null : await dashboardDirectory(session.user.id, session.user.role);
   const showTeams = isAdmin || !!directory?.teams?.length;
   const showTasks = isAdmin || directory?.taskAccessVersion === 1;
+  // Unter 700px wandern diese Punkte ins „…“-Menü (globals.css); Übersicht übernimmt dort das Logo.
+  const moreItems: NavItem[] = [
+    ...(showTeams ? [{ href: "/dashboard/teams", label: "Teams" }] : []),
+    ...(knowledgeAccess !== "none" ? [{ href: "/dashboard/knowledge", label: "Wissen" }] : []),
+    ...(isAdmin ? [{ href: "/dashboard/activity", label: "Aktivität" }] : []),
+  ];
   return <CurrentUserAvatarProvider key={session.user.id} user={{id:session.user.id,name:session.user.name,image:session.user.image??null}}><div className="site">
     <header className="topbar">
-      <Link href="/dashboard" className="brand">AI-XForce <span>Portal</span></Link>
+      <Link href="/dashboard" className="brand" title="Übersicht">AI-XForce <span>Portal</span></Link>
       <nav aria-label="Hauptnavigation">
-        <Link href="/dashboard">Übersicht</Link>
+        <Link href="/dashboard" className="nav-secondary">Übersicht</Link>
         <Link href="/dashboard/chat">Chat</Link>
         {showTasks && <Link href="/dashboard/tasks">Aufgaben</Link>}
-        {showTeams && <Link href="/dashboard/teams">Teams</Link>}
-        {knowledgeAccess !== "none" && <Link href="/dashboard/knowledge">Wissen</Link>}
-        {isAdmin && <Link href="/dashboard/activity">Aktivität</Link>}
+        {showTeams && <Link href="/dashboard/teams" className="nav-secondary">Teams</Link>}
+        {knowledgeAccess !== "none" && <Link href="/dashboard/knowledge" className="nav-secondary">Wissen</Link>}
+        {isAdmin && <Link href="/dashboard/activity" className="nav-secondary">Aktivität</Link>}
+        <NavMoreMenu items={moreItems} />
       </nav>
-      <div className="account"><SettingsMenu isAdmin={isAdmin} isSystemAdmin={isSystemAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil"><UserAvatar size={32}/><span>{session.user.name}</span></Link><SignOutButton /></div>
+      <div className="account"><SettingsMenu isAdmin={isAdmin} isSystemAdmin={isSystemAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil" aria-label="Mein Profil"><UserAvatar size={32}/><span className="account-name">{session.user.name}</span></Link><SignOutButton /></div>
     </header>
     <main className="content"><ActivityProvider admin={isAdmin}>{children}</ActivityProvider></main>
     <ManualHelper />
