@@ -115,15 +115,13 @@ export function EmojiPicker({value,onPick,onClose}:{value:string;onPick:(v:strin
   </div>;
 }
 
-/** Visuelle Identität im Profil (UI-03): Vorschau, Profilbild, Farbpalette, eigene Hex-Farbe, Emoji mit Katalog. */
-export function IdentityEditor({p,disabled,onColor,onSymbol,avatar}:{p:Personnel;disabled:boolean;onColor:(v:string)=>void;onSymbol:(v:string)=>void;avatar?:ReactNode}){
+/** Visuelle Identität im Profil (UI-03): Farbpalette, eigene Hex-Farbe, Emoji mit Katalog. Das Profilbild wird im Kopfbereich geändert. */
+export function IdentityEditor({p,disabled,onColor,onSymbol}:{p:Personnel;disabled:boolean;onColor:(v:string)=>void;onSymbol:(v:string)=>void}){
   const current=displayColor(p.profile.color);
   const [hex,setHex]=useState(current??"");const [picker,setPicker]=useState(false);
   useEffect(()=>setHex(displayColor(p.profile.color)??""),[p.profile.color]);
-  const accent={"--swatch":current??"var(--color-accent)"} as CSSProperties;
   return <article className="panel dna-card" id="profile-identity"><CardHead icon="✦" title="Visuelle Identität" sub={"Die individuelle visuelle Signatur von "+p.profile.name}/>
-    <div className="identity-preview" style={accent}><span className="identity-preview-symbol">{p.profile.symbol||p.profile.name.slice(0,1)}</span><div><strong>{p.profile.name} {p.profile.symbol}</strong><small>{p.profile.jobTitle}</small></div><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/></svg></div>
-    <div className="identity-body">{avatar}
+    <div className="identity-body">
       <div className="stack identity-colors"><div className="profile-label-row"><span className="dna-label">Farbkennung</span><small className="muted">{current?current.toUpperCase():"Keine"}</small></div>
         <div className="dna-swatches" role="radiogroup" aria-label="Farbkennung">{identityColors.map(c=><button type="button" role="radio" key={c} aria-checked={current===c} aria-label={"Farbe "+c} disabled={disabled} className={current===c?"on":""} style={{"--swatch":c} as CSSProperties} onClick={()=>onColor(c)}>{current===c?"✓":""}</button>)}</div>
         <label className="dna-hex">Individuelle Farbe<span><i style={{"--swatch":validHexColor(hex)?hex:"transparent"} as CSSProperties}/><input value={hex} maxLength={7} placeholder="#E68A40" readOnly={disabled} onChange={e=>{const v=e.target.value.trim();setHex(v);if(validHexColor(v))onColor(v.toLowerCase());}}/></span>{hex&&!validHexColor(hex)&&<small className="error">Format #RRGGBB</small>}</label>
