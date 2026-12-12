@@ -337,6 +337,31 @@
           "modelDescriptions": "{{CONFIG:Model Descriptions}}"
         }
       ]
+    },
+    {
+      "key": "Email Settings",
+      "name": "Email Settings",
+      "columns": [
+        {
+          "name": "mode",
+          "type": "number"
+        },
+        {
+          "name": "senderEmail",
+          "type": "string"
+        },
+        {
+          "name": "approvalRecipient",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "mode": 2,
+          "senderEmail": "{{CONFIG:Email Sender}}",
+          "approvalRecipient": "{{CONFIG:Email Approval Recipient}}"
+        }
+      ]
     }
   ]
 }

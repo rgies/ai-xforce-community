@@ -7,7 +7,7 @@
 #   bash ops/workforce-instance.sh update <name>       # workflows/templates again (idempotent)
 #   bash ops/workforce-instance.sh openai-key <name>   # reads the key from stdin, never from argv
 #   bash ops/workforce-instance.sh openai-admin-key <name>  # optional admin key for billing costs (stdin)
-#   bash ops/workforce-instance.sh smtp <name>         # SMTP access for agent e-mail (password hidden)
+#   bash ops/workforce-instance.sh smtp <name>         # SMTP access for agent e-mail (password hidden); sender goes to table Email Settings
 #   bash ops/workforce-instance.sh status <name>
 #   bash ops/workforce-instance.sh check <name>        # smoke test (no LLM calls)
 #   bash ops/workforce-instance.sh errors <name> [n]   # last failed executions (workflow, node, message)
@@ -390,8 +390,25 @@ print(json.dumps({"data":{"host":os.environ["H"],"port":p,"user":os.environ["U"]
 import json,sys
 d=json.load(open(sys.argv[1])); d["emailSender"]=sys.argv[2]; json.dump(d,open(sys.argv[1],"w"),indent=2,ensure_ascii=False)
 PY
-    run_installer
-    log "SMTP gesetzt. Empfänger der Agenten-Mails: $(json_get "$DIR/instance.json" ".get('emailApprovalRecipient') or d['ownerEmail']")"
+    # Absender und Modus liegen in der Datentabelle „Email Settings“ (fachlich führend, ohne Portal pflegbar).
+    # Fehlt sie noch (Installation vor dem Update), legt der Installer sie mit dieser Adresse an.
+    if [[ -z "$(json_get "$DIR/instance.state.json" ".get('tables',{}).get('Email Settings','')")" ]]; then run_installer; fi
+    recipient=$(N8N="http://127.0.0.1:$port/api/v1" KEY="$api" FROM="$from" TABLE="$(json_get "$DIR/instance.state.json" "['tables']['Email Settings']")" \
+      RECIPIENT="$(json_get "$DIR/instance.json" ".get('emailApprovalRecipient') or d['ownerEmail']")" python3 - <<'PY'
+import json,os,sys,urllib.request
+base,key,table=os.environ["N8N"],os.environ["KEY"],os.environ["TABLE"]
+def call(method,path,body=None):
+  req=urllib.request.Request(base+path,method=method,data=None if body is None else json.dumps(body).encode(),
+    headers={"X-N8N-API-KEY":key,"Content-Type":"application/json","Accept":"application/json"})
+  with urllib.request.urlopen(req,timeout=30) as r: t=r.read(); return json.loads(t) if t else {}
+rows=call("GET",f"/data-tables/{table}/rows?limit=10").get("data",[])
+if len(rows)>1: sys.exit("Tabelle Email Settings hat mehr als eine Zeile; bitte in n8n bereinigen.")
+if rows: call("PATCH",f"/data-tables/{table}/rows/update",{"filter":{"type":"and","filters":[{"columnName":"id","condition":"eq","value":rows[0]["id"]}]},"data":{"senderEmail":os.environ["FROM"]}})
+else: call("POST",f"/data-tables/{table}/rows",{"data":[{"mode":2,"senderEmail":os.environ["FROM"],"approvalRecipient":os.environ["RECIPIENT"]}],"returnType":"count"})
+print((rows[0].get("approvalRecipient") if rows else os.environ["RECIPIENT"]) or "nicht gesetzt (in der Tabelle Email Settings eintragen)")
+PY
+) || die "Absender konnte nicht in Email Settings gespeichert werden."
+    log "SMTP gesetzt. Empfänger der Agenten-Mails: $recipient (Tabelle Email Settings; Modus unverändert)"
     ;;
   status) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose ps;;
   reset) reset;;

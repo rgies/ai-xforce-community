@@ -1,6 +1,6 @@
 {
   "name": "✉️ Email - Send",
-  "description": "Versendet E-Mails der KI-Mitarbeiter über den SMTP-Zugang der Installation an den Freigabeempfänger.",
+  "description": "Versendet E-Mails der KI-Mitarbeiter je nach Betriebsmodus (Datentabelle Email Settings) über den SMTP-Zugang an den Freigabeempfänger.",
   "nodes": [
     {
       "parameters": {
@@ -50,18 +50,6 @@
         "assignments": {
           "assignments": [
             {
-              "id": "senderEmail",
-              "name": "senderEmail",
-              "value": "{{CONFIG:Email Sender}}",
-              "type": "string"
-            },
-            {
-              "id": "approvalRecipient",
-              "name": "approvalRecipient",
-              "value": "{{CONFIG:Email Approval Recipient}}",
-              "type": "string"
-            },
-            {
               "id": "maxSubjectChars",
               "name": "maxSubjectChars",
               "value": 200,
@@ -87,15 +75,35 @@
       ]
     },
     {
+      "name": "Read Email Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Settings}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Configuration').first().json;\nconst fail=e=>[{json:{valid:false,error:e}}];\nconst sender=String(c.senderEmail||'').trim(),recipient=String(c.approvalRecipient||'').trim();\nconst mail=/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/;\nif(!mail.test(sender)||!mail.test(recipient))return fail('E-Mail-Versand ist in dieser Installation nicht eingerichtet.');\nlet ctx;try{ctx=JSON.parse(c.runtimeMailContext||'null');}catch{ctx=null;}\nif(!ctx||typeof ctx!=='object'||ctx.role!=='admin'||ctx.sourceChannel!=='PortalChat'||typeof ctx.workflowId!=='string'||ctx.workflowId!==c.callerWorkflowId)return fail('Versand nur aus einem bestätigten Admin-Chat möglich.');\nif(typeof ctx.email!=='string'||!mail.test(ctx.email))return fail('Für diesen KI-Mitarbeiter ist keine E-Mail-Adresse hinterlegt.');\nif(String(c.toEmail||'').trim())return fail('Der Empfänger wird vom System gesetzt und ist nicht wählbar.');\nif(String(c.attachmentIds||'').trim())return fail('Anhänge werden per E-Mail in dieser Installation nicht unterstützt. Bitte ohne Anhang senden.');\nconst subject=String(c.subject||'').trim(),html=String(c.html||'').trim();\nif(!subject||subject.length>Number(c.maxSubjectChars)||/[\\r\\n]/.test(subject))return fail('Ungültiger Betreff.');\nif(!html||html.length>Number(c.maxHtmlChars))return fail('Ungültiger E-Mail-Text.');\nconst name=String(ctx.agentName||'KI-Mitarbeiter').replace(/[\"<>\\\\\\r\\n]/g,'').trim().slice(0,80)||'KI-Mitarbeiter';\nreturn [{json:{valid:true,workflowId:ctx.workflowId,fromEmail:'\"'+name+'\" <'+sender+'>',toEmail:recipient,subject,html}}];"
+        "jsCode": "const c=$('Configuration').first().json;\nconst fail=e=>[{json:{valid:false,error:e}}];\nconst rows=$('Read Email Settings').all().map(i=>i.json).filter(r=>r&&Object.hasOwn(r,'mode'));\nif(rows.length!==1)return fail('E-Mail-Einstellungen fehlen oder sind nicht eindeutig (Datentabelle „Email Settings“, genau eine Zeile).');\nconst s=rows[0],mode=Number(s.mode);\nif(mode===1)return fail('E-Mail-Versand für KI-Mitarbeiter ist in dieser Installation ausgeschaltet.');\nif(mode!==2)return fail('Dieser E-Mail-Betriebsmodus wird von dieser Version noch nicht unterstützt.');\nconst sender=String(s.senderEmail||'').trim(),recipient=String(s.approvalRecipient||'').trim();\nconst mail=/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/;\nif(!mail.test(sender)||!mail.test(recipient))return fail('E-Mail-Versand ist in dieser Installation nicht eingerichtet.');\nlet ctx;try{ctx=JSON.parse(c.runtimeMailContext||'null');}catch{ctx=null;}\nif(!ctx||typeof ctx!=='object'||ctx.role!=='admin'||ctx.sourceChannel!=='PortalChat'||typeof ctx.workflowId!=='string'||ctx.workflowId!==c.callerWorkflowId)return fail('Versand nur aus einem bestätigten Admin-Chat möglich.');\nif(String(c.toEmail||'').trim())return fail('Der Empfänger wird vom System gesetzt und ist nicht wählbar.');\nif(String(c.attachmentIds||'').trim())return fail('Anhänge werden per E-Mail in dieser Installation nicht unterstützt. Bitte ohne Anhang senden.');\nconst subject=String(c.subject||'').trim(),html=String(c.html||'').trim();\nif(!subject||subject.length>Number(c.maxSubjectChars)||/[\\r\\n]/.test(subject))return fail('Ungültiger Betreff.');\nif(!html||html.length>Number(c.maxHtmlChars))return fail('Ungültiger E-Mail-Text.');\nconst name=String(ctx.agentName||'KI-Mitarbeiter').replace(/[\"<>\\\\\\r\\n]/g,'').trim().slice(0,80)||'KI-Mitarbeiter';\nreturn [{json:{valid:true,workflowId:ctx.workflowId,fromEmail:'\"'+name+'\" <'+sender+'>',toEmail:recipient,subject,html}}];"
       },
       "name": "Validate Request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        660,
         300
       ]
     },
@@ -128,7 +136,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        660,
+        880,
         300
       ]
     },
@@ -158,7 +166,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        880,
+        1100,
         200
       ],
       "alwaysOutputData": true
@@ -172,7 +180,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
+        1320,
         200
       ]
     },
@@ -191,7 +199,7 @@
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        1320,
+        1540,
         200
       ],
       "onError": "continueRegularOutput",
@@ -211,7 +219,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1540,
+        1760,
         200
       ]
     },
@@ -224,14 +232,14 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        880,
+        1100,
         420
       ]
     },
     {
       "parameters": {
-        "content": "## ✉️ Email - Send\n\n**Funktion:** Versendet E-Mails der KI-Mitarbeiter über den SMTP-Zugang der Installation. Empfänger ist immer der Freigabeempfänger der Installation; Absendername ist der KI-Mitarbeiter, Absenderadresse die konfigurierte Adresse. Die Signatur aus der Personalakte wird angehängt.\n\n**Übergabeparameter:** `callerWorkflowId`, `toEmail` (muss leer sein), `subject`, `html`, `attachmentIds` (muss leer sein), `fileContext`, `runtimeMailContext` (Admin-Chat, Agentenname und -adresse). Rückgabe: `ok`, `sent`, `attachments`, `recipient` bzw. `error`.\n\n**Konfiguration:** `senderEmail` (Absenderadresse), `approvalRecipient` (Empfänger), `maxSubjectChars`, `maxHtmlChars`. SMTP-Zugang im Credential „AI-XForce SMTP“.\n\n**Besonderheiten:** Nur von der Agent Runtime aufrufbar. Ohne gültige Absender-/Empfängeradresse meldet der Workflow „nicht eingerichtet“. Anhänge werden abgelehnt. SMTP-Fehler werden gemeldet, nie automatisch wiederholt.",
-        "height": 520,
+        "content": "## ✉️ Email - Send\n\n**Funktion:** Versendet E-Mails der KI-Mitarbeiter über den SMTP-Zugang der Installation. Empfänger ist immer der Freigabeempfänger; Absendername ist der KI-Mitarbeiter, Absenderadresse die Systemadresse. Die Signatur aus der Personalakte wird angehängt.\n\n**Übergabeparameter:** `callerWorkflowId`, `toEmail` (muss leer sein), `subject`, `html`, `attachmentIds` (muss leer sein), `fileContext`, `runtimeMailContext` (Admin-Chat, Agentenname). Rückgabe: `ok`, `sent`, `attachments`, `recipient` bzw. `error`.\n\n**Konfiguration:** Datentabelle „Email Settings“ (genau eine Zeile): `mode` (1 kein Versand, 2 Systemkonto; 3 und 4 folgen), `senderEmail`, `approvalRecipient`. Der Installer befüllt sie nur, solange sie leer ist; danach pflegt man sie in der Tabelle oder mit `workforce-instance.sh smtp`. Limits `maxSubjectChars`, `maxHtmlChars` im Node Configuration. SMTP-Zugang im Credential „AI-XForce SMTP“.\n\n**Besonderheiten:** Nur von der Agent Runtime aufrufbar. Der Modus wird bei jedem Versand gelesen, nicht beim Anlegen einer Freigabe. Modus 2 braucht keine Agentenadresse. Ohne gültige Absender-/Empfängeradresse meldet der Workflow „nicht eingerichtet“. Anhänge werden abgelehnt. SMTP-Fehler werden gemeldet, nie automatisch wiederholt.",
+        "height": 600,
         "width": 560,
         "color": 7
       },
@@ -260,7 +268,7 @@
       "main": [
         [
           {
-            "node": "Validate Request",
+            "node": "Read Email Settings",
             "type": "main",
             "index": 0
           }
@@ -323,6 +331,17 @@
         [
           {
             "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Email Settings": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
             "type": "main",
             "index": 0
           }

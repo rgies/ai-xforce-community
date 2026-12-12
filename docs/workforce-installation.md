@@ -68,7 +68,9 @@ KI-Mitarbeiter können E-Mails über einen SMTP-Zugang pro Installation senden. 
 bash /opt/ai-xforce-community/ops/workforce-instance.sh smtp ws1
 ```
 
-Fragt Server, Port, Benutzer, Passwort (verdeckt) und Absenderadresse ab und spielt die Workflows neu ein. Das Werkzeug *Send email* bekommt nur ein KI-Mitarbeiter mit E-Mail-Adresse in der Personalakte und nur im Admin-Chat. Anhänge werden nicht versendet. Ohne SMTP meldet das Werkzeug „nicht eingerichtet“.
+Fragt Server, Port, Benutzer, Passwort (verdeckt) und Absenderadresse ab. Das Passwort geht nur ins n8n-Credential „AI-XForce SMTP“, die Absenderadresse in die Datentabelle **Email Settings**. Fehlt die Tabelle noch (Installation vor diesem Update), legt der Befehl sie über den Installer an.
+
+**Email Settings** (genau eine Zeile, fachlich führend, auch ohne Portal in n8n pflegbar): `mode` (1 = kein Versand, 2 = Versand über das Systemkonto; 3 und 4 folgen), `senderEmail` (Absenderadresse), `approvalRecipient` (Empfänger). Der Installer befüllt die Tabelle nur, solange sie leer ist, mit `emailSender` und `emailApprovalRecipient` (bzw. Admin-Adresse) aus `instance.json`; `update` überschreibt sie nicht mehr. `smtp` ändert nur die Absenderadresse, nie den Modus. *Email - Send* liest Modus und Adressen bei jedem Versand. Das Werkzeug *Send email* bekommt nur ein KI-Mitarbeiter mit E-Mail-Adresse in der Personalakte und nur im Admin-Chat. Anhänge werden nicht versendet. Ohne SMTP meldet das Werkzeug „nicht eingerichtet“.
 
 ## Prüfen
 
