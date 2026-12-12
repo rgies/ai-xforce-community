@@ -174,7 +174,7 @@
 .personnel-picture-remove{position:absolute;top:calc(-1 * var(--space-1));right:calc(-1 * var(--space-1));display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;background:var(--color-primary);border:2px solid var(--color-on-primary);color:var(--color-on-primary);font-size:var(--text-sm);line-height:1;opacity:0;transition:opacity .15s}
 .personnel-picture:hover .personnel-picture-remove,.personnel-picture-remove:focus-visible{opacity:1}
 @media(hover:none){.personnel-picture-remove{opacity:1}}
-.profile-top-grid{align-items:stretch}
+.profile-top-grid{align-items:stretch}.profile-side{display:flex;flex-direction:column;gap:var(--space-4);min-width:0}
 .profile-top-grid>:only-child{grid-column:1/-1}
 .personnel-team-field{display:flex;flex-direction:column;gap:var(--space-1)}
 .personnel-team-field>span{font-size:var(--text-sm);font-weight:600;color:var(--color-text)}
