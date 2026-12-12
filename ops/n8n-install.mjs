@@ -7,7 +7,7 @@
 //
 // instance.json (see n8n/install/instance.example.json):
 //   n8nApiUrl, n8nApiKey, publicN8nUrl, internalN8nUrl, companyName,
-//   companyDescription, teamMission, ownerEmail, openAiApiKey, geminiApiKey?,
+//   companyDescription, teamMission, ownerEmail, openAiApiKey, geminiApiKey?, anthropicApiKey?,
 //   postgres {host, port, database, user, password}, starterAgent? {...}
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
@@ -154,6 +154,7 @@ async function ensureCredentials(ctx) {
     "SMTP": { type: "smtp", data: { user: "", password: "", host: "smtp.not-configured.invalid", port: 587, secure: false } },
     "OpenAI Admin": { type: "httpHeaderAuth", data: { name: "Authorization", value: "Bearer " + (inst.openAiAdminKey || "not-configured") } },
     "Google Gemini": { type: "googlePalmApi", data: { host: "https://generativelanguage.googleapis.com", apiKey: inst.geminiApiKey || "not-configured" } },
+    "Anthropic": { type: "anthropicApi", data: { apiKey: inst.anthropicApiKey || "not-configured", url: "https://api.anthropic.com" } },
     "Portal Header Auth": { type: "httpHeaderAuth", data: { name: "X-Internal-Token", value: values.portalToken } },
     "Internal Agent Webhook Auth": { type: "httpHeaderAuth", data: { name: "X-Internal-Token", value: values.agentToken } },
     "MCP Server Auth": { type: "httpHeaderAuth", data: { name: mcpHeader, value: values.mcpToken } },

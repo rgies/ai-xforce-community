@@ -12,7 +12,7 @@ const PH = /\{\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\}\}/g;
 const derivedConfig = ["Email Sender", "Email Approval Recipient", "Public n8n URL", "Internal n8n URL", "Company Name", "Company Description", "Team Mission",
   "Owner Email Aliases", "Owner Phone Aliases", "Owner Person ID", "Default Model", "Allowed Models",
   "Model Descriptions", "MCP Path Tools", "MCP Path Skills", "MCP Path Stakeholder", "MCP Path Experts"];
-const credentials = ["SMTP", "OpenAI Admin", "Portal PostgreSQL", "OpenAI", "Google Gemini", "Portal Header Auth", "Internal Agent Webhook Auth",
+const credentials = ["SMTP", "OpenAI Admin", "Portal PostgreSQL", "OpenAI", "Google Gemini", "Anthropic", "Portal Header Auth", "Internal Agent Webhook Auth",
   "MCP Server Auth", "Internal MCP Auth", "n8n API", "n8n API - XForce Management"];
 
 test("every workflow template is installed exactly once", () => {

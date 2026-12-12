@@ -161,7 +161,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const rows=$input.all();const q=$('Validate Request').first().json;if(rows.length!==1)throw Error('Personalakte nicht eindeutig.');const r=rows[0].json;let p;try{p=JSON.parse(r.profile)}catch{throw Error('Personalakte nicht gefunden oder ungültig.')}if(r.name!==q.agentName||p.employeeType!=='AI'||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.workflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId)||(r.workflowId!==$workflow.id&&r.workflowId!=='runtime-'+r.memberId))throw Error('Keine gültige KI-Personalakte für die Runtime.');const settings=$('Read Model Settings').all().map(i=>i.json);if(settings.length!==1)throw Error('Modellkatalog nicht eindeutig.');const catalog=JSON.parse(settings[0].allowedModelIds);const defaultModelId=settings[0].defaultModelId;if(!Array.isArray(catalog)||!catalog.length||catalog.length>100||new Set(catalog).size!==catalog.length||!catalog.every(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x))||!catalog.includes(defaultModelId))throw Error('Modellkatalog ungültig.');const modelId=r.modelId==null||r.modelId===''?defaultModelId:r.modelId;if(!catalog.includes(modelId))throw Error('Gewähltes Agentenmodell nicht freigegeben.');const modelProvider=modelId.startsWith('gemini-')?'google':'openai';const openAiModelId=modelProvider==='openai'?modelId:(catalog.find(x=>!x.startsWith('gemini-'))??'gpt-6.2-sol');const geminiModelName='models/'+(modelProvider==='google'?modelId:(catalog.find(x=>x.startsWith('gemini-'))??'gemini-3.8-flash'));const sessionKey='prototype:'+r.memberId+':'+q.testUserId+':'+q.sessionId;const binary=$('Validate Request').first().binary;return [{json:{...q,memberId:r.memberId,agentWorkflowId:r.workflowId,agentEmail:r.email,modelId,modelProvider,openAiModelId,geminiModelName,sessionKey},...(binary?{binary}:{})}];"
+        "jsCode": "const rows=$input.all();const q=$('Validate Request').first().json;if(rows.length!==1)throw Error('Personalakte nicht eindeutig.');const r=rows[0].json;let p;try{p=JSON.parse(r.profile)}catch{throw Error('Personalakte nicht gefunden oder ungültig.')}if(r.name!==q.agentName||p.employeeType!=='AI'||!Number.isSafeInteger(r.memberId)||r.memberId<1||typeof r.workflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(r.workflowId)||(r.workflowId!==$workflow.id&&r.workflowId!=='runtime-'+r.memberId))throw Error('Keine gültige KI-Personalakte für die Runtime.');const settings=$('Read Model Settings').all().map(i=>i.json);if(settings.length!==1)throw Error('Modellkatalog nicht eindeutig.');const catalog=JSON.parse(settings[0].allowedModelIds);const defaultModelId=settings[0].defaultModelId;if(!Array.isArray(catalog)||!catalog.length||catalog.length>100||new Set(catalog).size!==catalog.length||!catalog.every(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x))||!catalog.includes(defaultModelId))throw Error('Modellkatalog ungültig.');const modelId=r.modelId==null||r.modelId===''?defaultModelId:r.modelId;if(!catalog.includes(modelId))throw Error('Gewähltes Agentenmodell nicht freigegeben.');const modelProvider=modelId.startsWith('gemini-')?'google':modelId.startsWith('claude-')?'anthropic':'openai';const openAiModelId=modelProvider==='openai'?modelId:(catalog.find(x=>!x.startsWith('gemini-')&&!x.startsWith('claude-'))??'gpt-6.2-sol');const geminiModelName='models/'+(modelProvider==='google'?modelId:(catalog.find(x=>x.startsWith('gemini-'))??'gemini-3.8-flash'));const anthropicModelId=modelProvider==='anthropic'?modelId:(catalog.find(x=>x.startsWith('claude-'))??'claude-sonnet-5-5');const sessionKey='prototype:'+r.memberId+':'+q.testUserId+':'+q.sessionId;const binary=$('Validate Request').first().binary;return [{json:{...q,memberId:r.memberId,agentWorkflowId:r.workflowId,agentEmail:r.email,modelId,modelProvider,openAiModelId,geminiModelName,anthropicModelId,sessionKey},...(binary?{binary}:{})}];"
       },
       "name": "Resolve Agent Identity",
       "type": "n8n-nodes-base.code",
@@ -392,7 +392,7 @@
     },
     {
       "parameters": {
-        "content": "## Universal Agent Runtime – Aufgaben, Memory, Dateien und E-Mail\n**Funktion:** Eine Execution pro Auftrag; verifizierte individuelle Personalakte und globaler Admin-Kontext. Company Brain, Agent History, Internal Talk und Calculator integriert; drei identitätsgebundene Aufgabenwerkzeuge mit bestehenden individuellen Freigaben. Smart Chat Memory liest begrenzte Dialoghistorie aus agent_logs; Rohdaten neuer Ausführungen in agent_chat_memory mit logischer Agenten-ID und Execution-ID. Bisherige Prototyp-Memory-Tabelle bleibt unverändert erhalten.\n**Übergabeparameter:** agentName, chatInput, dataInput, sourceChannel, sessionId, userContext, teamId; optional native PDF-/Bildanhänge. Rückgabe: output, memberId, agentId, executionId, logId, smartChatMemory.\n**Konfiguration:** Personnel- und Kontext-/Memory-/E-Mail-Subworkflow, Memory-Fenster, Iterationen und Eingabelimit im Configuration-Node.\n**Besonderheiten:** Globaler Admin-Chat, direkte einmalige interne Delegation. Smart Files verwendet die verifizierten Sitzungsreferenzen des globalen Kontexts und vorhandenen nativen Datei-Dispatcher. Aufgabenwerkzeuge nur im direkten PortalChat und mit Freigabe. Vier dynamische MCP-Gruppen ohne doppelte Kern- oder Aufgabenwerkzeuge. Persönlicher interner E-Mail-Versand über Send email nur im direkten globalen Admin-Chat mit eigener gültiger E-Mail-Adresse und eingerichteter SMTP-Identität. Keine externen Empfänger oder E-Mail-Delegation; Originalanhänge nur aus derselben verifizierten Sitzung. Separates Freigabegate im zentralen Versand. Keine externen Antworten.\n\n**Aufgaben über MCP:** Die drei Task-Tools sind zentral über Agent Tools angebunden; die fachlichen Kontextprüfungen bleiben wirksam.\n\n**Modellwahl:** Die Data Table Agent Model Settings enthält das Standardmodell und die erlaubten OpenAI- und Gemini-Modell-IDs. Personnel.modelId überschreibt optional den Standard. Ungültige Modellwahl stoppt vor Modellaufruf. Native Model Selector-Regeln wählen anhand der Modell-ID (gemini-* → Google, sonst OpenAI) genau den Provider; keine automatische Ausweichwahl. Beide Modell-Nodes verwenden ihre vorhandenen n8n-Credentials. Beschreibungstexte sind reine UI-Metadaten.",
+        "content": "## Universal Agent Runtime – Aufgaben, Memory, Dateien und E-Mail\n**Funktion:** Eine Execution pro Auftrag; verifizierte individuelle Personalakte und globaler Admin-Kontext. Company Brain, Agent History, Internal Talk und Calculator integriert; drei identitätsgebundene Aufgabenwerkzeuge mit bestehenden individuellen Freigaben. Smart Chat Memory liest begrenzte Dialoghistorie aus agent_logs; Rohdaten neuer Ausführungen in agent_chat_memory mit logischer Agenten-ID und Execution-ID. Bisherige Prototyp-Memory-Tabelle bleibt unverändert erhalten.\n**Übergabeparameter:** agentName, chatInput, dataInput, sourceChannel, sessionId, userContext, teamId; optional native PDF-/Bildanhänge. Rückgabe: output, memberId, agentId, executionId, logId, smartChatMemory.\n**Konfiguration:** Personnel- und Kontext-/Memory-/E-Mail-Subworkflow, Memory-Fenster, Iterationen und Eingabelimit im Configuration-Node.\n**Besonderheiten:** Globaler Admin-Chat, direkte einmalige interne Delegation. Smart Files verwendet die verifizierten Sitzungsreferenzen des globalen Kontexts und vorhandenen nativen Datei-Dispatcher. Aufgabenwerkzeuge nur im direkten PortalChat und mit Freigabe. Vier dynamische MCP-Gruppen ohne doppelte Kern- oder Aufgabenwerkzeuge. Persönlicher interner E-Mail-Versand über Send email nur im direkten globalen Admin-Chat mit eigener gültiger E-Mail-Adresse und eingerichteter SMTP-Identität. Keine externen Empfänger oder E-Mail-Delegation; Originalanhänge nur aus derselben verifizierten Sitzung. Separates Freigabegate im zentralen Versand. Keine externen Antworten.\n\n**Aufgaben über MCP:** Die drei Task-Tools sind zentral über Agent Tools angebunden; die fachlichen Kontextprüfungen bleiben wirksam.\n\n**Modellwahl:** Die Data Table Agent Model Settings enthält das Standardmodell und die erlaubten OpenAI-, Gemini- und Claude-Modell-IDs. Personnel.modelId überschreibt optional den Standard. Ungültige Modellwahl stoppt vor Modellaufruf. Native Model Selector-Regeln wählen anhand der Modell-ID (gemini-* → Google, claude-* → Anthropic, sonst OpenAI) genau den Provider; keine automatische Ausweichwahl. Alle drei Modell-Nodes verwenden ihre vorhandenen n8n-Credentials; Anthropic mit 8192 Ausgabe-Tokens und Prompt-Caching (5 Minuten). Beschreibungstexte sind reine UI-Metadaten.",
         "height": 440,
         "width": 1280
       },
@@ -1164,7 +1164,7 @@
         152
       ],
       "parameters": {
-        "numberInputs": 2,
+        "numberInputs": 3,
         "rules": {
           "rule": [
             {
@@ -1212,6 +1212,29 @@
                 ],
                 "combinator": "and"
               }
+            },
+            {
+              "modelIndex": "3",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "provider-anthropic",
+                    "leftValue": "={{ $('Resolve Agent Identity').first().json.modelProvider }}",
+                    "rightValue": "anthropic",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
             }
           ]
         }
@@ -1233,6 +1256,32 @@
         "googlePalmApi": {
           "id": "{{CREDENTIAL:Google Gemini}}",
           "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        2136,
+        360
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Resolve Agent Identity').first().json.anthropicModelId }}"
+        },
+        "options": {
+          "maxTokensToSample": 8192,
+          "promptCaching": "5m"
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "id": "{{CREDENTIAL:Anthropic}}",
+          "name": "AI-XForce Anthropic"
         }
       }
     }
@@ -1509,6 +1558,17 @@
             "node": "AI Agent",
             "type": "ai_languageModel",
             "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Model Selector",
+            "type": "ai_languageModel",
+            "index": 2
           }
         ]
       ]
