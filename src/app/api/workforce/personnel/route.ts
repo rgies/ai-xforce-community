@@ -16,6 +16,8 @@ import {parseStakeholderCatalog} from "@/lib/stakeholder-contract";
 import {stakeholderDisplayLabels,type LiveCapabilities} from "@/lib/personnel-management";
 import {validPersonnelAvatar} from "@/lib/avatar-policy";
 import {checkPortalLimit} from "@/lib/portal-limits";
+import {portalDataPool} from "@/lib/chat-store";
+import {createHash} from "node:crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -34,6 +36,11 @@ async function request(config:WorkforceConfig,query?:{view:string;memberId:numbe
  const raw=await response.text();if(raw.length>(endpoint==="stakeholders"?9_000_000:8_000_000))throw new PersonnelError(502,"Personalakten-Antwort zu groß.");
  const data=JSON.parse(raw);if(data?.version!==1)throw new PersonnelError(502,"Ungültige Personalakten-Antwort.");
  return {data,raw};
+}
+/** Portal-Benutzer als mögliche Bezugspersonen (Name und Personen-ID wie im Autonomy Gate); nur für Administratoren. */
+async function contactOptions():Promise<{personId:string;name:string}[]>{
+ const users=await portalDataPool().query('SELECT id, name FROM ai_portal."user"');
+ return users.rows.filter(u=>typeof u.id==="string"&&typeof u.name==="string"&&u.name.trim()).map(u=>({personId:"portal:"+createHash("sha256").update(u.id).digest("hex").slice(0,40),name:String(u.name).replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)})).sort((a,b)=>a.name.localeCompare(b.name,"de"));
 }
 async function withStakeholderLabels(config:WorkforceConfig,live:LiveCapabilities):Promise<LiveCapabilities>{
  if(!live.capabilities.some(c=>c.name==="Stakeholder"&&(c.selected.length||c.excluded.length))&&!(live.policyEditable&&live.catalog.Stakeholder.length))return live;
@@ -83,7 +90,7 @@ export async function GET(req:NextRequest){
   }
   const {rows,writeEnabled,createEnabled,dismissEnabled,dismissibleMemberIds}=await load(config);
   const teams=(await readWorkforceTeams(config)).map(({id,name})=>({id,name}));
-  return json({version:1,rows,teams,writeEnabled,createEnabled,dismissEnabled,dismissibleMemberIds,admin:true,n8nMainUrl:safeN8nMainUrl(config.n8nMainUrl)});
+  return json({version:1,rows,teams,writeEnabled,createEnabled,dismissEnabled,dismissibleMemberIds,admin:true,n8nMainUrl:safeN8nMainUrl(config.n8nMainUrl),...(rows.some(r=>r.contactPersonId!==undefined)?{contactOptions:await contactOptions()}:{})});
  }catch(e){return failure(e);}
 }
 export async function POST(req:NextRequest){
@@ -163,14 +170,16 @@ export async function POST(req:NextRequest){
   if((expected.mail!==undefined)!==(changes.mail!==undefined)||changes.mail&&(!current.mailConfiguration||!current.mailConfiguration.addressEditable&&changes.mail.email!==current.profile.email))return json({error:"E-Mail-Konfiguration nicht unterstützt oder Adresse schreibgeschützt."},400);
   if((expected.modelId!==undefined)!==(changes.modelId!==undefined)||changes.modelId!==undefined&&(!current.modelConfiguration||changes.modelId!==null&&!current.modelConfiguration.allowedModelIds.includes(changes.modelId)))return json({error:"Modell nicht freigegeben oder nicht bearbeitbar."},400);
   if((expected.autonomy!==undefined)!==(changes.autonomy!==undefined)||changes.autonomy!==undefined&&current.autonomy===undefined)return json({error:"Autonomiestufe nicht bearbeitbar."},400);
-  if(!sameEditable(editablePersonnel(current,expected.mail!==undefined,expected.modelId!==undefined,expected.autonomy!==undefined),expected))return json({error:"Personalakte wurde geändert. Bitte neu laden und vergleichen."},409);
+  if((expected.contactPersonId!==undefined)!==(changes.contactPersonId!==undefined)||changes.contactPersonId!==undefined&&current.contactPersonId===undefined)return json({error:"Bezugsperson nicht bearbeitbar."},400);
+  if(changes.contactPersonId&&changes.contactPersonId!==expected.contactPersonId&&!(await contactOptions()).some(o=>o.personId===changes.contactPersonId))return json({error:"Bezugsperson ist kein Portal-Benutzer."},400);
+  if(!sameEditable(editablePersonnel(current,expected.mail!==undefined,expected.modelId!==undefined,expected.autonomy!==undefined,expected.contactPersonId!==undefined),expected))return json({error:"Personalakte wurde geändert. Bitte neu laden und vergleichen."},409);
   const session=await getAuth().api.getSession({headers:req.headers});if(!session)return json({error:"Anmeldung erforderlich."},401);
   await observePersonnel(config.directoryUrl,current);
   const changed=!sameEditable(expected,changes);
   const {data}=await request(config,undefined,{action:"publish",memberId:b.memberId,expectedVersion:b.expectedVersion,expected,changes});
   if(data.ok!==true||data.changed!==changed||!data.record)throw new PersonnelError(502,"Veröffentlichung nicht eindeutig bestätigt. Bitte neu laden, nicht erneut speichern.");
   const next=publicPersonnel(parsePersonnel(JSON.stringify([data.record]))[0]);
-  if(next.memberId!==current.memberId||next.workflowId!==current.workflowId||next.version!==(changed?nextPersonnelVersion(current.version):current.version)||!sameEditable(editablePersonnel(next,changes.mail!==undefined,changes.modelId!==undefined,changes.autonomy!==undefined),changes)||next.autonomy!==(changes.autonomy!==undefined?changes.autonomy:current.autonomy)||next.profile.email!==(changes.mail?.email??current.profile.email)||next.mailConfiguration?.signature!==(changes.mail?.signature??current.mailConfiguration?.signature)||next.mailConfiguration?.addressEditable!==current.mailConfiguration?.addressEditable||next.modelConfiguration?.selectedModelId!==(changes.modelId!==undefined?changes.modelId:current.modelConfiguration?.selectedModelId))throw new PersonnelError(502,"Veröffentlichung nicht eindeutig bestätigt. Bitte neu laden, nicht erneut speichern.");
+  if(next.memberId!==current.memberId||next.workflowId!==current.workflowId||next.version!==(changed?nextPersonnelVersion(current.version):current.version)||!sameEditable(editablePersonnel(next,changes.mail!==undefined,changes.modelId!==undefined,changes.autonomy!==undefined,changes.contactPersonId!==undefined),changes)||next.autonomy!==(changes.autonomy!==undefined?changes.autonomy:current.autonomy)||next.contactPersonId!==(changes.contactPersonId!==undefined?changes.contactPersonId:current.contactPersonId)||next.profile.email!==(changes.mail?.email??current.profile.email)||next.mailConfiguration?.signature!==(changes.mail?.signature??current.mailConfiguration?.signature)||next.mailConfiguration?.addressEditable!==current.mailConfiguration?.addressEditable||next.modelConfiguration?.selectedModelId!==(changes.modelId!==undefined?changes.modelId:current.modelConfiguration?.selectedModelId))throw new PersonnelError(502,"Veröffentlichung nicht eindeutig bestätigt. Bitte neu laden, nicht erneut speichern.");
   if(changed)await observePersonnel(config.directoryUrl,next,session.user.email||session.user.id,"published");
   return json({version:1,ok:true,changed,record:next});
  }catch(e){return failure(e);}
