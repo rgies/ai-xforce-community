@@ -222,3 +222,10 @@ test("Scheduled task cards toggle schedule.paused via the existing edit action",
  assert.ok(ui.includes('request({action:"edit",id:fresh.id,revision:fresh.revision,task:{...draftOf(fresh),schedule:{...fresh.schedule,paused}}'));
  assert.ok(css.includes('.task-switch[aria-checked=true]{background:var(--color-brand-navy)}'));
 });
+
+test("Abnahme: new tasks default to no acceptance; wording separates acceptance from approvals",()=>{
+ const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ assert.match(ui,/completionMode:automationAvailable\?"auto":"review"/);
+ assert.match(ui,/<h3>Abnahme<\/h3>/);
+ assert.doesNotMatch(ui,/Ergebnisfreigabe|Freigabe durch|Freigeber/);
+});
