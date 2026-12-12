@@ -105,6 +105,12 @@
               "name": "modelSettingsTableId",
               "type": "string",
               "value": "{{TABLE:Model Settings}}"
+            },
+            {
+              "id": "email-settings-table-id",
+              "name": "emailSettingsTableId",
+              "value": "{{TABLE:Email Settings}}",
+              "type": "string"
             }
           ]
         },
@@ -157,7 +163,8 @@
         1536,
         64
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "executeOnce": true
     },
     {
       "parameters": {
@@ -290,7 +297,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const a=$input.all();const q=$('Resolve Agent Identity').first().json;if(a.length!==1||a[0].json.agentName!==q.agentName||typeof a[0].json.systemPrompt!=='string'||!a[0].json.systemPrompt.trim())throw Error('Kontext oder Agentenidentität ungültig.');const j=a[0].json,p=j.capabilityPolicy,keys=[\"Tools\",\"Skills\",\"Stakeholder\",\"Experts\"],reserved=[\"Agent_History_Search\",\"Internal_Message_Send\",\"Company_Brain_Knowledge_Push\"];if(p?.version!==1||!p.groups||Object.keys(p.groups).length!==4||!keys.every(k=>Array.isArray(p.groups[k])&&p.groups[k].length<=1000&&new Set(p.groups[k]).size===p.groups[k].length&&p.groups[k].every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=='Capability_Status'&&(k!=='Tools'||!reserved.includes(t)))))throw Error('Ungültige Runtime-Fähigkeiten.');if(j.personId!==q.personId||j.teamId!==(q.teamId||'global')||j.agentWorkflowId!==q.agentWorkflowId||j.sourceChannel!==q.sourceChannel||j.portalUser?.role!=='admin')throw Error('Runtime-Kontext nicht eindeutig bestätigt.');const mailIdentityConfigured=(q.sourceChannel==='PortalChat'&&j.portalUser?.personId+':admin'===q.personId)&&typeof q.agentEmail==='string'&&q.agentEmail===q.agentEmail.trim().toLowerCase()&&q.agentEmail.length<=254&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(q.agentEmail);const scope='Du arbeitest in der gemeinsamen Runtime. Nutze Company Brain Ask, Company Brain Knowledge Push, Agent History Search, Internal Message Send und Calculator als gemeinsame Kernfähigkeiten sowie die tatsächlich bereitgestellten, individuell freigegebenen MCP-Fähigkeiten gemäß den globalen Freigaberegeln. Capability_Status ist ein technischer Platzhalter für leere Kategorien. Bei TeamDelegation keine interne Delegation. Interne Textaufträge sind an registrierte andere KI-Mitarbeiter möglich; die logische Mitarbeiter-ID wird beim Aufruf aufgelöst. Aufgabenwerkzeuge nur im direkten PortalChat und mit aktueller individueller Freigabe. Smart Files und direkte Dateiübergabe nutzen ausschließlich verifizierte Dateireferenzen und native Anhänge. Erfinde keine Tool-Ergebnisse oder nicht vorhandene Funktionen.';if(j.sessionId!==q.agentName+'_'+q.sessionId)throw Error('Runtime-Sitzung nicht eindeutig bestätigt.');const original=$('Resolve Agent Identity').first().binary||{},binary=a[0].binary||{};if(Object.keys(original).some(k=>!binary[k]||binary[k].mimeType!==original[k].mimeType))throw Error('Native Dateianhänge nicht vollständig im globalen Kontext.');if(Object.entries(binary).some(([k,b])=>!(/^(attachment_[0-9]|smartfile_[a-f0-9]{32})$/.test(k))||!['image/png','image/jpeg','application/pdf'].includes(b?.mimeType)))throw Error('Ungültiger Datei-Kontext.');return [{json:{...j,agentName:q.agentName,memberId:q.memberId,agentWorkflowId:q.agentWorkflowId,sessionKey:q.sessionKey,sessionId:q.sessionId,chatInput:q.chatInput,systemPrompt:j.systemPrompt+'\\n\\n<runtime_scope>'+scope+'</runtime_scope>',promptVersion:j.promptVersion,configuredCapabilities:p.groups,mailIdentityConfigured},...(Object.keys(binary).length?{binary}:{})}];"
+        "jsCode": "const a=$input.all();const q=$('Resolve Agent Identity').first().json;if(a.length!==1||a[0].json.agentName!==q.agentName||typeof a[0].json.systemPrompt!=='string'||!a[0].json.systemPrompt.trim())throw Error('Kontext oder Agentenidentität ungültig.');const j=a[0].json,p=j.capabilityPolicy,keys=[\"Tools\",\"Skills\",\"Stakeholder\",\"Experts\"],reserved=[\"Agent_History_Search\",\"Internal_Message_Send\",\"Company_Brain_Knowledge_Push\"];if(p?.version!==1||!p.groups||Object.keys(p.groups).length!==4||!keys.every(k=>Array.isArray(p.groups[k])&&p.groups[k].length<=1000&&new Set(p.groups[k]).size===p.groups[k].length&&p.groups[k].every(t=>typeof t==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(t)&&t!=='Capability_Status'&&(k!=='Tools'||!reserved.includes(t)))))throw Error('Ungültige Runtime-Fähigkeiten.');if(j.personId!==q.personId||j.teamId!==(q.teamId||'global')||j.agentWorkflowId!==q.agentWorkflowId||j.sourceChannel!==q.sourceChannel||j.portalUser?.role!=='admin')throw Error('Runtime-Kontext nicht eindeutig bestätigt.');const mailRows=$('Read Email Settings').all().map(i=>i.json).filter(r=>r&&Object.hasOwn(r,'mode')),mailMode=mailRows.length===1&&[1,2,3,4].includes(mailRows[0].mode)?mailRows[0].mode:null,agentMailValid=typeof q.agentEmail==='string'&&q.agentEmail===q.agentEmail.trim().toLowerCase()&&q.agentEmail.length<=254&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(q.agentEmail);const mailIdentityConfigured=(q.sourceChannel==='PortalChat'&&j.portalUser?.personId+':admin'===q.personId)&&mailMode!==1&&(mailMode===2||agentMailValid);const scope='Du arbeitest in der gemeinsamen Runtime. Nutze Company Brain Ask, Company Brain Knowledge Push, Agent History Search, Internal Message Send und Calculator als gemeinsame Kernfähigkeiten sowie die tatsächlich bereitgestellten, individuell freigegebenen MCP-Fähigkeiten gemäß den globalen Freigaberegeln. Capability_Status ist ein technischer Platzhalter für leere Kategorien. Bei TeamDelegation keine interne Delegation. Interne Textaufträge sind an registrierte andere KI-Mitarbeiter möglich; die logische Mitarbeiter-ID wird beim Aufruf aufgelöst. Aufgabenwerkzeuge nur im direkten PortalChat und mit aktueller individueller Freigabe. Smart Files und direkte Dateiübergabe nutzen ausschließlich verifizierte Dateireferenzen und native Anhänge. Erfinde keine Tool-Ergebnisse oder nicht vorhandene Funktionen.';if(j.sessionId!==q.agentName+'_'+q.sessionId)throw Error('Runtime-Sitzung nicht eindeutig bestätigt.');const original=$('Resolve Agent Identity').first().binary||{},binary=a[0].binary||{};if(Object.keys(original).some(k=>!binary[k]||binary[k].mimeType!==original[k].mimeType))throw Error('Native Dateianhänge nicht vollständig im globalen Kontext.');if(Object.entries(binary).some(([k,b])=>!(/^(attachment_[0-9]|smartfile_[a-f0-9]{32})$/.test(k))||!['image/png','image/jpeg','application/pdf'].includes(b?.mimeType)))throw Error('Ungültiger Datei-Kontext.');return [{json:{...j,agentName:q.agentName,memberId:q.memberId,agentWorkflowId:q.agentWorkflowId,sessionKey:q.sessionKey,sessionId:q.sessionId,chatInput:q.chatInput,systemPrompt:j.systemPrompt+'\\n\\n<runtime_scope>'+scope+'</runtime_scope>',promptVersion:j.promptVersion,configuredCapabilities:p.groups,mailIdentityConfigured},...(Object.keys(binary).length?{binary}:{})}];"
       },
       "name": "Prepare Agent",
       "type": "n8n-nodes-base.code",
@@ -1298,6 +1305,41 @@
         3104,
         -288
       ]
+    },
+    {
+      "name": "Read Email Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1424,
+        -96
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.emailSettingsTableId }}"
+        },
+        "operation": "get",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Email Mode Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        -848
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "## E-Mail-Betriebsmodus\n**Funktion:** Read Email Settings liest die Data Table „Email Settings“ (genau eine Zeile, Spalte `mode`). Prepare Agent setzt danach `mailIdentityConfigured`, das Send email einblendet.\n**Regel:** Nur im direkten globalen Admin-Chat. Modus 1 = kein Versand; Modus 2 = Versand über das Systemkonto, keine Agentenadresse nötig; Modus 3/4 = nur mit gültiger Adresse in der Personalakte. Fehlt die Tabelle oder ist sie nicht eindeutig, gilt die bisherige Regel (Adresse nötig).\n**Konfiguration:** `emailSettingsTableId` im Node Configuration. Der Versand selbst prüft den Modus erneut.",
+        "height": 240,
+        "width": 720
+      }
     }
   ],
   "connections": {
@@ -1543,7 +1585,7 @@
       "main": [
         [
           {
-            "node": "Read Agent Personnel",
+            "node": "Read Email Settings",
             "type": "main",
             "index": 0
           }
@@ -1604,6 +1646,17 @@
           }
         ]
       ]
+    },
+    "Read Email Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Agent Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -1638,6 +1691,7 @@
         "Configuration",
         "Validate Request",
         "Read Model Settings",
+        "Read Email Settings",
         "Read Agent Personnel",
         "Resolve Agent Identity"
       ],

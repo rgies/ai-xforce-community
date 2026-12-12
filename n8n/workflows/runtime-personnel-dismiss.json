@@ -1,6 +1,6 @@
 {
   "name": "🔌 AI-XForce - Runtime Personnel Dismiss",
-  "description": "Archiviert und entlässt Runtime-Mitarbeiter ohne eigene E-Mail-Adresse und ohne offene Aufgaben, ohne die gemeinsame Runtime oder historische Daten zu löschen.",
+  "description": "Archiviert und entlässt Runtime-Mitarbeiter ohne offene Aufgaben (eine eigene E-Mail-Adresse sperrt nur in E-Mail-Modus 4), ohne Runtime oder historische Daten zu löschen.",
   "active": false,
   "nodes": [
     {
@@ -273,7 +273,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$('Read Departures').all().map(i=>i.json).filter(r=>r.id!==undefined);const tasks=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];const hits=rows.filter(r=>r.memberId===q.memberId);if(hits.length!==1)return fail('Personalakte nicht eindeutig vorhanden.');const r=hits[0];try{if(r.version!==q.expectedVersion||JSON.parse(r.profile).employeeType!=='AI'||!['runtime-'+r.memberId,q.masterRuntimeId].includes(r.workflowId)||rows.filter(x=>x.workflowId===r.workflowId).length!==1||r.email!==''||JSON.parse(r.emailAliases??'[]').length!==0)return fail('Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.');if(archived.some(x=>x.memberId===r.memberId||x.workflowId===r.workflowId||x.name.trim().toLowerCase()===r.name.trim().toLowerCase()))return fail('Archivkonflikt.');if(tasks.some(t=>(t.assigneeId===r.workflowId||t.reviewerId===r.workflowId)&&(!['done','cancelled','archived'].includes(t.status)||t.nextRunAt!=null)))return fail('Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.');const columns=['memberId','name','workflowId','email','emailAliases','profile','responsibility','behavior','dna','teamIds','tools','skills','stakeholders','experts','version'];const expected=Object.fromEntries(columns.map(k=>[k,r[k]]));return [{json:{valid:true,rowId:r.id,expected,archive:{memberId:r.memberId,name:r.name,workflowId:r.workflowId,snapshot:JSON.stringify(r),dismissedAt:new Date().toISOString()}}}];}catch{return fail('Personalakte oder Abhängigkeiten inkonsistent.');}"
+        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$('Read Departures').all().map(i=>i.json).filter(r=>r.id!==undefined);const tasks=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];const mailRows=$('Read Email Settings').all().map(i=>i.json).filter(x=>x&&Object.hasOwn(x,'mode')),mailMode=mailRows.length===1&&[1,2,3,4].includes(mailRows[0].mode)?mailRows[0].mode:null;const hits=rows.filter(r=>r.memberId===q.memberId);if(hits.length!==1)return fail('Personalakte nicht eindeutig vorhanden.');const r=hits[0];try{if(r.version!==q.expectedVersion||JSON.parse(r.profile).employeeType!=='AI'||!['runtime-'+r.memberId,q.masterRuntimeId].includes(r.workflowId)||rows.filter(x=>x.workflowId===r.workflowId).length!==1||(mailMode===4||mailMode===null)&&r.email!==''||JSON.parse(r.emailAliases??'[]').length!==0)return fail('Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.');if(archived.some(x=>x.memberId===r.memberId||x.workflowId===r.workflowId||x.name.trim().toLowerCase()===r.name.trim().toLowerCase()))return fail('Archivkonflikt.');if(tasks.some(t=>(t.assigneeId===r.workflowId||t.reviewerId===r.workflowId)&&(!['done','cancelled','archived'].includes(t.status)||t.nextRunAt!=null)))return fail('Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.');const columns=['memberId','name','workflowId','email','emailAliases','profile','responsibility','behavior','dna','teamIds','tools','skills','stakeholders','experts','version'];const expected=Object.fromEntries(columns.map(k=>[k,r[k]]));return [{json:{valid:true,rowId:r.id,expected,archive:{memberId:r.memberId,name:r.name,workflowId:r.workflowId,snapshot:JSON.stringify(r),dismissedAt:new Date().toISOString()}}}];}catch{return fail('Personalakte oder Abhängigkeiten inkonsistent.');}"
       }
     },
     {
@@ -662,6 +662,42 @@
         "width": 1056,
         "height": 304
       }
+    },
+    {
+      "name": "Read Email Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2128,
+        240
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Settings}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Email Mode Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2048,
+        400
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "## E-Mail-Betriebsmodus\nRead Email Settings liest die Data Table „Email Settings“ (Spalte `mode`). Eine eigene E-Mail-Adresse sperrt das Entlassen nur in Modus 4 (eigenes Konto je KI-Mitarbeiter) oder wenn die Tabelle fehlt bzw. nicht eindeutig ist. E-Mail-Aliasse sperren immer.",
+        "height": 200,
+        "width": 560
+      }
     }
   ],
   "connections": {
@@ -782,7 +818,7 @@
       "main": [
         [
           {
-            "node": "Read Tasks",
+            "node": "Read Email Settings",
             "type": "main",
             "index": 0
           }
@@ -911,6 +947,17 @@
         [
           {
             "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Email Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Tasks",
             "type": "main",
             "index": 0
           }

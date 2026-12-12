@@ -68,3 +68,48 @@ test("smtp command stores the sender in Email Settings and leaves the mode alone
   assert.match(block, /"data":\{"senderEmail":os\.environ\["FROM"\]\}/);
   assert.doesNotMatch(block, /rows\/update[^\n]*"mode"/);
 });
+
+test("runtime shows Send email by mode: 1 never, 2 without agent address, 3/4 and unreadable settings only with address", () => {
+  const rt = JSON.parse(text("n8n/workflows/agent-master-runtime.json"));
+  const n = (name) => rt.nodes.find((x) => x.name === name);
+  assert.equal(n("Read Email Settings").executeOnce, true);
+  assert.equal(n("Read Agent Personnel").executeOnce, true);
+  assert.ok(n("Configuration").parameters.assignments.assignments.some((a) => a.name === "emailSettingsTableId" && a.value === "{{TABLE:Email Settings}}"));
+  assert.deepEqual(rt.connections["Read Model Settings"].main[0].map((c) => c.node), ["Read Email Settings"]);
+  assert.deepEqual(rt.connections["Read Email Settings"].main[0].map((c) => c.node), ["Read Agent Personnel"]);
+  const code = n("Prepare Agent").parameters.jsCode;
+  const m = code.match(/const mailRows=.*?const mailIdentityConfigured=[^;]+;/);
+  assert.ok(m, "mail mode rule present");
+  const decide = (rows, agentEmail, admin = true) => new Function("$", "q", "j", m[0] + "return mailIdentityConfigured;")(
+    () => ({ all: () => rows.map((json) => ({ json })) }),
+    { sourceChannel: "PortalChat", personId: "portal:x:admin", agentEmail },
+    { portalUser: { personId: admin ? "portal:x" : "portal:y" } });
+  assert.equal(decide([{ mode: 1 }], "lena@example.com"), false);
+  assert.equal(decide([{ mode: 2 }], ""), true);
+  assert.equal(decide([{ mode: 2 }], "", false), false);
+  for (const mode of [3, 4]) { assert.equal(decide([{ mode }], ""), false); assert.equal(decide([{ mode }], "lena@example.com"), true); }
+  assert.equal(decide([{}], ""), false);
+  assert.equal(decide([{}], "lena@example.com"), true);
+});
+
+test("an own address blocks dismissal only in mode 4 or with unreadable settings", () => {
+  const wf = JSON.parse(text("n8n/workflows/runtime-personnel-dismiss.json"));
+  const code = wf.nodes.find((x) => x.name === "Prepare Dismissal").parameters.jsCode;
+  assert.deepEqual(wf.connections["Read Departures"].main[0].map((c) => c.node), ["Read Email Settings"]);
+  assert.deepEqual(wf.connections["Read Email Settings"].main[0].map((c) => c.node), ["Read Tasks"]);
+  const profile = JSON.stringify({ employeeType: "AI" });
+  const run = (settings, email) => {
+    const row = { id: 1, memberId: 7, name: "Lena", workflowId: "runtime-7", version: "1.0", profile, email, emailAliases: "[]" };
+    const data = { Configuration: [{ memberId: 7, expectedVersion: "1.0", masterRuntimeId: "master" }], "Read Personnel": [row], "Read Departures": [{}], "Read Email Settings": settings };
+    const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
+    return new Function("$", "$input", code)($, { all: () => [{ json: {} }] })[0].json.valid;
+  };
+  assert.equal(run([{ mode: 2 }], "lena@example.com"), true);
+  assert.equal(run([{ mode: 3 }], "lena@example.com"), true);
+  assert.equal(run([{ mode: 4 }], "lena@example.com"), false);
+  assert.equal(run([{}], "lena@example.com"), false);
+  assert.equal(run([{ mode: 4 }], ""), true);
+  const api = text("n8n/workflows/personnel-api.json");
+  assert.match(api, /\(r\.email===''\|\|!\[4,null\]\.includes\(mailMode\)\)/);
+  assert.match(api, /Read Email Settings GET/);
+});
