@@ -59,3 +59,4 @@
 @keyframes tw-drawer-enter{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.tw-drawer[open]{animation:none}}
 @media(max-width:900px){.tw-drawer{left:0}}
+.capability-tool-row .capability-effect{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.capability-effect em{font-style:normal;font-size:.68rem;font-weight:600;color:var(--color-text-muted)}.capability-effect .autonomy-effect{min-width:0;padding:.12rem .55rem}

@@ -36,6 +36,7 @@
 .autonomy-effect[data-effect="free"]{background:var(--color-success-bg);color:var(--color-success)}
 .autonomy-effect[data-effect="approval"]{background:var(--color-warning-bg);color:var(--color-warning)}
 .autonomy-effect[data-effect="blocked"]{background:var(--color-danger-bg);color:var(--color-danger)}
+.autonomy-effect[data-effect="none"]{background:var(--color-bg);color:var(--color-text-muted);border:1px solid var(--color-border)}
 
 .autonomy-warning{display:flex;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--color-autonomy-5-bg);color:var(--color-autonomy-5-ink);font-size:var(--text-sm);line-height:1.45}
 .autonomy-warning svg{flex:none;margin-top:.15rem}

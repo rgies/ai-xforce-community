@@ -14,3 +14,20 @@ export const AUTONOMY_EFFECT_LABELS: Record<AutonomyEffect, string> = { free: "S
 export const validAutonomy = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5;
 export const autonomyName = (level: number) => AUTONOMY_LEVELS.find(l => l.level === level)?.name ?? "";
 export const autonomyLabel = (level: number) => "Stufe " + level + " · " + autonomyName(level);
+/** Wirkung eines Werkzeugs, wie das Autonomy Gate sie auswertet. */
+export type ToolEffect = "read" | "internal" | "external";
+export const TOOL_EFFECTS: readonly ToolEffect[] = ["read", "internal", "external"];
+export const TOOL_EFFECT_LABELS: Record<ToolEffect, string> = { read: "Lesen", internal: "Intern", external: "Außenwirkung" };
+const STRICTNESS: Record<AutonomyEffect, number> = { free: 0, approval: 1, blocked: 2 };
+/**
+ * Chip für ein Werkzeug auf einer Stufe: mögliche Wirkungen und der strengste Status daraus.
+ * null = Werkzeug ohne Stufenprüfung (läuft nicht über das Gate).
+ */
+export function toolEffectChip(effects: readonly ToolEffect[] | null, level: number): { text: string; status: AutonomyEffect | "none"; label: string } | null {
+  if (effects === null) return { text: "", status: "none", label: "Ohne Stufenprüfung" };
+  const current = AUTONOMY_LEVELS.find(l => l.level === level);
+  if (!current || !effects.length) return null;
+  const statuses = effects.map(e => current.effects[e]);
+  const strict = statuses.reduce((a, b) => (STRICTNESS[b] > STRICTNESS[a] ? b : a));
+  return { text: effects.map(e => TOOL_EFFECT_LABELS[e]).join(" · "), status: strict, label: AUTONOMY_EFFECT_LABELS[strict] + (new Set(statuses).size > 1 ? " · je nach Aufruf" : "") };
+}
