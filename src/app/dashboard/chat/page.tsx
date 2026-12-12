@@ -18,6 +18,6 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const initialConversationId = typeof conversation === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(conversation) ? conversation : undefined;
   return <section className="stack">
     <ChatHeader/>
-    <ChatPanel key={(initialTeamId??"global")+":"+(initialAgentId??"default")+":"+(initialConversationId??"")} initialAgentId={initialAgentId} initialTeamId={initialTeamId} initialConversationId={initialConversationId} />
+    <ChatPanel key={(initialTeamId??"global")+":"+(initialAgentId??"default")+":"+(initialConversationId??"")} initialAgentId={initialAgentId} initialTeamId={initialTeamId} initialConversationId={initialConversationId} admin={isAdmin} />
   </section>;
 }

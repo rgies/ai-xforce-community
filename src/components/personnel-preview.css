@@ -47,3 +47,15 @@
 .personnel-dna-trait small.muted { display: block; margin-top: .25rem; }
 .personnel-dna-poles { display: flex; justify-content: space-between; color: var(--color-text-muted); font-size: .75rem; }
 .personnel-dna-preview { white-space: pre-wrap; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; padding: .75rem; font-size: .8rem; line-height: 1.45; max-height: 22rem; overflow: auto; }
+
+/* Personalakte im Seitenfenster (Teams und Chat). */
+.tw-drawer{position:fixed;inset:0 0 0 auto;left:max(var(--drawer-left,0px),calc(100vw - 1080px));z-index:40;margin:0;width:auto;max-width:none;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--color-border);background:var(--color-bg);color:var(--color-text);padding:1.2rem 1.4rem calc(56px + 24px + 1.5rem);overflow:auto;overscroll-behavior:contain;box-shadow:var(--shadow-sm),-18px 0 48px color-mix(in srgb,var(--color-primary) 18%,transparent)}
+.tw-drawer[open]{animation:tw-drawer-enter .2s ease-out}
+.personnel-drawer-bar{position:sticky;top:-1.2rem;z-index:2;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:-1.2rem -1.4rem 0;padding:.8rem 1.4rem;background:var(--color-bg);border-bottom:1px solid var(--color-border)}
+.personnel-drawer-bar .eyebrow{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.personnel-chat{display:inline-flex;align-items:center;padding:.45rem .9rem;border-radius:var(--radius-sm);background:var(--color-primary);color:var(--color-on-primary);font-size:var(--text-sm);font-weight:600;text-decoration:none}
+.personnel-chat.disabled{opacity:.45;cursor:not-allowed}
+.personnel-close{min-height:0;width:2.2rem;height:2.2rem;padding:0;font-size:1.3rem;line-height:1}
+@keyframes tw-drawer-enter{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.tw-drawer[open]{animation:none}}
+@media(max-width:900px){.tw-drawer{left:0}}

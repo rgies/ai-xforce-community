@@ -68,10 +68,21 @@ test("Team detail core opens the existing editor only for authorized administrat
 });
 
 test("Personnel drawer keeps wheel scrolling inside the overlay at its top and bottom",()=>{
- assert.match(read("src/components/teams-workspace.css"),/\.tw-drawer\{[^}]*overflow:auto;overscroll-behavior:contain/);
+ assert.match(read("src/components/personnel-preview.css"),/\.tw-drawer\{[^}]*overflow:auto;overscroll-behavior:contain/);
 });
 
 test("Hiring action lives in the Teams toolbar, reuses the verified Personnel capability and opens the existing dialog once",()=>{
  const workspace=read("src/components/teams-workspace.tsx"),preview=read("src/components/personnel-preview.tsx"),api=read("src/app/api/workforce/teams/route.ts"),meta=read("src/lib/personnel-metadata.ts");
  assert.match(workspace,/className="tw-team-actions"/);assert.match(workspace,/data\?\.createEnabled===true&&<button/);assert.match(workspace,/onClick=\{hireMember\}/);assert.match(workspace,/initialCreate=\{!!drawer.hire\}/);assert.match(preview,/hireRequested.current=false/);assert.doesNotMatch(preview,/onClick=\{beginCreate\}/);assert.match(api,/readPersonnelSnapshot\(config\)/);assert.match(meta,/data.createEnabled===true&&data.writeEnabled===true&&data.runtimeComposition==="structured"/);
+});
+
+test("Chat opens the same personnel drawer from an agent portrait, with server-side read scope and discard protection",()=>{
+ const panel=read("src/components/chat-panel.tsx"),page=read("src/app/dashboard/chat/page.tsx");
+ assert.match(panel,/onOpen=\{profileOpener\(item\.agentId\)\}/);
+ assert.match(panel,/agentId !== TEAM_RECIPIENT_ID \? agents\.find/);
+ assert.match(panel,/className="tw-drawer"/);
+ assert.match(panel,/<PersonnelPreview key=\{profileRevision\} admin=\{admin\} initialAgent=\{profileAgentId\}/);
+ assert.match(panel,/if \(profileState\.current\.dirty\) setProfileDiscard/);
+ assert.match(page,/admin=\{isAdmin\}/);
+ assert.doesNotMatch(read("src/components/teams-workspace.css"),/\.tw-drawer\{/);
 });
