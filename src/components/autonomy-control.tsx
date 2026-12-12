@@ -61,3 +61,18 @@ export function AutonomyControl({value,onChange,disabled=false,label,fallback,no
     <small className="autonomy-note">„Selbstständig“ gilt nur im gültigen Lauf mit zugewiesenen Werkzeugen; unbekannte Werkzeugwirkung zählt als Außenwirkung. {note}</small>
   </div>;
 }
+
+/** Autonomiestufe im Kopf der Personalakte; Klick führt zur Karte Autonomie. Ab 700px Ring rechts, darunter als Zeile. */
+export function AutonomyBadge({level,standard,onOpen}:{level:number;standard:boolean;onOpen:()=>void}){
+  const current=AUTONOMY_LEVELS.find(l=>l.level===level);
+  if(!current)return null;
+  const segment=2*Math.PI*40/5;
+  return <button type="button" className="autonomy-badge" data-level={level} onClick={onOpen} title="Zur Autonomie im Profil" aria-label={"Autonomiestufe "+level+" von 5"+(standard?" (Systemstandard)":"")+": "+current.name+". Zur Autonomie im Profil"}>
+    <span className="autonomy-badge-ring" aria-hidden="true">
+      <svg viewBox="0 0 112 112"><circle className="autonomy-badge-orbit" cx="56" cy="56" r="52"/><g transform="rotate(-90 56 56)">{AUTONOMY_LEVELS.map(l=><circle key={l.level} cx="56" cy="56" r="40" className={l.level<=level?"on":undefined} strokeDasharray={(segment-6)+" "+(segment*4+6)} strokeDashoffset={-(3+segment*(l.level-1))}/>)}</g></svg>
+      <span><b>{level}</b><small>von 5</small></span>
+    </span>
+    <span className="autonomy-badge-text" aria-hidden="true"><span className="autonomy-eyebrow">Autonomie{standard?" · Standard":""}<span className="autonomy-badge-count"> · {level} von 5</span></span><strong>{current.name}</strong></span>
+    <svg className="autonomy-badge-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+  </button>;
+}

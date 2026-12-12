@@ -93,3 +93,13 @@ test("autonomy control: matrix per level, standard vs explicit A2, read-only and
  const g=readFileSync("src/app/globals.css","utf8");
  for(const n of [1,2,3,4,5])for(const k of ["","-strong","-bg","-ink","-light","-on"])assert.match(g,new RegExp("--color-autonomy-"+n+k+":"));
 });
+
+test("personnel header shows the autonomy level instead of the network graphic and opens the autonomy card",()=>{
+ const ui=readFileSync("src/components/personnel-preview.tsx","utf8");
+ assert.match(ui,/p\.profile\.employeeType==="AI"&&p\.autonomy!==undefined\?<AutonomyBadge level=\{p\.autonomy\?\?DEFAULT_AUTONOMY\} standard=\{p\.autonomy===null\} onOpen=\{goAutonomy\}\/>:<div className="personnel-version">/);
+ assert.match(ui,/function goAutonomy\(\)\{selectTab\("Profil"\);[^}]*getElementById\("profile-autonomy"\)/);
+ const c=readFileSync("src/components/autonomy-control.tsx","utf8");
+ assert.match(c,/export function AutonomyBadge/);assert.match(c,/Autonomie\{standard\?" · Standard":""\}/);
+ const css=readFileSync("src/components/autonomy-control.css","utf8");
+ assert.match(css,/\.autonomy-badge\[data-level="4"\]/);assert.match(css,/@media\(max-width:700px\)\{\n  \.autonomy-badge\{flex-direction:row/);
+});
