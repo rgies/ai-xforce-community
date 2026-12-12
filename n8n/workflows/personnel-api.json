@@ -903,7 +903,7 @@
           },
           "conditions": [
             {
-              "leftValue": "={{ ['publishModelSettings','publishModelSettingsV2'].includes($('Publish Personnel API').first().json.body?.action) || $('Publish Personnel API').first().json.body?.action === 'publishCapabilities' || ($('Publish Personnel API').first().json.body?.action === 'publish' && ($('Publish Personnel API').first().json.body?.changes?.mail !== undefined || $('Publish Personnel API').first().json.body?.changes?.modelId !== undefined)) }}",
+              "leftValue": "={{ ['publishModelSettings','publishModelSettingsV2','publishAgentLimits'].includes($('Publish Personnel API').first().json.body?.action) || $('Publish Personnel API').first().json.body?.action === 'publishCapabilities' || ($('Publish Personnel API').first().json.body?.action === 'publish' && ($('Publish Personnel API').first().json.body?.changes?.mail !== undefined || $('Publish Personnel API').first().json.body?.changes?.modelId !== undefined)) }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -1356,6 +1356,213 @@
         "mode": "runOnceForAllItems",
         "jsCode": "function normalizeDescriptions(value,ids,strict=true){\n if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>100)throw Error('Ungültige Modellbeschreibungen.');\n for(const [id,d] of Object.entries(value)){if(!/^[A-Za-z0-9._-]{1,128}$/.test(id)||typeof d!=='string'||d.length>400||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(d)||strict&&!ids.includes(id))throw Error('Ungültige Modellbeschreibung.');}\n return Object.fromEntries(ids.filter(id=>Object.hasOwn(value,id)&&value[id]!=='').map(id=>[id,value[id]]));\n}\nfunction readDescriptions(row,ids){return normalizeDescriptions(row.modelDescriptions==null||row.modelDescriptions===''?{}:JSON.parse(row.modelDescriptions),ids,false);}\nfunction modelSettingsResponse(current,descriptions,usedModelIds,v2){return v2?{version:2,...current,modelDescriptions:descriptions,usedModelIds,supportedProviders:['openai','google','anthropic']}:{version:1,provider:'openai',...current,usedModelIds};}\nconst p=$('Plan Personnel Change').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);const ok=r.length===1&&r[0].id===p.rowId&&r[0].defaultModelId===p.changes.defaultModelId&&r[0].allowedModelIds===JSON.stringify(p.changes.allowedModelIds)&&r[0].modelDescriptions===JSON.stringify(p.nextDescriptions);return [{json:{status:ok?200:409,body:ok?modelSettingsResponse(p.changes,p.nextDescriptions,p.usedModelIds,p.v2):{version:p.v2?2:1,error:'Modellkatalog wurde geändert oder Schreiben nicht bestätigt. Bitte Stand prüfen.'}}}];"
       }
+    },
+    {
+      "name": "Agent Limits View?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        -400
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Personnel API').first().json.query?.view === 'agent-limits' }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Format Agent Limits",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "// Agentenlimits (GET view=agent-limits): liest das Iterationslimit der gemeinsamen Runtime aus Agent Model Settings. null = Standard der Runtime.\nconst rows=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);\nconst out=(status,body)=>[{json:{status,body:{version:1,...body}}}];\nif(rows.length!==1||!Number.isSafeInteger(rows[0].id))return out(409,{error:'Agentenlimits nicht eindeutig verfügbar.'});\nconst v=rows[0].maxIterations==null||rows[0].maxIterations===''?null:rows[0].maxIterations;\nif(v!==null&&(!Number.isSafeInteger(v)||v<1||v>50))return out(409,{error:'Gespeichertes Iterationslimit ungültig.'});\nreturn out(200,{maxIterations:v,minIterations:1,maxAllowedIterations:50});",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Agent Limits Change?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        1160
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Publish Personnel API').first().json.body?.action === 'publishAgentLimits' }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Plan Agent Limits Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        1160
+      ],
+      "parameters": {
+        "jsCode": "// Agentenlimits (POST publishAgentLimits): exakt {action, expected:{maxIterations:null|1-50}, changes:{maxIterations:1-50}}; Schreiben nur bei unverändertem Stand.\nconst input=$('Publish Personnel API').first().json.body??{};\nconst out=(status,body)=>[{json:{limitsWrite:false,status,body:{version:1,...body}}}];\nconst rows=$input.all().map(i=>i.json);\nif(rows.some(x=>x.error!==undefined))return out(503,{error:'Agentenlimits konnten nicht gelesen werden.'});\nconst r=rows.filter(x=>x.id!==undefined);\nif(r.length!==1||!Number.isSafeInteger(r[0].id))return out(409,{error:'Agentenlimits nicht eindeutig verfügbar.'});\nconst ok=x=>Number.isSafeInteger(x)&&x>=1&&x<=50;\nconst current=r[0].maxIterations==null||r[0].maxIterations===''?null:r[0].maxIterations;\nif(current!==null&&!ok(current))return out(409,{error:'Gespeichertes Iterationslimit ungültig.'});\nconst shape=(x,nullable)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===1&&Object.hasOwn(x,'maxIterations')&&(ok(x.maxIterations)||nullable&&x.maxIterations===null);\nif(Object.keys(input).length!==3||!shape(input.expected,true)||!shape(input.changes,false))return out(400,{error:'Ungültiges Iterationslimit. Erlaubt sind ganze Zahlen von 1 bis 50.'});\nif(input.expected.maxIterations!==current)return out(409,{error:'Agentenlimits wurden geändert. Bitte Stand prüfen.'});\nif(input.changes.maxIterations===current)return out(200,{maxIterations:current,minIterations:1,maxAllowedIterations:50});\nreturn [{json:{limitsWrite:true,rowId:r[0].id,expected:current,next:input.changes.maxIterations}}];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Agent Limits Write Required?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        1160
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.limitsWrite === true }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Write Agent Limits",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        1160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "options": {},
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "maxIterations",
+              "id": "maxIterations",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "maxIterations": "={{ $json.next }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "Agent Model Settings",
+          "mode": "id",
+          "value": "{{TABLE:Model Settings}}"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "id",
+              "keyValue": "={{ $json.rowId }}"
+            },
+            {
+              "condition": "={{ $json.expected == null ? 'isEmpty' : 'eq' }}",
+              "keyName": "maxIterations",
+              "keyValue": "={{ $json.expected ?? '' }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "update",
+        "options": {},
+        "resource": "row"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Confirm Agent Limits",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        1160
+      ],
+      "parameters": {
+        "jsCode": "// Rücklesebestätigung: genau die erwartete Zeile mit dem neuen Wert.\nconst p=$('Plan Agent Limits Change').first().json;\nconst r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);\nconst ok=r.length===1&&r[0].id===p.rowId&&r[0].maxIterations===p.next;\nreturn [{json:{status:ok?200:409,body:ok?{version:1,maxIterations:p.next,minIterations:1,maxAllowedIterations:50}:{version:1,error:'Agentenlimits wurden geändert oder Schreiben nicht bestätigt. Bitte Stand prüfen.'}}}];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Agent Limits Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        1040
+      ],
+      "parameters": {
+        "content": "## Agentenlimits\nGET `view=agent-limits` / POST `publishAgentLimits` (`expected`/`changes` mit `maxIterations`) pflegen das Iterationslimit der gemeinsamen Runtime (Arbeitsschritte pro Auftrag, 1–50; null = Standard aus dem Configuration-Node der Master Runtime) in Agent Model Settings, Spalte `maxIterations`. Gleiche Verzeichnissperre und CAS wie der Modellkatalog, Rücklesebestätigung. Direkte n8n-Tabellenpflege bleibt möglich.",
+        "height": 300,
+        "width": 1120
+      }
     }
   ],
   "connections": {
@@ -1763,7 +1970,7 @@
       "main": [
         [
           {
-            "node": "Read Personnel",
+            "node": "Agent Limits View?",
             "type": "main",
             "index": 0
           }
@@ -1785,7 +1992,7 @@
       "main": [
         [
           {
-            "node": "Read Personnel For Change",
+            "node": "Agent Limits Change?",
             "type": "main",
             "index": 0
           }
@@ -1833,6 +2040,104 @@
       ]
     },
     "Confirm Model Settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Limits View?": {
+      "main": [
+        [
+          {
+            "node": "Format Agent Limits",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Agent Limits": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Limits Change?": {
+      "main": [
+        [
+          {
+            "node": "Plan Agent Limits Change",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Personnel For Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Agent Limits Change": {
+      "main": [
+        [
+          {
+            "node": "Agent Limits Write Required?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Limits Write Required?": {
+      "main": [
+        [
+          {
+            "node": "Write Agent Limits",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Stakeholder Lock Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Agent Limits": {
+      "main": [
+        [
+          {
+            "node": "Confirm Agent Limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Agent Limits": {
       "main": [
         [
           {
