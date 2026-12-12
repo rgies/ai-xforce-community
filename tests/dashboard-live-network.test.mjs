@@ -82,6 +82,8 @@ test("Chat portraits share the authorized directory metadata read and follow the
   assert.match(panel,/setWaitingAgent\(agent\)/);
   assert.match(panel,/image=\{waitingAgent\?\.image\} thinking/);
   assert.match(panel,/referrerPolicy="no-referrer"/);
-  assert.match(panel,/if \(!thinking && \(!image \|\| failed\)\) return null/);
+  assert.match(panel,/if \(!thinking && !name && \(!image \|\| failed\)\) return null/);
+  assert.match(panel,/<span className="chat-sender-initials">\{initials\(name \?\? ""\)\}<\/span>/);
+  assert.match(panel,/name=\{item\.agentId !== TEAM_RECIPIENT_ID \? agents\.find/);
   assert.match(panel,/onError=\{\(\) => setFailed\(true\)\}/);
 });
