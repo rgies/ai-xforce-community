@@ -13,9 +13,11 @@ export const capabilityKeys=["Tools","Skills","Stakeholder","Experts"] as const;
 export type CapabilityGroup=typeof capabilityKeys[number];
 export type CapabilityGroups=Record<CapabilityGroup,string[]>;
 export type CapabilityDescriptions=Partial<Record<CapabilityGroup,Record<string,string>>>;
+/** Mögliche Gate-Wirkungen je Werkzeug; null = ohne Stufenprüfung. */
+export type CapabilityEffects=Record<string,("read"|"internal"|"external")[]|null>;
 export type CapabilityPolicy={version:1;groups:CapabilityGroups};
 type LiveCapabilitiesBase={version:1;memberId:number;workflowVersion:string;capabilities:Category[];integratedTools:Personnel["integratedTools"];editable:false;stakeholderLabels?:Record<string,string>;descriptions?:CapabilityDescriptions};
-export type LiveCapabilities=LiveCapabilitiesBase&({policyEditable:true;personnelVersion:string;catalog:CapabilityGroups;policy:CapabilityPolicy}|{policyEditable:false;catalogError?:string});
+export type LiveCapabilities=LiveCapabilitiesBase&({policyEditable:true;personnelVersion:string;catalog:CapabilityGroups;policy:CapabilityPolicy;effects?:CapabilityEffects}|{policyEditable:false;catalogError?:string});
 /** Only expose display names for stakeholder identities already visible in this response. */
 export function stakeholderDisplayLabels(live:LiveCapabilities,stakeholders:readonly {toolName:string;name:string}[]):Record<string,string>{
  const visible=new Set(live.policyEditable?[...live.catalog.Stakeholder,...live.policy.groups.Stakeholder]:live.capabilities.filter(c=>c.name==="Stakeholder").flatMap(c=>[...c.selected,...c.excluded]));
@@ -86,6 +88,17 @@ export function visibleCapabilityDescriptions(value:unknown,groups:Partial<Capab
   return Object.keys(visible).length?[[k,visible]]:[];
  }));
 }
+/** Nur Werkzeuge aus dem Katalog und nur bekannte Wirkungen; alles Unklare entfällt (kein Chip). */
+export function capabilityEffects(value:unknown,tools:readonly string[]):CapabilityEffects{
+ if(!object(value))return {};
+ const known=["read","internal","external"] as const;
+ return Object.fromEntries(tools.flatMap((t):[string,CapabilityEffects[string]][]=>{
+  if(!Object.hasOwn(value,t))return [];
+  const e=value[t];if(e===null)return [[t,null]];
+  if(!Array.isArray(e)||!e.length||e.length>3||new Set(e).size!==e.length||!e.every(x=>(known as readonly unknown[]).includes(x)))return [];
+  return [[t,known.filter(x=>e.includes(x))]];
+ }));
+}
 export function parseLiveCapabilities(v:unknown,id:number):LiveCapabilities{
  if(!object(v)||v.version!==1||v.memberId!==id||!str(v.workflowVersion)||v.editable!==false||!Array.isArray(v.capabilities)||v.capabilities.length>100||!Array.isArray(v.integratedTools)||v.integratedTools.length>1000)throw Error("Ungültige Live-Fähigkeiten.");
  const capabilities=v.capabilities.map(c=>{if(!object(c)||!str(c.id)||!str(c.name)||!["all","except","selected"].includes(String(c.mode))||!strs(c.selected)||!strs(c.excluded))throw Error("Ungültige MCP-Konfiguration.");return {id:c.id,name:c.name,mode:String(c.mode),selected:c.selected,excluded:c.excluded,catalogStatus:"live-config"};});
@@ -94,8 +107,8 @@ export function parseLiveCapabilities(v:unknown,id:number):LiveCapabilities{
  if(v.policyEditable===true){
   if(!validPersonnelVersion(v.personnelVersion)||capabilities.length!==4||new Set(capabilities.map(c=>c.id)).size!==4||new Set(capabilities.map(c=>c.name)).size!==4||!capabilityKeys.every(k=>capabilities.some(c=>c.name===k&&c.mode==="selected"&&c.excluded.length===0)))throw Error("Dynamische Fähigkeiten nicht eindeutig bestätigt.");
   const policy=normalizeCapabilityPolicy({version:1,groups:Object.fromEntries(capabilities.map(c=>[c.name,c.selected]))});
-  const catalog=normalizeCapabilityGroups(v.catalog),descriptions=visibleCapabilityDescriptions(v.descriptions,catalog);
-  return {...base,policyEditable:true,personnelVersion:v.personnelVersion,catalog,policy,...(Object.keys(descriptions).length?{descriptions}:{})};
+  const catalog=normalizeCapabilityGroups(v.catalog),descriptions=visibleCapabilityDescriptions(v.descriptions,catalog),effects=capabilityEffects(v.effects,catalog.Tools);
+  return {...base,policyEditable:true,personnelVersion:v.personnelVersion,catalog,policy,...(Object.keys(descriptions).length?{descriptions}:{}),...(Object.keys(effects).length?{effects}:{})};
  }
  if(v.policyEditable!==undefined&&v.policyEditable!==false)throw Error("Ungültige Fähigkeiten-Schreibfreigabe.");
  const descriptions=visibleCapabilityDescriptions(v.descriptions,Object.fromEntries(capabilities.map(c=>[c.name,[...c.selected,...c.excluded]])));

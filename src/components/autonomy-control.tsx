@@ -58,7 +58,7 @@ export function AutonomyControl({value,onChange,disabled=false,label,fallback,no
     </div>}
     {current?.level===5&&<div className="autonomy-warning" role="note"><Icon><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></Icon><span><b>Auch Außenwirkung ohne Freigabe.</b> E-Mails, Posts und andere Aktionen nach außen laufen ohne zusätzliche Rückfrage.</span></div>}
     <label className="autonomy-fallback"><input type="checkbox" checked={value===null} disabled={disabled} onChange={e=>onChange(e.target.checked?null:fallback.explicit)}/>{fallback.label}</label>
-    <small className="autonomy-note">„Selbstständig“ gilt nur im gültigen Lauf mit zugewiesenen Werkzeugen; unbekannte Werkzeugwirkung zählt als Außenwirkung. {note}</small>
+    <small className="autonomy-note">Die Stufe gilt für Werkzeuge mit Stufenprüfung und nur im gültigen Lauf mit zugewiesenen Werkzeugen; dort zählt unbekannte Wirkung als Außenwirkung. Die Wirkung je Werkzeug steht unter Fähigkeiten. {note}</small>
   </div>;
 }
 

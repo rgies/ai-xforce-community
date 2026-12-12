@@ -18,7 +18,7 @@ import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink,AiButton} from "@/co
 import {suggestLabels,suggestTextTopics,parseSuggestion,applySuggestion,type SuggestTopic,type SuggestMode} from "@/lib/personnel-hire";
 import {displayColor} from "@/lib/agent-identity";
 import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personnel-changes";
-import {DEFAULT_AUTONOMY} from "@/lib/autonomy";
+import {DEFAULT_AUTONOMY,toolEffectChip} from "@/lib/autonomy";
 import {AutonomyBadge,AutonomyControl} from "@/components/autonomy-control";
 
 const tabs=["Übersicht","Profil","DNA","Fähigkeiten","Erinnerungen","Versionen"] as const;
@@ -303,7 +303,8 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
               <div className="capability-tool-list">{[...new Set([...caps.catalog[capCategory],...capDraft.groups[capCategory]])].sort((a,b)=>capabilityLabel(a,capCategory).localeCompare(capabilityLabel(b,capCategory),"de")).filter(t=>capabilityMatchesQuery(t,capCategory,capQuery,caps.stakeholderLabels)).filter(t=>capFilter==="all"||(capFilter==="on")===capDraft.groups[capCategory].includes(t)).map(t=>{
                 const available=caps.catalog[capCategory].includes(t),active=capDraft.groups[capCategory].includes(t);
                 const inputId="capability-"+capCategory+"-"+t;
-                return <div key={t} className={"capability-tool-row"+(active?" enabled":"")+(!available?" unavailable":"")}><span><label htmlFor={inputId}><strong>{capabilityLabel(t,capCategory)}</strong></label><small>{!available?"Nicht mehr im Katalog · bitte entfernen, bevor du speicherst":caps.descriptions?.[capCategory]?.[t]||"Keine Beschreibung verfügbar."}</small></span><input id={inputId} type="checkbox" role="switch" className="capability-toggle" aria-label={capabilityLabel(t,capCategory)} checked={active} disabled={!capEditable||(!available&&!active)} onChange={()=>toggleCapability(capCategory,t)}/></div>;
+                const chip=capCategory==="Tools"&&p.autonomy!==undefined&&caps.effects&&Object.hasOwn(caps.effects,t)?toolEffectChip(caps.effects[t],p.autonomy??DEFAULT_AUTONOMY):null;
+                return <div key={t} className={"capability-tool-row"+(active?" enabled":"")+(!available?" unavailable":"")}><span><label htmlFor={inputId}><strong>{capabilityLabel(t,capCategory)}</strong></label><small>{!available?"Nicht mehr im Katalog · bitte entfernen, bevor du speicherst":caps.descriptions?.[capCategory]?.[t]||"Keine Beschreibung verfügbar."}</small>{chip&&<span className="capability-effect">{chip.text&&<em>{chip.text}</em>}<b className="autonomy-effect" data-effect={chip.status}>{chip.label}</b></span>}</span><input id={inputId} type="checkbox" role="switch" className="capability-toggle" aria-label={capabilityLabel(t,capCategory)} checked={active} disabled={!capEditable||(!available&&!active)} onChange={()=>toggleCapability(capCategory,t)}/></div>;
               })}</div>
               {!capValid&&<p className="error">Entferne nicht mehr verfügbare Freigaben, bevor du veröffentlichst.</p>}
               <small className="muted">Neue Fähigkeiten sind standardmäßig nicht freigegeben. Eine leere Kategorie gewährt keinen Zugriff.</small>

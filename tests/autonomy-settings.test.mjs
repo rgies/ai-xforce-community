@@ -110,3 +110,17 @@ test("task card shows only an own task level as chip, never for workflow tasks",
  const c=readFileSync("src/components/autonomy-control.tsx","utf8");
  assert.match(c,/export function AutonomyChip/);assert.match(c,/A\{level\} · \{current\.short\}/);
 });
+
+test("capability effects: only catalog tools and known effects; chip shows strictest status at the level",async()=>{
+ const {capabilityEffects}=await bundle("src/lib/personnel-management.ts");
+ const {toolEffectChip}=await bundle("src/lib/autonomy.ts");
+ const eff=capabilityEffects({A:["external","read"],B:null,C:["oops"],D:[],E:["internal","internal"],X:["read"]},["A","B","C","D","E"]);
+ assert.deepEqual(eff,{A:["read","external"],B:null});
+ assert.deepEqual(capabilityEffects("nope",["A"]),{});
+ assert.deepEqual(toolEffectChip(["external"],4),{text:"Außenwirkung",status:"approval",label:"Mit Freigabe"});
+ assert.deepEqual(toolEffectChip(["read","external"],4),{text:"Lesen · Außenwirkung",status:"approval",label:"Mit Freigabe · je nach Aufruf"});
+ assert.deepEqual(toolEffectChip(["internal"],1),{text:"Intern",status:"blocked",label:"Gesperrt"});
+ assert.deepEqual(toolEffectChip(["read"],1),{text:"Lesen",status:"free",label:"Selbstständig"});
+ assert.deepEqual(toolEffectChip(null,5),{text:"",status:"none",label:"Ohne Stufenprüfung"});
+ assert.equal(toolEffectChip(["read"],9),null);
+});
