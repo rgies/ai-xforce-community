@@ -23,7 +23,7 @@ const row = { id: 1, mode: 2, senderEmail: "system@example.com", approvalRecipie
 test("Email Settings is a seeded single-row table, filled only while empty", () => {
   const t = seed.tables.find((x) => x.key === "Email Settings");
   assert.ok(t);
-  assert.deepEqual(t.columns.map((c) => `${c.name}:${c.type}`), ["mode:number", "senderEmail:string", "approvalRecipient:string"]);
+  assert.deepEqual(t.columns.map((c) => `${c.name}:${c.type}`), ["mode:number", "senderEmail:string", "approvalRecipient:string", "smtpHost:string", "smtpPort:number", "smtpUser:string", "smtpCheckedAt:string"]);
   assert.equal(t.seedKey, undefined, "without seedKey the installer seeds only an empty table and never overwrites");
   assert.deepEqual(t.rows, [{ mode: 2, senderEmail: "{{CONFIG:Email Sender}}", approvalRecipient: "{{CONFIG:Email Approval Recipient}}" }]);
 });
@@ -112,4 +112,45 @@ test("an own address blocks dismissal only in mode 4 or with unreadable settings
   const api = text("n8n/workflows/personnel-api.json");
   assert.match(api, /\(r\.email===''\|\|!\[4,null\]\.includes\(mailMode\)\)/);
   assert.match(api, /Read Email Settings GET/);
+});
+
+test("Email Settings API plans list, test and set and never stores the password in the table", () => {
+  const wf = JSON.parse(text("n8n/workflows/email-settings-api.json"));
+  const n = (name) => wf.nodes.find((x) => x.name === name);
+  assert.equal(wf.settings.saveDataSuccessExecution, "none");
+  assert.equal(wf.settings.saveDataErrorExecution, "none");
+  assert.equal(n("POST Email Settings").parameters.path, "ai-xforce/email-settings");
+  const plan = (body, rows = [{ id: 3, mode: 2, senderEmail: "system@example.com", approvalRecipient: "admin@example.com" }]) => {
+    const data = { "POST Email Settings": [{ body }], "Read Settings": rows };
+    const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
+    return new Function("$", n("Plan Request").parameters.jsCode)($)[0].json;
+  };
+  assert.equal(plan({ action: "list" }).route, "list");
+  assert.equal(plan({ action: "list" }, []).status, 409);
+  assert.equal(plan({ action: "test" }).to, "admin@example.com");
+  assert.equal(plan({ action: "set", mode: 3 }).status, 422);
+  assert.equal(plan({ action: "set", foo: 1 }).status, 400);
+  assert.equal(plan({ action: "set", approvalRecipient: "x" }).status, 400);
+  const s = plan({ action: "set", mode: 1, senderEmail: "a@example.com", smtp: { host: "smtp.example.com", port: 465, user: "u", password: "geheim" } });
+  assert.equal(s.route, "set");
+  assert.equal(s.credentialChange, true);
+  assert.deepEqual(s.patchBody, { data: { host: "smtp.example.com", port: 465, user: "u", password: "geheim", secure: true } });
+  assert.equal(s.next.mode, 1);
+  assert.equal(JSON.stringify(s.next).includes("geheim"), false);
+  const cols = Object.keys(n("Update Settings").parameters.columns.value);
+  assert.equal(cols.some((c) => /pass/i.test(c)), false);
+  assert.equal(plan({ action: "set", mode: 2 }).credentialChange, false);
+});
+
+test("portal contract: agent mail parsing and requests", async () => {
+  const { parseAgentMailStatus, parseAgentMailRequest } = await import("../src/lib/agent-mail.ts");
+  assert.equal(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "a@example.com", approvalRecipient: "b@example.com", smtp: null })?.mode, 2);
+  assert.equal(parseAgentMailStatus({ version: 1, mode: 5, senderEmail: "", approvalRecipient: "", smtp: null }), null);
+  assert.equal(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "", approvalRecipient: "", smtp: { host: "h", port: 70000, user: "u" } }), null);
+  assert.deepEqual(parseAgentMailRequest({ action: "set", mode: 1, approvalRecipient: " b@example.com " }), { action: "set", mode: 1, approvalRecipient: "b@example.com" });
+  assert.equal(parseAgentMailRequest({ action: "set", mode: 3 }), null);
+  assert.equal(parseAgentMailRequest({ action: "set", smtp: {} }), null, "SMTP only via the system account route");
+  assert.equal(parseAgentMailRequest({ action: "set" }), null);
+  const route = text("src/app/api/portal-mail/route.ts");
+  assert.ok(route.indexOf("await verifyMailConfig(config)") < route.indexOf("callAgentMail({ action: \"set\""));
 });

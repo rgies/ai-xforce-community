@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuth } from "@/lib/auth";
 import { guardWorkforceRequest } from "@/lib/workforce-auth";
 import { portalMailStatus, resolvePortalMailConfig, savePortalMailConfig } from "@/lib/portal-mail-config";
+import { AgentMailError, callAgentMail } from "@/lib/agent-mail-server";
 import { mergePassword, sendPortalTestMail, smtpErrorMessage, validMailConfig, verifyMailConfig, type PortalMailConfig } from "@/lib/reset-mail";
 
 export const runtime = "nodejs";
@@ -41,8 +42,20 @@ export async function POST(request: NextRequest) {
     if (!config) return reply({ error: "Angaben unvollständig oder ungültig. Bei neuem Server oder Benutzer ist das Passwort Pflicht." }, 400);
     try { await verifyMailConfig(config); }
     catch (e) { return reply({ error: smtpErrorMessage(e) + " Nichts gespeichert; der bisherige Zugang bleibt aktiv." }, 422); }
+    // Variante B: ein Formular, zwei Speicher. n8n zuerst, damit ein Fehler dort sichtbar wird; der Portal-Teil
+    // wird trotzdem gespeichert (er ist geprüft) und die Karte zeigt den Teilstand.
+    let agents: { ok: boolean; error?: string } | null = null;
+    if (body.agents === true) {
+      try {
+        await callAgentMail({ action: "set", senderEmail: config.from, smtp: { host: config.host, port: config.port, user: config.user, password: config.pass } });
+        agents = { ok: true };
+      } catch (e) { agents = { ok: false, error: e instanceof AgentMailError ? e.message : "Speichern in n8n nicht bestätigt." }; }
+    }
     savePortalMailConfig(config, new Date().toISOString());
-    return reply({ ...portalMailStatus(), message: "Verbindung und Anmeldung geprüft, Systemkonto gespeichert." });
+    return reply({ ...portalMailStatus(), agents, message: agents?.ok === false
+      ? "Systemkonto im Portal gespeichert. KI-Mitarbeiter: " + agents.error
+      : agents?.ok ? "Verbindung und Anmeldung geprüft, Systemkonto im Portal und für die KI-Mitarbeiter gespeichert."
+      : "Verbindung und Anmeldung geprüft, Systemkonto gespeichert." });
   }
   return reply({ error: "Ungültige Aktion." }, 400);
 }

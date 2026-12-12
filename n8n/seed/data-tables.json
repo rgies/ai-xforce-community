@@ -353,6 +353,22 @@
         {
           "name": "approvalRecipient",
           "type": "string"
+        },
+        {
+          "name": "smtpHost",
+          "type": "string"
+        },
+        {
+          "name": "smtpPort",
+          "type": "number"
+        },
+        {
+          "name": "smtpUser",
+          "type": "string"
+        },
+        {
+          "name": "smtpCheckedAt",
+          "type": "string"
         }
       ],
       "rows": [

@@ -1,0 +1,732 @@
+{
+  "name": "🔌 AI-XForce - Email Settings API",
+  "description": "Portal-Fassade für den E-Mail-Versand der KI-Mitarbeiter: Betriebsmodus, Absender und Empfänger (Email Settings) sowie SMTP-Zugang (Credential) lesen und ändern.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "POST Email Settings",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        32
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/email-settings",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        32
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base",
+              "name": "n8nApiBaseUrl",
+              "value": "{{CONFIG:n8n API Base URL}}",
+              "type": "string"
+            },
+            {
+              "id": "smtp",
+              "name": "smtpCredentialId",
+              "value": "{{CREDENTIAL:SMTP}}",
+              "type": "string"
+            },
+            {
+              "id": "timeout",
+              "name": "requestTimeoutMs",
+              "value": 15000,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        32
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Settings}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Plan Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        32
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Passwort verlässt diesen Workflow nur Richtung n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Email Settings').first().json.body ?? {};\nconst rows = $('Read Settings').all().map(i => i.json).filter(r => r && Object.hasOwn(r, 'mode'));\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst MAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/, HOST = /^[A-Za-z0-9.-]{1,253}$/;\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'set', 'test'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (rows.length !== 1) return fail(409, 'Die Datentabelle „Email Settings“ fehlt oder hat nicht genau eine Zeile. Installer-Update ausführen.');\nconst row = rows[0];\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (b.action === 'test') {\n  if (!MAIL.test(String(row.senderEmail || '')) || !MAIL.test(String(row.approvalRecipient || ''))) return fail(409, 'Absender oder Empfänger fehlt.');\n  return [{ json: { route: 'test', from: '\"AI-XForce\" <' + row.senderEmail + '>', to: row.approvalRecipient } }];\n}\nconst allowed = ['mode', 'senderEmail', 'approvalRecipient', 'smtp'];\nif (Object.keys(b).some(k => k !== 'action' && !allowed.includes(k))) return fail(400, 'Unbekanntes Feld.');\nconst next = { mode: row.mode, senderEmail: row.senderEmail ?? '', approvalRecipient: row.approvalRecipient ?? '', smtpHost: row.smtpHost ?? '', smtpPort: row.smtpPort ?? null, smtpUser: row.smtpUser ?? '', smtpCheckedAt: row.smtpCheckedAt ?? '' };\nif (b.mode !== undefined) { if (![1, 2].includes(b.mode)) return fail(422, 'Diese Version unterstützt die Modi 1 und 2.'); next.mode = b.mode; }\nfor (const k of ['senderEmail', 'approvalRecipient']) if (b[k] !== undefined) {\n  const v = typeof b[k] === 'string' ? b[k].trim() : null;\n  if (v === null || v.length > 254 || !MAIL.test(v)) return fail(400, 'Ungültige E-Mail-Adresse: ' + k + '.');\n  next[k] = v;\n}\nlet patchBody = null;\nif (b.smtp !== undefined) {\n  const s = b.smtp, port = Number(s?.port);\n  if (!s || typeof s !== 'object' || !HOST.test(String(s.host || '')) || !Number.isInteger(port) || port < 1 || port > 65535 ||\n      typeof s.user !== 'string' || !s.user.trim() || s.user.length > 254 || /[\\r\\n]/.test(s.user) ||\n      typeof s.password !== 'string' || !s.password || s.password.length > 1024) return fail(400, 'Ungültiger SMTP-Zugang.');\n  patchBody = { data: { host: s.host, port, user: s.user.trim(), password: s.password, secure: port === 465 } };\n  Object.assign(next, { smtpHost: s.host, smtpPort: port, smtpUser: s.user.trim(), smtpCheckedAt: new Date().toISOString() });\n}\nreturn [{ json: { route: 'set', rowId: row.id, next, credentialChange: patchBody !== null, patchBody } }];"
+      }
+    },
+    {
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        16
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "error",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "list",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "test",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "test",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "set",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "set",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Credential Change?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.credentialChange }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Update Credential",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1344,
+        208
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/credentials/' + encodeURIComponent($('Configuration').first().json.smtpCredentialId) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Plan Request').first().json.patchBody) }}",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Confirm Credential",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        208
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json ?? {};\nif (Number(r.statusCode) === 200 && r.body && r.body.id === $('Configuration').first().json.smtpCredentialId) return [{ json: { ok: true } }];\nreturn [{ json: { ok: false, status: 502, body: { version: 1, error: 'Der SMTP-Zugang wurde in n8n nicht bestätigt gespeichert. Bisheriger Zugang bleibt; Stand prüfen und nicht blind wiederholen.' } } }];"
+      }
+    },
+    {
+      "name": "Credential Saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        208
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Update Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Settings}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Request').first().json.rowId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "mode": "={{ $('Plan Request').first().json.next.mode }}",
+            "senderEmail": "={{ $('Plan Request').first().json.next.senderEmail }}",
+            "approvalRecipient": "={{ $('Plan Request').first().json.next.approvalRecipient }}",
+            "smtpHost": "={{ $('Plan Request').first().json.next.smtpHost }}",
+            "smtpPort": "={{ $('Plan Request').first().json.next.smtpPort }}",
+            "smtpUser": "={{ $('Plan Request').first().json.next.smtpUser }}",
+            "smtpCheckedAt": "={{ $('Plan Request').first().json.next.smtpCheckedAt }}"
+          },
+          "schema": [
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "senderEmail",
+              "displayName": "senderEmail",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approvalRecipient",
+              "displayName": "approvalRecipient",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "smtpHost",
+              "displayName": "smtpHost",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "smtpPort",
+              "displayName": "smtpPort",
+              "type": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "smtpUser",
+              "displayName": "smtpUser",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "smtpCheckedAt",
+              "displayName": "smtpCheckedAt",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Read Back",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        160
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Settings}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Build Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && Object.hasOwn(r, 'mode'));\nif (rows.length !== 1) return [{ json: { status: 502, body: { version: 1, error: 'Einstellungen nicht eindeutig gelesen.' } } }];\nconst r = rows[0], p = $('Plan Request').first().json;\nif (p.route === 'set' && (r.mode !== p.next.mode || r.senderEmail !== p.next.senderEmail || r.approvalRecipient !== p.next.approvalRecipient || r.smtpHost !== p.next.smtpHost))\n  return [{ json: { status: 502, body: { version: 1, error: 'Speichern nicht bestätigt. Stand prüfen.' } } }];\nreturn [{ json: { status: 200, body: { version: 1, mode: r.mode, senderEmail: r.senderEmail ?? '', approvalRecipient: r.approvalRecipient ?? '',\n  smtp: r.smtpHost ? { host: r.smtpHost, port: r.smtpPort ?? null, user: r.smtpUser ?? '', checkedAt: r.smtpCheckedAt || null } : null,\n  credentialChanged: p.route === 'set' && p.credentialChange === true } } }];"
+      }
+    },
+    {
+      "name": "Send Test Mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        64
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "AI-XForce – Testmail der KI-Mitarbeiter",
+        "emailFormat": "text",
+        "text": "Diese Testmail bestätigt, dass n8n über den SMTP-Zugang „AI-XForce SMTP“ E-Mails der KI-Mitarbeiter versenden kann.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "smtp": {
+          "id": "{{CREDENTIAL:SMTP}}",
+          "name": "AI-XForce SMTP"
+        }
+      }
+    },
+    {
+      "name": "Evaluate Test",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        64
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json ?? {};\nif (r.error || !(r.messageId || r.accepted)) return [{ json: { status: 422, body: { version: 1, error: 'Testmail über n8n fehlgeschlagen. SMTP-Zugang in n8n prüfen.' } } }];\nreturn [{ json: { status: 200, body: { version: 1, ok: true, message: 'Testmail über n8n an ' + $('Plan Request').first().json.to.replace(/^.*<|>$/g, '') + ' vom Server angenommen.', recipient: $('Plan Request').first().json.to } } }];"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2688,
+        32
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -560
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 460,
+        "content": "## 🔌 AI-XForce - Email Settings API\n**Funktion:** Geschützte Portal-Fassade für den E-Mail-Versand der KI-Mitarbeiter: liest und ändert Betriebsmodus, Systemabsender und Freigabeempfänger in der Datentabelle „Email Settings“ und ersetzt den SMTP-Zugang im Credential „AI-XForce SMTP“. Testmail über n8n an den Freigabeempfänger.\n**Übergabeparameter:** POST `action` = `list` | `set` | `test`; bei set optional `mode` (1 kein Versand, 2 Systemkonto), `senderEmail`, `approvalRecipient`, `smtp` {host, port, user, password}. Antwort `{version:1, mode, senderEmail, approvalRecipient, smtp:{host, port, user, checkedAt}|null, credentialChanged}`; test `{version:1, ok, message}`; Fehler `{version:1, error}` mit 400/409/422/502.\n**Konfiguration:** n8n-API-Basis-URL, Credential-ID „SMTP“, Timeout im Node Configuration.\n**Besonderheiten:** Das Portal prüft den SMTP-Zugang vorher per Anmeldung (Variante B: ein Formular, zwei Speicher); dieser Workflow speichert das Passwort nur im Credential (PATCH ersetzt `data` vollständig) und nie in der Tabelle – dort stehen nur Server, Port, Benutzer und Zeitpunkt. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert. Ohne Portal pflegt man Modus und Adressen direkt in der Tabelle und den Zugang im Credential."
+      }
+    }
+  ],
+  "connections": {
+    "POST Email Settings": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Settings": {
+      "main": [
+        [
+          {
+            "node": "Plan Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Back",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Test Mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Credential Change?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Credential Change?": {
+      "main": [
+        [
+          {
+            "node": "Update Credential",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Credential": {
+      "main": [
+        [
+          {
+            "node": "Confirm Credential",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Credential": {
+      "main": [
+        [
+          {
+            "node": "Credential Saved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Credential Saved?": {
+      "main": [
+        [
+          {
+            "node": "Update Settings",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Back": {
+      "main": [
+        [
+          {
+            "node": "Build Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Status": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Test Mail": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Test": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 60,
+    "callerPolicy": "none"
+  }
+}
