@@ -3,7 +3,7 @@ import {strict as assert} from "node:assert";
 import {spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 const moduleUrl=new URL("../src/lib/smart-file-gateway.ts",import.meta.url).href;
-test("result candidates are bounded and scope-verified PNG/JPEG/DOCX/XLSX bytes are required",()=>{
+test("result candidates are bounded and scope-verified PNG/JPEG/PDF/DOCX/XLSX bytes are required",()=>{
   const script=[
     'import {smartImageCandidates,smartFileScope,verifySmartImageResult} from '+JSON.stringify(moduleUrl)+';',
     'import assert from "node:assert/strict";import {createHash} from "node:crypto";',
@@ -20,7 +20,8 @@ test("result candidates are bounded and scope-verified PNG/JPEG/DOCX/XLSX bytes 
     'globalThis.fetch=async()=>new Response(office.body,{headers:{"Content-Type":"application/octet-stream","X-Smart-File-Id":id,"X-Smart-File-Name":encodeURIComponent(office.name),"X-Smart-File-Mime":office.mime,"X-Smart-File-Size":String(office.body.length),"X-Smart-File-Expires":new Date(Date.now()+60000).toISOString()}});',
     'const doc=await verifySmartImageResult(config,scope,id,AbortSignal.timeout(5000));assert.equal(doc.name,"Bericht.docx");assert.equal(doc.mimeType,docx);',
     'office={name:"Tabelle.xlsx",mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",body:zipBytes};assert.equal((await verifySmartImageResult(config,scope,id,AbortSignal.timeout(5000))).name,"Tabelle.xlsx");',
-    'for(const bad of [{name:"Bericht.xlsx",mime:docx,body:zipBytes},{name:"Bericht.docx",mime:docx,body:Buffer.from("not a zip")},{name:"Notiz.txt",mime:"text/plain",body:Buffer.from("text")},{name:"Bericht.pdf",mime:"application/pdf",body:Buffer.from("%PDF-1.7")}]){office=bad;await assert.rejects(verifySmartImageResult(config,scope,id,AbortSignal.timeout(5000)));}',
+    'office={name:"Bericht.pdf",mime:"application/pdf",body:Buffer.from("%PDF-1.4\\n")};assert.equal((await verifySmartImageResult(config,scope,id,AbortSignal.timeout(5000))).mimeType,"application/pdf");',
+    'for(const bad of [{name:"Bericht.xlsx",mime:docx,body:zipBytes},{name:"Bericht.docx",mime:docx,body:Buffer.from("not a zip")},{name:"Notiz.txt",mime:"text/plain",body:Buffer.from("text")},{name:"Bericht.pdf",mime:"application/pdf",body:Buffer.from("<html>")},{name:"Bericht.docx",mime:"application/pdf",body:Buffer.from("%PDF-1.4")}]){office=bad;await assert.rejects(verifySmartImageResult(config,scope,id,AbortSignal.timeout(5000)));}',
   ].join("\n");
   const run=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","-e",script],{encoding:"utf8"});
   assert.equal(run.status,0,run.stderr);

@@ -6,7 +6,7 @@
     "callerPolicy": "workflowsFromAList",
     "callerIds": "{{WORKFLOW:Agent Tools - Context Access}}"
   },
-  "description": "Erzeugt Word- und Excel-Dateien aus Markdown bzw. JSON ohne externe Abhängigkeiten und legt sie als temporäre Anhänge in Smart Files ab.",
+  "description": "Erzeugt Word-, Excel- und PDF-Dateien aus Markdown bzw. JSON ohne externe Abhängigkeiten und legt sie als temporäre Anhänge in Smart Files ab.",
   "connections": {
     "When Executed by Another Workflow": {
       "main": [
@@ -23,7 +23,7 @@
       "main": [
         [
           {
-            "node": "Build Office File",
+            "node": "Route Format",
             "type": "main",
             "index": 0
           }
@@ -46,6 +46,35 @@
         [
           {
             "node": "Return File Reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Format": {
+      "main": [
+        [
+          {
+            "node": "Build PDF File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Office File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build PDF File": {
+      "main": [
+        [
+          {
+            "node": "Register Office File",
             "type": "main",
             "index": 0
           }
@@ -107,6 +136,18 @@
               "type": "number"
             },
             {
+              "id": "cfg-pdf-size",
+              "name": "pdfFontSizePt",
+              "value": 10.5,
+              "type": "number"
+            },
+            {
+              "id": "cfg-pdf-margin",
+              "name": "pdfMarginMm",
+              "value": 20,
+              "type": "number"
+            },
+            {
               "id": "cfg-chars",
               "name": "maxContentChars",
               "value": 200000,
@@ -152,8 +193,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        448,
-        0
+        672,
+        -112
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
@@ -166,7 +207,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.3,
       "position": [
-        672,
+        896,
         0
       ],
       "parameters": {
@@ -187,13 +228,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        896,
+        1120,
         0
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const j=$input.first().json;if(j.status!=='ready'||!j.assetId)throw Error('Office File: Registrierung in Smart Files fehlgeschlagen.');\nreturn [{json:{resultType:'smartFile',assetId:j.assetId,reference:'asset:'+j.assetId,fileName:j.fileName,mimeType:j.mimeType,sizeBytes:j.sizeBytes,expiresAt:j.expiresAt,status:'ready',note:'Temporäre Office-Datei im verifizierten Smart-Files-Kontext gespeichert. Keine öffentliche URL; Referenz exakt weitergeben.'}}];"
+        "jsCode": "const j=$input.first().json;if(j.status!=='ready'||!j.assetId)throw Error('Office File: Registrierung in Smart Files fehlgeschlagen.');\nreturn [{json:{resultType:'smartFile',assetId:j.assetId,reference:'asset:'+j.assetId,fileName:j.fileName,mimeType:j.mimeType,sizeBytes:j.sizeBytes,expiresAt:j.expiresAt,status:'ready',note:'Temporäre Datei im verifizierten Smart-Files-Kontext gespeichert. Keine öffentliche URL; Referenz exakt weitergeben.'}}];"
       }
     },
     {
@@ -205,10 +246,56 @@
         -96
       ],
       "parameters": {
-        "content": "## 📄 Office File - Create\nErzeugt eine Word- (DOCX) oder Excel-Datei (XLSX) ohne externe Abhängigkeiten und legt sie als temporäres Original in Smart Files ab. Aufruf nur über **🔐 Agent Tools - Context Access** (Tool `Office_File_Create`); der verifizierte Smart-Files-Kontext kommt als `fileContext`, nie vom LLM.\n\n### Eingaben\n- `format`: docx | xlsx\n- `title`: Dokumenttitel, ergibt Dateiname und Metadaten\n- `content`: DOCX = Markdown (Überschriften, Absätze, Fett/Kursiv/Code, Links, Listen inkl. Nummerierung und 3 Ebenen, Tabellen, Zitate, Codeblöcke, Trennlinien). XLSX = JSON: Array von Zeilen (Arrays oder Objekte) oder `{\"sheets\":[{\"name\",\"rows\"}]}`; erste Zeile = fette Kopfzeile mit Filter und fixiertem Bereich; Zahlen/Boolesche Werte typisiert; Strings mit `=` als Formel (abschaltbar).\n\n### Logik\n**Build Office File** erzeugt das OOXML-Paket in einem Code-Node (ZIP-Methode STORE mit CRC32, keine npm-Module, kein externer Dienst). **Register Office File** speichert über 📂 Smart Files (Request-ID aus Execution-ID, idempotent). Rückgabe: `reference` = asset:UUID.\n\n### Konfiguration\nAlle Grenzen und Standardschrift zentral im Node **Configuration** (Zeichen, Bytes, Blätter, Zeilen, Spaltenbreite, Formeln).\n\n### Grenzen\nKeine Bilder, keine Vorlagen/CI, kein PPTX (Smart Files unterstützt PPTX noch nicht). Keine Veröffentlichung oder Weitergabe; dafür sind andere Werkzeuge mit eigener Freigabe zuständig.",
+        "content": "## 📄 Office File - Create\nErzeugt eine Word- (DOCX), Excel- (XLSX) oder PDF-Datei ohne externe Abhängigkeiten und legt sie als temporäres Original in Smart Files ab. Aufruf nur über **🔐 Agent Tools - Context Access** (Tool `Office_File_Create`); der verifizierte Smart-Files-Kontext kommt als `fileContext`, nie vom LLM.\n\n### Eingaben\n- `format`: docx | xlsx | pdf\n- `title`: Dokumenttitel, ergibt Dateiname und Metadaten\n- `content`: DOCX und PDF = Markdown (Überschriften, Absätze, Fett/Kursiv/Code, Links, Listen inkl. Nummerierung und 3 Ebenen, Tabellen, Zitate, Codeblöcke, Trennlinien). XLSX = JSON: Array von Zeilen (Arrays oder Objekte) oder `{\"sheets\":[{\"name\",\"rows\"}]}`; erste Zeile = fette Kopfzeile mit Filter und fixiertem Bereich; Zahlen/Boolesche Werte typisiert; Strings mit `=` als Formel (abschaltbar).\n\n### Logik\n**Route Format** leitet `pdf` an **Build PDF File**, alles andere an **Build Office File**. Build Office File erzeugt das OOXML-Paket (ZIP-Methode STORE mit CRC32). Build PDF File erzeugt PDF 1.4 (A4, Standardschriften Helvetica/Courier mit WinAnsi-Kodierung, klickbare Links, Seitenumbruch, wiederholter Tabellenkopf, Fußzeile mit Titel und Seitenzahl). Beide ohne npm-Module und externen Dienst. **Register Office File** speichert über 📂 Smart Files (Request-ID aus Execution-ID, idempotent). Rückgabe: `reference` = asset:UUID.\n\n### Konfiguration\nAlle Grenzen und Schriftgrößen zentral im Node **Configuration** (DOCX-Schrift, PDF-Schriftgröße und -Rand in mm, Zeichen, Bytes, Blätter, Zeilen, Spaltenbreite, Formeln).\n\n### Grenzen\nKeine Bilder, keine Vorlagen/CI, kein PPTX (Smart Files unterstützt PPTX noch nicht). PDF: nur WinAnsi-Zeichensatz (Umlaute, ß, €, „“ ok), Emojis entfallen, andere Sonderzeichen werden ersetzt; keine eingebetteten Schriften. Keine Veröffentlichung oder Weitergabe; dafür sind andere Werkzeuge mit eigener Freigabe zuständig.",
         "color": 5,
-        "width": 1056,
-        "height": 224
+        "width": 1280,
+        "height": 260
+      }
+    },
+    {
+      "name": "Route Format",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fmt-pdf",
+              "leftValue": "={{ String($json.format ?? '').trim().toLowerCase().replace(/^\\./, '') }}",
+              "rightValue": "pdf",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Build PDF File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        112
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// ---------- PDF aus Markdown (Standardschriften, WinAnsi, ohne Abh\\u00e4ngigkeiten) ----------\nconst PDF_W = (() => {\n  const reg = '278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584'.split(',').map(Number);\n  const bold = '278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584'.split(',').map(Number);\n  const mk = (ascii, hi) => { const t = new Array(256).fill(556); ascii.forEach((w, k) => (t[32 + k] = w)); for (const [c, w] of Object.entries(hi)) t[c] = w; return t; };\n  // Akzentbuchstaben = Breite des Grundbuchstabens\n  const acc = (t, base) => { const a = {}; const map = { A: [192, 197], C: [199, 199], E: [200, 203], I: [204, 207], N: [209, 209], O: [210, 214], U: [217, 220], Y: [221, 221], a: [224, 229], c: [231, 231], e: [232, 235], i: [236, 239], n: [241, 241], o: [242, 246], u: [249, 252], y: [253, 253] };\n    for (const [ch, [s, e]] of Object.entries(map)) for (let k = s; k <= e; k++) a[k] = t[ch.charCodeAt(0) - 32]; a[255] = t[89]; a[216] = t[47]; a[248] = t[79]; return a; };\n  const hiR = { 128: 556, 130: 222, 132: 333, 133: 1000, 134: 556, 135: 556, 137: 1000, 139: 333, 145: 222, 146: 222, 147: 333, 148: 333, 149: 350, 150: 556, 151: 1000, 153: 1000, 155: 333, 160: 278, 161: 333, 167: 556, 169: 737, 171: 556, 174: 737, 176: 400, 177: 584, 178: 333, 179: 333, 181: 556, 182: 537, 183: 278, 185: 333, 187: 556, 191: 611, 198: 1000, 215: 584, 223: 611, 230: 889, 247: 584 };\n  const hiB = { ...hiR, 130: 278, 132: 500, 145: 278, 146: 278, 147: 500, 148: 500, 161: 333, 182: 556, 191: 611, 223: 611 };\n  const R = mk(reg, {}), B = mk(bold, {});\n  Object.assign(R, hiR, acc(R)); Object.assign(B, hiB, acc(B));\n  return { F1: R, F2: B, F3: R, F4: B };\n})();\nconst WIN = { 0x20ac: 128, 0x201a: 130, 0x0192: 131, 0x201e: 132, 0x2026: 133, 0x2020: 134, 0x2021: 135, 0x02c6: 136, 0x2030: 137, 0x0160: 138, 0x2039: 139, 0x0152: 140, 0x017d: 142, 0x2018: 145, 0x2019: 146, 0x201c: 147, 0x201d: 148, 0x2022: 149, 0x2013: 150, 0x2014: 151, 0x02dc: 152, 0x2122: 153, 0x0161: 154, 0x203a: 155, 0x0153: 156, 0x017e: 158, 0x0178: 159 };\nconst TRANSLIT = { '\\u2192': '->', '\\u2190': '<-', '\\u2194': '<->', '\\u21d2': '=>', '\\u2264': '<=', '\\u2265': '>=', '\\u2260': '!=', '\\u2248': '~', '\\u2212': '-', '\\u2010': '-', '\\u2011': '-', '\\u2012': '-', '\\u2015': '-', '\\u2032': \"'\", '\\u2033': '\"', '\\u2713': 'v', '\\u2714': 'v', '\\u2715': 'x', '\\u2717': 'x', '\\u2718': 'x', '\\u25cf': '\\u2022', '\\u25aa': '\\u2022', '\\u25e6': 'o', '\\u2023': '\\u2022', '\\u00ad': '' };\nfunction winAnsi(str) {\n  let out = '';\n  for (const ch of String(str).normalize('NFC')) {\n    const cp = ch.codePointAt(0);\n    if (cp === 9) { out += '    '; continue; }\n    if ((cp >= 32 && cp <= 126) || (cp >= 160 && cp <= 255)) { out += String.fromCharCode(cp); continue; }\n    if (WIN[cp]) { out += String.fromCharCode(WIN[cp]); continue; }\n    if (cp === 0x2002 || cp === 0x2003 || cp === 0x2009 || cp === 0x202f || cp === 0x2007) { out += ' '; continue; }\n    if (Object.hasOwn(TRANSLIT, ch)) { out += winAnsi(TRANSLIT[ch]); continue; }\n    if (cp < 32 || (cp >= 0xfe00 && cp <= 0xfe0f) || cp === 0x200d || cp === 0x200b || cp === 0xfeff) continue;\n    if (/\\p{Extended_Pictographic}/u.test(ch)) continue; // Emojis entfallen\n    const base = ch.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n    out += base !== ch && /^[\\x20-\\x7e]+$/.test(base) ? base : '?';\n  }\n  return out;\n}\nfunction buildPdf(title, md, cfg) {\n  const PW = 595.28, PH = 841.89, M = cfg.pdfMarginMm * 72 / 25.4, CW = PW - 2 * M, BS = cfg.pdfFontSizePt;\n  const TOP = PH - M, BOTTOM = M + 18;\n  const C = { text: '0.1 0.1 0.1', head: '0.122 0.220 0.392', link: '0.020 0.388 0.757', grey: '0.35 0.35 0.35', rule: '0.6 0.6 0.6', fill: '0.906 0.933 0.969', code: '0.949 0.949 0.949', border: '0.75 0.75 0.75' };\n  const fontOf = f => (f.code ? 'F5' : f.b && f.i ? 'F4' : f.b ? 'F2' : f.i ? 'F3' : 'F1');\n  const width = (s, font, size) => { if (font === 'F5') return s.length * 0.6 * size; const t = PDF_W[font]; let w = 0; for (let k = 0; k < s.length; k++) w += t[s.charCodeAt(k)] ?? 556; return w * size / 1000; };\n  const pstr = s => '(' + s.replace(/\\\\/g, '\\\\\\\\').replace(/\\(/g, '\\\\(').replace(/\\)/g, '\\\\)').replace(/\\r/g, '\\\\r') + ')';\n  const n2 = v => (Math.round(v * 100) / 100).toString();\n  const pages = []; let ops, annots, y;\n  const newPage = () => { ops = []; annots = []; pages.push({ ops, annots }); y = TOP; };\n  newPage();\n  const ensure = h => { if (y - h < BOTTOM && y < TOP) newPage(); };\n  // Inline-Markdown -> Segmente\n  function inline(text, base = {}) {\n    const out = []; let rest = text;\n    const re = /(\\*\\*|__)(.+?)\\1|(\\*|_)(?!\\s)(.+?)(?<!\\s)\\3(?![A-Za-z0-9])|`([^`]+)`|\\[([^\\]]+)\\]\\(([^)\\s]+)\\)/;\n    while (rest) {\n      const m = re.exec(rest);\n      if (!m) { out.push({ t: rest, f: base }); break; }\n      if (m.index) out.push({ t: rest.slice(0, m.index), f: base });\n      if (m[2] !== undefined) out.push(...inline(m[2], { ...base, b: true }));\n      else if (m[4] !== undefined) out.push(...inline(m[4], { ...base, i: true }));\n      else if (m[5] !== undefined) out.push({ t: m[5], f: { ...base, code: true } });\n      else if (/^(https?:|mailto:)/i.test(m[7])) out.push(...inline(m[6], { ...base, link: m[7] }));\n      else out.push(...inline(m[6] + ' (' + m[7] + ')', base));\n      rest = rest.slice(m.index + m[0].length);\n    }\n    return out;\n  }\n  // Segmente -> umbrochene Zeilen aus Tokens {t,font,link,w}\n  function wrap(segs, size, maxW) {\n    const lines = []; let line = [], lw = 0;\n    const push = () => { while (line.length && /^ +$/.test(line[line.length - 1].t)) lw -= line.pop().w; lines.push({ tokens: line, w: lw }); line = []; lw = 0; };\n    for (const s of segs) {\n      const font = fontOf(s.f);\n      const pieces = String(s.t).split('\\n').map(winAnsi);\n      pieces.forEach((piece, pi) => {\n        if (pi > 0) push();\n        for (const tok of piece.match(/ +|[^ ]+/g) || []) {\n          let w = width(tok, font, size);\n          if (/^ +$/.test(tok)) { if (!line.length || (font !== 'F5' && / $/.test(line[line.length - 1].t))) continue; const t = font === 'F5' ? tok : ' '; w = width(t, font, size); line.push({ t, font, link: s.f.link, w }); lw += w; continue; }\n          if (lw + w > maxW && line.length) push();\n          let t = tok;\n          while (w > maxW) { // \\u00fcberlanges Wort zeichenweise trennen\n            let k = 1; while (k < t.length && width(t.slice(0, k + 1), font, size) <= maxW - lw) k++;\n            line.push({ t: t.slice(0, k), font, link: s.f.link, w: width(t.slice(0, k), font, size) }); push();\n            t = t.slice(k); w = width(t, font, size);\n          }\n          line.push({ t, font, link: s.f.link, w }); lw += w;\n        }\n      });\n    }\n    if (line.length || !lines.length) push();\n    return lines;\n  }\n  function drawLine(line, x, baseY, size, color) {\n    let cx = x, cur = null, buf = '';\n    const flush = () => { if (buf) ops.push('BT /' + cur.font + ' ' + n2(size) + ' Tf ' + (cur.link ? C.link : color) + ' rg ' + n2(cur.x) + ' ' + n2(baseY) + ' Td ' + pstr(buf) + ' Tj ET'); buf = ''; };\n    for (const tk of line.tokens) {\n      if (!cur || tk.font !== cur.font || tk.link !== cur.link) { flush(); cur = { font: tk.font, link: tk.link, x: cx }; }\n      buf += tk.t;\n      if (tk.link) {\n        const last = annots[annots.length - 1];\n        if (last && last.url === tk.link && last.y === baseY && Math.abs(last.x2 - cx) < 0.01) last.x2 = cx + tk.w; else annots.push({ url: tk.link, x1: cx, x2: cx + tk.w, y: baseY, size });\n        ops.push(C.link + ' RG 0.5 w ' + n2(cx) + ' ' + n2(baseY - 1.5) + ' m ' + n2(cx + tk.w) + ' ' + n2(baseY - 1.5) + ' l S');\n      }\n      cx += tk.w;\n    }\n    flush();\n  }\n  function paragraph(segs, o = {}) {\n    const size = o.size || BS, lh = size * (o.lh || 1.4), x = M + (o.indent || 0), maxW = CW - (o.indent || 0);\n    const lines = wrap(segs, size, maxW);\n    if (o.keepNext) ensure(lh * Math.min(lines.length, 3) + BS * 3);\n    lines.forEach((ln, k) => {\n      ensure(lh);\n      const top = y;\n      if (k === 0 && o.marker) { ops.push('BT /F1 ' + n2(size) + ' Tf ' + C.text + ' rg ' + n2(x - o.markerW) + ' ' + n2(y - size) + ' Td ' + pstr(winAnsi(o.marker)) + ' Tj ET'); }\n      drawLine(ln, x, y - size, size, o.color || C.text);\n      y -= lh;\n      if (o.bar) ops.push(C.border + ' RG 2 w ' + n2(M + 2) + ' ' + n2(top + 1) + ' m ' + n2(M + 2) + ' ' + n2(y + 1) + ' l S');\n    });\n    y -= o.after ?? size * 0.6;\n  }\n  const cells = line => line.trim().replace(/^\\|/, '').replace(/\\|$/, '').split(/(?<!\\\\)\\|/).map(c => c.trim().replace(/\\\\\\|/g, '|'));\n  function table(rows) {\n    const cols = Math.max(...rows.map(r => r.length)), size = BS * 0.92, pad = 4, lh = size * 1.3;\n    const want = Array.from({ length: cols }, (_, c) => Math.max(30, ...rows.map((r, ri) => width(winAnsi(r[c] ?? ''), ri ? 'F1' : 'F2', size) + 2 * pad)));\n    const total = want.reduce((a, b) => a + b, 0);\n    let ws = total <= CW ? want.map(w => w * CW / total) : (() => { const fair = CW / cols; const small = want.filter(w => w <= fair); const rest = CW - small.reduce((a, b) => a + b, 0); const bigSum = want.filter(w => w > fair).reduce((a, b) => a + b, 0); return want.map(w => (w <= fair ? w : w * rest / bigSum)); })();\n    const layout = rows.map((r, ri) => { const cl = Array.from({ length: cols }, (_, c) => wrap(inline(r[c] ?? '', ri ? {} : { b: true }), size, ws[c] - 2 * pad)); return { cl, h: Math.max(...cl.map(l => l.length)) * lh + 2 * pad, head: ri === 0 }; });\n    const drawRow = row => {\n      let x = M; const top = y;\n      if (row.head) ops.push(C.fill + ' rg ' + n2(M) + ' ' + n2(top - row.h) + ' ' + n2(CW) + ' ' + n2(row.h) + ' re f');\n      row.cl.forEach((lines, c) => { lines.forEach((ln, k) => drawLine(ln, x + pad, top - pad - size - k * lh + size * 0.15, size, C.text)); ops.push(C.border + ' RG 0.5 w ' + n2(x) + ' ' + n2(top - row.h) + ' ' + n2(ws[c]) + ' ' + n2(row.h) + ' re S'); x += ws[c]; });\n      y -= row.h;\n    };\n    ensure(layout[0].h + (layout[1]?.h || 0));\n    layout.forEach((row, k) => { if (k && y - row.h < BOTTOM) { newPage(); drawRow(layout[0]); } drawRow(row); });\n    y -= BS * 0.8;\n  }\n  const lines = String(md).replace(/\\r\\n?/g, '\\n').split('\\n');\n  let i = 0, counters = [];\n  while (i < lines.length) {\n    const line = lines[i];\n    if (!line.trim()) { i++; continue; }\n    if (!/^\\s*([-*+]|\\d+[.)])\\s+/.test(line)) counters = [];\n    let m;\n    if (/^```/.test(line.trim())) {\n      i++; const size = BS * 0.86, lh = size * 1.35, maxChars = Math.max(10, Math.floor((CW - 12) / (size * 0.6)));\n      const code = [];\n      while (i < lines.length && !/^```/.test(lines[i].trim())) { let t = winAnsi(lines[i]); if (!t.length) code.push(''); while (t.length) { code.push(t.slice(0, maxChars)); t = t.slice(maxChars); } i++; }\n      i++;\n      y -= 2;\n      for (const t of code) { ensure(lh); ops.push(C.code + ' rg ' + n2(M) + ' ' + n2(y - lh) + ' ' + n2(CW) + ' ' + n2(lh) + ' re f'); if (t) ops.push('BT /F5 ' + n2(size) + ' Tf ' + C.text + ' rg ' + n2(M + 6) + ' ' + n2(y - lh + size * 0.35) + ' Td ' + pstr(t) + ' Tj ET'); y -= lh; }\n      y -= BS * 0.8; continue;\n    }\n    if ((m = /^(#{1,6})\\s+(.*)$/.exec(line))) {\n      const lvl = Math.min(m[1].length, 4), size = [BS * 1.75, BS * 1.45, BS * 1.25, BS * 1.1][lvl - 1];\n      if (y < TOP) y -= [BS * 1.1, BS * 0.9, BS * 0.7, BS * 0.5][lvl - 1];\n      paragraph(inline(m[2].replace(/\\s+#+\\s*$/, ''), { b: true }), { size, lh: 1.25, color: lvl === 4 ? C.grey : C.head, keepNext: true, after: BS * 0.5 });\n      i++; continue;\n    }\n    if (/^\\s*([-*_])(\\s*\\1){2,}\\s*$/.test(line)) { ensure(BS); y -= BS * 0.4; ops.push(C.rule + ' RG 0.6 w ' + n2(M) + ' ' + n2(y) + ' m ' + n2(M + CW) + ' ' + n2(y) + ' l S'); y -= BS * 0.9; i++; continue; }\n    if (/^\\s*\\|.*\\|\\s*$/.test(line) && i + 1 < lines.length && /^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$/.test(lines[i + 1])) {\n      const rows = [cells(line)]; i += 2;\n      while (i < lines.length && /^\\s*\\|.*\\|\\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i++; }\n      table(rows); continue;\n    }\n    if ((m = /^(\\s*)([-*+]|\\d+[.)])\\s+(.*)$/.exec(line))) {\n      const lvl = Math.min(2, Math.floor(m[1].replace(/\\t/g, '  ').length / 2)), ordered = /\\d/.test(m[2]);\n      counters.length = lvl + 1;\n      counters[lvl] = ordered ? (counters[lvl] || 0) + 1 : 0;\n      const marker = ordered ? counters[lvl] + '.' : ['\\u2022', '\\u2013', '\\u2022'][lvl];\n      const indent = 18 + lvl * 16;\n      paragraph(inline(m[3]), { indent, marker, markerW: 12, after: BS * 0.25 });\n      if (!(i + 1 < lines.length && /^\\s*([-*+]|\\d+[.)])\\s+/.test(lines[i + 1]))) y -= BS * 0.4;\n      i++; continue;\n    }\n    if (/^>\\s?/.test(line)) {\n      const buf = []; while (i < lines.length && /^>\\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\\s?/, '')); i++; }\n      paragraph(inline(buf.join('\\n'), { i: true }), { indent: 14, color: C.grey, bar: true });\n      continue;\n    }\n    const buf = [line.trim()]; i++;\n    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\\s|```|>|\\s*([-*+]|\\d+[.)])\\s|\\s*\\|)/.test(lines[i])) { buf.push(lines[i].trim()); i++; }\n    paragraph(inline(buf.map(t => t.replace(/\\s{2,}$/, '')).join('\\n')));\n  }\n  // Fu\\u00dfzeile und PDF-Objekte\n  const total = pages.length, footTitle = winAnsi(title).slice(0, 90);\n  pages.forEach((p, k) => {\n    const label = 'Seite ' + (k + 1) + ' von ' + total, fs = 8;\n    p.ops.push('BT /F1 ' + fs + ' Tf ' + C.grey + ' rg ' + n2(M) + ' ' + n2(M - 4) + ' Td ' + pstr(footTitle) + ' Tj ET');\n    p.ops.push('BT /F1 ' + fs + ' Tf ' + C.grey + ' rg ' + n2(PW - M - width(label, 'F1', fs)) + ' ' + n2(M - 4) + ' Td ' + pstr(label) + ' Tj ET');\n  });\n  const objs = [];\n  const add = s => { objs.push(s); return objs.length; };\n  const catalog = add(null), pagesId = add(null);\n  const fonts = ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique', 'Courier'].map(f => add('<< /Type /Font /Subtype /Type1 /BaseFont /' + f + (f === 'Courier' ? '' : ' /Encoding /WinAnsiEncoding') + ' >>'));\n  const res = '<< /Font << ' + fonts.map((id, k) => '/F' + (k + 1) + ' ' + id + ' 0 R').join(' ') + ' >> >>';\n  const utf16 = s => '<FEFF' + Buffer.from(String(s), 'utf16le').swap16().toString('hex').toUpperCase() + '>';\n  const d = new Date(), pad = v => String(v).padStart(2, '0');\n  const info = add('<< /Title ' + utf16(title) + ' /Creator (AI-XForce) /Producer (AI-XForce) /CreationDate (D:' + d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z) >>');\n  const kids = pages.map(p => {\n    const stream = Buffer.from(p.ops.join('\\n'), 'latin1');\n    const cid = add({ stream });\n    const an = p.annots.map(a => '<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [' + [a.x1, a.y - a.size * 0.25, a.x2, a.y + a.size * 0.85].map(n2).join(' ') + '] /A << /S /URI /URI ' + pstr(a.url.replace(/[^\\x21-\\x7e]/g, c => encodeURIComponent(c))) + ' >> >>').join(' ');\n    return add('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources ' + res + ' /Contents ' + cid + ' 0 R' + (an ? ' /Annots [' + an + ']' : '') + ' >>');\n  });\n  objs[catalog - 1] = '<< /Type /Catalog /Pages ' + pagesId + ' 0 R /Lang (de-DE) /ViewerPreferences << /DisplayDocTitle true >> >>';\n  objs[pagesId - 1] = '<< /Type /Pages /Kids [' + kids.map(k => k + ' 0 R').join(' ') + '] /Count ' + kids.length + ' >>';\n  const parts = [Buffer.from('%PDF-1.4\\n%\\xe2\\xe3\\xcf\\xd3\\n', 'latin1')], offsets = []; let pos = parts[0].length;\n  objs.forEach((o, k) => {\n    const b = o && o.stream ? Buffer.concat([Buffer.from((k + 1) + ' 0 obj\\n<< /Length ' + o.stream.length + ' >>\\nstream\\n', 'latin1'), o.stream, Buffer.from('\\nendstream\\nendobj\\n', 'latin1')]) : Buffer.from((k + 1) + ' 0 obj\\n' + o + '\\nendobj\\n', 'latin1');\n    offsets.push(pos); parts.push(b); pos += b.length;\n  });\n  const xref = 'xref\\n0 ' + (objs.length + 1) + '\\n0000000000 65535 f \\n' + offsets.map(o => String(o).padStart(10, '0') + ' 00000 n \\n').join('') + 'trailer\\n<< /Size ' + (objs.length + 1) + ' /Root ' + catalog + ' 0 R /Info ' + info + ' 0 R >>\\nstartxref\\n' + pos + '\\n%%EOF\\n';\n  parts.push(Buffer.from(xref, 'latin1'));\n  return Buffer.concat(parts);\n}\n\nconst i=$input.first().json,cfg=i;\nlet ctx;try{ctx=JSON.parse(i.fileContext||'null')}catch{}\nconst id=v=>typeof v==='string'&&/^[A-Za-z0-9:_-]{1,200}$/.test(v);\nif(!ctx||ctx.available!==true||!id(ctx.ownerId)||!id(ctx.scopeId))throw Error('PDF File: kein verifizierter Smart-Files-Kontext.');\nconst title=String(i.title||'').replace(/\\s+/g,' ').trim();\nif(!title||title.length>150)throw Error('PDF File: title (1-150 Zeichen) ist erforderlich.');\nconst content=typeof i.content==='string'?i.content:JSON.stringify(i.content??'');\nif(!content.trim()||content.length>cfg.maxContentChars)throw Error('PDF File: content ist leer oder l\\u00e4nger als '+cfg.maxContentChars+' Zeichen.');\nconst buffer=buildPdf(title,content,cfg);\nif(buffer.length>cfg.maxFileBytes)throw Error('PDF File: Datei \\u00fcberschreitet '+cfg.maxFileBytes+' Bytes.');\nconst fileName=(title.normalize('NFC').replace(/[\\\\/:*?\"<>|\\u0000-\\u001f\\u007f]/g,' ').replace(/\\s+/g,' ').trim().slice(0,120).replace(/[. ]+$/,'')||'Dokument')+'.pdf';\nconst e=String($execution.id);if(!/^\\d{1,20}$/.test(e))throw Error('Keine g\\u00fcltige Execution-ID.');\nconst h=BigInt(e).toString(16).padStart(24,'0')+'000000d0',requestId=h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);\nconst data=await this.helpers.prepareBinaryData(buffer,fileName,'application/pdf');\nreturn [{json:{operation:'register',ownerId:ctx.ownerId,scopeId:ctx.scopeId,requestId},binary:{data}}];\n"
       }
     }
   ],
