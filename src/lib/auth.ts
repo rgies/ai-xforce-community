@@ -6,7 +6,8 @@ import { operatorUserAdminViolation } from "@/lib/agent-access-policy";
 import { checkPortalLimit } from "@/lib/portal-limits";
 import { Pool } from "pg";
 import { readPortalConfig, type PortalConfig } from "@/lib/setup-config";
-import { readResetMailConfig, passwordResetLink, sendPasswordResetMail } from "@/lib/reset-mail";
+import { passwordResetLink, sendPasswordResetMail } from "@/lib/reset-mail";
+import { resolvePortalMailConfig } from "@/lib/portal-mail-config";
 import { getPortalBaseUrl } from "@/lib/portal-url";
 
 export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = false) {
@@ -16,7 +17,6 @@ export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = fa
     max: 5,
     connectionTimeoutMillis: 6000,
   });
-  const mail = readResetMailConfig();
   const baseURL = getPortalBaseUrl();
   const auth = betterAuth({
     appName: "AI-XForce Portal",
@@ -30,13 +30,15 @@ export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = fa
       maxPasswordLength: 128,
       resetPasswordTokenExpiresIn: 30 * 60,
       revokeSessionsOnPasswordReset: true,
-      ...(mail ? {
-        sendResetPassword: async ({ user, token }: { user: { email: string }; token: string }) => {
-          // Versand nicht abwarten: Antwortzeit darf kein vorhandenes Konto verraten.
-          void sendPasswordResetMail(mail, user.email, passwordResetLink(baseURL, token))
-            .catch(() => console.error("AI-XForce: Passwort-Reset-Mail konnte nicht zugestellt werden."));
-        },
-      } : {}),
+      // Zugang erst beim Versand auflösen: Portal-Speicher (n8n Setup → E-Mail) vor SMTP_* der Umgebung,
+      // damit ein neu gespeicherter Zugang ohne Neustart gilt. Ohne Zugang wird still nichts gesendet.
+      sendResetPassword: async ({ user, token }: { user: { email: string }; token: string }) => {
+        const { config: mail } = resolvePortalMailConfig();
+        if (!mail) return;
+        // Versand nicht abwarten: Antwortzeit darf kein vorhandenes Konto verraten.
+        void sendPasswordResetMail(mail, user.email, passwordResetLink(baseURL, token))
+          .catch(() => console.error("AI-XForce: Passwort-Reset-Mail konnte nicht zugestellt werden."));
+      },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7,

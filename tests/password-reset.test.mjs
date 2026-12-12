@@ -40,5 +40,37 @@ test("All authentication pages reuse the local brand and recovery handles missin
     assert.match(read("src/app/" + route + "/page.tsx"), /<AuthBrand \/>/);
   }
   assert.match(read("src/components/login-form.tsx"), /href="\/forgot-password"/);
-  assert.match(read("src/app/forgot-password/page.tsx"), /readResetMailConfig\(\)/);
+  assert.match(read("src/app/forgot-password/page.tsx"), /resolvePortalMailConfig\(\)\.config/);
+});
+
+test("portal mail account: validation, password reuse and readable SMTP errors", async () => {
+  const { validMailConfig, mergePassword, smtpErrorMessage } = await import("../src/lib/reset-mail.ts");
+  const ok = { host: "smtp.example.com", port: 587, user: "system@example.com", pass: "x", from: "system@example.com" };
+  assert.equal(validMailConfig(ok)?.fromName, "AI-XForce");
+  assert.equal(validMailConfig({ ...ok, fromName: 'Evil" <x@y.z>' }), null);
+  assert.equal(validMailConfig({ ...ok, host: "smtp.example.com\r\nX" }), null);
+  assert.equal(validMailConfig({ ...ok, pass: "" }), null);
+  const current = validMailConfig({ ...ok, pass: "stored" });
+  assert.equal(mergePassword({ ...ok, pass: "" }, current).pass, "stored");
+  assert.equal(mergePassword({ ...ok, pass: "", host: "other.example.com" }, current).pass, "");
+  assert.equal(mergePassword({ ...ok, pass: "", user: "other@example.com" }, current).pass, "");
+  assert.equal(mergePassword({ ...ok, pass: "new" }, current).pass, "new");
+  assert.match(smtpErrorMessage({ code: "EAUTH", responseCode: 535 }), /Anmeldung abgelehnt/);
+  assert.match(smtpErrorMessage({ code: "ETIMEDOUT" }), /nicht erreichbar/);
+  assert.equal(smtpErrorMessage(new Error("530 secret server text")), "SMTP-Prüfung fehlgeschlagen.");
+});
+
+test("portal mail account is stored in the data directory, never returned and resolved at send time", () => {
+  const store = read("src/lib/portal-mail-config.ts");
+  assert.match(store, /mail-config\.json/);
+  assert.match(store, /chmodSync\(path\(\), 0o600\)/);
+  assert.match(store, /source: "portal"[\s\S]*readResetMailConfig\(\)/);
+  assert.doesNotMatch(store.slice(store.indexOf("export function portalMailStatus")), /pass[,:]/);
+  const route = read("src/app/api/portal-mail/route.ts");
+  assert.match(route, /guardWorkforceRequest\(request, \{ admin: true, system: true, write: true \}\)/);
+  assert.match(route, /await verifyMailConfig\(config\)[\s\S]*savePortalMailConfig/);
+  assert.doesNotMatch(route, /pass:\s*config|password:\s*config/);
+  const auth = read("src/lib/auth.ts");
+  assert.match(auth, /sendResetPassword: async[\s\S]*resolvePortalMailConfig\(\)/);
+  assert.match(read("src/components/workforce-settings.tsx"), /<MailSettingsPanel\/>/);
 });
