@@ -66,3 +66,30 @@ test("contact person: only a portal person id or null, admins pick from portal u
   assert.match(ui,/\(nicht zugeordnet\)/);
  })();
 });
+
+test("autonomy control: matrix per level, standard vs explicit A2, read-only and both views use the shared control",async()=>{
+ const {AUTONOMY_LEVELS,AUTONOMY_EFFECT_LABELS,DEFAULT_AUTONOMY}=await bundle("src/lib/autonomy.ts");
+ const matrix=AUTONOMY_LEVELS.map(l=>[l.effects.read,l.effects.internal,l.effects.external].map(e=>AUTONOMY_EFFECT_LABELS[e]).join("|"));
+ assert.deepEqual(matrix,[
+  "Selbstständig|Gesperrt|Gesperrt",
+  "Selbstständig|Mit Freigabe|Gesperrt",
+  "Selbstständig|Mit Freigabe|Mit Freigabe",
+  "Selbstständig|Selbstständig|Mit Freigabe",
+  "Selbstständig|Selbstständig|Selbstständig"]);
+ assert.deepEqual(AUTONOMY_LEVELS.map(l=>l.short),["Beobachten","Vorbereiten","Mit Freigabe","Intern frei","Vollautonom"]);
+ assert.equal(DEFAULT_AUTONOMY,2);
+ const c=readFileSync("src/components/autonomy-control.tsx","utf8");
+ assert.match(c,/role="radiogroup"/);assert.match(c,/role="radio" aria-checked=\{checked\}/);
+ assert.match(c,/checked=\{value===null\}/);assert.match(c,/onChange\(e\.target\.checked\?null:fallback\.explicit\)/);
+ assert.match(c,/disabled=\{disabled\}/);assert.match(c,/level!==value\)onChange\(level\)/);
+ const ui=readFileSync("src/components/personnel-preview.tsx","utf8");
+ assert.match(ui,/<AutonomyControl label="Autonomiestufe" value=\{p\.autonomy\} disabled=\{!admin\|\|locked\}/);
+ assert.match(ui,/explicit:DEFAULT_AUTONOMY/);assert.doesNotMatch(ui,/<option value="">Standard/);
+ const task=readFileSync("src/components/task-workspace.tsx","utf8");
+ assert.match(task,/<AutonomyControl label="Autonomiestufe für diese Aufgabe" value=\{editor\.draft\.autonomy\}/);
+ assert.match(task,/label:"Wie in der Personalakte"/);
+ const css=readFileSync("src/components/autonomy-control.css","utf8");
+ assert.doesNotMatch(css,/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+ const g=readFileSync("src/app/globals.css","utf8");
+ for(const n of [1,2,3,4,5])for(const k of ["","-strong","-bg","-ink","-light","-on"])assert.match(g,new RegExp("--color-autonomy-"+n+k+":"));
+});
