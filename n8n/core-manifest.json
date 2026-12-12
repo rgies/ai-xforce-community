@@ -91,6 +91,7 @@
     "CONFIG:Task Agent Access Caller IDs",
     "CONFIG:Workspace Channel Key",
     "CONFIG:n8n API Base URL",
+    "CREDENTIAL:Anthropic",
     "CREDENTIAL:Google Gemini",
     "CREDENTIAL:Internal Agent Webhook Auth",
     "CREDENTIAL:Internal MCP Auth",

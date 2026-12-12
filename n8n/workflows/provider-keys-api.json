@@ -72,6 +72,18 @@
               "type": "string"
             },
             {
+              "id": "c-anthropic",
+              "name": "anthropicCredentialId",
+              "value": "{{CREDENTIAL:Anthropic}}",
+              "type": "string"
+            },
+            {
+              "id": "anthropic-url",
+              "name": "anthropicBaseUrl",
+              "value": "https://api.anthropic.com",
+              "type": "string"
+            },
+            {
               "id": "timeout",
               "name": "requestTimeoutMs",
               "value": 15000,
@@ -92,7 +104,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Schlüssel verlassen diesen Workflow nur Richtung Anbieter-Test und n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Provider Keys').first().json.body ?? {};\nconst c = $('Configuration').first().json;\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst PROVIDERS = ['openai', 'openai-admin', 'gemini'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'test', 'set'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (!PROVIDERS.includes(b.provider)) return fail(400, 'Unbekannter Anbieter.');\nif (b.action === 'test') return [{ json: { route: 'test', provider: b.provider } }];\nconst key = typeof b.key === 'string' ? b.key.trim() : '';\nconst shape = { openai: /^sk-(?!admin-)[A-Za-z0-9_-]{20,300}$/, 'openai-admin': /^sk-admin-[A-Za-z0-9_-]{20,300}$/, gemini: /^[A-Za-z0-9._-]{20,200}$/ }[b.provider];\nif (!shape.test(key)) return fail(400, 'Der Schlüssel hat nicht das erwartete Format.');\nconst since = Math.floor(Date.now() / 1000) - 86400;\nconst test = {\n  openai: { url: c.openAiBaseUrl + '/models', headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  'openai-admin': { url: c.openAiBaseUrl + '/organization/costs?limit=1&start_time=' + since, headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  gemini: { url: c.geminiHost + '/v1beta/models?pageSize=1', headerName: 'x-goog-api-key', headerValue: key }\n}[b.provider];\nconst patch = {\n  openai: { credentialId: c.openAiCredentialId, data: { apiKey: key, url: c.openAiBaseUrl } },\n  'openai-admin': { credentialId: c.openAiAdminCredentialId, data: { name: 'Authorization', value: 'Bearer ' + key } },\n  gemini: { credentialId: c.geminiCredentialId, data: { host: c.geminiHost, apiKey: key } }\n}[b.provider];\nreturn [{ json: { route: 'set', provider: b.provider, last4: key.slice(-4), ...test, credentialId: patch.credentialId, patchBody: { data: patch.data } } }];"
+        "jsCode": "// Schlüssel verlassen diesen Workflow nur Richtung Anbieter-Test und n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Provider Keys').first().json.body ?? {};\nconst c = $('Configuration').first().json;\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst PROVIDERS = ['openai', 'openai-admin', 'gemini', 'anthropic'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'test', 'set'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (!PROVIDERS.includes(b.provider)) return fail(400, 'Unbekannter Anbieter.');\nif (b.action === 'test') return [{ json: { route: 'test', provider: b.provider } }];\nconst key = typeof b.key === 'string' ? b.key.trim() : '';\nconst shape = { openai: /^sk-(?!admin-)[A-Za-z0-9_-]{20,300}$/, 'openai-admin': /^sk-admin-[A-Za-z0-9_-]{20,300}$/, gemini: /^[A-Za-z0-9._-]{20,200}$/, anthropic: /^sk-ant-api\\d{2}-[A-Za-z0-9_-]{20,300}$/ }[b.provider];\nif (!shape.test(key)) return fail(400, 'Der Schlüssel hat nicht das erwartete Format.');\nconst since = Math.floor(Date.now() / 1000) - 86400;\nconst test = {\n  openai: { url: c.openAiBaseUrl + '/models', headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  'openai-admin': { url: c.openAiBaseUrl + '/organization/costs?limit=1&start_time=' + since, headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  gemini: { url: c.geminiHost + '/v1beta/models?pageSize=1', headerName: 'x-goog-api-key', headerValue: key },\n  anthropic: { url: c.anthropicBaseUrl + '/v1/models?limit=1', headerName: 'x-api-key', headerValue: key, extraHeaderName: 'anthropic-version', extraHeaderValue: '2023-06-01' }\n}[b.provider];\nconst patch = {\n  openai: { credentialId: c.openAiCredentialId, data: { apiKey: key, url: c.openAiBaseUrl } },\n  'openai-admin': { credentialId: c.openAiAdminCredentialId, data: { name: 'Authorization', value: 'Bearer ' + key } },\n  gemini: { credentialId: c.geminiCredentialId, data: { host: c.geminiHost, apiKey: key } },\n  anthropic: { credentialId: c.anthropicCredentialId, data: { apiKey: key, url: c.anthropicBaseUrl } }\n}[b.provider];\nreturn [{ json: { route: 'set', provider: b.provider, last4: key.slice(-4), extraHeaderName: 'Accept', extraHeaderValue: 'application/json', ...test, credentialId: patch.credentialId, patchBody: { data: patch.data } } }];"
       }
     },
     {
@@ -282,6 +294,29 @@
                 ],
                 "combinator": "and"
               }
+            },
+            {
+              "outputKey": "anthropic",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "anthropic",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
             }
           ]
         },
@@ -407,6 +442,10 @@
             {
               "name": "={{ $json.headerName }}",
               "value": "={{ $json.headerValue }}"
+            },
+            {
+              "name": "={{ $json.extraHeaderName }}",
+              "value": "={{ $json.extraHeaderValue }}"
             }
           ]
         },
@@ -600,7 +639,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Liefert nur Status und die letzten vier Zeichen, nie Schlüssel.\nconst rows = Object.fromEntries($input.all().map(i => i.json).filter(r => r && typeof r.provider === 'string').map(r => [r.provider, r]));\nconst providers = ['openai', 'openai-admin', 'gemini'].map(provider => {\n  const r = rows[provider];\n  return { provider, status: r ? (r.status === 'ok' ? 'ok' : 'failed') : 'unknown', last4: r && r.last4 ? String(r.last4) : null, checkedAt: r && r.checked_at ? new Date(r.checked_at).toISOString() : null, message: r ? String(r.message ?? '') : '' };\n});\nreturn [{ json: { status: 200, body: { version: 1, providers } } }];"
+        "jsCode": "// Liefert nur Status und die letzten vier Zeichen, nie Schlüssel.\nconst rows = Object.fromEntries($input.all().map(i => i.json).filter(r => r && typeof r.provider === 'string').map(r => [r.provider, r]));\nconst providers = ['openai', 'openai-admin', 'gemini', 'anthropic'].map(provider => {\n  const r = rows[provider];\n  return { provider, status: r ? (r.status === 'ok' ? 'ok' : 'failed') : 'unknown', last4: r && r.last4 ? String(r.last4) : null, checkedAt: r && r.checked_at ? new Date(r.checked_at).toISOString() : null, message: r ? String(r.message ?? '') : '' };\n});\nreturn [{ json: { status: 200, body: { version: 1, providers } } }];"
       }
     },
     {
@@ -636,10 +675,49 @@
         880
       ],
       "parameters": {
-        "content": "## 🔌 AI-XForce - Provider Keys API\n**Funktion:** Geschützte Portal-Fassade für die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin für Rechnungskosten, Google Gemini). Liest den Status, prüft gespeicherte Schlüssel und ersetzt einen Schlüssel erst, wenn der Anbieter ihn bestätigt hat.\n**Übergabeparameter:** POST `action` = `list` | `test` | `set`; bei test/set `provider` = `openai` | `openai-admin` | `gemini`; bei set `key`. Antwort `{version:1, providers:[{provider, status (ok|failed|unknown), last4, checkedAt, message}]}`; Fehler `{version:1, error}` mit 400/422/502.\n**Konfiguration:** Credential-IDs der drei Anbieter, n8n-API-Basis-URL, OpenAI-Basis-URL, Gemini-Host, Timeout.\n**Besonderheiten:** Schlüssel werden nur als n8n-Credential gespeichert (PATCH über die n8n-API, ersetzt `data` vollständig) und nie zurückgegeben; die Tabelle `ai_xforce_provider_keys` hält nur Status und die letzten vier Zeichen. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert, damit kein Schlüssel im Execution-Log landet. Per Skript gesetzte Schlüssel erscheinen als „unbekannt“, bis sie einmal geprüft wurden.",
+        "content": "## 🔌 AI-XForce - Provider Keys API\n**Funktion:** Geschützte Portal-Fassade für die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin für Rechnungskosten, Google Gemini, Anthropic Claude). Liest den Status, prüft gespeicherte Schlüssel und ersetzt einen Schlüssel erst, wenn der Anbieter ihn bestätigt hat.\n**Übergabeparameter:** POST `action` = `list` | `test` | `set`; bei test/set `provider` = `openai` | `openai-admin` | `gemini` | `anthropic`; bei set `key`. Antwort `{version:1, providers:[{provider, status (ok|failed|unknown), last4, checkedAt, message}]}`; Fehler `{version:1, error}` mit 400/422/502.\n**Konfiguration:** Credential-IDs der vier Anbieter, Anthropic-Basis-URL, n8n-API-Basis-URL, OpenAI-Basis-URL, Gemini-Host, Timeout.\n**Besonderheiten:** Schlüssel werden nur als n8n-Credential gespeichert (PATCH über die n8n-API, ersetzt `data` vollständig) und nie zurückgegeben; die Tabelle `ai_xforce_provider_keys` hält nur Status und die letzten vier Zeichen. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert, damit kein Schlüssel im Execution-Log landet. Per Skript gesetzte Schlüssel erscheinen als „unbekannt“, bis sie einmal geprüft wurden.",
         "width": 900,
         "height": 340
       }
+    },
+    {
+      "name": "Test Stored Anthropic",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        512
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.anthropicBaseUrl + '/v1/models?limit=1' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "id": "{{CREDENTIAL:Anthropic}}",
+          "name": "AI-XForce Anthropic"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -738,6 +816,13 @@
         [
           {
             "node": "Test Stored Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test Stored Anthropic",
             "type": "main",
             "index": 0
           }
@@ -889,6 +974,17 @@
           }
         ]
       ]
+    },
+    "Test Stored Anthropic": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Stored Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -900,17 +996,6 @@
     "executionTimeout": 60,
     "callerPolicy": "none"
   },
-  "nodeGroups": [
-    {
-      "name": "Gespeicherte Schlüssel testen",
-      "nodeNames": [
-        "Route Stored Test",
-        "Test Stored OpenAI",
-        "Test Stored OpenAI Admin",
-        "Test Stored Gemini",
-        "Evaluate Stored Test"
-      ]
-    }
-  ],
+  "nodeGroups": [],
   "active": false
 }

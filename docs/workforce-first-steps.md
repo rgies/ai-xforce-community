@@ -11,7 +11,7 @@ Du bist Administrator deiner eigenen Installation: einem Portal für die Zusamme
 
 Ohne Key antworten die KI-Mitarbeiter nicht. Der Key gehört dir, und die Kosten fallen in deinem OpenAI-Konto an. Ein Ausgabenlimit im OpenAI-Konto ist sinnvoll.
 
-Im Portal: *Einstellungen → n8n Setup → KI-Anbieter*, bei **OpenAI** *Schlüssel ersetzen*, Key einfügen und *Prüfen und speichern*. Der Key wird zuerst bei OpenAI geprüft und nur bei Erfolg gespeichert. Genauso trägst du den optionalen OpenAI-Admin-Key (Rechnungskosten) und einen Gemini-Key ein; *Testen* prüft einen gespeicherten Schlüssel.
+Im Portal: *Einstellungen → n8n Setup → KI-Anbieter*, bei **OpenAI** *Schlüssel ersetzen*, Key einfügen und *Prüfen und speichern*. Der Key wird zuerst bei OpenAI geprüft und nur bei Erfolg gespeichert. Genauso trägst du den optionalen OpenAI-Admin-Key (Rechnungskosten), einen Gemini-Key und einen Anthropic-Key (Claude) ein; Claude-Modelle (`claude-…`) gibst du danach im Modellkatalog frei; *Testen* prüft einen gespeicherten Schlüssel.
 
 Alternativ direkt in n8n:
 
