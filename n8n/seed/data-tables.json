@@ -324,6 +324,10 @@
         {
           "name": "modelDescriptions",
           "type": "string"
+        },
+        {
+          "name": "maxIterations",
+          "type": "number"
         }
       ],
       "rows": [

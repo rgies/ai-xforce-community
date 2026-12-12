@@ -36,6 +36,10 @@
         {
           "name": "defaultModelId",
           "type": "string"
+        },
+        {
+          "name": "maxIterations",
+          "type": "number"
         }
       ]
     },
