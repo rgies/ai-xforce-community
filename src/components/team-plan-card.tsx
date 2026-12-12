@@ -13,7 +13,7 @@ export function TeamPlanCard({run,teamName,disabled,onApprove,onRevise}:{run:Tea
     {run.plan&&<div className="team-plan-lead"><div className="team-plan-lead-avatar" aria-hidden="true">{run.plan.leaderName.slice(0,1).toUpperCase()}</div><div><span className="eyebrow">DYNAMISCHE TEAMLEITUNG</span><strong>{run.plan.leaderName}</strong><p>{run.plan.leaderReason}</p></div></div>}
   </>;
   const progress=steps.length>0&&<>
-      <div className="team-plan-progress"><span>{done} / {steps.length} Aufgaben abgeschlossen</span><span>{new Set(steps.map(s=>s.agentId)).size} KI-Mitarbeitende</span></div>
+      <div className="team-plan-progress"><span>{done} / {steps.length} Schritte abgeschlossen</span><span>{new Set(steps.map(s=>s.agentId)).size} KI-Mitarbeitende</span></div>
       <progress className="team-plan-meter" value={done} max={steps.length} aria-label="Team-Fortschritt"/>
   </>;
   const stepDetails=steps.length>0&&
@@ -42,7 +42,7 @@ export function TeamPlanCard({run,teamName,disabled,onApprove,onRevise}:{run:Tea
     {completed ? <>
       {run.plan&&<p className="team-plan-compact-lead">Dynamische Teamleitung: <strong>{run.plan.leaderName}</strong></p>}
       {progress}
-      <ol className="team-plan-checklist" aria-label="Abgeschlossene Aufgaben">
+      <ol className="team-plan-checklist" aria-label="Abgeschlossene Schritte">
         {steps.map(s=><li key={s.step}><span aria-hidden="true">✓</span><strong>{s.title}</strong><small>{s.agentName}</small></li>)}
       </ol>
       <details className="team-plan-disclosure"><summary>Plan und Einzelergebnisse anzeigen</summary>
@@ -55,7 +55,7 @@ export function TeamPlanCard({run,teamName,disabled,onApprove,onRevise}:{run:Tea
 
     {isTeamBusy(run)&&<p className="team-plan-note" role="status">Die Ausführung wird von n8n verwaltet. Du kannst den Chat wechseln oder den Browser schließen.</p>}
     {run.status==="uncertain"&&<p className="team-plan-note">Der letzte Schritt ist nicht bestätigt. Keine automatische Wiederholung; bitte Ausführung in n8n prüfen.</p>}
-    {run.status==="blocked"&&<p className="team-plan-note">Der Plan wurde an einer Blockade gestoppt. Weitere Aufgaben werden nicht automatisch gestartet.</p>}
+    {run.status==="blocked"&&<p className="team-plan-note">Der Plan wurde an einer Blockade gestoppt. Weitere Schritte werden nicht automatisch gestartet.</p>}
     {run.status==="failed"&&<p className="team-plan-note">Die Planung ist fehlgeschlagen. Es wurden keine Agenten gestartet; du kannst den Plan erneut anpassen.</p>}
     {(canApproveTeam(run)||canReviseTeam(run))&&<div className="team-plan-actions">
       {canApproveTeam(run)&&<button type="button" className="team-plan-approve" disabled={disabled} onClick={onApprove}>▶ Plan V{run.revision} freigeben &amp; starten</button>}

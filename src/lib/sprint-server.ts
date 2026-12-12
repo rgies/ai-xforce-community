@@ -8,11 +8,11 @@ import { sprintViewer, type SprintOwner, type SprintViewer } from "@/lib/sprint-
 export type SprintTeam = { id: string; name: string; members: { id: string; name: string }[] };
 export type SprintContext = { config: WorkforceConfig; viewer: SprintViewer; owner: SprintOwner; teams: SprintTeam[] };
 
-/** Gleiche Personenkennung wie Chat und Aufgaben: aus der Portal-Benutzer-ID abgeleitet, nie vom Browser. */
+/** Gleiche Personenkennung wie Chat und Aufträge: aus der Portal-Benutzer-ID abgeleitet, nie vom Browser. */
 export const portalPersonId = (userId: string) => "portal:" + createHash("sha256").update(userId).digest("hex").slice(0, 40);
 
 /**
- * Betrachter und Handelnder aus der verifizierten Sitzung; Teams aus derselben Teamfreigabe wie Aufgaben
+ * Betrachter und Handelnder aus der verifizierten Sitzung; Teams aus derselben Teamfreigabe wie Aufträge
  * (`getDirectoryAccess`). Null, wenn die Installation keine Team-Sprints anbietet.
  */
 export async function sprintContext(user: { id: string; name: string; role?: string | null }): Promise<SprintContext | null> {

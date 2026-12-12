@@ -17,7 +17,7 @@ export function SprintList({ initialFilter }: { initialFilter?: string }) {
   const counts = data ? sprintCounts(data.rows, data.viewer) : null;
   const visible = useMemo(() => data ? filterSprintRows(data.rows, data.viewer, archive, chip, search) : [], [data, archive, chip, search]);
   return <section className="stack sprint-page">
-    <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufgaben</Link><span>/</span><strong>Team-Sprints</strong><Link className="sprint-crumb-back" href="/dashboard/tasks">← Zurück zu Aufgaben</Link></nav>
+    <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufträge</Link><span>/</span><strong>Team-Sprints</strong><Link className="sprint-crumb-back" href="/dashboard/tasks">← Zurück zu Aufgaben</Link></nav>
     <header className="sprint-hero">
       <div><span className="sprint-eyebrow">XFORCE · SPRINT CONTROL CENTER</span><h1>Team-Sprints</h1><p>Deine KI-Teams. Gemeinsame Ziele. Volle Kontrolle.</p></div>
       <div className="sprint-hero-stats">

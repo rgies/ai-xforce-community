@@ -27,7 +27,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | `POST /personnel-dismiss` | KI-Mitarbeiter entlassen (Archiv, keine Löschung von Chats/Memory) | `runtime-personnel-dismiss` | `src/app/api/workforce/personnel/route.ts` |
 | `GET /teams` | Teams, Mitglieder, Mission | `teams-api` | `src/lib/team-directory-gateway.ts` |
 | `POST /teams` | Teams anlegen, ändern, löschen | `teams-write-api` | `src/lib/team-directory-gateway.ts` |
-| `POST /tasks` | Aufgaben: Liste, Anlage, Start, Zeitsteuerung, Abnahme, Workflow-Aufgaben | `tasks-api` | `src/lib/task-gateway.ts` |
+| `POST /tasks` | Aufträge: Liste, Anlage, Start, Zeitsteuerung, Abnahme, Workflow-Aufträge | `tasks-api` | `src/lib/task-gateway.ts` |
 | `GET`/`POST /stakeholders`, `/experts`, `/skills` | Personas und Skills verwalten und testen | `stakeholder-api` | `src/lib/persona-management-route.ts` |
 | `POST /files-v1` | Smart Files: Chat-Anhänge registrieren und abrufen | `smart-files-portal-api` | `src/lib/smart-file-gateway.ts` |
 | `GET`/`POST /manual` | Systemhandbuch: Fähigkeit melden (`{version:1,manualVersion:1}`) und Fragen zum System beantworten (`{question, audience:"portal", portalGuide}` → `{version:1,answer,sources}`; Leitfaden max. 30000 Zeichen) | `xforce-manual-api` | `src/lib/manual-gateway.ts` |

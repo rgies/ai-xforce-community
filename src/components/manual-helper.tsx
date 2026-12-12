@@ -5,7 +5,7 @@ import { ChatMarkdown } from "@/components/chat-markdown";
 
 // Hilfe-Maskottchen: erscheint nur, wenn die Workforce das Systemhandbuch anbietet.
 const maxQuestionLength = 1000;
-const examples = ["Was kann das AI-XForce Portal?", "Welche KI-Mitarbeiter gibt es und wofür sind sie zuständig?", "Wie lege ich eine Aufgabe für einen Agenten an?"];
+const examples = ["Was kann das AI-XForce Portal?", "Welche KI-Mitarbeiter gibt es und wofür sind sie zuständig?", "Wie lege ich einen Auftrag für einen Agenten an?"];
 type Entry = { id: number; role: "user" | "bot" | "error"; text: string; sources?: string[]; question?: string };
 
 export function ManualHelper() {

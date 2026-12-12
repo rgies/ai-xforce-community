@@ -151,7 +151,7 @@ export function ApprovalDetail({ id }: { id: number }) {
       {a.status === "failed" && <p className="inbox-outcome" data-tone="bad" role="alert"><b>Fehler bei der Ausführung:</b> {failureText(a.result)}</p>}
       {a.note && <p className="inbox-decision-note"><b>Hinweis zur Entscheidung:</b> {a.note}</p>}
       <p className="inbox-meta">
-        Angefragt von {a.agentName} {when(a.createdAt)}{a.initiatorName ? " im Auftrag von " + a.initiatorName : " (Zeitplan oder System)"}{a.taskId ? " · Aufgabe Nr. " + a.taskId : ""}
+        Angefragt von {a.agentName} {when(a.createdAt)}{a.initiatorName ? " im Auftrag von " + a.initiatorName : " (Zeitplan oder System)"}{a.taskId ? " · Auftrag Nr. " + a.taskId : ""}
         {a.decidedByName && <> · entschieden von {a.decidedByName} {when(a.decidedAt)}</>}
       </p>
       <details className="inbox-tech"><summary>Technische Details</summary>

@@ -93,7 +93,7 @@ Leitfaden für die Administratoren einer Installation: [Erste Schritte](workforc
 
 ## Funktionsumfang und Grenzen
 
-- Chat mit KI-Mitarbeitern, Personalakten, Teams, Aufgaben (auch zeitgesteuert) und Aufgaben, die n8n-Workflows mit dem Tag `XForce Task` ausführen.
+- Chat mit KI-Mitarbeitern, Personalakten, Teams, Aufträge (auch zeitgesteuert) und Aufträge, die n8n-Workflows mit dem Tag `XForce Task` ausführen.
 - Stakeholder, Experten und Skills lassen sich im Portal anlegen, testen und bearbeiten.
 - Company Brain (lesen und schreiben) und Smart Files nutzen PostgreSQL mit pgvector.
 - Innovation Brain (Ideen erfassen, durchsuchen, befragen, versioniert pflegen) und Learning Brain (Erkenntnisse erfassen und befragen, Messpläne) unter *Wissen*. Lernmuster, Artikelentwürfe und Verbesserungsvorschläge bleiben leer, weil die automatische Auswertung (Curator/Transfer) nicht im Kernpaket ist.

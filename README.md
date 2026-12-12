@@ -2,7 +2,7 @@
 
 > **Development preview / Entwicklungsstand:** AI-XForce Community is under active development. Installation, provisioning and security validation are ongoing. Not yet recommended for production use.
 
-AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarbeiter mit Personalakten, Teams, Aufgaben, Wissen und Kostenkontrolle, bedient über ein Webportal. Das Repository ist installationsneutral. Es enthält keine festen Domains, Kundendaten, Workflow-IDs oder Secrets. Ein Docker-Image und ein Workflow-Paket gelten für alle Installationen.
+AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarbeiter mit Personalakten, Teams, Aufträgen, Wissen und Kostenkontrolle, bedient über ein Webportal. Das Repository ist installationsneutral. Es enthält keine festen Domains, Kundendaten, Workflow-IDs oder Secrets. Ein Docker-Image und ein Workflow-Paket gelten für alle Installationen.
 
 ## Bestandteile
 
@@ -17,7 +17,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Chat** mit KI-Mitarbeitern und Teams: Empfängerwahl und `@`-Schnellauswahl, Teamkontext, gespeicherte Gespräche mit Suche, eigenen Namen und Anheften, fest unten sichtbares Eingabefeld, Dateianhänge, Kopieren einzelner Nachrichten, Personalakte per Klick auf das Profilbild
 - **KI-Mitarbeiter:** einstellen, Personalakte (Rolle, Mission, Agenten-DNA für Arbeitsweise und Ton, Modell, Fähigkeiten, E-Mail-Adresse, Telefon) pflegen, entlassen; Start-Mitarbeiter wird bei der Installation angelegt
 - **Teams** mit Mission und Mitgliedern; **Experten**, **Skills** und **Stakeholder** anlegen und testen
-- **Aufgaben:** einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; Zeitsteuerung per Schalter auf der Kachel pausieren; n8n-Workflows als Aufgaben (Tag `XForce Task`)
+- **Aufträge:** Arbeit für KI-Mitarbeiter (keine persönlichen To-dos), einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; Zeitsteuerung per Schalter auf der Kachel pausieren; n8n-Workflows als Aufgaben (Tag `XForce Task`)
 - **Team-Sprints** (optional, wenn die Workforce die Order-API anbietet): größere Aufträge an ein KI-Team mit Arbeitspaketen, Prüfer, Freigaben und Grenzen für Läufe, Kosten und Termin; steuerbar unter Aufgaben
 - **Nachrichten und Freigaben**: eine Sprechblase in der Kopfzeile zeigt, was auf den angemeldeten Benutzer wartet (Freigaben von Werkzeugaufrufen, Entscheidungen in Team-Sprints); Freigeben führt die gespeicherte Aktion genau einmal aus. Freigaben erscheinen, wenn die Workforce die Approvals API anbietet
 - **Wissen:** Company Brain – firmenspezifisches Wissen, das für alle Mitarbeitenden wertvoll ist (fragen, erfassen, pflegen, Wissensgraph; lernt nachts automatisch aus den Gesprächen), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Erkenntnisse und Messpläne)
@@ -28,7 +28,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Steuerung:** System-Prompt mit Entwürfen und Historie, Benutzer und Teamfreigaben, Rolle Systembetreuer (Betrieb ohne n8n Setup, System Prompt, n8n Prozesse, Limits und Administratorkonten), Limits je Installation (Teams, AI-Mitarbeiter, AI-Stakeholder, AI-Experten, Skills, Benutzer, Arbeitsschritte pro Agentenauftrag), n8n-Verbindung, optionale Passwort-Wiederherstellung per SMTP (Systemkonto unter n8n Setup → E-Mail)
 - **Office-Dateien:** KI-Mitarbeiter mit dem Werkzeug `Office_File_Create` erzeugen Word- (DOCX, aus Markdown), PDF- (aus Markdown) und Excel-Dateien (XLSX, aus JSON) ohne Zusatzdienste; die Datei hängt als Chat-Anhang an (temporär in Smart Files, kein PPTX)
 - **E-Mail der KI-Mitarbeiter** über einen SMTP-Zugang je Installation (Empfänger ist der Administrator); Betriebsmodus, Absender und Empfänger in der n8n-Datentabelle *Email Settings*
-- **Autonomiestufen und Freigaben** (n8n-Kern; Bedienung im Portal folgt): fünf Stufen je KI-Mitarbeiter, überschreibbar je Aufgabe; jedes Werkzeug erklärt seine Wirkung (lesen, intern, außen), ein zentrales Gate führt aus, sperrt oder legt eine Freigabe an, die genau einmal ausgeführt wird
+- **Autonomiestufen und Freigaben** (n8n-Kern; Bedienung im Portal folgt): fünf Stufen je KI-Mitarbeiter, überschreibbar je Auftrag; jedes Werkzeug erklärt seine Wirkung (lesen, intern, außen), ein zentrales Gate führt aus, sperrt oder legt eine Freigabe an, die genau einmal ausgeführt wird
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser
 
 **Grenzen:** Kein E-Mail-Empfang (IMAP). Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten (`@alle`, `@Team`) und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
@@ -48,7 +48,7 @@ Erste Schritte für Administratoren einer Installation: [Leitfaden](docs/workfor
 
 ## Architekturprinzipien
 
-- n8n ist fachlich führend (Personalakten, Teams, Prompts, Wissen, Aufgaben) und bleibt ohne Portal arbeitsfähig.
+- n8n ist fachlich führend (Personalakten, Teams, Prompts, Wissen, Aufträge) und bleibt ohne Portal arbeitsfähig.
 - Das Portal spricht nur mit der geschützten fachlichen Fassade in n8n (`X-Internal-Token`), nie mit internen n8n-Tabellen oder der technischen n8n-API.
 - Portal-Daten (Benutzer, Chat-Historie) liegen im Schema `ai_portal`. Fachdaten liegen in n8n-Datentabellen und in der n8n-Datenbank.
 - `update` überschreibt Kern-Workflows. Eigene Erweiterungen gehören in eigene Workflows. Im Portal gepflegte Skills, Experten und Stakeholder bleiben erhalten.

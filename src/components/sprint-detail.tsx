@@ -111,7 +111,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
 }
 
 function Crumbs({ title }: { title: string }) {
-  return <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufgaben</Link><span>/</span><Link href="/dashboard/tasks/sprints">Team-Sprints</Link>{title && <><span>/</span><strong className="sprint-clamp" title={title}>{title}</strong></>}</nav>;
+  return <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufträge</Link><span>/</span><Link href="/dashboard/tasks/sprints">Team-Sprints</Link>{title && <><span>/</span><strong className="sprint-clamp" title={title}>{title}</strong></>}</nav>;
 }
 
 type Confirm = ReturnType<typeof useConfirmAction>["confirmAction"];
@@ -213,7 +213,7 @@ function PackageDrawer({ pkg, order, data, busy, act, askConfirm, onClose }: { p
           {deps.length > 0 && <span>Braucht: {deps.join(", ")}</span>}
           {pkg.type !== "approval" && <span>Kosten bisher: {pkg.attempts * 2} Läufe · {unknown ? "≥ " : ""}{cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>}</div>
       </div>
-      <section><h3>Auftrag</h3><p className="sprint-prewrap">{pkg.description}</p><div className="sprint-criterion"><b>Prüfkriterium:</b> {pkg.acceptance}</div>
+      <section><h3>Anweisung</h3><p className="sprint-prewrap">{pkg.description}</p><div className="sprint-criterion"><b>Prüfkriterium:</b> {pkg.acceptance}</div>
         {pkg.type === "action" && <small>{toolLabel(pkg.tool)} · {pkg.notBefore ? "Termin: " + when(pkg.notBefore) : "sofort nach Freigabe"}{pkg.execution ? " · " + pkg.execution.detail : ""}</small>}</section>
       {pkg.result && <section><h3>Ergebnis</h3>{pkg.result.summary && <p>{pkg.result.summary}</p>}{pkg.result.content && <details><summary>Vollständiges Ergebnis</summary><ChatMarkdown text={pkg.result.content} /></details>}</section>}
       {(pkg.history.length > 0 || pkg.feedback.length > 0) && <section><h3>Versuche</h3>

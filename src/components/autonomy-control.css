@@ -1,4 +1,4 @@
-/* Autonomie-Auswahl (Personalakte, Aufgabe): schmal als Liste, ab 480px Containerbreite als Kachelreihe. */
+/* Autonomie-Auswahl (Personalakte, Auftrag): schmal als Liste, ab 480px Containerbreite als Kachelreihe. */
 .autonomy-control{container-type:inline-size;display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
 .autonomy-control [data-level="1"],.autonomy-badge[data-level="1"],.autonomy-chip[data-level="1"]{--ac:var(--color-autonomy-1);--ac-strong:var(--color-autonomy-1-strong);--ac-bg:var(--color-autonomy-1-bg);--ac-ink:var(--color-autonomy-1-ink);--ac-light:var(--color-autonomy-1-light);--ac-on:var(--color-autonomy-1-on)}
 .autonomy-control [data-level="2"],.autonomy-badge[data-level="2"],.autonomy-chip[data-level="2"]{--ac:var(--color-autonomy-2);--ac-strong:var(--color-autonomy-2-strong);--ac-bg:var(--color-autonomy-2-bg);--ac-ink:var(--color-autonomy-2-ink);--ac-light:var(--color-autonomy-2-light);--ac-on:var(--color-autonomy-2-on)}
@@ -80,7 +80,7 @@
   .autonomy-badge-chevron{display:block;flex:none;color:var(--color-autonomy-panel-ink)}
 }
 
-/* Aufgabenkarte: eigene Stufe der Aufgabe */
+/* Auftragskarte: eigene Stufe des Auftrags */
 .autonomy-chip{display:inline-flex;align-items:center;gap:.3rem;padding:.26rem .52rem;border-radius:var(--radius-pill);background:var(--ac-bg);color:var(--ac-ink);font-size:var(--text-xs);font-weight:700;white-space:nowrap}
 .autonomy-chip circle{fill:none;stroke:color-mix(in srgb,var(--ac) 25%,transparent);stroke-width:2.6}
 .autonomy-chip circle.on{stroke:var(--ac)}
