@@ -47,7 +47,8 @@ test("KI-Profilbild: Anfrage serverseitig aus der Personalakte, Antwort streng g
 test("n8n Personnel Avatar: Konfiguration zentral, ein Bildaufruf, schreibt nichts",()=>{
  const w=wf("personnel-avatar");
  const cfg=w.nodes.find(n=>n.name==="Configuration");assert.equal(cfg.type,"n8n-nodes-base.set");
- assert.deepEqual(cfg.parameters.assignments.assignments.map(a=>a.name),["imageModel","variantCount","imageSize","imageQuality","outputCompression","teamStyle","photoStyle","illustrationStyle"]);
+ assert.deepEqual(cfg.parameters.assignments.assignments.map(a=>a.name),["imageModel","variantCount","variationHints","imageSize","imageQuality","outputCompression","teamStyle","photoStyle","illustrationStyle"]);
+ assert.match(w.nodes.find(n=>n.name==="Build Image Prompt").parameters.jsCode,/Array.from\(\{length:count\}.*n:1,/s,"ein Aufruf je Variante");
  const http=w.nodes.find(n=>n.name==="Generate Images");assert.equal(http.parameters.url,"https://api.openai.com/v1/images/generations");assert.equal(http.credentials.openAiApi.id,"{{CREDENTIAL:OpenAI}}");
  assert.equal(w.nodes.find(n=>n.type==="n8n-nodes-base.webhook").parameters.path,"ai-xforce/personnel-avatar");
  assert.ok(!w.nodes.some(n=>/dataTable|postgres/.test(n.type)),"schreibt nichts");
