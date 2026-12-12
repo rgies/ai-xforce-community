@@ -65,3 +65,21 @@ test("User editor only exposes whole-team grants",()=>{
   assert.match(ui,/scope: access.scope, teamIds: selectedTeams/);
   assert.doesNotMatch(ui,/agentIds: selected|access.agents|Zusätzliche einzelne Agenten/);
 });
+test("Personnel team membership changes exactly one agent in one team and keeps the rest",()=>{
+  const url=new URL("../src/lib/team-access-policy.ts",import.meta.url).href;
+  const run=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","-e",[
+    'import {teamMembership} from '+JSON.stringify(url),
+    'import assert from "node:assert/strict";',
+    'assert.deepEqual(teamMembership(["mia","kai"],"clara",true),["mia","kai","clara"]);',
+    'assert.deepEqual(teamMembership(["mia","kai"],"mia",false),["kai"]);',
+    'assert.equal(teamMembership(["mia"],"mia",true),null);assert.equal(teamMembership(["mia"],"kai",false),null);'
+  ].join("\n")],{encoding:"utf8"});
+  assert.equal(run.status,0,run.stderr);
+  const route=read("src/app/api/workforce/teams/route.ts"),ui=read("src/components/personnel-preview.tsx");
+  assert.match(route,/input.action === "membership"/);
+  assert.match(route,/teamMembership\(team.agentIds, agentId, member\)/);
+  assert.match(route,/updatePortalTeam\(scope,team.id,team.version,team.name,agentIds\)/);
+  assert.ok(route.indexOf('guardWorkforceRequest(request, {admin:true,write:true})')<route.indexOf('"membership"'),"Membership must stay behind admin/write guard");
+  assert.match(ui,/action:"membership",id:teamId,agentId:target.workflowId,member/);
+  assert.match(ui,/setData\(old=>old.map\(apply\)\);setOriginal\(old=>old.map\(apply\)\)/);
+});

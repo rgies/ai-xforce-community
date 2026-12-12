@@ -52,7 +52,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const [dismissHelpMember,setDismissHelpMember]=useState<number|null>(null);
   const [missionEdit,setMissionEdit]=useState(false);
   const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarInput=useRef<HTMLInputElement>(null),avatarLock=useRef(false);
-  const [teamNames,setTeamNames]=useState<Record<string,string>>({});
+  const [teamNames,setTeamNames]=useState<Record<string,string>>({}),[teamBusy,setTeamBusy]=useState<string|null>(null);
   const [n8nMainUrl,setN8nMainUrl]=useState("");const [contactOptions,setContactOptions]=useState<{personId:string;name:string}[]>([]);
   const [customModel,setCustomModel]=useState<{memberId:number;model:ReadOnlyModel|null}|null>(null);
   const p=data.find(r=>r.memberId===id),base=original.find(r=>r.memberId===id);
@@ -164,7 +164,22 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     }catch(e){setUncertain(true);setError(e instanceof Error?e.message:"Entlassung nicht bestätigt. Bitte Stand prüfen, nicht erneut ausführen.");setDismissTarget(null);}
     finally{setSaving(false);}
   }
+  const teamEditable=!!(writeEnabled&&p?.workflowId&&p.profile.employeeType==="AI"&&Object.keys(teamNames).length&&!uncertain&&!loading&&!hiring&&!dismissTarget);
   const avatarEditable=!!(admin&&writeEnabled&&base&&!dirty&&!saving&&!uncertain&&!detailBusy&&!loading&&!confirmSave&&!hiring&&!dismissTarget);
+  /** Teamzugehörigkeit direkt in n8n ändern (Team-Fassade), unabhängig vom Entwurf der Personalakte. */
+  async function toggleTeam(teamId:string,member:boolean){
+    const target=p;if(!target?.workflowId||teamBusy)return;
+    setTeamBusy(teamId);setError("");setNotice("");
+    try{
+      const res=await fetch("/api/workforce/teams",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"membership",id:teamId,agentId:target.workflowId,member})});
+      const value=await res.json().catch(()=>({})) as {error?:string};
+      if(!res.ok){setError(value.error??"Teamzuordnung konnte nicht gespeichert werden.");return;}
+      const apply=(r:Personnel)=>r.memberId===target.memberId?{...r,teamIds:member?[...new Set([...(r.teamIds??[]),teamId])]:(r.teamIds??[]).filter(t=>t!==teamId)}:r;
+      setData(old=>old.map(apply));setOriginal(old=>old.map(apply));
+      setNotice(target.profile.name+(member?" ist jetzt im Team ":" ist nicht mehr im Team ")+(teamNames[teamId]??teamId)+".");onSaved?.();
+    }catch{setError("Teamzuordnung konnte nicht gespeichert werden. Bitte neu laden und prüfen.");}
+    finally{setTeamBusy(null);}
+  }
   async function changeAvatar(file?:File,remove=false){
     if(!avatarEditable||!base||avatarLock.current||(!file&&!remove))return;
     const target=base;avatarLock.current=true;setSaving(true);setError("");setNotice("");
@@ -234,7 +249,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
               <label>Mitarbeitertyp<input readOnly className="readonly" value={p.profile.employeeType==="AI"?"KI-Mitarbeiter":"Mensch"}/></label>
               {admin&&(p.contactPersonId!==undefined&&contactOptions.length?<label>Bezugsperson<select disabled={!canEdit("contactPerson")} value={p.contactPersonId??(p.profile.contactPerson?"unassigned":"")} onChange={e=>{const o=contactOptions.find(x=>x.personId===e.target.value);update(r=>({...r,contactPersonId:o?o.personId:null,profile:{...r.profile,contactPerson:o?o.name:""}}));}}><option value="">Keine</option>{!p.contactPersonId&&p.profile.contactPerson&&<option value="unassigned" disabled>{p.profile.contactPerson} (nicht zugeordnet)</option>}{p.contactPersonId&&!contactOptions.some(o=>o.personId===p.contactPersonId)&&<option value={p.contactPersonId} disabled>{p.profile.contactPerson||"Unbekannt"} (kein Portal-Benutzer mehr)</option>}{contactOptions.map(o=><option key={o.personId} value={o.personId}>{o.name}</option>)}</select><small className="muted">Erhält Freigaben, wenn kein Mensch den Lauf ausgelöst hat, etwa bei geplanten Aufgaben.</small></label>:<label>Bezugsperson<input readOnly={!canEdit("contactPerson")} maxLength={120} value={p.profile.contactPerson} onChange={e=>field("contactPerson",e.target.value)}/></label>)}
               {admin&&<div className="stack personnel-phone-field"><label><span className="profile-label-row">Telefonnummer<small className="profile-optional">Optional</small></span><input type="tel" inputMode="tel" maxLength={16} placeholder="+49…" readOnly={!canEdit("phone")} value={p.profile.phone} onChange={e=>field("phone",e.target.value.replace(/[\s()/-]/g,""))}/></label><small className="muted">Internationales Format (+49…), unabhängig von Telefonie, WhatsApp oder SMS.</small></div>}
-              <div className="personnel-team-field"><span>Teamzugehörigkeit</span><div className="personnel-chips">{(p.teamIds??[]).length?(p.teamIds??[]).map(t=><small key={t}>{teamNames[t]??t}</small>):<span className="muted">Keine Teamzuordnung.</span>}</div>{admin&&<small className="muted">Teams verwaltest du im Bereich Teams.</small>}</div>
+              <div className="personnel-team-field"><span>Teamzugehörigkeit</span>{teamEditable?<><div className="personnel-team-options" role="group" aria-label="Teamzugehörigkeit">{Object.entries(teamNames).map(([tid,name])=>{const on=(p.teamIds??[]).includes(tid);return <button type="button" key={tid} aria-pressed={on} className={on?"on":""} disabled={!!teamBusy} onClick={()=>void toggleTeam(tid,!on)}>{teamBusy===tid?"…":on?"✓":"+"} {name}</button>;})}</div><small className="muted">Klick ordnet zu oder entfernt, gilt sofort. Teams anlegen im Bereich Teams.</small></>:<><div className="personnel-chips">{(p.teamIds??[]).length?(p.teamIds??[]).map(t=><small key={t}>{teamNames[t]??t}</small>):<span className="muted">Keine Teamzuordnung.</span>}</div>{admin&&<small className="muted">Teams verwaltest du im Bereich Teams.</small>}</>}</div>
             </div>
             <label>Kurzbeschreibung <small className="muted">erscheint im Kopfbereich unter dem Jobtitel</small><textarea rows={2} maxLength={1000} readOnly={!canEdit("summary")} value={p.profile.summary} onChange={e=>field("summary",e.target.value)}/></label>
           </article>

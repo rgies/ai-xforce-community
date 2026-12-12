@@ -65,3 +65,10 @@ export function teamChatEntry(agents:readonly {id:string}[],teams:readonly Porta
 export function scopedAgentChatEntry(agents:readonly {id:string}[],teams:readonly PortalTeam[],teamId:string,agentId:string,context:boolean) {
   return context&&teams.some(t=>t.id===teamId&&t.agentIds.includes(agentId))&&agents.some(a=>a.id===agentId)?agentId:"";
 }
+
+/** Neue Mitgliederliste, wenn ein Agent einem Team beitritt oder es verlässt; null, wenn sich nichts ändert. Andere Mitglieder bleiben unverändert erhalten. */
+export function teamMembership(agentIds: readonly string[], agentId: string, member: boolean): string[] | null {
+  const has = agentIds.includes(agentId);
+  if (has === member) return null;
+  return member ? [...agentIds, agentId] : agentIds.filter(id => id !== agentId);
+}

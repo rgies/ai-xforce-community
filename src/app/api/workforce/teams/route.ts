@@ -4,7 +4,7 @@ import { readWorkforceConfig } from "@/lib/workforce-config";
 import { createWorkforceGateway } from "@/lib/workforce-gateway";
 import { directoryScope, listPortalTeams, createPortalTeam, updatePortalTeam, deletePortalTeam } from "@/lib/agent-access";
 import { parseAgentIds } from "@/lib/agent-access-policy";
-import { parseTeamName, parseTeamMission, validTeamId, DEFAULT_TEAM_ID } from "@/lib/team-access-policy";
+import { parseTeamName, parseTeamMission, validTeamId, teamMembership, DEFAULT_TEAM_ID } from "@/lib/team-access-policy";
 import { readPersonnelSnapshot } from "@/lib/personnel-metadata";
 import { projectPortraits, projectJobTitles, projectPublicSummaries } from "@/lib/dashboard-portrait-policy";
 import { readWorkforceTeams } from "@/lib/team-directory-gateway";
@@ -39,6 +39,17 @@ export async function POST(request: NextRequest) {
     const config = readWorkforceConfig();
     if (!config) return json({error:"Bitte zuerst die AI-Workforce verbinden."},409);
     const scope = directoryScope(config.directoryUrl);
+    if (input.action === "membership") {
+      // Personalakte: genau einen Agenten in genau einem Team ergänzen oder entfernen; übrige Mitglieder, Name und Mission bleiben unberührt.
+      const id = input.id, agentId = parseAgentIds([input.agentId])?.[0], member = input.member;
+      if (!validTeamId(id) || !agentId || typeof member !== "boolean") return json({error:"Ungültige Teamzuordnung."},400);
+      if (member && !(await createWorkforceGateway(config).getDirectory()).agents.some(a=>a.id===agentId)) return json({error:"Agentenverzeichnis wurde geändert. Bitte neu laden."},409);
+      const team = (await readWorkforceTeams(config)).find(t=>t.id===id);
+      if (!team) return json({error:"Team nicht gefunden. Bitte neu laden."},409);
+      const agentIds = teamMembership(team.agentIds, agentId, member);
+      if (agentIds && !await updatePortalTeam(scope,team.id,team.version,team.name,agentIds)) return json({error:"Teamänderung nicht bestätigt oder Versionskonflikt. Bitte neu laden."},409);
+      return json({ok:true});
+    }
     if (input.scope !== scope) return json({error:"AI-Workforce wurde geändert. Bitte neu laden."},409);
     const action = input.action;
     if (action !== "create" && action !== "update" && action !== "delete") return json({error:"Ungültige Team-Aktion."},400);
