@@ -10,9 +10,12 @@ import {parseReadOnlyModel,type ReadOnlyModel,editableFields,editablePersonnel,v
 import "./personnel-preview.css";
 import {workflowEditorUrl} from "@/lib/n8n-links";
 import {avatarDataUrl} from "@/lib/avatar-image";
+import {validPersonnelAvatar} from "@/lib/avatar-policy";
+import {parseAvatarImages,avatarFileFromDataUrl,type AvatarStyle} from "@/lib/personnel-avatar";
+import {AvatarDialog} from "@/components/avatar-dialog";
 import {MemoryPanel,MemoryTile} from "@/components/memory-panel";
 import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink,AiButton} from "@/components/personnel-dna";
-import {suggestLabels,parseSuggestion,applySuggestion,type SuggestTopic} from "@/lib/personnel-hire";
+import {suggestLabels,suggestTextTopics,parseSuggestion,applySuggestion,type SuggestTopic,type SuggestMode} from "@/lib/personnel-hire";
 import {displayColor} from "@/lib/agent-identity";
 import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personnel-changes";
 import {AUTONOMY_LEVELS,DEFAULT_AUTONOMY,autonomyLabel} from "@/lib/autonomy";
@@ -47,11 +50,13 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const capabilityLabel=(name:string,group:string)=>capabilityDisplayLabel(name,group,caps?.stakeholderLabels);
   const [capDraft,setCapDraft]=useState<CapabilityPolicy|null>(null),[capCategory,setCapCategory]=useState<CapabilityGroup>("Tools"),[capQuery,setCapQuery]=useState(""),[capFilter,setCapFilter]=useState<"all"|"on"|"off">("all"),[compare,setCompare]=useState<string|null>(null);
   const [createEnabled,setCreateEnabled]=useState(false),[hiring,setHiring]=useState(false);
+  const [avatarDialog,setAvatarDialog]=useState(false),[avatarUndo,setAvatarUndo]=useState<{memberId:number;image:string}|null>(null);
+  const [aiUndo,setAiUndo]=useState<Partial<Record<SuggestTopic,{responsibility:string;behavior:string;dna:Personnel["dna"]}>>>({});
   const [aiBusy,setAiBusy]=useState<SuggestTopic|null>(null),[aiError,setAiError]=useState<{topic:SuggestTopic;message:string}|null>(null),[aiDone,setAiDone]=useState<SuggestTopic[]>([]);
   const [dismissEnabled,setDismissEnabled]=useState(false),[dismissibleIds,setDismissibleIds]=useState<number[]>([]),[dismissTarget,setDismissTarget]=useState<Personnel|null>(null);
   const [dismissHelpMember,setDismissHelpMember]=useState<number|null>(null);
   const [missionEdit,setMissionEdit]=useState(false);
-  const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarInput=useRef<HTMLInputElement>(null),avatarLock=useRef(false);
+  const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarLock=useRef(false);
   const [teamNames,setTeamNames]=useState<Record<string,string>>({}),[teamBusy,setTeamBusy]=useState<string|null>(null);
   const [n8nMainUrl,setN8nMainUrl]=useState("");const [contactOptions,setContactOptions]=useState<{personId:string;name:string}[]>([]);
   const [customModel,setCustomModel]=useState<{memberId:number;model:ReadOnlyModel|null}|null>(null);
@@ -117,7 +122,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     setCapDraft({...capDraft,groups:{...capDraft.groups,[group]:active?capDraft.groups[group].filter(t=>t!==name):[...capDraft.groups[group],name].sort()}});setNotice("");
   }
   useEffect(()=>{
-    function visible(){if(document.visibilityState==="visible"&&!dirty&&!saving&&!detailBusy&&!confirmSave&&!hiring&&!dismissTarget&&!confirmationOpen&&!showImage&&!avatarLock.current&&Date.now()-lastLoad.current>=30000)setReload(v=>v+1);}
+    function visible(){if(document.visibilityState==="visible"&&!dirty&&!saving&&!detailBusy&&!confirmSave&&!hiring&&!dismissTarget&&!confirmationOpen&&!showImage&&!avatarDialog&&!avatarLock.current&&Date.now()-lastLoad.current>=30000)setReload(v=>v+1);}
     document.addEventListener("visibilitychange",visible);return ()=>document.removeEventListener("visibilitychange",visible);
   },[dirty,saving,detailBusy,confirmSave,hiring,dismissTarget,confirmationOpen,showImage]);
   useEffect(()=>{
@@ -131,23 +136,30 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   function reloadPersonnel(){const reload=()=>{setConfirmSave(false);setCaps(null);setCapDraft(null);setReload(v=>v+1);};if(dirty){confirmAction({title:"Ungespeicherte Änderungen verwerfen?",description:"Die Personalakte wird neu geladen. Deine ungespeicherten Änderungen gehen verloren.",confirmLabel:"Verwerfen & neu laden",danger:true,onConfirm:reload});return;}reload();}
   function goEdit(t:"Profil"|"DNA",anchor:string){selectTab(t);window.setTimeout(()=>{const el=document.getElementById(anchor);if(!el)return;el.scrollIntoView({behavior:"smooth",block:"start"});el.querySelector<HTMLElement>("input:not([type=hidden]),textarea,select,button")?.focus({preventScroll:true});},60);}
   function selectMember(memberId:number,confirmed=false){if(memberId===id||saving||dismissTarget)return;if(dirty&&!confirmed){confirmAction({title:"Ungespeicherte Änderungen verwerfen?",description:"Beim Wechsel der Personalakte gehen deine ungespeicherten Änderungen verloren.",confirmLabel:"Verwerfen & wechseln",danger:true,onConfirm:()=>selectMember(memberId,true)});return;}setData(original);setCapDraft(null);setCaps(null);setCapCategory("Tools");setConfirmSave(false);setId(memberId);setDismissHelpMember(null);setTab("Übersicht");setShowImage(false);setPreview("");setNotice("");setMissionEdit(false);}
-  async function suggest(topic:SuggestTopic){
+  async function suggest(topic:SuggestTopic,instruction="",mode:SuggestMode="replace"){
     if(!p||!writeEnabled||saving||uncertain||capDirty||aiBusy)return;
-    const memberId=p.memberId;
+    const memberId=p.memberId,before={responsibility:p.responsibility,behavior:p.behavior,dna:p.dna};
     const current={name:p.profile.name,jobTitle:p.profile.jobTitle,summary:p.profile.summary,mission:p.profile.mission,responsibility:p.responsibility,behavior:p.behavior,dna:p.dna,teamIds:p.teamIds??[]};
+    const extend=mode==="extend"&&suggestTextTopics.includes(topic)&&!!current[topic as "responsibility"|"behavior"].trim();
     setAiBusy(topic);setAiError(null);setAiDone(d=>d.filter(x=>x!==topic));
     try{
-      const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"suggestPersonnelField",request:{version:1,field:topic,current}})});
+      const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"suggestPersonnelField",request:{version:1,field:topic,current,...(instruction?{instruction}:{}),...(extend?{mode:"extend"}:{})}})});
       const v=await res.json().catch(()=>({}));
       if(!res.ok)throw Error(typeof v.error==="string"?v.error:"KI-Vorschlag fehlgeschlagen.");
       const value=parseSuggestion(v,topic);
-      setData(rows=>rows.map(r=>r.memberId===memberId?applySuggestion(r,topic,value):r));setNotice("");setPreview("");setAiDone(d=>d.includes(topic)?d:[...d,topic]);
+      setData(rows=>rows.map(r=>r.memberId===memberId?applySuggestion(r,topic,value):r));setNotice("");setPreview("");setAiDone(d=>d.includes(topic)?d:[...d,topic]);setAiUndo(u=>({...u,[topic]:before}));
     }catch(e){setAiError({topic,message:e instanceof Error?e.message:"KI-Vorschlag fehlgeschlagen."});}
     finally{setAiBusy(null);}
   }
-  useEffect(()=>{setAiError(null);setAiDone([]);},[id]);
-  useEffect(()=>{if(!profileDirty)setAiDone([]);},[profileDirty]);
-  const ai=(topic:SuggestTopic)=>writeEnabled&&<AiButton label={suggestLabels[topic]} busy={aiBusy===topic} done={aiDone.includes(topic)} disabled={!!aiBusy||saving||uncertain||capDirty} error={aiError?.topic===topic?aiError.message:undefined} onClick={()=>void suggest(topic)}/>;
+  function undoSuggestion(topic:SuggestTopic){
+    const before=aiUndo[topic];if(!p||!before||aiBusy||saving)return;
+    const memberId=p.memberId;
+    setData(rows=>rows.map(r=>r.memberId!==memberId?r:topic==="responsibility"||topic==="behavior"?{...r,[topic]:before[topic]}:{...r,dna:before.dna}));
+    setAiUndo(u=>{const next={...u};delete next[topic];return next;});setAiDone(d=>d.filter(x=>x!==topic));setPreview("");
+  }
+  useEffect(()=>{setAiError(null);setAiDone([]);setAiUndo({});setAvatarDialog(false);setAvatarUndo(null);},[id]);
+  useEffect(()=>{if(!profileDirty){setAiDone([]);setAiUndo({});}},[profileDirty]);
+  const ai=(topic:SuggestTopic)=>writeEnabled&&<AiButton label={suggestLabels[topic]} busy={aiBusy===topic} done={aiDone.includes(topic)} disabled={!!aiBusy||saving||uncertain||capDirty} error={aiError?.topic===topic?aiError.message:undefined} textMode={suggestTextTopics.includes(topic)} hasText={!!p&&suggestTextTopics.includes(topic)&&!!p[topic as "responsibility"|"behavior"].trim()} onRun={(instruction,mode)=>void suggest(topic,instruction,mode)} onUndo={aiUndo[topic]?()=>undoSuggestion(topic):undefined}/>;
   function beginDismiss(){
     if(!admin||!dismissEnabled||!base||!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||hiring)return;
     setError("");setDismissTarget(base);
@@ -180,12 +192,13 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     }catch{setError("Teamzuordnung konnte nicht gespeichert werden. Bitte neu laden und prüfen.");}
     finally{setTeamBusy(null);}
   }
-  async function changeAvatar(file?:File,remove=false){
-    if(!avatarEditable||!base||avatarLock.current||(!file&&!remove))return;
-    const target=base;avatarLock.current=true;setSaving(true);setError("");setNotice("");
-    let sent=false;
+  /** Veröffentlicht ein Profilbild: Datei (Upload oder KI-Vorschlag, mit Zuschnitt), fertiges Bild (Rückgängig) oder Entfernen. */
+  async function changeAvatar(source:{file:File;zoom?:number}|{image:string}|{remove:true}):Promise<boolean>{
+    if(!avatarEditable||!base||avatarLock.current)return false;
+    const target=base,previous=base.profile.image;avatarLock.current=true;setSaving(true);setError("");setNotice("");
+    let sent=false,ok=false;
     try{
-      const image=remove?"":await avatarDataUrl(file!);
+      const image="file" in source?await avatarDataUrl(source.file,source.zoom):"image" in source?source.image:"";
       sent=true;
       const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"publishAvatar",memberId:target.memberId,expectedVersion:target.version,image})});
       const v=await res.json();
@@ -193,9 +206,19 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
       if(v.ok!==true||!v.record)throw Error("Profilbild nicht eindeutig bestätigt. Bitte Stand prüfen.");
       const next=parsePersonnel(JSON.stringify([v.record]))[0];
       if(next.memberId!==target.memberId||next.workflowId!==target.workflowId||next.profile.image!==image)throw Error("Profilbild nicht eindeutig bestätigt. Bitte Stand prüfen.");
-      setData(old=>old.map(r=>r.memberId===next.memberId?next:r));setOriginal(old=>old.map(r=>r.memberId===next.memberId?next:r));setNotice(remove?"Profilbild entfernt.":"Profilbild gespeichert.");setCaps(null);setCapDraft(null);setPreview("");setShowImage(false);setReload(v=>v+1);onSaved?.();
+      setData(old=>old.map(r=>r.memberId===next.memberId?next:r));setOriginal(old=>old.map(r=>r.memberId===next.memberId?next:r));setNotice(image?"Profilbild gespeichert.":"Profilbild entfernt.");setCaps(null);setCapDraft(null);setPreview("");setShowImage(false);setReload(v=>v+1);onSaved?.();
+      setAvatarUndo("image" in source||!validPersonnelAvatar(previous)?null:{memberId:next.memberId,image:previous});ok=true;
     }catch(e){if(sent)setUncertain(true);setError(e instanceof Error?e.message:"Profilbild konnte nicht gespeichert werden.");}
-    finally{avatarLock.current=false;setSaving(false);if(avatarInput.current)avatarInput.current.value="";}
+    finally{avatarLock.current=false;setSaving(false);}
+    return ok;
+  }
+  async function generateAvatar(style:AvatarStyle,instruction:string,signal:AbortSignal):Promise<string[]>{
+    if(!base)throw Error("Personalakte nicht geladen.");
+    const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"generateAvatar",memberId:base.memberId,request:{style,instruction}}),signal});
+    const v=await res.json().catch(()=>({}));
+    if(!res.ok)throw Error(typeof v.error==="string"?v.error:"Die Bildgenerierung ist fehlgeschlagen.");
+    if(v.memberId!==base.memberId)throw Error("Die Bildgenerierung ist fehlgeschlagen.");
+    return parseAvatarImages(v);
   }
   async function savePersonnel(){
     if(!p||!base||!dirty||!writeEnabled||saving||uncertain||!mailValid||(capDirty&&(!capEditable||!capValid||profileDirty)))return;
@@ -210,13 +233,14 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     {confirmationDialog}
     {embedded?<div className="personnel-drawer-bar"><span className="eyebrow" id={embedded.titleId}>AI-XFORCE · PERSONALAKTE{p?" · "+p.profile.name:""}</span><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}{p&&embedded.chatHref&&p.workflowId&&embedded.chatHref(p.workflowId)?(dirty?<span className="personnel-chat disabled" title="Erst speichern oder verwerfen">Chat starten</span>:<Link className="personnel-chat" href={embedded.chatHref(p.workflowId)!}>Chat starten</Link>):null}<button type="button" className="secondary personnel-close" aria-label="Personalakte schließen" onClick={embedded.onClose}>×</button></div>:<div className="personnel-crumbs"><nav aria-label="Brotkrumen"><span>Teams</span><span aria-hidden="true">/</span><span>Personalakten</span>{p&&<><span aria-hidden="true">/</span><select aria-label="Personalakte wählen" value={p.memberId} disabled={saving||detailBusy||confirmSave||loading} onChange={e=>selectMember(Number(e.target.value))}>{data.map(r=><option key={r.memberId} value={r.memberId}>{r.profile.name}{r.profile.employeeType==="Human"?" (Mensch)":""}</option>)}</select></>}</nav><div className="personnel-heading-actions"><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}</div></div>}
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success" role="status">{notice}</p>}
+    {avatarDialog&&p&&<AvatarDialog name={p.profile.name} generate={generateAvatar} onAccept={choice=>changeAvatar("dataUrl" in choice?{file:avatarFileFromDataUrl(choice.dataUrl)}:choice)} onClose={()=>setAvatarDialog(false)}/>}
     {hiring&&<HireAgent teams={Object.entries(teamNames).map(([id,name])=>({id,name}))} chatHref={embedded?.chatHref} onClose={()=>{setHiring(false);setReload(v=>v+1);}} onCreated={next=>{setData(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setOriginal(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setId(next.memberId);setTab("Übersicht");setQuery("");setNotice(next.profile.name+" wurde eingestellt.");setCaps(null);setCapDraft(null);onSaved?.();}}/>}
     {loading&&<div className="panel" role="status">Personalakten werden aus der AI-Workforce geladen …</div>}
     {!loading&&!error&&!data.length&&<div className="panel">Keine Personalakten in der AI-Workforce vorhanden.</div>}
     {!loading&&p&&base&&<div className="personnel-layout single">
       
       <div className="stack personnel-detail">
-        <div className="personnel-hero"><div className="personnel-picture">{writeEnabled?<><input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={!avatarEditable} onChange={e=>void changeAvatar(e.target.files?.[0])}/><button type="button" className="personnel-picture-edit" disabled={!avatarEditable} aria-label={p.profile.image?"Profilbild ändern":"Profilbild hochladen"} title={dirty?"Erst andere Änderungen speichern oder verwerfen.":saving?"Speichert …":p.profile.image?"Profilbild ändern":"Profilbild hochladen"} onClick={()=>avatarInput.current?.click()}><Avatar p={p} large/><span className="personnel-pencil" aria-hidden="true"><PencilIcon/></span></button>{p.profile.image&&<button type="button" className="personnel-picture-remove" disabled={!avatarEditable} aria-label="Profilbild entfernen" title="Profilbild entfernen" onClick={()=>confirmAction({title:"Profilbild entfernen?",description:"Das Profilbild von "+p.profile.name+" wird entfernt.",confirmLabel:"Entfernen",danger:true,onConfirm:()=>void changeAvatar(undefined,true)})}>×</button>}</>:<Avatar p={p} large/>}</div><div className="personnel-hero-text"><div className="eyebrow">AGENT DNA · {p.profile.employeeType==="AI"?"KI-MITARBEITER":"MITARBEITER"}</div><h1>{p.profile.name} {p.profile.symbol}</h1><h2>{p.profile.jobTitle}</h2>{p.profile.summary&&<p>{p.profile.summary}</p>}<div className="personnel-hero-chips">{p.profile.employeeType==="AI"&&<span>{runtimeLabel}</span>}<span>Version {p.version}</span>{dirty&&<span className="draft">Entwurf</span>}</div></div><div className="personnel-version"><svg viewBox="0 0 180 150" className="personnel-network" aria-hidden="true"><g fill="none" stroke="#d99b7b" strokeOpacity=".45"><circle cx="94" cy="72" r="65"/><circle cx="94" cy="72" r="49"/><path d="M20 40L64 20L137 18L164 59L131 100L85 130L22 115L49 82L20 40M64 20L94 72L137 18M49 82L94 72L164 59M22 115L94 72L85 130M131 100L94 72"/></g>{[[20,40],[64,20],[137,18],[164,59],[131,100],[85,130],[22,115],[49,82],[94,72]].map(([x,y],i)=><circle key={i} cx={x} cy={y} r={i===8?5:2.8} fill="#f5a270"/>)}</svg></div>{(p.profile.mission||writeEnabled)&&<div className="dna-mission">{missionEdit&&canEdit("mission")?<><div className="eyebrow"><span>◎ MEINE MISSION</span><small>erscheint im Kopfbereich und im Prompt</small></div><textarea className="dna-mission-input" autoFocus rows={3} maxLength={1000} aria-label="Mission" placeholder="Wofür steht dieser KI-Mitarbeiter?" value={p.profile.mission} onChange={e=>field("mission",e.target.value)} onBlur={()=>setMissionEdit(false)} onKeyDown={e=>{if(e.key==="Escape")setMissionEdit(false);}}/></>:canEdit("mission")?<button type="button" className="dna-mission-edit" title="Mission bearbeiten" onClick={()=>setMissionEdit(true)}><span className="eyebrow"><span>◎ MEINE MISSION</span><span className="dna-mission-pencil" aria-hidden="true"><PencilIcon/></span></span><span className="dna-mission-text">{p.profile.mission||"Noch keine Mission formuliert."}</span></button>:<><div className="eyebrow"><span>◎ MEINE MISSION</span></div><p>{p.profile.mission||"Noch keine Mission formuliert."}</p></>}</div>}</div>
+        <div className="personnel-hero"><div className="personnel-picture">{writeEnabled?<><button type="button" className="personnel-picture-edit" disabled={!avatarEditable} aria-label="Profilbild ändern" aria-haspopup="dialog" title={dirty?"Erst andere Änderungen speichern oder verwerfen.":saving?"Speichert …":"Profilbild ändern"} onClick={()=>setAvatarDialog(true)}><Avatar p={p} large/><span className="personnel-pencil" aria-hidden="true"><PencilIcon/></span></button>{p.profile.image&&<button type="button" className="personnel-picture-remove" disabled={!avatarEditable} aria-label="Profilbild entfernen" title="Profilbild entfernen" onClick={()=>confirmAction({title:"Profilbild entfernen?",description:"Das Profilbild von "+p.profile.name+" wird entfernt.",confirmLabel:"Entfernen",danger:true,onConfirm:()=>void changeAvatar({remove:true})})}>×</button>}</>:<Avatar p={p} large/>}</div><div className="personnel-hero-text"><div className="eyebrow">AGENT DNA · {p.profile.employeeType==="AI"?"KI-MITARBEITER":"MITARBEITER"}</div><h1>{p.profile.name} {p.profile.symbol}</h1><h2>{p.profile.jobTitle}</h2>{p.profile.summary&&<p>{p.profile.summary}</p>}<div className="personnel-hero-chips">{p.profile.employeeType==="AI"&&<span>{runtimeLabel}</span>}<span>Version {p.version}</span>{dirty&&<span className="draft">Entwurf</span>}{avatarUndo?.memberId===p.memberId&&<button type="button" className="personnel-avatar-undo" disabled={!avatarEditable} onClick={()=>void changeAvatar({image:avatarUndo.image})}>Profilbild rückgängig</button>}</div></div><div className="personnel-version"><svg viewBox="0 0 180 150" className="personnel-network" aria-hidden="true"><g fill="none" stroke="#d99b7b" strokeOpacity=".45"><circle cx="94" cy="72" r="65"/><circle cx="94" cy="72" r="49"/><path d="M20 40L64 20L137 18L164 59L131 100L85 130L22 115L49 82L20 40M64 20L94 72L137 18M49 82L94 72L164 59M22 115L94 72L85 130M131 100L94 72"/></g>{[[20,40],[64,20],[137,18],[164,59],[131,100],[85,130],[22,115],[49,82],[94,72]].map(([x,y],i)=><circle key={i} cx={x} cy={y} r={i===8?5:2.8} fill="#f5a270"/>)}</svg></div>{(p.profile.mission||writeEnabled)&&<div className="dna-mission">{missionEdit&&canEdit("mission")?<><div className="eyebrow"><span>◎ MEINE MISSION</span><small>erscheint im Kopfbereich und im Prompt</small></div><textarea className="dna-mission-input" autoFocus rows={3} maxLength={1000} aria-label="Mission" placeholder="Wofür steht dieser KI-Mitarbeiter?" value={p.profile.mission} onChange={e=>field("mission",e.target.value)} onBlur={()=>setMissionEdit(false)} onKeyDown={e=>{if(e.key==="Escape")setMissionEdit(false);}}/></>:canEdit("mission")?<button type="button" className="dna-mission-edit" title="Mission bearbeiten" onClick={()=>setMissionEdit(true)}><span className="eyebrow"><span>◎ MEINE MISSION</span><span className="dna-mission-pencil" aria-hidden="true"><PencilIcon/></span></span><span className="dna-mission-text">{p.profile.mission||"Noch keine Mission formuliert."}</span></button>:<><div className="eyebrow"><span>◎ MEINE MISSION</span></div><p>{p.profile.mission||"Noch keine Mission formuliert."}</p></>}</div>}</div>
         <nav className="personnel-tabs" aria-label="Personalakte">{tabs.filter(t=>admin||t!=="Versionen").map(t=><button key={t} aria-current={tab===t?"page":undefined} disabled={saving||detailBusy||confirmSave} className={tab===t?"active":""} onClick={()=>selectTab(t)}>{t}</button>)}</nav>
         {tab==="Übersicht"&&<><div className="personnel-section-heading"><div><h2>Was {p.profile.name} ausmacht</h2><p className="muted">Persönlichkeit, Zusammenarbeit und Kompetenz auf einen Blick.</p></div></div><div className="stack">
           <DnaOverview p={p} onEdit={writeEnabled?goEdit:undefined} aside={<article className="panel dna-card"><CardHead icon="↗" title="Rolle und Verantwortung" sub="Auftrag und Zuständigkeiten" action={writeEnabled&&<EditLink onClick={()=>goEdit("Profil","profile-role")}/>}/><p className="personnel-excerpt">{p.responsibility||"Keine Rollenbeschreibung hinterlegt."}</p><button className="personnel-link" onClick={()=>selectTab("Profil")}>Profil ansehen →</button></article>}/>

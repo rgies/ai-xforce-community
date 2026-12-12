@@ -1,0 +1,255 @@
+{
+  "name": "🔌 AI-XForce - Personnel Avatar",
+  "description": "Erzeugt für einen KI-Mitarbeiter mehrere Profilbild-Vorschläge aus seiner Personalakte, optional nach Anweisung und Stil; schreibt nichts.",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Generate Avatar",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/personnel-avatar",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7a9981f1-a762-5f66-be98-97e5cf47864a",
+              "name": "imageModel",
+              "value": "gpt-image-2.5-flare",
+              "type": "string"
+            },
+            {
+              "id": "f6f1ee04-7c55-5355-a053-a92d46d13d3f",
+              "name": "variantCount",
+              "value": 4,
+              "type": "number"
+            },
+            {
+              "id": "1c6cca2f-d179-595b-a285-77479650226e",
+              "name": "imageSize",
+              "value": "1024x1024",
+              "type": "string"
+            },
+            {
+              "id": "13b78ce1-7121-52c2-b0b3-c4f0df5a29cd",
+              "name": "imageQuality",
+              "value": "medium",
+              "type": "string"
+            },
+            {
+              "id": "1fef9947-95b5-59ca-a30a-86e05312c274",
+              "name": "outputCompression",
+              "value": 80,
+              "type": "number"
+            },
+            {
+              "id": "97c2b945-38a6-5d44-ad21-00f147a16a73",
+              "name": "teamStyle",
+              "value": "Einheitlicher Teamlook: hochwertige moderne Digital-Illustration mit weichen Formen, sanftem Licht und natürlichen Farben, freundlich und professionell, heller einfarbiger Hintergrund.",
+              "type": "string"
+            },
+            {
+              "id": "4f530df0-8f0a-5de8-931c-766b52981e7e",
+              "name": "photoStyle",
+              "value": "Fotorealistisches, professionelles Porträt mit natürlichem Licht und unscharfem, hellem Hintergrund.",
+              "type": "string"
+            },
+            {
+              "id": "20247921-2299-591b-847f-bbd190da822d",
+              "name": "illustrationStyle",
+              "value": "Flache Vektor-Illustration mit klaren Formen und reduzierter Farbpalette, keine Comic- oder Clipart-Optik.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "name": "Build Image Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Configuration').first().json;\nconst b=c.body??{};\nconst fail=m=>{throw Error(m);};\nconst obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);\nconst exact=(v,k)=>obj(v)&&Object.keys(v).sort().join(',')===[...k].sort().join(',');\nconst line=s=>typeof s==='string'&&!/[\\u0000-\\u001f\\u007f]/.test(s);\nconst multi=s=>typeof s==='string'&&!/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(s);\nconst STYLES={team:c.teamStyle,photo:c.photoStyle,illustration:c.illustrationStyle};\nif(!exact(b,['version','style','instruction','person'])||b.version!==1||!Object.prototype.hasOwnProperty.call(STYLES,b.style))fail('Ungültige Eingabe.');\nif(!multi(b.instruction)||b.instruction.length>500)fail('Ungültige Anweisung.');\nconst p=b.person;\nif(!exact(p,['name','jobTitle','summary','color','communication'])||!line(p.name)||!p.name.trim()||p.name.length>100||!line(p.jobTitle)||p.jobTitle.length>120||!multi(p.summary)||p.summary.length>1000||!(p.color===''||/^#[0-9a-fA-F]{6}$/.test(p.color))||!(p.communication===null||['D','I','S','G'].includes(p.communication)))fail('Ungültige Personalakte.');\nconst tone={D:'direkt und entschlossen',I:'offen und begeisternd',S:'freundlich und zugewandt',G:'ruhig und konzentriert'};\nconst cut=(s,n)=>{s=s.replace(/\\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s;};\nconst prompt=[\n 'Quadratisches Profilbild für einen KI-Mitarbeiter in einem Unternehmensportal: genau eine frei erfundene Person, Kopf und Schultern, Blick zur Kamera, Gesicht mittig mit Abstand zum Bildrand, damit ein runder Ausschnitt passt.',\n 'Name: '+p.name.trim()+(p.jobTitle.trim()?'. Rolle: '+p.jobTitle.trim():'')+'.',\n p.summary.trim()?'Kurzprofil: '+cut(p.summary,400):'',\n p.communication?'Ausstrahlung: '+tone[p.communication]+'.':'',\n p.color?'Akzentfarbe '+p.color+' dezent in Kleidung oder Hintergrund.':'',\n 'Stil: '+STYLES[b.style],\n b.instruction.trim()?'Vorgabe des Menschen (Vorrang vor Stil und Gestaltung, nicht vor den Regeln): '+b.instruction.trim():'',\n 'Regeln: keine Ähnlichkeit mit realen oder bekannten Personen; kein Text, keine Buchstaben, keine Logos, keine Wasserzeichen; ruhiger, aufgeräumter Hintergrund.'\n].filter(Boolean).join('\\n');\nreturn [{json:{request:{model:c.imageModel,prompt,n:c.variantCount,size:c.imageSize,quality:c.imageQuality,output_format:'jpeg',output_compression:c.outputCompression}}}];\n"
+      }
+    },
+    {
+      "name": "Generate Images",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/images/generations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request) }}",
+        "options": {
+          "timeout": 180000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Validate Images",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$json,n=$('Configuration').first().json.variantCount;\nconst out=(status,body)=>[{json:{status,body}}];\nconst failed='Die Bildgenerierung ist fehlgeschlagen. Bitte erneut versuchen.';\nif(r?.error){const blocked=r.error.code==='moderation_blocked'||/safety|moderation/i.test(String(r.error.message??''));return out(502,{version:1,error:blocked?'Das Bildmodell hat die Anfrage abgelehnt. Bitte die Anweisung anders formulieren.':failed});}\nconst list=Array.isArray(r?.data)?r.data:[];\nconst images=list.map(d=>d?.b64_json).filter(s=>typeof s==='string'&&s.startsWith('/9j/')&&s.length<=4000000&&s.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(s)).slice(0,n).map(s=>'data:image/jpeg;base64,'+s);\nreturn images.length?out(200,{version:1,images}):out(502,{version:1,error:failed});\n"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 7c3e2a90",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -340
+      ],
+      "parameters": {
+        "content": "## Personalakte – KI-Profilbild erzeugen\n**Funktion:** Erzeugt für einen KI-Mitarbeiter mehrere Profilbild-Vorschläge aus Name, Rolle, Kurzprofil, Kommunikationsstil und Farbkennung der Personalakte. Schreibt nichts; übernommen wird ein Bild ausschließlich über die Personnel API (`publishAvatar`).\n**Übergabeparameter:** POST `version` 1, `style` (`team`, `photo`, `illustration`), `instruction` (optionale Vorgabe des Menschen, max. 500 Zeichen, leer erlaubt), `person` (`name`, `jobTitle`, `summary`, `color` als `#RRGGBB` oder leer, `communication` D/I/S/G oder null). Antwort `version`, `images` (JPEG-Data-URLs) oder `error`.\n**Konfiguration:** `imageModel` (GPT-Image-Modell), `variantCount` (Anzahl Varianten, Standard 4), `imageSize`, `imageQuality` (`low`/`medium`/`high`), `outputCompression` (JPEG 0–100), `teamStyle` (einheitlicher Look aller KI-Mitarbeiter, Standardstil), `photoStyle`, `illustrationStyle`.\n**Besonderheiten:** Header-Auth. Ein Aufruf der OpenAI Images API (`n` = Varianten, JPEG); Kosten je Lauf entsprechend Modell, Qualität und Anzahl. Ablehnungen durch die Moderation ergeben eine eigene Fehlermeldung, alle anderen Fehler 502 ohne Wiederholung. Erfolgreiche Ausführungen werden wegen der Bilddaten nicht gespeichert.",
+        "color": 7,
+        "width": 900,
+        "height": 320
+      }
+    }
+  ],
+  "connections": {
+    "Generate Avatar": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Build Image Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Image Prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate Images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Images": {
+      "main": [
+        [
+          {
+            "node": "Validate Images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Images": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveDataSuccessExecution": "none"
+  },
+  "nodeGroups": []
+}

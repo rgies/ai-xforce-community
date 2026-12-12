@@ -180,6 +180,10 @@
       "key": "Personnel Suggest"
     },
     {
+      "slug": "personnel-avatar",
+      "key": "Personnel Avatar"
+    },
+    {
       "slug": "teams-write-api",
       "key": "Teams Write API"
     },

@@ -45,5 +45,5 @@ test("Personnel avatar uploads accept only normalized square JPEG or removal",()
  for(const invalid of [null,"https://external.test/a.png",url+"!",url.replace("jpeg","png"),"data:image/jpeg;base64,"+Buffer.alloc(policy.MAX_AVATAR_BYTES+1).toString("base64")])assert.equal(policy.validPersonnelAvatar(invalid),false);
  const source=read("src/lib/avatar-image.ts");assert.match(source,/img.decode\(\)/);assert.match(source,/canvas.width=canvas.height=AVATAR_SIZE/);assert.match(source,/MAX_AVATAR_SOURCE_BYTES/);
  assert.match(read("src/components/profile-avatar-editor.tsx"),/await normalizeAvatar\(file!\)/);
- assert.match(read("src/components/personnel-preview.tsx"),/await avatarDataUrl\(file!\)/);
+ assert.match(read("src/components/personnel-preview.tsx"),/await avatarDataUrl\(source\.file,source\.zoom\)/);
 });

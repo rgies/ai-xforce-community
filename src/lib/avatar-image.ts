@@ -1,6 +1,7 @@
 import {AVATAR_SIZE,MAX_AVATAR_SOURCE_BYTES,MAX_AVATAR_BYTES} from "@/lib/avatar-policy";
 
-export async function normalizeAvatar(file:File):Promise<Blob>{
+/** Quadratischer, mittiger Ausschnitt; `zoom` (1–2,5) verkleinert den Ausschnitt um die Bildmitte wie die Vorschau im Dialog. */
+export async function normalizeAvatar(file:File,zoom=1):Promise<Blob>{
   if (!["image/jpeg","image/png","image/webp"].includes(file.type)) throw Error("Bitte JPG, PNG oder WebP wählen.");
   if (!file.size || file.size>MAX_AVATAR_SOURCE_BYTES) throw Error("Das Bild darf maximal 5 MB groß sein.");
   const url=URL.createObjectURL(file);
@@ -10,7 +11,8 @@ export async function normalizeAvatar(file:File):Promise<Blob>{
     await img.decode();
     const w=img.naturalWidth,h=img.naturalHeight;
     if (!w||!h||w*h>25_000_000) throw Error("Die Bildauflösung ist zu groß.");
-    const side=Math.min(w,h),canvas=document.createElement("canvas");
+    const scale=Number.isFinite(zoom)?Math.min(2.5,Math.max(1,zoom)):1;
+    const side=Math.min(w,h)/scale,canvas=document.createElement("canvas");
     canvas.width=canvas.height=AVATAR_SIZE;
     const ctx=canvas.getContext("2d");
     if (!ctx) throw Error("Bildbearbeitung nicht verfügbar.");
@@ -21,7 +23,7 @@ export async function normalizeAvatar(file:File):Promise<Blob>{
     return blob;
   } finally { URL.revokeObjectURL(url); }
 }
-export async function avatarDataUrl(file:File):Promise<string>{
- const blob=await normalizeAvatar(file);
+export async function avatarDataUrl(file:File,zoom=1):Promise<string>{
+ const blob=await normalizeAvatar(file,zoom);
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error("Bild konnte nicht gelesen werden."));reader.onload=()=>typeof reader.result==="string"?resolve(reader.result):reject(Error("Bild konnte nicht gelesen werden."));reader.readAsDataURL(blob);});
 }

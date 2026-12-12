@@ -151,7 +151,21 @@
 .capability-fix{display:flex;align-items:center;gap:var(--space-2);flex:none}
 /* KI-Helfer: AI-XForce Generate Button oben rechts einer bearbeitbaren Karte */
 .dna-card-actions{display:inline-flex;align-items:center;gap:var(--space-1)}
-.ai-suggest{display:inline-flex;align-items:center;gap:var(--space-1);flex-wrap:wrap;justify-content:flex-end}
+.ai-suggest{position:relative;display:inline-flex;align-items:center;gap:var(--space-1);flex-wrap:wrap;justify-content:flex-end}
+.ai-suggest-undo{background:none;border:0;padding:var(--space-1);color:var(--color-ai);font-size:var(--text-xs);text-decoration:underline;cursor:pointer}
+.ai-instruct{position:absolute;right:0;top:calc(100% + var(--space-1));z-index:30;width:min(440px,calc(100vw - 2 * var(--space-3)));box-sizing:border-box;display:flex;flex-direction:column;gap:var(--space-3);padding:var(--space-3);text-align:left;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-md);box-shadow:var(--shadow-md);color:var(--color-text);font-weight:400}
+.ai-instruct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-2)}
+.ai-instruct-head strong{display:block;font-size:var(--text-md)}.ai-instruct-head small{color:var(--color-text-muted);font-size:var(--text-xs)}
+.ai-instruct-close{background:none;border:0;padding:0 var(--space-1);color:var(--color-text-muted);font-size:var(--text-lg);line-height:1;cursor:pointer}
+.ai-instruct-field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:600}.ai-instruct-field span{font-weight:400;color:var(--color-text-muted)}
+.ai-instruct-field textarea{font:inherit;font-weight:400;font-size:var(--text-md);line-height:1.45;padding:var(--space-2);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);resize:vertical;width:100%;box-sizing:border-box}
+.ai-instruct-mode{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);font-size:var(--text-sm)}
+.ai-instruct-segment{display:flex;background:var(--color-bg);border-radius:var(--radius-sm);padding:calc(var(--space-1) / 2)}
+.ai-instruct-segment button{background:transparent;border:0;border-radius:calc(var(--radius-sm) - 2px);padding:var(--space-1) var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted);cursor:pointer}
+.ai-instruct-segment button.on{background:var(--color-surface);color:var(--color-text);font-weight:600;box-shadow:var(--shadow-sm)}
+.ai-instruct-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);flex-wrap:wrap;border-top:1px solid var(--color-border);padding-top:var(--space-3)}
+.ai-instruct-foot>span{display:flex;gap:var(--space-2);margin-left:auto}.ai-instruct-foot small{color:var(--color-text-muted);font-size:var(--text-xs)}
+.ai-instruct kbd{font:inherit;border:1px solid var(--color-border-strong);border-radius:calc(var(--radius-sm) / 2);padding:0 var(--space-1)}
 .ai-suggest-error{color:var(--color-danger);font-size:var(--text-xs);max-width:240px;text-align:right}
 /* Profilbild im Kopfbereich: Klick ändert, Stift nur im Editiermodus */
 .personnel-picture-edit{position:relative;display:block;padding:0;border:0;background:transparent;border-radius:var(--radius-lg)}
@@ -174,6 +188,8 @@
 .dna-mission .eyebrow small{font-weight:500;letter-spacing:0;color:color-mix(in srgb,var(--color-on-primary) 65%,transparent)}
 .personnel .dna-mission-input{margin-top:.35rem;font-size:var(--text-base);color:var(--color-on-primary);background:color-mix(in srgb,var(--color-on-primary) 8%,transparent);border-color:var(--color-accent)}
 .personnel .dna-mission-input:focus{outline:2px solid var(--color-accent);outline-offset:1px}
+.personnel-avatar-undo{font-size:var(--text-xs);font-weight:600;padding:.12rem .55rem;border-radius:var(--radius-pill);background:transparent;border:1px solid color-mix(in srgb,var(--color-on-primary) 40%,transparent);color:var(--color-on-primary);cursor:pointer}
+.personnel-avatar-undo:disabled{opacity:.5;cursor:not-allowed}
 .personnel-team-options{display:flex;flex-wrap:wrap;gap:var(--space-1)}
 .personnel-team-options button{padding:.3rem .6rem;font-size:var(--text-xs);font-weight:600;border-radius:var(--radius-pill);background:var(--color-surface);color:var(--color-text-muted);border:1px dashed var(--color-border)}
 .personnel-team-options button.on{background:color-mix(in srgb,var(--color-accent) 12%,var(--color-surface));color:var(--color-text);border:1px solid var(--color-accent)}
