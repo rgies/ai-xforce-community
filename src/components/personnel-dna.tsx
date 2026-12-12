@@ -1,10 +1,11 @@
 "use client";
 
-import {useEffect,useMemo,useState,type CSSProperties,type ReactNode} from "react";
+import {useEffect,useId,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import type {Personnel} from "@/lib/personnel-preview";
 import {dnaTraits,dnaStyles,dnaTeamRoles,dnaTraitLabels,dnaTraitAxis,dnaTraitPoles,dnaAnchors,dnaLevelLabels,dnaStyleLabels,dnaStyleMeta,dnaStyleText,dnaRoleShort,defaultDna,renderDnaPreview,chooseStyle,chooseTeam,type AgentDna,type DnaStyle,type DnaTeamRole} from "@/lib/agent-dna";
 import {identityColors,displayColor,validHexColor,validSymbol} from "@/lib/agent-identity";
 import {AIGenerateButton} from "@/components/ai-generate-button";
+import {MAX_SUGGEST_INSTRUCTION,type SuggestMode} from "@/lib/personnel-hire";
 import "./personnel-dna.css";
 
 type Edit=(tab:"Profil"|"DNA",anchor:string)=>void;
@@ -14,9 +15,31 @@ export function CardHead({icon,title,sub,action}:{icon:string;title:string;sub:s
   return <div className="dna-card-head"><span className="dna-card-icon" aria-hidden="true">{icon}</span><div><h3>{title}</h3><small>{sub}</small></div>{action}</div>;
 }
 export function EditLink({onClick}:{onClick:()=>void}){return <button type="button" className="dna-edit-link" onClick={onClick}>Bearbeiten ›</button>;}
-/** KI-Button (AI-XForce Generate Button) oben rechts einer bearbeitbaren Karte; schreibt den Vorschlag ungespeichert ins Feld. */
-export function AiButton({label,busy,done=false,disabled,error,onClick}:{label:string;busy:boolean;done?:boolean;disabled:boolean;error?:string;onClick:()=>void}){
-  return <span className="ai-suggest">{error&&<small className="ai-suggest-error" role="alert">{error}</small>}<AIGenerateButton state={busy?"loading":error?"error":done?"success":"idle"} label={"KI-Vorschlag für "+label} disabled={disabled&&!busy} onGenerate={onClick}/></span>;
+/** KI-Button (AI-XForce Generate Button) oben rechts einer bearbeitbaren Karte. Der Klick öffnet den KI-Ausfüllagenten mit optionaler Anweisung;
+ * bei Textabschnitten mit Inhalt wählt man Ergänzen (Standard) oder Ersetzen. Der Vorschlag landet ungespeichert im Feld. */
+export function AiButton({label,busy,done=false,disabled,error,textMode=false,hasText=false,onRun,onUndo}:{label:string;busy:boolean;done?:boolean;disabled:boolean;error?:string;textMode?:boolean;hasText?:boolean;onRun:(instruction:string,mode:SuggestMode)=>void;onUndo?:()=>void}){
+  const [open,setOpen]=useState(false),[instruction,setInstruction]=useState(""),[mode,setMode]=useState<SuggestMode>("extend");
+  const root=useRef<HTMLSpanElement>(null),id=useId();
+  const showMode=textMode&&hasText;
+  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setOpen(false);};document.addEventListener("pointerdown",outside);return()=>document.removeEventListener("pointerdown",outside);},[open]);
+  useEffect(()=>{if(busy||disabled)setOpen(false);},[busy,disabled]);
+  const run=()=>{if(busy||disabled)return;setOpen(false);onRun(instruction.trim(),showMode?mode:"replace");};
+  const close=()=>{setOpen(false);root.current?.querySelector<HTMLButtonElement>(".xfg-button")?.focus();};
+  return <span className="ai-suggest" ref={root}>
+    {error&&<small className="ai-suggest-error" role="alert">{error}</small>}
+    {done&&onUndo&&!busy&&<button type="button" className="ai-suggest-undo" onClick={onUndo}>Rückgängig</button>}
+    <AIGenerateButton state={busy?"loading":error?"error":done?"success":"idle"} label={"KI-Vorschlag für "+label} disabled={disabled&&!busy} onGenerate={()=>setOpen(v=>!v)}/>
+    {open&&<div className="ai-instruct" role="dialog" aria-labelledby={id} onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();close();}}}>
+      <div className="ai-instruct-head"><div><strong id={id}>KI-Ausfüllagent</strong><small>{label}</small></div><button type="button" className="ai-instruct-close" aria-label="Schließen" onClick={close}>×</button></div>
+      <label className="ai-instruct-field">Anweisung <span>(optional)</span>
+        <textarea autoFocus rows={3} maxLength={MAX_SUGGEST_INSTRUCTION} value={instruction} placeholder="z. B. „Fokus auf Kundenkommunikation, höchstens drei Sätze“ – leer lassen für den Standard" onChange={e=>setInstruction(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();run();}}}/>
+      </label>
+      {showMode&&<div className="ai-instruct-mode"><span id={id+"-mode"}>Vorhandener Text</span><div className="ai-instruct-segment" role="radiogroup" aria-labelledby={id+"-mode"}>
+        {([["extend","Ergänzen"],["replace","Ersetzen"]] as const).map(([v,l])=><button key={v} type="button" role="radio" aria-checked={mode===v} className={mode===v?"on":""} onClick={()=>setMode(v)}>{l}</button>)}
+      </div></div>}
+      <div className="ai-instruct-foot"><small><kbd>Strg</kbd> + <kbd>Enter</kbd> startet</small><span><button type="button" className="secondary" onClick={close}>Abbrechen</button><button type="button" disabled={disabled} onClick={run}>{instruction.trim()?"Mit Anweisung ausfüllen":"Ausfüllen"}</button></span></div>
+    </div>}
+  </span>;
 }
 
 /** Radar der fünf Arbeitsweise-Stufen (nur Big Five, UI-01). */

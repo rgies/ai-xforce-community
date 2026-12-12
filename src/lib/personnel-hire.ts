@@ -70,15 +70,24 @@ export const suggestTopics=["responsibility","traits","communication","team","be
 export type SuggestTopic=typeof suggestTopics[number];
 export const suggestLabels:Record<SuggestTopic,string>={responsibility:"Rolle und Verantwortung",traits:"Verhaltens-DNA",communication:"Kommunikationsstil",team:"Beitrag im Team",behavior:"Individuelle Verhaltensregeln"};
 export type SuggestCurrent={name:string;jobTitle:string;summary:string;mission:string;responsibility:string;behavior:string;dna:AgentDna|null;teamIds:string[]};
-export type SuggestRequest={version:1;field:SuggestTopic;current:SuggestCurrent};
+/** Optionale Anweisung des Menschen und Umgang mit vorhandenem Text (`extend` nur für Textabschnitte). Ohne beides entspricht die Anfrage dem bisherigen Vertrag. */
+export type SuggestMode="extend"|"replace";
+export const suggestTextTopics:readonly SuggestTopic[]=["responsibility","behavior"];
+export const MAX_SUGGEST_INSTRUCTION=1000;
+export type SuggestRequest={version:1;field:SuggestTopic;current:SuggestCurrent;instruction?:string;mode?:"extend"};
 export type SuggestValue=string|AgentDna["traits"]|AgentDna["communication"]|AgentDna["team"];
 const currentKeys=["name","jobTitle","summary","mission","responsibility","behavior","dna","teamIds"] as const;
 export function normalizeSuggestRequest(x:unknown):SuggestRequest{
-  if(!exact(x,["version","field","current"])||x.version!==1||!suggestTopics.includes(x.field as SuggestTopic)||!exact(x.current,currentKeys))throw Error("Ungültige Vorschlagsanfrage.");
+  if(!object(x)||!["version","field","current"].every(k=>Object.hasOwn(x,k))||!Object.keys(x).every(k=>["version","field","current","instruction","mode"].includes(k))||x.version!==1||!suggestTopics.includes(x.field as SuggestTopic)||!exact(x.current,currentKeys))throw Error("Ungültige Vorschlagsanfrage.");
+  if(x.instruction!==undefined&&!text(x.instruction,MAX_SUGGEST_INSTRUCTION))throw Error("Ungültige Anweisung.");
+  if(x.mode!==undefined&&(x.mode!=="extend"||!suggestTextTopics.includes(x.field as SuggestTopic)))throw Error("Ungültige Vorschlagsanfrage.");
   const c=x.current,lim={name:100,jobTitle:120,summary:1000,mission:1000,responsibility:20000,behavior:20000};
   if(!Object.entries(lim).every(([k,n])=>text(c[k],n))||!(c.name as string).trim())throw Error("Ungültige Personalakte.");
   if(!Array.isArray(c.teamIds)||c.teamIds.length>20||!c.teamIds.every(validTeamId))throw Error("Ungültige Teams.");
-  return {version:1,field:x.field as SuggestTopic,current:{name:c.name as string,jobTitle:c.jobTitle as string,summary:c.summary as string,mission:c.mission as string,responsibility:c.responsibility as string,behavior:c.behavior as string,dna:normalizeDna(c.dna),teamIds:c.teamIds.slice()}};
+  const field=x.field as SuggestTopic,instruction=typeof x.instruction==="string"?x.instruction.trim():"";
+  const current={name:c.name as string,jobTitle:c.jobTitle as string,summary:c.summary as string,mission:c.mission as string,responsibility:c.responsibility as string,behavior:c.behavior as string,dna:normalizeDna(c.dna),teamIds:c.teamIds.slice()};
+  const extend=x.mode==="extend"&&!!(current[field as "responsibility"|"behavior"]).trim();
+  return {version:1,field,current,...(instruction?{instruction}:{}),...(extend?{mode:"extend" as const}:{})};
 }
 /** Antwort `{version:1,field,value}`; wirft bei Abweichung. */
 export function parseSuggestion(x:unknown,field:SuggestTopic):SuggestValue{
