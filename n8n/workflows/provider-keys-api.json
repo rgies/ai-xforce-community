@@ -1,0 +1,916 @@
+{
+  "name": "🔌 AI-XForce - Provider Keys API",
+  "description": "Prüft und speichert die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin, Gemini) als n8n-Credentials; liefert dem Portal nur Status und die letzten vier Zeichen.",
+  "nodes": [
+    {
+      "name": "POST Provider Keys",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        32
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/provider-keys",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        32
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base",
+              "name": "n8nApiBaseUrl",
+              "value": "{{CONFIG:n8n API Base URL}}",
+              "type": "string"
+            },
+            {
+              "id": "c-openai",
+              "name": "openAiCredentialId",
+              "value": "{{CREDENTIAL:OpenAI}}",
+              "type": "string"
+            },
+            {
+              "id": "c-admin",
+              "name": "openAiAdminCredentialId",
+              "value": "{{CREDENTIAL:OpenAI Admin}}",
+              "type": "string"
+            },
+            {
+              "id": "c-gemini",
+              "name": "geminiCredentialId",
+              "value": "{{CREDENTIAL:Google Gemini}}",
+              "type": "string"
+            },
+            {
+              "id": "openai-url",
+              "name": "openAiBaseUrl",
+              "value": "https://api.openai.com/v1",
+              "type": "string"
+            },
+            {
+              "id": "gemini-host",
+              "name": "geminiHost",
+              "value": "https://generativelanguage.googleapis.com",
+              "type": "string"
+            },
+            {
+              "id": "timeout",
+              "name": "requestTimeoutMs",
+              "value": 15000,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        32
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Schlüssel verlassen diesen Workflow nur Richtung Anbieter-Test und n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Provider Keys').first().json.body ?? {};\nconst c = $('Configuration').first().json;\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst PROVIDERS = ['openai', 'openai-admin', 'gemini'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'test', 'set'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (!PROVIDERS.includes(b.provider)) return fail(400, 'Unbekannter Anbieter.');\nif (b.action === 'test') return [{ json: { route: 'test', provider: b.provider } }];\nconst key = typeof b.key === 'string' ? b.key.trim() : '';\nconst shape = { openai: /^sk-(?!admin-)[A-Za-z0-9_-]{20,300}$/, 'openai-admin': /^sk-admin-[A-Za-z0-9_-]{20,300}$/, gemini: /^[A-Za-z0-9._-]{20,200}$/ }[b.provider];\nif (!shape.test(key)) return fail(400, 'Der Schlüssel hat nicht das erwartete Format.');\nconst since = Math.floor(Date.now() / 1000) - 86400;\nconst test = {\n  openai: { url: c.openAiBaseUrl + '/models', headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  'openai-admin': { url: c.openAiBaseUrl + '/organization/costs?limit=1&start_time=' + since, headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  gemini: { url: c.geminiHost + '/v1beta/models?pageSize=1', headerName: 'x-goog-api-key', headerValue: key }\n}[b.provider];\nconst patch = {\n  openai: { credentialId: c.openAiCredentialId, data: { apiKey: key, url: c.openAiBaseUrl } },\n  'openai-admin': { credentialId: c.openAiAdminCredentialId, data: { name: 'Authorization', value: 'Bearer ' + key } },\n  gemini: { credentialId: c.geminiCredentialId, data: { host: c.geminiHost, apiKey: key } }\n}[b.provider];\nreturn [{ json: { route: 'set', provider: b.provider, last4: key.slice(-4), ...test, credentialId: patch.credentialId, patchBody: { data: patch.data } } }];"
+      }
+    },
+    {
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "error",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "list",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "test",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "test",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "set",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "set",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Route Stored Test",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1568,
+        192
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "openai",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "openai",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "openai-admin",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "openai-admin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "gemini",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "gemini",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Test Stored OpenAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        32
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.openAiBaseUrl + '/models' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Test Stored OpenAI Admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        224
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.openAiBaseUrl + '/organization/costs?limit=1&start_time=' + (Math.floor(Date.now() / 1000) - 86400) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:OpenAI Admin}}",
+          "name": "OpenAI Admin API Key – Header Auth"
+        }
+      }
+    },
+    {
+      "name": "Test Stored Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        416
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.geminiHost + '/v1beta/models?pageSize=1' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{CREDENTIAL:Google Gemini}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "name": "Evaluate Stored Test",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        224
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v = $('Validate Request').first().json;\nconst code = Number($input.first().json?.statusCode);\nconst ok = code === 200;\nconst message = ok ? 'Verbindung bestätigt.' : code === 401 || code === 403 ? 'Schlüssel abgelehnt (HTTP ' + code + ').' : code ? 'Anbieter antwortet mit HTTP ' + code + '.' : 'Anbieter nicht erreichbar oder kein Schlüssel hinterlegt.';\nreturn [{ json: { provider: v.provider, last4: '', status: ok ? 'ok' : 'failed', message } }];"
+      }
+    },
+    {
+      "name": "Test New Key",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        896,
+        688
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "={{ $json.headerName }}",
+              "value": "={{ $json.headerValue }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Check New Key",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        688
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const code = Number($input.first().json?.statusCode);\nif (code === 200) return [{ json: { valid: true } }];\nconst error = code === 401 || code === 403\n  ? 'Der Anbieter hat den Schlüssel abgelehnt (HTTP ' + code + '). Der gespeicherte Schlüssel bleibt unverändert.'\n  : 'Der Schlüssel konnte nicht bestätigt werden (' + (code ? 'HTTP ' + code : 'Anbieter nicht erreichbar') + '). Der gespeicherte Schlüssel bleibt unverändert.';\nreturn [{ json: { valid: false, status: 422, body: { version: 1, error } } }];"
+      }
+    },
+    {
+      "name": "New Key Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        688
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Update Credential",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1568,
+        608
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/credentials/' + encodeURIComponent($('Validate Request').first().json.credentialId) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Validate Request').first().json.patchBody) }}",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Confirm Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        608
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v = $('Validate Request').first().json;\nconst r = $input.first().json ?? {};\nif (Number(r.statusCode) === 200 && r.body && r.body.id === v.credentialId)\n  return [{ json: { saved: true, provider: v.provider, last4: v.last4, status: 'ok', message: 'Schlüssel geprüft und gespeichert.' } }];\nreturn [{ json: { saved: false, status: 502, body: { version: 1, error: 'Der Schlüssel war gültig, das Speichern in n8n wurde aber nicht bestätigt. Bitte Status prüfen und nicht blind wiederholen.' } } }];"
+      }
+    },
+    {
+      "name": "Credential Updated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        608
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.saved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Save Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2240,
+        272
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS public.ai_xforce_provider_keys (provider text PRIMARY KEY, last4 text, status text NOT NULL, message text NOT NULL DEFAULT '', checked_at timestamptz NOT NULL DEFAULT now());\nINSERT INTO public.ai_xforce_provider_keys (provider, last4, status, message, checked_at) VALUES ($1, NULLIF($2, ''), $3, $4, now())\nON CONFLICT (provider) DO UPDATE SET last4 = COALESCE(EXCLUDED.last4, public.ai_xforce_provider_keys.last4), status = EXCLUDED.status, message = EXCLUDED.message, checked_at = now()\nRETURNING provider;",
+        "options": {
+          "queryReplacement": "={{ [ $json.provider, $json.last4, $json.status, $json.message ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Read Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2464,
+        96
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS public.ai_xforce_provider_keys (provider text PRIMARY KEY, last4 text, status text NOT NULL, message text NOT NULL DEFAULT '', checked_at timestamptz NOT NULL DEFAULT now());\nSELECT provider, last4, status, message, checked_at FROM public.ai_xforce_provider_keys ORDER BY provider;",
+        "options": {}
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Build Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Liefert nur Status und die letzten vier Zeichen, nie Schlüssel.\nconst rows = Object.fromEntries($input.all().map(i => i.json).filter(r => r && typeof r.provider === 'string').map(r => [r.provider, r]));\nconst providers = ['openai', 'openai-admin', 'gemini'].map(provider => {\n  const r = rows[provider];\n  return { provider, status: r ? (r.status === 'ok' ? 'ok' : 'failed') : 'unknown', last4: r && r.last4 ? String(r.last4) : null, checkedAt: r && r.checked_at ? new Date(r.checked_at).toISOString() : null, message: r ? String(r.message ?? '') : '' };\n});\nreturn [{ json: { status: 200, body: { version: 1, providers } } }];"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2912,
+        256
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        880
+      ],
+      "parameters": {
+        "content": "## 🔌 AI-XForce - Provider Keys API\n**Funktion:** Geschützte Portal-Fassade für die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin für Rechnungskosten, Google Gemini). Liest den Status, prüft gespeicherte Schlüssel und ersetzt einen Schlüssel erst, wenn der Anbieter ihn bestätigt hat.\n**Übergabeparameter:** POST `action` = `list` | `test` | `set`; bei test/set `provider` = `openai` | `openai-admin` | `gemini`; bei set `key`. Antwort `{version:1, providers:[{provider, status (ok|failed|unknown), last4, checkedAt, message}]}`; Fehler `{version:1, error}` mit 400/422/502.\n**Konfiguration:** Credential-IDs der drei Anbieter, n8n-API-Basis-URL, OpenAI-Basis-URL, Gemini-Host, Timeout.\n**Besonderheiten:** Schlüssel werden nur als n8n-Credential gespeichert (PATCH über die n8n-API, ersetzt `data` vollständig) und nie zurückgegeben; die Tabelle `ai_xforce_provider_keys` hält nur Status und die letzten vier Zeichen. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert, damit kein Schlüssel im Execution-Log landet. Per Skript gesetzte Schlüssel erscheinen als „unbekannt“, bis sie einmal geprüft wurden.",
+        "width": 900,
+        "height": 340
+      }
+    }
+  ],
+  "connections": {
+    "POST Provider Keys": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route Stored Test",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test New Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Status": {
+      "main": [
+        [
+          {
+            "node": "Build Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Stored Test": {
+      "main": [
+        [
+          {
+            "node": "Test Stored OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test Stored OpenAI Admin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test Stored Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Stored OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Stored Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Stored Test": {
+      "main": [
+        [
+          {
+            "node": "Save Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Stored OpenAI Admin": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Stored Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Stored Gemini": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Stored Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test New Key": {
+      "main": [
+        [
+          {
+            "node": "Check New Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check New Key": {
+      "main": [
+        [
+          {
+            "node": "New Key Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Key Valid?": {
+      "main": [
+        [
+          {
+            "node": "Update Credential",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Credential": {
+      "main": [
+        [
+          {
+            "node": "Confirm Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Update": {
+      "main": [
+        [
+          {
+            "node": "Credential Updated?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Credential Updated?": {
+      "main": [
+        [
+          {
+            "node": "Save Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Status": {
+      "main": [
+        [
+          {
+            "node": "Read Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Status": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 60,
+    "callerPolicy": "none"
+  },
+  "nodeGroups": [
+    {
+      "name": "Gespeicherte Schlüssel testen",
+      "nodeNames": [
+        "Route Stored Test",
+        "Test Stored OpenAI",
+        "Test Stored OpenAI Admin",
+        "Test Stored Gemini",
+        "Evaluate Stored Test"
+      ]
+    }
+  ],
+  "active": false
+}

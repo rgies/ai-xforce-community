@@ -152,6 +152,10 @@
       "key": "Processes API"
     },
     {
+      "slug": "provider-keys-api",
+      "key": "Provider Keys API"
+    },
+    {
       "slug": "portal-api",
       "key": "Portal API"
     },
