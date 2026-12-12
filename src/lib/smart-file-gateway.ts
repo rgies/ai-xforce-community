@@ -64,6 +64,7 @@ export function smartImageCandidates(reply:string):string[]{
 }
 // Agent results the portal may attach: name extension and leading bytes must match the declared type.
 const resultTypes={"image/png":{ext:/\.png$/i,sig:"89504e470d0a1a0a"},"image/jpeg":{ext:/\.jpe?g$/i,sig:"ffd8ff"},
+  "application/pdf":{ext:/\.pdf$/i,sig:"255044462d"},
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document":{ext:/\.docx$/i,sig:"504b0304"},
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":{ext:/\.xlsx$/i,sig:"504b0304"}} as const;
 type SmartResultMime=keyof typeof resultTypes;
