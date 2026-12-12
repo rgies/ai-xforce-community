@@ -19,7 +19,7 @@ export type Approval = {
 };
 export type ApprovalOrigin = { session: string | null; agentId: string; teamId: string };
 /** Vom Werkzeug deklarierte Anzeige (siehe n8n/README, „Tools and the Autonomy Gate“). */
-export type DisplayField = { label: string; path: string; kind?: "member" | "date"; map?: Record<string, string> };
+export type DisplayField = { label: string; path: string; kind?: "member" | "date" | "html"; map?: Record<string, string> };
 export type ApprovalDisplay = { version: 1; action: string | { path: string; map: Record<string, string>; default: string }; fields: DisplayField[] };
 export type ApprovalDecision = { id: number; decision: "approve" | "reject"; note: string };
 export type InboxMessage = { id: string; kind: "approval" | "sprint"; label: string; title: string; context: string; href: string; at: string | null };
@@ -162,12 +162,38 @@ export function parseDisplay(raw: unknown): ApprovalDisplay | null {
   for (const f of d.fields as unknown[]) {
     const x = f && typeof f === "object" && !Array.isArray(f) ? f as Record<string, unknown> : {};
     const l = label(x.label, 60);
-    if (!l || typeof x.path !== "string" || !PATH.test(x.path) || (x.kind !== undefined && x.kind !== "member" && x.kind !== "date")) return null;
+    if (!l || typeof x.path !== "string" || !PATH.test(x.path) || (x.kind !== undefined && x.kind !== "member" && x.kind !== "date" && x.kind !== "html")) return null;
     const map = x.map === undefined ? undefined : valueMap(x.map);
     if (map === null) return null;
-    fields.push({ label: l, path: x.path, ...(x.kind ? { kind: x.kind as "member" | "date" } : {}), ...(map ? { map } : {}) });
+    fields.push({ label: l, path: x.path, ...(x.kind ? { kind: x.kind as "member" | "date" | "html" } : {}), ...(map ? { map } : {}) });
   }
   return { version: 1, action, fields };
+}
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+/**
+ * HTML (z. B. E-Mail-Text) als lesbarer Klartext: Tags entfernt, Absätze und Umbrüche erhalten, Links als „Text (URL)“.
+ * Das Ergebnis wird als Text angezeigt, nie als HTML gerendert.
+ */
+export function htmlText(html: string): string {
+  const entity = (m: string, e: string) => {
+    if (Object.hasOwn(ENTITIES, e)) return ENTITIES[e];
+    const n = /^#x[0-9a-f]+$/i.test(e) ? parseInt(e.slice(2), 16) : /^#\d+$/.test(e) ? Number(e.slice(1)) : NaN;
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
+  };
+  return html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a\s*>/gi, (_m, _q: string, href: string, inner: string) => {
+      const t = inner.replace(/<[^>]*>/g, "").trim();
+      return !t ? href : t === href || "mailto:" + t === href ? t : t + " (" + href + ")";
+    })
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<li\b[^>]*>/gi, "• ")
+    .replace(/<\/(li|tr|h[1-6])\s*>/gi, "\n")
+    .replace(/<\/(p|div|ul|ol|table|blockquote)\s*>/gi, "\n\n")
+    .replace(/<hr\b[^>]*>/gi, "\n———\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#?[a-z0-9]+);/gi, entity)
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 const at = (root: unknown, path: string): unknown => path.split(".").reduce<unknown>((v, k) => v && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined, root);
 const blank = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
@@ -201,6 +227,7 @@ export function displayFields(a: Pick<Approval, "display" | "args">, names: Reco
       if (f.map && (typeof v === "string" || typeof v === "number") && Object.hasOwn(f.map, String(v))) return f.map[String(v)];
       if (f.kind === "member" && typeof v === "string") return names[v] ?? v;
       if (f.kind === "date" && typeof v === "string" && Number.isFinite(Date.parse(v))) return formatDate(new Date(v).toISOString());
+      if (f.kind === "html" && typeof v === "string") return htmlText(v);
       if (typeof v === "boolean") return v ? "Ja" : "Nein";
       return typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v) ?? "";
     };

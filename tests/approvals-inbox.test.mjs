@@ -182,6 +182,19 @@ test("display: the tool declares a readable view; names, values and dates are tr
   assert.equal(approvalTitle({...a,display:null}),"Ted möchte „Task Create“ ausführen");
 `));
 
+test("display html: e-mail text shown as readable plain text, links with URL, nothing rendered", () => run(`
+  import {parseDisplay,displayFields,htmlText} from ${JSON.stringify(policy)};
+  import assert from "node:assert/strict";
+  const d={version:1,action:"eine E-Mail an externe Empfänger senden",fields:[{label:"An",path:"to"},{label:"Text",path:"html",kind:"html"}]};
+  assert.deepEqual(parseDisplay(d),d);
+  const html='<p>Hallo Robert,</p><p>hier ist Pia &amp; Co.</p><p>Viele Grüße<br>Pia<br>Web: <a href="https://www.future-fit.work">www.future-fit.work</a><br>Mail: <a href="mailto:mail@future-fit.work">mail@future-fit.work</a><br><a href="https://x.de/a">Seminare</a></p><script>alert(1)</script><ul><li>eins</li><li>zwei</li></ul>';
+  const f=displayFields({display:d,args:{to:"mail@rgies.de",html}},{},x=>x);
+  assert.equal(f[1].value,"Hallo Robert,\\n\\nhier ist Pia & Co.\\n\\nViele Grüße\\nPia\\nWeb: www.future-fit.work (https://www.future-fit.work)\\nMail: mail@future-fit.work\\nSeminare (https://x.de/a)\\n\\n• eins\\n• zwei");
+  assert.equal(f[1].long,true);
+  assert.equal(htmlText("a &lt;b&gt; &#252; &#x1F600; &bogus; &#99999999;"),"a <b> ü 😀 &bogus; &#99999999;");
+  assert.equal(htmlText("Nur Text"),"Nur Text");
+`));
+
 test("outcome: origin only for the requester, one plain message per finished approval, no model call", () => run(`
   import {parseApproval as one,approvalOutcomeText} from ${JSON.stringify(policy)};
   import assert from "node:assert/strict";
