@@ -61,6 +61,11 @@ test("canvas groups name existing nodes (node ids are not part of a template)", 
   }
 });
 
+test("installer gives every canvas group an id (n8n rejects groups without one)", () => {
+  const installer = readFileSync(new URL("../ops/n8n-install.mjs", import.meta.url), "utf8");
+  assert.match(installer, /\(\{ nodeNames = \[\], id, \.\.\.g \}\) => \(\{ id: id \|\| randomUUID\(\)/);
+});
+
 test("retired columns are neither seeded nor used by templates and are dropped after publishing", () => {
   const installer = readFileSync(new URL("../ops/n8n-install.mjs", import.meta.url), "utf8");
   assert.ok(installer.indexOf("await dropRetiredColumns(ctx)") > installer.indexOf("await activateWorkflows(ctx, templates)"));
