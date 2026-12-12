@@ -1,7 +1,7 @@
 {
   "name": "🔌 AI-XForce - Personnel Avatar",
   "description": "Erzeugt für einen KI-Mitarbeiter mehrere Profilbild-Vorschläge aus seiner Personalakte, optional nach Anweisung und Stil; schreibt nichts.",
-  "active": true,
+  "active": false,
   "nodes": [
     {
       "name": "Generate Avatar",
@@ -34,6 +34,7 @@
         200
       ],
       "parameters": {
+        "mode": "manual",
         "assignments": {
           "assignments": [
             {
