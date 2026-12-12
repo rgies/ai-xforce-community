@@ -16,6 +16,7 @@ export function scopedPersonnel(rows:Personnel[],grants:readonly string[],teams:
   mailConfiguration:undefined,
   modelConfiguration:undefined,
   modelDescriptions:undefined,
+  contactPersonId:undefined,
   teamIds:teams.filter(t=>t.agentIds.includes(p.workflowId!)).map(t=>t.id),
   profile:{...p.profile,phone:"",contactPerson:""},
   promptSuffix:"",promptKey:null,masterVersion:"",sourceVersion:"",workflowVersion:null,

@@ -26,14 +26,16 @@ const emptyManual=():RuntimeAgentCreate=>({name:"",jobTitle:"",summary:"",respon
 /** KI-gestützte Einstellung: Rolle beschreiben → Entwurf prüfen und anpassen → bestätigen. Der Entwurf schreibt nichts. */
 export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClose:()=>void;onCreated:(p:Personnel)=>void;chatHref?:(workflowId:string)=>string|null}){
   const {confirmAction,confirmationDialog}=useConfirmAction();
-  const [step,setStep]=useState<Step>("describe"),[description,setDescription]=useState(""),[teamId,setTeamId]=useState("");
+  const [step,setStep]=useState<Step>("describe"),[description,setDescription]=useState(""),[teamIds,setTeamIds]=useState<string[]>([]);
   const [busy,setBusy]=useState<""|"draft"|"revise"|"create">(""),[error,setError]=useState(""),[unavailable,setUnavailable]=useState(false),[uncertain,setUncertain]=useState(false);
   const [draft,setDraft]=useState<HireDraft|null>(null),[name,setName]=useState(""),[custom,setCustom]=useState(false),[revision,setRevision]=useState("");
   const [open,setOpen]=useState<{dna?:boolean;role?:boolean;behavior?:boolean;identity?:boolean;emoji?:boolean}>({});
   const [manual,setManual]=useState<RuntimeAgentCreate>(emptyManual),[created,setCreated]=useState<Personnel|null>(null);
   const abort=useRef<AbortController|null>(null);
   useEffect(()=>()=>abort.current?.abort(),[]);
-  const teamName=(id:string)=>teams.find(t=>t.id===id)?.name??"";
+  const teamNames=(ids:string[])=>ids.map(id=>teams.find(t=>t.id===id)?.name).filter(Boolean).join(" · ");
+  const toggleTeam=(id:string)=>setTeamIds(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
+  const teamChips=teams.map(t=><button type="button" key={t.id} aria-pressed={teamIds.includes(t.id)} className={"hire-chip"+(teamIds.includes(t.id)?" on":"")} disabled={!!busy} onClick={()=>toggleTeam(t.id)}>{t.name}</button>);
   const dirty=!!draft||description.trim().length>0||Object.values(manual).some(v=>typeof v==="string"&&v.trim());
   function close(){
     if(busy==="create")return;
@@ -43,6 +45,7 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
   function patch(fn:(d:HireDraft)=>HireDraft){setDraft(d=>d?fn(d):d);}
   async function requestDraft(revise:boolean){
     if(busy)return;
+    const teamId=teamIds[0]??"";
     const body=revise&&draft?{version:1,description,teamId,revision,previous:draft}:{version:1,description,teamId};
     abort.current?.abort();const controller=new AbortController();abort.current=controller;
     setBusy(revise?"revise":"draft");setError("");setUnavailable(false);
@@ -52,6 +55,7 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
       if(!res.ok){if(res.status===404)setUnavailable(true);throw Error(typeof v.error==="string"?v.error:"KI-Entwurf fehlgeschlagen. Bitte erneut versuchen.");}
       const next=parseHireDraftResponse(v);
       setDraft(next);setRevision("");setOpen({});
+      if(next.teamId)setTeamIds(v=>v.length?v:[next.teamId]);
       if(!revise||!next.names.includes(name)){setName(next.names[0]);setCustom(false);}
       setStep("review");
     }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:"KI-Entwurf fehlgeschlagen.");}
@@ -90,7 +94,7 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
           <label>Aufgabe und Erwartung<textarea autoFocus rows={6} maxLength={2000} disabled={!!busy} value={description} placeholder="z. B. Jemand, der Anfragen zu unseren Seminaren beantwortet …" onChange={e=>setDescription(e.target.value)}/></label>
           <div className="hire-hint"><small className="muted">Tipp: Was soll die Person tun, für wen, was ist ihr wichtig, was darf sie nicht?</small><small className="muted">{description.length.toLocaleString("de-DE")} / 2.000</small></div>
           <div className="hire-chips" aria-label="Beispiele"><small className="muted">Beispiele:</small>{examples.map(([label,text])=><button type="button" key={label} className="hire-chip" disabled={!!busy} onClick={()=>setDescription(text)}>{label}</button>)}</div>
-          {teams.length>0&&<div className="stack hire-teams"><span className="hire-label">Team <small className="muted">optional</small></span><div className="hire-chips">{teams.map(t=><button type="button" key={t.id} aria-pressed={teamId===t.id} className={"hire-chip"+(teamId===t.id?" on":"")} disabled={!!busy} onClick={()=>setTeamId(v=>v===t.id?"":t.id)}>{t.name}</button>)}</div><small className="muted">Die KI berücksichtigt, wer schon im Team ist, und grenzt die Rolle ab.</small></div>}
+          {teams.length>0&&<div className="stack hire-teams"><span className="hire-label">Teams <small className="muted">optional, mehrere möglich</small></span><div className="hire-chips">{teamChips}</div><small className="muted">Die KI berücksichtigt, wer schon im Team ist, und grenzt die Rolle ab.</small></div>}
           <div className="hire-info"><strong>Was die KI vorschlägt</strong><small>Name · Jobtitel · Mission · Rolle und Verantwortung · Verhaltensregeln · Verhaltens-DNA · Symbol und Farbe · passende Fähigkeiten aus eurem Katalog</small></div>
           {error&&<p role="alert" className="error">{error}{unavailable&&<> <button type="button" className="link-button" onClick={()=>{setError("");setStep("manual");}}>Manuell anlegen</button></>}</p>}
           {busy==="draft"&&<p className="muted" role="status">Der Entwurf entsteht – das dauert meist etwa 20 Sekunden.</p>}
@@ -141,22 +145,22 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
               {draft.capabilities.length?draft.capabilities.map((c,i)=><label key={c.group+c.name} className="hire-cap"><input type="checkbox" checked={c.selected} onChange={e=>patch(d=>({...d,capabilities:d.capabilities.map((x,j)=>j===i?{...x,selected:e.target.checked}:x)}))}/><span><strong>{c.name}</strong> <small className="muted">· {groupLabels[c.group]}</small>{c.reason&&<small className="hire-why">{c.reason}</small>}</span></label>):<p className="muted">Keine Fähigkeiten vorgeschlagen. Sie lassen sich später in der Personalakte freigeben.</p>}
             </article>
             <article className="hire-card stack">
-              <div className="hire-card-head"><span className="hire-icon" aria-hidden="true">♧</span><div><h3>Team</h3><small className="muted">{teamName(draft.teamId)||"Kein Team"}</small></div></div>
-              {teams.length>0&&<select aria-label="Team" value={draft.teamId} onChange={e=>patch(d=>({...d,teamId:e.target.value}))}><option value="">Kein Team</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+              <div className="hire-card-head"><span className="hire-icon" aria-hidden="true">♧</span><div><h3>Teams</h3><small className="muted">{teamNames(teamIds)||"Kein Team"}</small></div></div>
+              {teams.length>0&&<div className="hire-chips" role="group" aria-label="Teams">{teamChips}</div>}
               {draft.teamNote&&<small className="hire-why">{draft.teamNote}</small>}
             </article>
           </div>
         </div>
         {error&&<p role="alert" className="error">{error}</p>}
-        <div className="hire-foot hire-revise"><input aria-label="Anpassungswunsch" maxLength={500} disabled={!!busy} placeholder="Anpassungswunsch, z. B. „etwas förmlicher“ oder „ohne Kalender“ …" value={revision} onChange={e=>setRevision(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&revision.trim()){e.preventDefault();void requestDraft(true);}}}/><button type="button" className="secondary" disabled={!!busy||!revision.trim()} onClick={()=>void requestDraft(true)}>{busy==="revise"?"Wird überarbeitet …":"↻ Überarbeiten"}</button><button type="button" className="secondary" disabled={!!busy} onClick={()=>confirmAction({title:"Entwurf verwerfen?",description:"Der KI-Entwurf geht verloren. Die Beschreibung bleibt erhalten.",confirmLabel:"Verwerfen",danger:true,onConfirm:()=>{setDraft(null);setStep("describe");}})}>Verwerfen</button><button type="button" className="hire-primary" disabled={!!busy||!chosen} onClick={()=>{setError("");try{normalizeRuntimeAgentCreate(hireCreateBody(draft,chosen));setStep("confirm");}catch(e){setError(e instanceof Error?e.message:"Ungültige Angaben.");}}}>{chosen?chosen+" einstellen":"Name wählen"}</button></div>
+        <div className="hire-foot hire-revise"><input aria-label="Anpassungswunsch" maxLength={500} disabled={!!busy} placeholder="Anpassungswunsch, z. B. „etwas förmlicher“ oder „ohne Kalender“ …" value={revision} onChange={e=>setRevision(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&revision.trim()){e.preventDefault();void requestDraft(true);}}}/><button type="button" className="secondary" disabled={!!busy||!revision.trim()} onClick={()=>void requestDraft(true)}>{busy==="revise"?"Wird überarbeitet …":"↻ Überarbeiten"}</button><button type="button" className="secondary" disabled={!!busy} onClick={()=>confirmAction({title:"Entwurf verwerfen?",description:"Der KI-Entwurf geht verloren. Die Beschreibung bleibt erhalten.",confirmLabel:"Verwerfen",danger:true,onConfirm:()=>{setDraft(null);setStep("describe");}})}>Verwerfen</button><button type="button" className="hire-primary" disabled={!!busy||!chosen} onClick={()=>{setError("");try{normalizeRuntimeAgentCreate(hireCreateBody(draft,chosen,teamIds));setStep("confirm");}catch(e){setError(e instanceof Error?e.message:"Ungültige Angaben.");}}}>{chosen?chosen+" einstellen":"Name wählen"}</button></div>
       </div>}
 
       {step==="confirm"&&draft&&<article className="hire-card hire-confirm stack">
         <h2>{chosen} {draft.symbol} einstellen?</h2>
-        <dl><dt>Jobtitel</dt><dd>{draft.jobTitle}</dd><dt>Personalakte</dt><dd>Version 1.0 mit Mission und DNA</dd><dt>Fähigkeiten</dt><dd>{counts.length?counts.map(([g,n])=>n+" "+(g==="Experts"?(n===1?"Experte":"Experten"):g==="Stakeholder"?"Stakeholder":g==="Tools"?(n===1?"Tool":"Tools"):(n===1?"Skill":"Skills"))).join(" · "):"Keine"}</dd><dt>Team</dt><dd>{teamName(draft.teamId)||"Kein Team"}</dd><dt>Laufzeit</dt><dd>Gemeinsame Agent-Runtime</dd></dl>
+        <dl><dt>Jobtitel</dt><dd>{draft.jobTitle}</dd><dt>Personalakte</dt><dd>Version 1.0 mit Mission und DNA</dd><dt>Fähigkeiten</dt><dd>{counts.length?counts.map(([g,n])=>n+" "+(g==="Experts"?(n===1?"Experte":"Experten"):g==="Stakeholder"?"Stakeholder":g==="Tools"?(n===1?"Tool":"Tools"):(n===1?"Skill":"Skills"))).join(" · "):"Keine"}</dd><dt>{teamIds.length>1?"Teams":"Team"}</dt><dd>{teamNames(teamIds)||"Kein Team"}</dd><dt>Laufzeit</dt><dd>Gemeinsame Agent-Runtime</dd></dl>
         <p className="muted">{chosen} ist danach sofort im Chat erreichbar. Externe E-Mails werden weiterhin nur nach deiner Freigabe versendet.</p>
         {error&&<p role="alert" className="error">{error}</p>}
-        <div className="hire-actions"><button type="button" className="secondary" disabled={busy==="create"||uncertain} onClick={()=>{setError("");setStep("review");}}>Zurück</button>{uncertain?<button type="button" className="secondary" onClick={onClose}>Schließen und Stand prüfen</button>:<button type="button" className="hire-primary" disabled={busy==="create"} onClick={()=>void create(hireCreateBody(draft,chosen))}>{busy==="create"?"Wird eingestellt …":"Jetzt einstellen"}</button>}</div>
+        <div className="hire-actions"><button type="button" className="secondary" disabled={busy==="create"||uncertain} onClick={()=>{setError("");setStep("review");}}>Zurück</button>{uncertain?<button type="button" className="secondary" onClick={onClose}>Schließen und Stand prüfen</button>:<button type="button" className="hire-primary" disabled={busy==="create"} onClick={()=>void create(hireCreateBody(draft,chosen,teamIds))}>{busy==="create"?"Wird eingestellt …":"Jetzt einstellen"}</button>}</div>
       </article>}
 
       {step==="manual"&&<form className="hire-card hire-manual stack" onSubmit={e=>{e.preventDefault();void create(manual);}}>

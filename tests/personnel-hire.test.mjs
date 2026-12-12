@@ -27,6 +27,9 @@ test("Einstellung überträgt nur ausgewählte Fähigkeiten und bestätigt alle 
  const body=normalizeRuntimeAgentCreate(hireCreateBody(normalizeHireDraft(draft),"Sina"));
  assert.deepEqual(body.capabilities,{Tools:["Seminar_Manage"],Skills:["Seminar_Management"],Stakeholder:[],Experts:[]});
  assert.deepEqual(body.teamIds,["3f5f8700-cd61-45e1-a08a-6942bc2e9f6b"]);assert.equal(body.mission,"Ich sorge für gute Betreuung.");
+ const multi=normalizeRuntimeAgentCreate(hireCreateBody(normalizeHireDraft(draft),"Sina",["3f5f8700-cd61-45e1-a08a-6942bc2e9f6b","9b1d2c3e-4f50-4a6b-8c7d-0e1f2a3b4c5d"]));
+ assert.deepEqual(multi.teamIds,["3f5f8700-cd61-45e1-a08a-6942bc2e9f6b","9b1d2c3e-4f50-4a6b-8c7d-0e1f2a3b4c5d"]);
+ assert.deepEqual(normalizeRuntimeAgentCreate(hireCreateBody(normalizeHireDraft(draft),"Sina",[])).teamIds,[]);
  const manual=normalizeRuntimeAgentCreate({name:"Ada",jobTitle:"T",summary:"",responsibility:"R",behavior:"B"});assert.equal(manual.teamIds,undefined);
  for(const bad of [{...body,color:"#123456"},{...body,symbol:""},{...body,teamIds:["a","a"]},{...body,capabilities:{Tools:["Capability_Status"],Skills:[],Stakeholder:[],Experts:[]}},{...body,dna:{...dna,team:{primary:null,secondary:"Macher"}}},{name:"Ada",jobTitle:"T",summary:"",responsibility:"R",behavior:"B",mission:"x"}])assert.throws(()=>normalizeRuntimeAgentCreate(bad));
  const row={memberId:12,workflowId:"runtime-12",version:"1.0",teamIds:["3f5f8700-cd61-45e1-a08a-6942bc2e9f6b"],dna,responsibility:body.responsibility,behavior:body.behavior,profile:{name:"Sina",employeeType:"AI",jobTitle:body.jobTitle,summary:body.summary,email:"",phone:"",mission:body.mission,symbol:"🎓",color:"#2f9a8f"}};

@@ -59,10 +59,11 @@ export function parseHireDraftResponse(x:unknown):HireDraft{
   return normalizeHireDraft(x.draft);
 }
 
-/** Vom Menschen geprüfte Auswahl → vollständige Anlage (Mission, Identität, DNA, Fähigkeiten, Team). */
-export function hireCreateBody(d:HireDraft,name:string):RuntimeAgentCreate{
+/** Vom Menschen geprüfte Auswahl → vollständige Anlage (Mission, Identität, DNA, Fähigkeiten, Teams).
+ * Der Entwurf schlägt höchstens ein Team vor; die Auswahl im Dialog darf mehrere Teams enthalten. */
+export function hireCreateBody(d:HireDraft,name:string,teamIds:readonly string[]=d.teamId?[d.teamId]:[]):RuntimeAgentCreate{
   const groups=Object.fromEntries(capabilityKeys.map(g=>[g,d.capabilities.filter(c=>c.group===g&&c.selected).map(c=>c.name)])) as CapabilityGroups;
-  return {name:name.trim(),jobTitle:d.jobTitle.trim(),summary:d.summary.trim(),responsibility:d.responsibility.trim(),behavior:d.behavior.trim(),mission:d.mission.trim(),symbol:d.symbol,color:d.color,dna:d.dna,capabilities:normalizeCapabilityGroups(groups),teamIds:d.teamId?[d.teamId]:[]};
+  return {name:name.trim(),jobTitle:d.jobTitle.trim(),summary:d.summary.trim(),responsibility:d.responsibility.trim(),behavior:d.behavior.trim(),mission:d.mission.trim(),symbol:d.symbol,color:d.color,dna:d.dna,capabilities:normalizeCapabilityGroups(groups),teamIds:[...new Set(teamIds)]};
 }
 
 /** KI-Helfer in der Personalakte: Vorschlag für genau einen Abschnitt (n8n `personnel-suggest`, schreibt nichts). */

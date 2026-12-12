@@ -58,7 +58,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const [missionEdit,setMissionEdit]=useState(false);
   const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarLock=useRef(false);
   const [teamNames,setTeamNames]=useState<Record<string,string>>({});
-  const [n8nMainUrl,setN8nMainUrl]=useState("");
+  const [n8nMainUrl,setN8nMainUrl]=useState("");const [contactOptions,setContactOptions]=useState<{personId:string;name:string}[]>([]);
   const [customModel,setCustomModel]=useState<{memberId:number;model:ReadOnlyModel|null}|null>(null);
   const p=data.find(r=>r.memberId===id),base=original.find(r=>r.memberId===id);
   const showCustomModel=!!(admin&&base?.workflowId&&!base.modelConfiguration&&!isRuntimeAgentId(base.workflowId));
@@ -83,6 +83,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
       rows.sort((a,b)=>Number(a.profile.employeeType==="Human")-Number(b.profile.employeeType==="Human")||a.memberId-b.memberId);
       if(cancelled)return;
       setN8nMainUrl(typeof value.n8nMainUrl==="string"?value.n8nMainUrl:"");
+      setContactOptions(Array.isArray(value.contactOptions)?value.contactOptions.filter((o:{personId?:unknown;name?:unknown})=>typeof o.personId==="string"&&/^portal:[a-f0-9]{40}$/.test(o.personId)&&typeof o.name==="string").slice(0,500):[]);
       setTeamNames(Object.fromEntries((Array.isArray(value.teams)?value.teams:[]).filter((t:{id?:unknown;name?:unknown})=>typeof t.id==="string"&&typeof t.name==="string").map((t:{id:string;name:string})=>[t.id,t.name])));
       setWriteEnabled(admin&&value.admin===true&&value.writeEnabled===true);setCreateEnabled(admin&&value.admin===true&&value.createEnabled===true);const dismissal=personnelDismissalAvailability(admin&&value.admin===true&&value.dismissEnabled===true,value.dismissibleMemberIds,rows);setDismissEnabled(dismissal.enabled);setDismissibleIds(dismissal.memberIds);setUncertain(false);lastLoad.current=Date.now();setData(rows);setOriginal(rows);setId(old=>rows.some(r=>r.memberId===old)?old:rows.find(r=>r.workflowId===initialAgent)?.memberId??rows[0]?.memberId??null);setPreview("");setShowImage(false);
       if(hireRequested.current){hireRequested.current=false;if(admin&&value.admin===true&&value.createEnabled===true&&value.writeEnabled===true)setHiring(true);else setError("Diese AI-Workforce unterstützt die Einstellung derzeit nicht.");}
@@ -255,7 +256,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
               <label>Name<input readOnly className="readonly" value={p.profile.name}/></label>
               <label>Jobtitel<input readOnly={!canEdit("jobTitle")} maxLength={120} value={p.profile.jobTitle} onChange={e=>field("jobTitle",e.target.value)}/></label>
               <label>Mitarbeitertyp<input readOnly className="readonly" value={p.profile.employeeType==="AI"?"KI-Mitarbeiter":"Mensch"}/></label>
-              {admin&&<label>Bezugsperson<input readOnly={!canEdit("contactPerson")} maxLength={120} value={p.profile.contactPerson} onChange={e=>field("contactPerson",e.target.value)}/></label>}
+              {admin&&(p.contactPersonId!==undefined&&contactOptions.length?<label>Bezugsperson<select disabled={!canEdit("contactPerson")} value={p.contactPersonId??(p.profile.contactPerson?"unassigned":"")} onChange={e=>{const o=contactOptions.find(x=>x.personId===e.target.value);update(r=>({...r,contactPersonId:o?o.personId:null,profile:{...r.profile,contactPerson:o?o.name:""}}));}}><option value="">Keine</option>{!p.contactPersonId&&p.profile.contactPerson&&<option value="unassigned" disabled>{p.profile.contactPerson} (nicht zugeordnet)</option>}{p.contactPersonId&&!contactOptions.some(o=>o.personId===p.contactPersonId)&&<option value={p.contactPersonId} disabled>{p.profile.contactPerson||"Unbekannt"} (kein Portal-Benutzer mehr)</option>}{contactOptions.map(o=><option key={o.personId} value={o.personId}>{o.name}</option>)}</select><small className="muted">Erhält Freigaben, wenn kein Mensch den Lauf ausgelöst hat, etwa bei geplanten Aufgaben.</small></label>:<label>Bezugsperson<input readOnly={!canEdit("contactPerson")} maxLength={120} value={p.profile.contactPerson} onChange={e=>field("contactPerson",e.target.value)}/></label>)}
               {admin&&<div className="stack personnel-phone-field"><label><span className="profile-label-row">Telefonnummer<small className="profile-optional">Optional</small></span><input type="tel" inputMode="tel" maxLength={16} placeholder="+49…" readOnly={!canEdit("phone")} value={p.profile.phone} onChange={e=>field("phone",e.target.value.replace(/[\s()/-]/g,""))}/></label><small className="muted">Internationales Format (+49…), unabhängig von Telefonie, WhatsApp oder SMS.</small></div>}
               <div className="personnel-team-field"><span>Teamzugehörigkeit</span><div className="personnel-chips">{(p.teamIds??[]).length?(p.teamIds??[]).map(t=><small key={t}>{teamNames[t]??t}</small>):<span className="muted">Keine Teamzuordnung.</span>}</div>{admin&&<small className="muted">Teams verwaltest du im Bereich Teams.</small>}</div>
             </div>

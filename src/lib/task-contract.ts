@@ -10,7 +10,7 @@ export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:bo
 export type TaskWorkflow={id:string;name:string};
 export type TaskAgent={id:string;name:string;image?:string;jobTitle?:string};
 export type TaskTeam={id:string;name:string;agentIds:string[];mission?:string};
-export const taskStatusLabel:Record<TaskStatus,string>={open:"Offen",running:"In Arbeit",approval:"Planfreigabe",review:"Zur Abnahme",agentReview:"KI-Freigabe ausstehend",reviewing:"KI prüft Ergebnis",waiting:"Wartet",uncertain:"Status unklar",done:"Erledigt",cancelled:"Archiviert"};
+export const taskStatusLabel:Record<TaskStatus,string>={open:"Offen",running:"In Arbeit",approval:"Planfreigabe",review:"Zur Abnahme",agentReview:"KI-Abnahme ausstehend",reviewing:"KI prüft Ergebnis",waiting:"Wartet",uncertain:"Status unklar",done:"Erledigt",cancelled:"Archiviert"};
 export const isActiveTask=(t:Pick<Task,"status">)=>t.status!=="done"&&t.status!=="cancelled";
 export const canDeleteTask=(t:Pick<Task,"status">)=>!isActiveTask(t);
 export const canStartTask=(t:Pick<Task,"status">)=>t.status==="open"||t.status==="waiting";
@@ -55,7 +55,7 @@ export function parseTaskDraft(value:unknown,compact=false):TaskDraft{
  if(!["manual","manualRepeat","once","recurring"].includes(String(triggerType))||!["review","auto","agent"].includes(String(completionMode)))throw Error("Ungültige Ausführung oder Freigabe.");
  const reviewerId=completionMode==="agent"?t.reviewerId:"";
  const expectedOutcome=clean(t.expectedOutcome??"",2000);
- if(completionMode==="agent"&&(!agentId(reviewerId)||(!expectedOutcome&&!compact)||(type!=="team"&&reviewerId===id)))throw Error("Unabhängiger Freigeber und erwartetes Ergebnis erforderlich.");
+ if(completionMode==="agent"&&(!agentId(reviewerId)||(!expectedOutcome&&!compact)||(type!=="team"&&reviewerId===id)))throw Error("Unabhängiger Prüfer und erwartetes Ergebnis erforderlich.");
  const schedule=parseSchedule(t.schedule,triggerType as TaskTrigger);
  const autonomy=t.autonomy??null;if(autonomy!==null&&!(typeof autonomy==="number"&&Number.isInteger(autonomy)&&autonomy>=1&&autonomy<=5))throw Error("Ungültige Autonomiestufe.");
  return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt),autonomy:autonomy as number|null};

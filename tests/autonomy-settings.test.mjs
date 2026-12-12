@@ -46,3 +46,23 @@ test("tasks: autonomy per task is null (agent level) or 1–5; the editor says w
  assert.match(ui,/Autonomiestufe für diese Aufgabe/);
  assert.match(ui,/autonomyKept\?"Aufgabe gespeichert\.":/);
 });
+
+test("contact person: only a portal person id or null, admins pick from portal users, hidden from non-admins",()=>{
+ const C="portal:"+"c".repeat(40);
+ return (async()=>{
+  const [p]=parsePersonnel(JSON.stringify([record({autonomy:4,contactPersonId:C})]));assert.equal(p.contactPersonId,C);
+  for(const bad of ["robert","portal:x",5])assert.throws(()=>parsePersonnel(JSON.stringify([record({contactPersonId:bad})])));
+  const e=editablePersonnel(p);assert.equal(e.contactPersonId,C);
+  assert.equal(normalizeEditable({...e,contactPersonId:null}).contactPersonId,null);
+  assert.throws(()=>normalizeEditable({...e,contactPersonId:"portal:zz"}));
+  assert.equal(applyEditable(p,{...e,contactPersonId:null}).contactPersonId,null);
+  const {scopedPersonnel}=await bundle("src/lib/personnel-read-access.ts");
+  assert.equal(scopedPersonnel([p],["agent-a"],[])[0].contactPersonId,undefined);
+  const api=readFileSync("src/app/api/workforce/personnel/route.ts","utf8");
+  assert.match(api,/Bezugsperson ist kein Portal-Benutzer/);
+  assert.match(api,/next\.contactPersonId!==\(changes\.contactPersonId!==undefined\?changes\.contactPersonId:current\.contactPersonId\)/);
+  assert.match(api,/contactOptions:await contactOptions\(\)/);
+  const ui=readFileSync("src/components/personnel-preview.tsx","utf8");
+  assert.match(ui,/\(nicht zugeordnet\)/);
+ })();
+});
