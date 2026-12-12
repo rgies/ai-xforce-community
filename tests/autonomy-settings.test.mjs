@@ -103,3 +103,10 @@ test("personnel header shows the autonomy level instead of the network graphic a
  const css=readFileSync("src/components/autonomy-control.css","utf8");
  assert.match(css,/\.autonomy-badge\[data-level="4"\]/);assert.match(css,/@media\(max-width:700px\)\{\n  \.autonomy-badge\{flex-direction:row/);
 });
+
+test("task card shows only an own task level as chip, never for workflow tasks",()=>{
+ const ui=readFileSync("src/components/task-workspace.tsx","utf8");
+ assert.match(ui,/<div className="task-labels">\{t\.assigneeType!=="workflow"&&t\.autonomy&&<AutonomyChip level=\{t\.autonomy\}\/>\}/);
+ const c=readFileSync("src/components/autonomy-control.tsx","utf8");
+ assert.match(c,/export function AutonomyChip/);assert.match(c,/A\{level\} · \{current\.short\}/);
+});
