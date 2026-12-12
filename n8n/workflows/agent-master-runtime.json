@@ -317,7 +317,8 @@
       "position": [
         2656,
         -64
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -380,7 +381,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const c=$('Prepare Agent').first().json,q=$('Resolve Agent Identity').first().json,log=$input.first().json,output=$('AI Agent').first().json.output;if(!log.id||log.agent_name!==q.agentName||String(log.workflow_id)!==q.agentWorkflowId||String(log.workflow_execution_id)!==String($execution.id)||log.team_id!==(q.teamId||'global'))throw Error('Agentenprotokoll nicht eindeutig bestätigt.');return [{json:{agentName:c.agentName,memberId:c.memberId,agentId:q.agentWorkflowId,sessionKey:c.sessionKey,promptVersion:c.promptVersion,configuredCapabilities:c.configuredCapabilities,enabledTools:['Calculator','Company_Brain_Ask','Company_Brain_Knowledge_Push','Agent_History_Search','Internal_Message_Send',...(c.mailIdentityConfigured?['Send_email']:[]),...new Set(Object.values(c.configuredCapabilities).flat().filter(t=>t!=='Company_Brain_Ask'&&(q.sourceChannel==='PortalChat'||!['Task_Create','Task_Search','Task_Update'].includes(t))))],output,executionId:$execution.id,logId:log.id,smartChatMemory:$('Smart Chat Memory').first().json.smartChatMemory,mailIdentityConfigured:c.mailIdentityConfigured===true,prototype:true}}];"
+        "jsCode": "const c=$('Prepare Agent').first().json,q=$('Resolve Agent Identity').first().json,log=$input.first().json,limitReached=$('Explain Agent Limit').isExecuted,output=(limitReached?$('Explain Agent Limit'):$('AI Agent')).first().json.output;if(!log.id||log.agent_name!==q.agentName||String(log.workflow_id)!==q.agentWorkflowId||String(log.workflow_execution_id)!==String($execution.id)||log.team_id!==(q.teamId||'global'))throw Error('Agentenprotokoll nicht eindeutig bestätigt.');return [{json:{agentName:c.agentName,memberId:c.memberId,agentId:q.agentWorkflowId,sessionKey:c.sessionKey,promptVersion:c.promptVersion,configuredCapabilities:c.configuredCapabilities,enabledTools:['Calculator','Company_Brain_Ask','Company_Brain_Knowledge_Push','Agent_History_Search','Internal_Message_Send',...(c.mailIdentityConfigured?['Send_email']:[]),...new Set(Object.values(c.configuredCapabilities).flat().filter(t=>t!=='Company_Brain_Ask'&&(q.sourceChannel==='PortalChat'||!['Task_Create','Task_Search','Task_Update'].includes(t))))],output,executionId:$execution.id,logId:log.id,smartChatMemory:$('Smart Chat Memory').first().json.smartChatMemory,mailIdentityConfigured:c.mailIdentityConfigured===true,iterationLimitReached:limitReached,prototype:true}}];"
       },
       "name": "Return Result",
       "type": "n8n-nodes-base.code",
@@ -392,7 +393,7 @@
     },
     {
       "parameters": {
-        "content": "## Universal Agent Runtime – Aufgaben, Memory, Dateien und E-Mail\n**Funktion:** Eine Execution pro Auftrag; verifizierte individuelle Personalakte und globaler Admin-Kontext. Company Brain, Agent History, Internal Talk und Calculator integriert; drei identitätsgebundene Aufgabenwerkzeuge mit bestehenden individuellen Freigaben. Smart Chat Memory liest begrenzte Dialoghistorie aus agent_logs; Rohdaten neuer Ausführungen in agent_chat_memory mit logischer Agenten-ID und Execution-ID. Bisherige Prototyp-Memory-Tabelle bleibt unverändert erhalten.\n**Übergabeparameter:** agentName, chatInput, dataInput, sourceChannel, sessionId, userContext, teamId; optional native PDF-/Bildanhänge. Rückgabe: output, memberId, agentId, executionId, logId, smartChatMemory.\n**Konfiguration:** Personnel- und Kontext-/Memory-/E-Mail-Subworkflow, Memory-Fenster, Standard-Iterationslimit und Eingabelimit im Configuration-Node. Das wirksame Iterationslimit (Arbeitsschritte pro Auftrag, 1–50) steht in der Data Table Agent Model Settings, Spalte maxIterations (Portal: Einstellungen → Limits); leer = Standard aus Configuration.\n**Besonderheiten:** Globaler Admin-Chat, direkte einmalige interne Delegation. Smart Files verwendet die verifizierten Sitzungsreferenzen des globalen Kontexts und vorhandenen nativen Datei-Dispatcher. Aufgabenwerkzeuge nur im direkten PortalChat und mit Freigabe. Vier dynamische MCP-Gruppen ohne doppelte Kern- oder Aufgabenwerkzeuge. Persönlicher interner E-Mail-Versand über Send email nur im direkten globalen Admin-Chat mit eigener gültiger E-Mail-Adresse und eingerichteter SMTP-Identität. Keine externen Empfänger oder E-Mail-Delegation; Originalanhänge nur aus derselben verifizierten Sitzung. Separates Freigabegate im zentralen Versand. Keine externen Antworten.\n\n**Aufgaben über MCP:** Die drei Task-Tools sind zentral über Agent Tools angebunden; die fachlichen Kontextprüfungen bleiben wirksam.\n\n**Modellwahl:** Die Data Table Agent Model Settings enthält das Standardmodell und die erlaubten OpenAI-, Gemini- und Claude-Modell-IDs. Personnel.modelId überschreibt optional den Standard. Ungültige Modellwahl stoppt vor Modellaufruf. Native Model Selector-Regeln wählen anhand der Modell-ID (gemini-* → Google, claude-* → Anthropic, sonst OpenAI) genau den Provider; keine automatische Ausweichwahl. Alle drei Modell-Nodes verwenden ihre vorhandenen n8n-Credentials; Anthropic mit 8192 Ausgabe-Tokens und Prompt-Caching (5 Minuten). Beschreibungstexte sind reine UI-Metadaten.",
+        "content": "## Universal Agent Runtime – Aufgaben, Memory, Dateien und E-Mail\n**Funktion:** Eine Execution pro Auftrag; verifizierte individuelle Personalakte und globaler Admin-Kontext. Company Brain, Agent History, Internal Talk und Calculator integriert; drei identitätsgebundene Aufgabenwerkzeuge mit bestehenden individuellen Freigaben. Smart Chat Memory liest begrenzte Dialoghistorie aus agent_logs; Rohdaten neuer Ausführungen in agent_chat_memory mit logischer Agenten-ID und Execution-ID. Bisherige Prototyp-Memory-Tabelle bleibt unverändert erhalten.\n**Übergabeparameter:** agentName, chatInput, dataInput, sourceChannel, sessionId, userContext, teamId; optional native PDF-/Bildanhänge. Rückgabe: output, memberId, agentId, executionId, logId, smartChatMemory.\n**Konfiguration:** Personnel- und Kontext-/Memory-/E-Mail-Subworkflow, Memory-Fenster, Standard-Iterationslimit und Eingabelimit im Configuration-Node. Das wirksame Iterationslimit (Arbeitsschritte pro Auftrag, 1–50) steht in der Data Table Agent Model Settings, Spalte maxIterations (Portal: Einstellungen → Limits); leer = Standard aus Configuration. Erreicht der Agent das Limit, antwortet die Runtime über „Explain Agent Limit“ mit einer verständlichen, protokollierten Meldung statt eines Fehlers (Rückgabe iterationLimitReached); andere Agentenfehler bleiben Fehler.\n**Besonderheiten:** Globaler Admin-Chat, direkte einmalige interne Delegation. Smart Files verwendet die verifizierten Sitzungsreferenzen des globalen Kontexts und vorhandenen nativen Datei-Dispatcher. Aufgabenwerkzeuge nur im direkten PortalChat und mit Freigabe. Vier dynamische MCP-Gruppen ohne doppelte Kern- oder Aufgabenwerkzeuge. Persönlicher interner E-Mail-Versand über Send email nur im direkten globalen Admin-Chat mit eigener gültiger E-Mail-Adresse und eingerichteter SMTP-Identität. Keine externen Empfänger oder E-Mail-Delegation; Originalanhänge nur aus derselben verifizierten Sitzung. Separates Freigabegate im zentralen Versand. Keine externen Antworten.\n\n**Aufgaben über MCP:** Die drei Task-Tools sind zentral über Agent Tools angebunden; die fachlichen Kontextprüfungen bleiben wirksam.\n\n**Modellwahl:** Die Data Table Agent Model Settings enthält das Standardmodell und die erlaubten OpenAI-, Gemini- und Claude-Modell-IDs. Personnel.modelId überschreibt optional den Standard. Ungültige Modellwahl stoppt vor Modellaufruf. Native Model Selector-Regeln wählen anhand der Modell-ID (gemini-* → Google, claude-* → Anthropic, sonst OpenAI) genau den Provider; keine automatische Ausweichwahl. Alle drei Modell-Nodes verwenden ihre vorhandenen n8n-Credentials; Anthropic mit 8192 Ausgabe-Tokens und Prompt-Caching (5 Minuten). Beschreibungstexte sind reine UI-Metadaten.",
         "height": 440,
         "width": 1280
       },
@@ -1284,6 +1285,19 @@
           "name": "AI-XForce Anthropic"
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fehlerausgang des AI Agent: Nur das erreichte Iterationslimit wird zu einer verständlichen Agentenantwort. Alle anderen Fehler bleiben Fehler.\nconst e=$input.first()?.json??{};\nconst message=String(e.error?.message??e.error??e.message??'');\nif(!/max(imum)? iterations/i.test(message))throw Error(message||'Agentenlauf fehlgeschlagen.');\nconst limit=$('Resolve Agent Identity').first().json.maxIterations;\nreturn [{json:{output:'Ich habe die Höchstzahl von '+limit+' Arbeitsschritten für diesen Auftrag erreicht und ihn nicht abgeschlossen. Einzelne Schritte können bereits ausgeführt sein. Bitte teile den Auftrag in kleinere Schritte auf oder lass das Limit unter Einstellungen → Limits erhöhen.',iterationLimitReached:true}}];",
+        "mode": "runOnceForAllItems"
+      },
+      "name": "Explain Agent Limit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3104,
+        -288
+      ]
     }
   ],
   "connections": {
@@ -1449,6 +1463,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Explain Agent Limit",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1569,6 +1590,17 @@
             "node": "Model Selector",
             "type": "ai_languageModel",
             "index": 2
+          }
+        ]
+      ]
+    },
+    "Explain Agent Limit": {
+      "main": [
+        [
+          {
+            "node": "Write Agent Log",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
