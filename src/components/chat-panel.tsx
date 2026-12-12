@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { INBOX_EVENT } from "@/lib/approval-policy";
 import { findMention, insertMention, leadingAgentMention } from "@/lib/chat-mentions";
 import { ChatMarkdown } from "@/components/chat-markdown";
@@ -10,6 +10,8 @@ import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImag
 import { UserAvatar } from "@/components/user-avatar";
 import { agentsForTeam, teamChatEntry, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
 import { TeamPlanCard } from "@/components/team-plan-card";
+import { PersonnelPreview } from "@/components/personnel-preview";
+import { agentChatHref } from "@/lib/dashboard-galaxy-policy";
 import { TEAM_RECIPIENT_ID, canApproveTeam, canReviseTeam, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, teamPlanAnchor, teamStatusContext, checkedTeamStatus, type TeamRun } from "@/lib/team-contract";
 
 type Agent = { id: string; name: string; jobTitle?: string; image?: string; scopeId?:string };
@@ -111,14 +113,15 @@ function ChatAttachments({files}:{files:ChatAttachmentMeta[]}){
     {selection&&<ImageLightbox images={selection.images} initialIndex={selection.index} onClose={()=>setSelection(null)}/>}
   </>;
 }
-function ChatPortrait({ image, thinking = false }: { image?: string; thinking?: boolean }) {
+function ChatPortrait({ image, thinking = false, onOpen, label }: { image?: string; thinking?: boolean; onOpen?: () => void; label?: string }) {
   const [failed, setFailed] = useState(false);
   if (!thinking && (!image || failed)) return null;
-  return <span className={thinking ? "chat-thinking-orb" : "chat-sender-portrait"} aria-hidden="true">
-    {image && !failed
-      ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-      : <span>✦</span>}
-  </span>;
+  const content = image && !failed
+    ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+    : <span>✦</span>;
+  // Klick auf das Profilbild öffnet die Personalakte im Seitenfenster (wie unter Teams).
+  if (onOpen) return <button type="button" className="chat-sender-portrait chat-portrait-button" aria-label={label} title={label} onClick={onOpen}>{content}</button>;
+  return <span className={thinking ? "chat-thinking-orb" : "chat-sender-portrait"} aria-hidden="true">{content}</span>;
 }
 
 class ChatApiError extends Error{constructor(message:string,readonly status:number){super(message);}}
@@ -138,7 +141,7 @@ function teamApi<T>(body:Record<string,unknown>,signal?:AbortSignal,files:readon
   return api<T>("/api/workforce/team",{...chatRequest(body,files),signal});
 }
 
-export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }: { initialAgentId?: string;initialTeamId?:string;initialConversationId?:string } = {}) {
+export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,admin=false }: { initialAgentId?: string;initialTeamId?:string;initialConversationId?:string;admin?:boolean } = {}) {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [teams,setTeams]=useState<PortalTeam[]>([]);
   const [teamFilter,setTeamFilter]=useState("");
@@ -149,6 +152,27 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
   const [teamSnapshot,setTeamSnapshot]=useState<{conversationId:string;teamId:string;run:TeamRun|null;known:boolean;error:string}|null>(null);
   const [teamRefresh,setTeamRefresh]=useState(0);
   const [selectedAgentId, setSelectedAgentId] = useState("");
+  // Personalakte im Seitenfenster: Klick auf das Profilbild eines KI-Mitarbeiters im Verlauf.
+  const [profileAgentId, setProfileAgentId] = useState<string | null>(null);
+  const [profileRevision, setProfileRevision] = useState(0);
+  const [profileDiscard, setProfileDiscard] = useState<(() => void) | null>(null);
+  const profileState = useRef({ dirty: false, busy: false });
+  const profileRef = useRef<HTMLDialogElement>(null);
+  const reportProfileState = useCallback((dirty: boolean, busy: boolean) => { profileState.current = { dirty, busy }; }, []);
+  function leaveProfile(next: () => void) {
+    if (profileState.current.busy) return;
+    if (profileState.current.dirty) setProfileDiscard(() => next); else next();
+  }
+  function openProfile(agentId: string) {
+    if (profileAgentId === agentId) return;
+    leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfileRevision(n => n + 1); setProfileAgentId(agentId); });
+  }
+  function profileOpener(agentId?: string) {
+    const agent = agentId && agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === agentId) : undefined;
+    return agent ? () => openProfile(agent.id) : undefined;
+  }
+  function closeProfile() { leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfileAgentId(null); }); }
+  useEffect(() => { const el = profileRef.current; if (profileAgentId && el && !el.open) el.show(); }, [profileAgentId]);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -844,7 +868,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
           className={"chat-bubble " + (item.role === "user" ? "user" : "agent")}>
           <div className="chat-sender">
             {item.role === "user" && <UserAvatar/>}
-            {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} />}
+            {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} onOpen={profileOpener(item.agentId)} label={"Personalakte von " + item.agentName + " öffnen"} />}
             <span>{item.role === "user"
               ? "Du → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName)
               : item.agentName}
@@ -952,5 +976,12 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId }
       </p>
       </div>
     </div>
+    {profileAgentId && <dialog ref={profileRef} className="tw-drawer" aria-labelledby="chat-profile-title" onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); closeProfile(); } }}>
+      <PersonnelPreview key={profileRevision} admin={admin} initialAgent={profileAgentId} onEditState={reportProfileState}
+        embedded={{ onClose: closeProfile, titleId: "chat-profile-title", chatHref: id => id === selectedAgentId ? null : agentChatHref(id) }} />
+    </dialog>}
+    {profileDiscard && <ConfirmDialog title="Änderungen verwerfen?" danger confirmLabel="Verwerfen" onCancel={() => setProfileDiscard(null)} onConfirm={() => { const next = profileDiscard; setProfileDiscard(null); next(); }}>
+      <p>Deine ungespeicherten Änderungen in der Personalakte gehen verloren.</p>
+    </ConfirmDialog>}
   </div>;
 }
