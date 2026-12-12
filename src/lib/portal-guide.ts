@@ -89,7 +89,7 @@ Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur f�
 - *Limits*: Höchstanzahl für Teams, AI-Mitarbeiter, AI-Stakeholder, AI-Experten, Skills und Benutzer festlegen (Standard 5/10/5/5/10/10). Ist ein Limit erreicht, lehnt das Portal weitere Anlagen mit einem Hinweis ab; Bestehendes bleibt erhalten.
 - *System Prompt*: Master Prompt für alle KI-Mitarbeiter und die Company-Brain-Prompts bearbeiten, mit Entwurf, Veröffentlichen und Versionshistorie.
 - *n8n Prozesse*: zeitgesteuerte Workflows mit Zustand und letztem Lauf; *Deaktivieren*, *Aktivieren* und *Kosten ermitteln*.
-- *n8n Setup*: Verbindung zur AI-Workforce (Webhook-Adresse und Header-Token) und die freigegebenen KI-Modelle samt Systemstandard.
+- *n8n Setup*: Verbindung zur AI-Workforce (Webhook-Adresse und Header-Token), *KI-Anbieter* (Schlüssel für OpenAI, OpenAI Admin und Google Gemini: Status, *Testen*, *Schlüssel ersetzen*; ein neuer Schlüssel wird erst geprüft, das Portal zeigt danach nur die letzten vier Zeichen) und die freigegebenen KI-Modelle samt Systemstandard.
 
 ## Aktivität
 Die Aktivität (nur Administratoren und Systembetreuer) zeigt laufende und vergangene Ausführungen mit Status, Dauer, Tokens und Kosten.

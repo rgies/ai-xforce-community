@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ModelSettingsPanel } from "@/components/model-settings-panel";
+import { ProviderKeysPanel } from "@/components/provider-keys-panel";
 
 type Settings = {
   configured: boolean; n8nMainUrl: string; directoryUrl: string; hasToken: boolean; updatedAt: string | null;
@@ -169,6 +170,7 @@ export function WorkforceSettings() {
     </div>
     {error && <p role="alert" className="error">{error}</p>}
     {message && <p role="status" className="success">{message}</p>}
+    {loaded && hasToken && <ProviderKeysPanel key={"keys-" + connectionRevision}/>}
     {loaded && hasToken && <ModelSettingsPanel key={connectionRevision}/>}
   </>;
 }
