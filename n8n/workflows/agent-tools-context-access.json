@@ -1,0 +1,243 @@
+{
+  "name": "🔐 Agent Tools - Context Access",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Autonomy Gate}}"
+  },
+  "description": "Prüft den verifizierten MCP-Kontext und die aktuellen Agentenfreigaben für kontextgebundene Fachtools. Leitet nur zulässige Parameter an die bestehenden Fachworkflows weiter.",
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Resolve MCP Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve MCP Context": {
+      "main": [
+        [
+          {
+            "node": "Verify Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Context": {
+      "main": [
+        [
+          {
+            "node": "Read Caller Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Caller Personnel": {
+      "main": [
+        [
+          {
+            "node": "Prepare Authorized Tool Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Authorized Tool Input": {
+      "main": [
+        [
+          {
+            "node": "Execute Authorized Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tool"
+            },
+            {
+              "name": "payload"
+            },
+            {
+              "name": "mcpContextHeader"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const i=$input.first().json;const defs={\"Office_File_Create\":{\"workflowId\":\"{{WORKFLOW:Office File Create}}\",\"fields\":[\"format\",\"title\",\"content\"],\"fixed\":{}}};const d=defs[i.tool];if(!Object.hasOwn(defs,i.tool)||!d||typeof i.mcpContextHeader!=='string'||!/^v1\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(i.mcpContextHeader)||typeof i.payload!=='string'||i.payload.length>250000)throw Error('Agent Tool: ungültiger oder fehlender Laufzeitkontext.');let p;try{p=JSON.parse(i.payload)}catch{throw Error('Agent Tool: ungültige Parameter.')}if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!d.fields.includes(k)))throw Error('Agent Tool: unzulässige Parameter.');return [{json:{tool:i.tool,payload:p,workflowId:d.workflowId,fixed:d.fixed,mcpContextHeader:i.mcpContextHeader}}];"
+      }
+    },
+    {
+      "name": "Resolve MCP Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT context FROM public.ai_xforce_mcp_context WHERE $1::text ~ '^v1[.][0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' AND token_hash=encode(sha256(convert_to($1::text,'UTF8')),'hex') AND expires_at>now() AND context->>'purpose'='agent-task' AND context->>'version'='1') AS context;",
+        "options": {
+          "queryReplacement": "={{ [ $json.mcpContextHeader ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Verify Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c=$('Configuration').first().json,ctx=$input.first().json.context;if(!ctx||ctx.version!==1||ctx.purpose!=='agent-task'||!Array.isArray(ctx.capabilityPolicy?.groups?.Tools)||!ctx.capabilityPolicy.groups.Tools.includes(c.tool)||typeof ctx.callerWorkflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(ctx.callerWorkflowId)||typeof ctx.agentName!=='string'||!ctx.agentName.trim())throw Error('Agent Tool: kein gültiger freigegebener Kontext.');return [{json:{callerWorkflowId:ctx.callerWorkflowId,agentName:ctx.agentName}}];"
+      }
+    },
+    {
+      "name": "Read Caller Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ $json.callerWorkflowId }}"
+            },
+            {
+              "keyName": "name",
+              "condition": "eq",
+              "keyValue": "={{ $json.agentName }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Prepare Authorized Tool Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c=$('Configuration').first().json,ctx=$('Resolve MCP Context').first().json.context,rows=$input.all().map(x=>x.json).filter(x=>x.id!==undefined);const fail=()=>{throw Error('Agent Tool: Berechtigung oder Kontext fehlt.');};if(rows.length!==1)fail();const r=rows[0];let g,profile;try{g=JSON.parse(r.tools);profile=JSON.parse(r.profile)}catch{fail()}if(r.workflowId!==ctx.callerWorkflowId||r.name!==ctx.agentName||profile?.employeeType!=='AI'||!Array.isArray(g)||!g.includes(c.tool))fail();const p={...c.fixed,...c.payload};const s=ctx.smartFiles;switch(c.tool){case 'Office_File_Create':if(s?.available!==true||(s.scopeAccess==='team-plan'&&s.teamStepAgentId!==ctx.callerWorkflowId))fail();p.fileContext=JSON.stringify(s);break;default:fail();}return [{json:p}];"
+      }
+    },
+    {
+      "name": "Execute Authorized Tool",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configuration').first().json.workflowId }}"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Sticky Note eb4cab31",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Kontextgebundene Agent Tools\nNur der kurzlebige technische MCP-Kontext identifiziert den Agenten und seine Dateifreigaben. Aktuelle Personalakte und feste Tool-Zuordnung prüfen; keine vom LLM gelieferten Identitäts- oder Kontextfelder akzeptieren.",
+        "color": 5,
+        "width": 600,
+        "height": 180
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}

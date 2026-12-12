@@ -460,7 +460,7 @@
     },
     {
       "parameters": {
-        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Jeder Werkzeug-Node zeigt auf „🛡️ Autonomy - Gate“ und erklärt dort Ziel-Workflow (`target`), Wirkung (`effect`: `read`, `internal`, `external` oder Zuordnung je Parameterwert) und Parameter (`args`). Das Gate prüft Laufkontext, Zuordnung und Autonomiestufe und ruft erst dann das Werkzeug auf. Task_Create, Task_Search und Task_Update laufen danach über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers. Eigene Werkzeuge werden genauso angebunden und per Personalakte freigegeben.",
+        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“; `Office_File_Create` erwartet `format` (docx/xlsx), `title` und `content` und legt die Datei über „📄 Office File - Create“ in Smart Files ab.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Jeder Werkzeug-Node zeigt auf „🛡️ Autonomy - Gate“ und erklärt dort Ziel-Workflow (`target`), Wirkung (`effect`: `read`, `internal`, `external` oder Zuordnung je Parameterwert) und Parameter (`args`). Das Gate prüft Laufkontext, Zuordnung und Autonomiestufe und ruft erst dann das Werkzeug auf. Task_Create, Task_Search und Task_Update laufen danach über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers; Office_File_Create läuft über „🔐 Agent Tools - Context Access“, das den verifizierten Smart-Files-Kontext ergänzt. Eigene Werkzeuge werden genauso angebunden und per Personalakte freigegeben.",
         "height": 520,
         "width": 560,
         "color": 7
@@ -472,6 +472,100 @@
         13392,
         9504
       ]
+    },
+    {
+      "parameters": {
+        "description": "Erstellt eine Word- (docx) oder Excel-Datei (xlsx) als temporären Anhang in Smart Files im aktuellen verifizierten Auftrag; Kontext und Berechtigung werden automatisch übergeben. Nur nutzen, wenn eine Office-Datei gewünscht ist. Den zurückgegebenen reference-Wert (asset:UUID) exakt in der Antwort bzw. im Delegationsergebnis verwenden; im freigegebenen Teamplan gemäß Systemkontext in TEAM_FILES ausgeben. Keine öffentliche URL, kein Versand, keine Langzeitablage.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tool": "Office_File_Create",
+            "target": "{{WORKFLOW:Agent Tools - Context Access}}",
+            "effect": "internal",
+            "args": "={{ { tool: 'Office_File_Create', payload: JSON.stringify({\"format\":$fromAI('format', `docx für Text-Dokumente, xlsx für Tabellen.`, 'string'),\"title\":$fromAI('title', `Prägnanter Dokumenttitel ohne Dateiendung; ergibt den Dateinamen.`, 'string'),\"content\":$fromAI('content', `docx: vollständiger Inhalt als Markdown (Überschriften, Listen, Tabellen, Fett/Kursiv, Links). xlsx: JSON, entweder Array von Zeilen (Objekte oder Arrays, erste Zeile = Kopfzeile) oder ein Objekt mit sheets: Liste von Blättern mit name und rows; Zahlen als Zahlen, Formeln mit englischen Funktionsnamen und Komma, z. B. =SUM(B2:B9).`, 'string')}) } }}",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "display": "{\"version\":1,\"action\":\"eine Office-Datei erstellen\",\"fields\":[{\"label\":\"Titel\",\"path\":\"payload.title\"},{\"label\":\"Format\",\"path\":\"payload.format\",\"map\":{\"docx\":\"Word (docx)\",\"xlsx\":\"Excel (xlsx)\"}}]}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tool",
+              "displayName": "tool",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "target",
+              "displayName": "target",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "effect",
+              "displayName": "effect",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "args",
+              "displayName": "args",
+              "type": "object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mcpContextHeader",
+              "displayName": "mcpContextHeader",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "display",
+              "displayName": "display",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "source": "database"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        16656,
+        10240
+      ],
+      "name": "Office_File_Create"
     }
   ],
   "connections": {
@@ -520,6 +614,17 @@
       ]
     },
     "Manual_Ask": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office_File_Create": {
       "ai_tool": [
         [
           {
