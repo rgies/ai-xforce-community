@@ -34,7 +34,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <nav aria-label="Hauptnavigation">
         <Link href="/dashboard" className="nav-secondary">Übersicht</Link>
         <Link href="/dashboard/chat">Chat</Link>
-        {showTasks && <Link href="/dashboard/tasks">Aufgaben</Link>}
+        {showTasks && <Link href="/dashboard/tasks">Aufträge</Link>}
         {showTeams && <Link href="/dashboard/teams">Teams</Link>}
         {knowledgeAccess !== "none" && <Link href="/dashboard/knowledge">Wissen</Link>}
         {isAdmin && <Link href="/dashboard/activity" className="nav-secondary">Aktivität</Link>}

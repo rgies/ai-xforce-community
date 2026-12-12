@@ -1,4 +1,4 @@
-/** Autonomiestufen der AI-Workforce (Autonomy Gate). Stufe 2 gilt, wenn weder Aufgabe noch Personalakte eine Stufe setzen. */
+/** Autonomiestufen der AI-Workforce (Autonomy Gate). Stufe 2 gilt, wenn weder Auftrag noch Personalakte eine Stufe setzen. */
 export const DEFAULT_AUTONOMY = 2;
 /** Wirkung je Stufe (Lesen, intern, außen), wie das Autonomy Gate entscheidet. Kurzlabel nur für breite Kachelansicht. */
 export type AutonomyEffect = "free" | "approval" | "blocked";

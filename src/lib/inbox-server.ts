@@ -13,7 +13,7 @@ import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/l
 type User = { id: string; name: string; role?: string | null };
 export type ApprovalContext = { config: WorkforceConfig; viewer: { personId: string; role: ApprovalRole }; actor: { personId: string; displayName: string; role: ApprovalRole } };
 
-/** Betrachter und Handelnder nur aus der verifizierten Sitzung; dieselbe Personenkennung wie Chat, Aufgaben und Team-Sprints. */
+/** Betrachter und Handelnder nur aus der verifizierten Sitzung; dieselbe Personenkennung wie Chat, Aufträge und Team-Sprints. */
 export function approvalContext(user: User): ApprovalContext | null {
   const config = readWorkforceConfig();
   if (!config) return null;

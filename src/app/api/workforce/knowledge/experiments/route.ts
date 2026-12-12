@@ -24,5 +24,5 @@ export async function POST(request:NextRequest){
   if(!parsed||!["plan","evaluate"].includes(parsed.action))return json({error:"Freigegebener, vollständiger Messplan bzw. Messbeleg erforderlich."},400);
   const c=readWorkforceConfig();if(!c)return json({error:"AI-Workforce nicht verbunden."},409);
   return json(await callLearningExperiment(c,parsed));
- }catch(e){if(e instanceof SyntaxError)return json({error:"Ungültige Anfrage."},400);return json({error:"Experimentaktion nicht bestätigt. Bitte Status und Aufgabenbezug prüfen; nicht blind erneut senden."},502);}
+ }catch(e){if(e instanceof SyntaxError)return json({error:"Ungültige Anfrage."},400);return json({error:"Experimentaktion nicht bestätigt. Bitte Status und Auftragsbezug prüfen; nicht blind erneut senden."},502);}
 }

@@ -77,12 +77,12 @@ export function AutonomyBadge({level,standard,onOpen}:{level:number;standard:boo
   </button>;
 }
 
-/** Eigene Autonomiestufe einer Aufgabe als Chip auf der Aufgabenkarte (nur wenn gesetzt; ohne gilt die Personalakte). */
+/** Eigene Autonomiestufe eines Auftrags als Chip auf der Auftragskarte (nur wenn gesetzt; ohne gilt die Personalakte). */
 export function AutonomyChip({level}:{level:number}){
   const current=AUTONOMY_LEVELS.find(l=>l.level===level);
   if(!current)return null;
   const segment=2*Math.PI*6/5;
-  return <span className="autonomy-chip" data-level={level} title={"Eigene Autonomiestufe für diese Aufgabe: "+current.name+" – "+current.description}>
+  return <span className="autonomy-chip" data-level={level} title={"Eigene Autonomiestufe für diesen Auftrag: "+current.name+" – "+current.description}>
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><g transform="rotate(-90 8 8)">{AUTONOMY_LEVELS.map(l=><circle key={l.level} cx="8" cy="8" r="6" className={l.level<=level?"on":undefined} strokeDasharray={(segment-1.2)+" "+(segment*4+1.2)} strokeDashoffset={-(0.6+segment*(l.level-1))}/>)}</g></svg>
     <span className="autonomy-chip-label">Autonomie</span> A{level} · {current.short}
   </span>;

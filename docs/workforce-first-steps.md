@@ -33,9 +33,9 @@ Word- und Excel-Dateien erstellt ein KI-Mitarbeiter mit dem Tool `Office_File_Cr
 - Unter *Teams* stehen außerdem **Experten**, **Skills** (Arbeitsmethoden) und **Stakeholder** (simulierte Ansprechpartner). Alle drei lassen sich anlegen und direkt testen.
 - *Entlassen* in der Personalakte archiviert einen KI-Mitarbeiter. Seine Chats und Arbeitsergebnisse bleiben erhalten.
 
-## 5. Aufgaben
+## 5. Aufträge
 
-*Aufgaben* verteilt Arbeit an KI-Mitarbeiter, einmalig oder zeitgesteuert. Eine Aufgabe kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
+*Aufträge* verteilt Arbeit an KI-Mitarbeiter, einmalig oder zeitgesteuert. Ein Auftrag kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
 
 - das Tag `XForce Task`,
 - den Trigger *When Executed by Another Workflow* mit *Input data mode: Accept all data*,

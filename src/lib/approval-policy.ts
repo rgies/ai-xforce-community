@@ -270,7 +270,7 @@ export function argEntries(args: Record<string, unknown>): { key: string; value:
 /** Anhaltspunkt für die Liste: das erste ausgefüllte Textfeld der Beschreibung, sonst ein allgemeiner Auszug. */
 export function approvalPreview(a: Pick<Approval, "display" | "args">): string {
   const field = displayFields({ display: a.display ? { ...a.display, fields: a.display.fields.filter(f => !f.kind && !f.map) } : null, args: a.args }, {}, x => x)?.[0];
-  // Eine bloße Nummer ist ohne Beschriftung nichtssagend („Aufgabe Nr. 6“ statt „6“).
+  // Eine bloße Nummer ist ohne Beschriftung nichtssagend („Auftrag Nr. 6“ statt „6“).
   const first = field && (/^\d+$/.test(field.value) ? field.label + " " + field.value : field.value);
   if (first) { const v = first.replace(/\s+/g, " ").trim(); return v.length > 160 ? v.slice(0, 159) + "…" : v; }
   return argPreview(a.args);

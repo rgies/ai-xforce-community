@@ -43,8 +43,8 @@ test("tasks: autonomy per task is null (agent level) or 1–5; the editor says w
   'for(const v of [0,6,2.5,"3"]){let rejected=false;try{parseTaskDraft({...base,autonomy:v})}catch{rejected=true}if(!rejected)throw Error("bad "+v);}'
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
  const ui=readFileSync("src/components/task-workspace.tsx","utf8");
- assert.match(ui,/Autonomiestufe für diese Aufgabe/);
- assert.match(ui,/autonomyKept\?"Aufgabe gespeichert\.":/);
+ assert.match(ui,/Autonomiestufe für diesen Auftrag/);
+ assert.match(ui,/autonomyKept\?"Auftrag gespeichert\.":/);
 });
 
 test("contact person: only a portal person id or null, admins pick from portal users, hidden from non-admins",()=>{
@@ -86,7 +86,7 @@ test("autonomy control: matrix per level, standard vs explicit A2, read-only and
  assert.match(ui,/<AutonomyControl label="Autonomiestufe" value=\{p\.autonomy\} disabled=\{!admin\|\|locked\}/);
  assert.match(ui,/explicit:DEFAULT_AUTONOMY/);assert.doesNotMatch(ui,/<option value="">Standard/);
  const task=readFileSync("src/components/task-workspace.tsx","utf8");
- assert.match(task,/<AutonomyControl label="Autonomiestufe für diese Aufgabe" value=\{editor\.draft\.autonomy\}/);
+ assert.match(task,/<AutonomyControl label="Autonomiestufe für diesen Auftrag" value=\{editor\.draft\.autonomy\}/);
  assert.match(task,/label:"Wie in der Personalakte"/);
  const css=readFileSync("src/components/autonomy-control.css","utf8");
  assert.doesNotMatch(css,/#[0-9a-fA-F]{3,8}\b|rgba?\(/);

@@ -55,7 +55,7 @@ test("manual helper is mounted for signed-in users, hidden without capability an
 });
 test("portal guide has summarised sections for the main menu and stays within the facade limit", () => {
   const guide = read("src/lib/portal-guide.ts");
-  for (const h of ["Navigation","Chat","Aufgaben","Teams und Personalakten","Wissen","Profil","Einstellungen und Administration","Aktivität"]) assert.match(guide, new RegExp("## " + h + "\\n[^-\\n]"));
+  for (const h of ["Navigation","Chat","Aufträge","Teams und Personalakten","Wissen","Profil","Einstellungen und Administration","Aktivität"]) assert.match(guide, new RegExp("## " + h + "\\n[^-\\n]"));
   assert.ok(guide.length < 30000);
   assert.doesNotMatch(guide, /assigneeId|assigneeType|Task_Create|webhook\//);
 });

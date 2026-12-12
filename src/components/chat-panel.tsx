@@ -762,8 +762,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
 
   return <div className="chat-workspace" ref={workspaceRef}>
     {approveTarget&&<ConfirmDialog title={"Plan V"+approveTarget.revision+" freigeben?"} confirmLabel="Freigeben & starten" onCancel={()=>setApproveTarget(null)} onConfirm={()=>void approveTeamPlan()}>
-      <p>Die aufgeführten operativen Aufgaben werden nach deiner Freigabe gestartet.</p>
-      <p className="xf-confirm-subject">{approveTarget.title}<br/><small>{approveTarget.steps} {approveTarget.steps===1?"Aufgabe":"Aufgaben"}</small></p>
+      <p>Die aufgeführten Arbeitsschritte werden nach deiner Freigabe gestartet.</p>
+      <p className="xf-confirm-subject">{approveTarget.title}<br/><small>{approveTarget.steps} {approveTarget.steps===1?"Schritt":"Schritte"}</small></p>
       <p className="xf-confirm-note">Die Ausführung erfolgt durch die KI-Mitarbeiter des Plans.</p>
     </ConfirmDialog>}
     {deleteTarget && <ConfirmDialog title="Gespräch löschen?" confirmLabel="Gespräch löschen" danger

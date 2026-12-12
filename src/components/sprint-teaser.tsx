@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { costLabel, pendingTitle, pickTeaserSprint, waitsOnViewer } from "@/lib/sprint-policy";
 import { Avatars, Meter, pct, sprintApi, SprintApiError, StatusPill, useSprintSync, when, type SprintListData } from "./sprint-ui";
 
-/** Sprint Control Center auf der Aufgabenseite: genau ein Sprint mit höchster Priorität für den Benutzer. */
+/** Sprint Control Center auf der Auftragsseite: genau ein Sprint mit höchster Priorität für den Benutzer. */
 export function SprintTeaser() {
   const [data, setData] = useState<SprintListData | null>(null);
   const [hidden, setHidden] = useState(false), [error, setError] = useState("");
