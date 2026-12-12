@@ -44,4 +44,6 @@ if [[ "$RUN_MIGRATION" == "--migrate" ]]; then
 fi
 "${compose[@]}" up -d --no-deps --wait portal
 "${compose[@]}" ps
+# Alte Portal-Images aufräumen (Rollback-Reserve bleibt) und bei knappem Speicher warnen; bricht nie ab.
+bash ops/prune-portal-images.sh "$("${compose[@]}" ps -q portal 2>/dev/null | head -n 1)" . || true
 printf 'Deployment fertig: %s\n' "$TAG"
