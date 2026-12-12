@@ -109,7 +109,7 @@ test("every tool node of the MCP server goes through the gate and declares targe
   // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (payload genau {"assignments":true}) liest nur, Anlegen ändert.
   const create = JSON.parse(effect.Task_Create);
   assert.deepEqual(create, { field: "mode", map: { directory: "read" }, default: "internal" });
-  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal" });
+  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal" });
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
   const mode = (payload) => new Function("$fromAI", "return " + args.slice(3, -2))(() => payload).mode;
   assert.equal(mode('{"assignments":true}'), "directory");

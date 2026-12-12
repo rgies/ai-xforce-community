@@ -74,3 +74,13 @@ test("retired columns are neither seeded nor used by templates and are dropped a
     for (const f of files) assert.doesNotMatch(readFileSync(new URL("../n8n/workflows/" + f, import.meta.url), "utf8"), new RegExp(`\\b${c}\\b`), `${f} uses ${t.name}.${c}`);
   }
 });
+
+test("every database function the Smart Files template calls is created by the seed", () => {
+  const sql = readFileSync(new URL("../n8n/seed/postgres.sql", import.meta.url), "utf8");
+  const wf = read("n8n/workflows/smart-files.json");
+  const calls = new Set();
+  for (const n of wf.nodes.filter((x) => x.name !== "Create Registry"))
+    for (const [, fn] of JSON.stringify(n.parameters ?? {}).matchAll(/public\.(ai_xforce_files?_[a-z_]+)\(/g)) calls.add(fn);
+  assert.ok(calls.size >= 3);
+  for (const fn of calls) assert.match(sql, new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fn}\\(`), fn);
+});

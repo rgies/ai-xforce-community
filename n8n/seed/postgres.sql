@@ -135,3 +135,118 @@ CREATE TABLE IF NOT EXISTS public.ai_xforce_file_email_links (
  PRIMARY KEY(message_id,agent_workflow_id,recipient)
 );
 CREATE INDEX IF NOT EXISTS ai_xforce_file_email_links_expiry ON public.ai_xforce_file_email_links(expires_at);
+-- Smart Files functions (same definitions as node "Create Registry" in "Smart Files"; without them storing, resolving and cleanup fail).
+CREATE OR REPLACE FUNCTION public.ai_xforce_file_store(p jsonb, p_data text)
+RETURNS jsonb LANGUAGE plpgsql AS $fn$
+DECLARE r public.ai_xforce_file_registry%ROWTYPE; b bytea; used_bytes bigint;
+BEGIN
+ b:=decode(p_data,'base64');
+ IF octet_length(b)<> (p->>'sizeBytes')::bigint OR octet_length(b) NOT BETWEEN 1 AND (p->>'maxFileBytes')::int THEN
+ RAISE EXCEPTION 'Invalid file size'; END IF;
+ PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;
+ SELECT * INTO r FROM public.ai_xforce_file_registry WHERE owner_id=p->>'ownerId' AND scope_id=p->>'scopeId' AND request_id=(p->>'requestId')::uuid;
+ IF FOUND THEN
+  IF r.status='ready' AND r.deleted_at IS NULL AND r.expires_at>now() AND r.file_name=p->>'fileName' AND r.mime_type=p->>'mimeType' AND EXISTS(SELECT 1 FROM public.ai_xforce_file_cache c WHERE c.asset_id=r.asset_id AND c.data=b) THEN
+   RETURN to_jsonb(r);
+  END IF;
+  RAISE EXCEPTION 'Request ID already used';
+ END IF;
+ SELECT COALESCE(sum(size_bytes),0) INTO used_bytes FROM public.ai_xforce_file_registry WHERE deleted_at IS NULL;
+ IF used_bytes+octet_length(b)>(p->>'maxCacheBytes')::bigint THEN RAISE EXCEPTION 'Smart Files cache quota exceeded'; END IF;
+ INSERT INTO public.ai_xforce_file_registry(owner_id,scope_id,request_id,file_name,mime_type,size_bytes,status,expires_at)
+ VALUES(p->>'ownerId',p->>'scopeId',(p->>'requestId')::uuid,p->>'fileName',p->>'mimeType',octet_length(b),'ready',now()+make_interval(days=>(p->>'ttlDays')::int)) RETURNING * INTO r;
+ INSERT INTO public.ai_xforce_file_cache(asset_id,data) VALUES(r.asset_id,b);
+ RETURN to_jsonb(r);
+END; $fn$;
+CREATE OR REPLACE FUNCTION public.ai_xforce_file_lease(p jsonb)
+RETURNS jsonb LANGUAGE plpgsql AS $fn$
+DECLARE r public.ai_xforce_file_registry%ROWTYPE; until_at timestamptz;
+BEGIN
+ PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;
+ SELECT * INTO r FROM public.ai_xforce_file_registry f
+ WHERE f.asset_id=(p->>'assetId')::uuid AND f.owner_id=p->>'ownerId' AND f.scope_id=p->>'scopeId'
+ AND f.status='ready' AND f.deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'File unavailable'; END IF;
+ IF p->>'operation'='release' THEN
+  DELETE FROM public.ai_xforce_file_leases WHERE asset_id=r.asset_id AND lease_id=(p->>'leaseId')::uuid;
+  RETURN jsonb_build_object('assetId',r.asset_id,'status','released');
+ END IF;
+ IF r.expires_at<=now() AND NOT EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=r.asset_id AND l.expires_at>now()) THEN
+  RAISE EXCEPTION 'File expired';
+ END IF;
+ until_at:=now()+make_interval(hours=>(p->>'leaseHours')::int);
+ INSERT INTO public.ai_xforce_file_leases(asset_id,lease_id,expires_at) VALUES(r.asset_id,(p->>'leaseId')::uuid,until_at)
+ ON CONFLICT(asset_id,lease_id) DO UPDATE SET expires_at=EXCLUDED.expires_at;
+ UPDATE public.ai_xforce_file_registry SET last_access_at=now(),expires_at=GREATEST(expires_at,now()+make_interval(days=>(p->>'ttlDays')::int)) WHERE asset_id=r.asset_id;
+ RETURN jsonb_build_object('assetId',r.asset_id,'leaseId',p->>'leaseId','status','leased','leaseExpiresAt',until_at);
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.ai_xforce_file_resolve(p jsonb)
+RETURNS jsonb LANGUAGE plpgsql AS $fn$
+DECLARE r public.ai_xforce_file_registry%ROWTYPE; b bytea;
+BEGIN
+ PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;
+ SELECT * INTO r FROM public.ai_xforce_file_registry f
+ WHERE f.asset_id=(p->>'assetId')::uuid AND f.owner_id=p->>'ownerId' AND f.scope_id=p->>'scopeId'
+ AND f.status='ready' AND f.deleted_at IS NULL AND (f.expires_at>now() OR EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=f.asset_id AND l.expires_at>now())) FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'File unavailable'; END IF;
+ SELECT data INTO b FROM public.ai_xforce_file_cache WHERE asset_id=r.asset_id;
+ IF NOT FOUND OR octet_length(b)<>r.size_bytes THEN RAISE EXCEPTION 'File cache inconsistent'; END IF;
+ UPDATE public.ai_xforce_file_registry SET last_access_at=now(),expires_at=GREATEST(expires_at,now()+make_interval(days=>(p->>'ttlDays')::int)) WHERE asset_id=r.asset_id RETURNING * INTO r;
+ RETURN jsonb_build_object('asset',to_jsonb(r),'contentBase64',encode(b,'base64'));
+END; $fn$;
+CREATE OR REPLACE FUNCTION public.ai_xforce_file_email_link(p jsonb)
+RETURNS jsonb LANGUAGE plpgsql AS $fn$
+DECLARE ids uuid[]; n int; expiry timestamptz; existing public.ai_xforce_file_email_links%ROWTYPE;
+BEGIN
+ IF coalesce(p->>'messageId','') !~ '^<[^<>[:space:]]+@[^<>[:space:]]+>$'
+ OR length(p->>'messageId')>998 OR coalesce(p->>'agentWorkflowId','') !~ '^[A-Za-z0-9_-]{3,80}$'
+ OR coalesce(p->>'recipient','') !~ '^[^[:space:]<>@]+@[^[:space:]<>@]+$'
+ OR NOT (
+ (coalesce(p->>'ownerId','') ~ '^portal:[a-f0-9]{40}$' AND coalesce(p->>'scopeId','') ~ '^portal:(global|default|[a-f0-9-]{36}):[A-Za-z0-9_-]{3,80}:[a-f0-9]{40}$')
+ OR (coalesce(p->>'ownerId','') = 'email:'||encode(sha256(convert_to(lower(p->>'recipient'),'UTF8')),'hex') AND coalesce(p->>'scopeId','') ~ '^email:global:[A-Za-z0-9_-]{3,80}:[a-f0-9]{64}$')
+ OR (coalesce(p->>'ownerId','') ~ '^portal:[a-f0-9]{40}$' AND coalesce(p->>'scopeId','') ~ '^teamrun:(global|default|[a-f0-9-]{36}):[a-f0-9-]{36}:[1-9][0-9]{0,9}:[0-9]{1,20}$'
+ AND EXISTS(SELECT 1 FROM public.ai_xforce_team_runs t WHERE t.owner=p->>'ownerId' AND t.status='running' AND (p->>'scopeId')='teamrun:'||t.team_id||':'||t.plan_id||':'||t.revision||':'||t.worker_id AND t.plan->'steps'->(t.current_step-1)->>'agentId'=p->>'agentWorkflowId'))
+ )
+ OR (split_part(coalesce(p->>'scopeId',''),':',1)<>'teamrun' AND split_part(coalesce(p->>'scopeId',''),':',3)<>(p->>'agentWorkflowId'))
+ OR jsonb_typeof(p->'assetIds') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid mail link'; END IF;
+ SELECT array_agg(DISTINCT value::uuid ORDER BY value::uuid) INTO ids FROM jsonb_array_elements_text(p->'assetIds');
+ IF coalesce(cardinality(ids),0) NOT BETWEEN 1 AND 3 OR cardinality(ids)<>jsonb_array_length(p->'assetIds') THEN RAISE EXCEPTION 'Invalid mail asset selection'; END IF;
+ SELECT count(*),min(f.expires_at) INTO n,expiry FROM public.ai_xforce_file_registry f JOIN public.ai_xforce_file_cache c USING(asset_id)
+ WHERE f.asset_id=ANY(ids) AND f.owner_id=p->>'ownerId' AND f.scope_id=p->>'scopeId' AND f.status='ready' AND f.deleted_at IS NULL AND f.expires_at>now();
+ IF n<>cardinality(ids) THEN RAISE EXCEPTION 'Mail assets unavailable'; END IF;
+ expiry:=LEAST(expiry,now()+interval '7 days');
+ INSERT INTO public.ai_xforce_file_email_links(message_id,agent_workflow_id,recipient,owner_id,scope_id,asset_ids,expires_at)
+ VALUES(p->>'messageId',p->>'agentWorkflowId',lower(p->>'recipient'),p->>'ownerId',p->>'scopeId',ids,expiry)
+ ON CONFLICT DO NOTHING;
+ SELECT * INTO STRICT existing FROM public.ai_xforce_file_email_links WHERE message_id=p->>'messageId' AND agent_workflow_id=p->>'agentWorkflowId' AND recipient=lower(p->>'recipient');
+ IF existing.owner_id<>p->>'ownerId' OR existing.scope_id<>p->>'scopeId' OR existing.asset_ids<>ids THEN RAISE EXCEPTION 'Mail link conflict'; END IF;
+ RETURN jsonb_build_object('linked',true,'assetCount',cardinality(ids),'expiresAt',existing.expires_at);
+END; $fn$;
+CREATE OR REPLACE FUNCTION public.ai_xforce_file_email_reply(p jsonb)
+RETURNS jsonb LANGUAGE sql STABLE AS $fn$
+ SELECT CASE WHEN count(f.asset_id)=cardinality(l.asset_ids) THEN jsonb_build_object('ownerId',l.owner_id,'scopeId',l.scope_id,'available',true,'assets',jsonb_agg(jsonb_build_object('assetId',f.asset_id,'fileName',f.file_name,'mimeType',f.mime_type,'status','ready','expiresAt',f.expires_at,'archived',f.external_ref IS NOT NULL) ORDER BY f.asset_id)) ELSE NULL END
+ FROM public.ai_xforce_file_email_links l
+ LEFT JOIN public.ai_xforce_file_registry f ON f.asset_id=ANY(l.asset_ids) AND f.owner_id=l.owner_id AND f.scope_id=l.scope_id AND f.status='ready' AND f.deleted_at IS NULL AND f.expires_at>now() AND EXISTS(SELECT 1 FROM public.ai_xforce_file_cache c WHERE c.asset_id=f.asset_id)
+ WHERE l.message_id=p->>'messageId' AND l.agent_workflow_id=p->>'agentWorkflowId' AND l.recipient=lower(p->>'recipient') AND l.expires_at>now()
+ GROUP BY l.message_id,l.agent_workflow_id,l.recipient,l.owner_id,l.scope_id,l.asset_ids;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.ai_xforce_files_cleanup(p_limit integer DEFAULT 100)
+RETURNS jsonb LANGUAGE plpgsql AS $fn$
+DECLARE ids uuid[]; n int; bytes bigint;
+BEGIN
+ PERFORM id FROM public.ai_xforce_file_quota_lock WHERE id=1 FOR UPDATE;
+ DELETE FROM public.ai_xforce_file_email_links WHERE expires_at<=now();
+ DELETE FROM public.ai_xforce_file_leases WHERE expires_at<=now();
+ SELECT array_agg(x.asset_id) INTO ids FROM (
+ SELECT f.asset_id FROM public.ai_xforce_file_registry f WHERE f.deleted_at IS NULL AND f.expires_at<=now()
+ AND NOT EXISTS(SELECT 1 FROM public.ai_xforce_file_leases l WHERE l.asset_id=f.asset_id AND l.expires_at>now())
+ ORDER BY f.expires_at LIMIT LEAST(GREATEST(p_limit,1),500) FOR UPDATE SKIP LOCKED) x;
+ IF ids IS NULL THEN RETURN jsonb_build_object('deletedFiles',0,'releasedBytes',0); END IF;
+ DELETE FROM public.ai_xforce_file_cache WHERE asset_id=ANY(ids);
+ WITH u AS(UPDATE public.ai_xforce_file_registry SET status='expired',deleted_at=now() WHERE asset_id=ANY(ids) RETURNING size_bytes)
+ SELECT count(*)::int,COALESCE(sum(size_bytes),0) INTO n,bytes FROM u;
+ RETURN jsonb_build_object('deletedFiles',n,'releasedBytes',bytes);
+END; $fn$;

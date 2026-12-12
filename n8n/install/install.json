@@ -100,6 +100,14 @@
       "key": "Agent Tools"
     },
     {
+      "slug": "agent-tools-context-access",
+      "key": "Agent Tools - Context Access"
+    },
+    {
+      "slug": "office-file-create",
+      "key": "Office File Create"
+    },
+    {
       "slug": "set-global-context",
       "key": "Set Global Context"
     },
@@ -285,13 +293,13 @@
   },
   "config": {
     "Image Work Tools": "[]",
-    "MCP Context Tools": "[\"Task_Create\",\"Task_Search\",\"Task_Update\"]",
+    "MCP Context Tools": "[\"Task_Create\",\"Task_Search\",\"Task_Update\",\"Office_File_Create\"]",
     "Shared Non-Isolated Sources": "externe Systeme",
     "Workspace Channel Key": "workspace",
     "Legacy Service Owner": "(kein Altdienst)",
     "External API Workflow ID": "",
     "Task Agent Access Caller IDs": "{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Agent Tools}},{{WORKFLOW:Autonomy Gate}}",
-    "Smart Files Caller IDs 1": "{{WORKFLOW:Set Global Context}},{{WORKFLOW:Email Send}},{{WORKFLOW:Internal Talk}},{{WORKFLOW:Smart Files Portal API}}",
+    "Smart Files Caller IDs 1": "{{WORKFLOW:Set Global Context}},{{WORKFLOW:Email Send}},{{WORKFLOW:Internal Talk}},{{WORKFLOW:Smart Files Portal API}},{{WORKFLOW:Office File Create}}",
     "n8n API Base URL": "{{CONFIG:Internal n8n URL}}/api/v1",
     "Activity System Workflow IDs": "{{WORKFLOW:Team Member List}},{{WORKFLOW:Workforce Capabilities Get}},{{WORKFLOW:Portal API}},{{WORKFLOW:Activity API}},{{WORKFLOW:Personnel API}},{{WORKFLOW:Teams API}},{{WORKFLOW:Prompt API}},{{WORKFLOW:Teams Write API}},{{WORKFLOW:Knowledge Graph API}},{{WORKFLOW:Knowledge API}},{{WORKFLOW:Stakeholder API}},{{WORKFLOW:Tasks API}},{{WORKFLOW:Smart Files Portal API}},{{WORKFLOW:Agent Log Write}},{{WORKFLOW:Agent History Search}},{{WORKFLOW:Capability Catalog Get}},{{WORKFLOW:Capability Status}},{{WORKFLOW:Knowledge Workspace API}},{{WORKFLOW:Autonomy Gate}},{{WORKFLOW:Approvals API}}",
     "Activity Agent Workflow Mappings": "{}",

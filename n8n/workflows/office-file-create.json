@@ -1,0 +1,217 @@
+{
+  "name": "📄 Office File - Create",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Agent Tools - Context Access}}"
+  },
+  "description": "Erzeugt Word- und Excel-Dateien aus Markdown bzw. JSON ohne externe Abhängigkeiten und legt sie als temporäre Anhänge in Smart Files ab.",
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Build Office File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Office File": {
+      "main": [
+        [
+          {
+            "node": "Register Office File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register Office File": {
+      "main": [
+        [
+          {
+            "node": "Return File Reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "format"
+            },
+            {
+              "name": "title"
+            },
+            {
+              "name": "content"
+            },
+            {
+              "name": "fileContext"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-font",
+              "name": "docxFont",
+              "value": "Calibri",
+              "type": "string"
+            },
+            {
+              "id": "cfg-size",
+              "name": "docxFontSizePt",
+              "value": 11,
+              "type": "number"
+            },
+            {
+              "id": "cfg-chars",
+              "name": "maxContentChars",
+              "value": 200000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-bytes",
+              "name": "maxFileBytes",
+              "value": 20971520,
+              "type": "number"
+            },
+            {
+              "id": "cfg-sheets",
+              "name": "maxSheets",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "cfg-rows",
+              "name": "maxRowsPerSheet",
+              "value": 10000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-width",
+              "name": "maxColumnWidth",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "cfg-formulas",
+              "name": "allowFormulas",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Build Office File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// --- BEGIN CORE ---\nconst MIME = {\n  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',\n  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',\n};\nconst esc = s => String(s).replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f￾￿]/g, '')\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst XML = '<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\\n';\n\n// ---------- ZIP (Methode STORE, CRC32) ----------\nconst CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();\nfunction crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }\nfunction zip(files) {\n  const locals = [], centrals = []; let offset = 0;\n  for (const [name, content] of files) {\n    const n = Buffer.from(name, 'utf8'), d = Buffer.from(content, 'utf8'), crc = crc32(d);\n    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(20, 4); l.writeUInt16LE(0x0800, 6); l.writeUInt16LE(0, 8);\n    l.writeUInt16LE(0, 10); l.writeUInt16LE(0x21, 12); l.writeUInt32LE(crc, 14); l.writeUInt32LE(d.length, 18); l.writeUInt32LE(d.length, 22); l.writeUInt16LE(n.length, 26); l.writeUInt16LE(0, 28);\n    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(0, 10);\n    c.writeUInt16LE(0, 12); c.writeUInt16LE(0x21, 14); c.writeUInt32LE(crc, 16); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28);\n    c.writeUInt32LE(offset, 42);\n    locals.push(l, n, d); centrals.push(c, n); offset += 30 + n.length + d.length;\n  }\n  const cd = Buffer.concat(centrals), e = Buffer.alloc(22);\n  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(offset, 16);\n  return Buffer.concat([...locals, cd, e]);\n}\nconst coreProps = title => XML + '<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>' + esc(title) + '</dc:title><dc:creator>AI-XForce</dc:creator><dcterms:created xsi:type=\"dcterms:W3CDTF\">' + new Date().toISOString().replace(/\\.\\d+Z$/, 'Z') + '</dcterms:created></cp:coreProperties>';\nconst rootRels = main => XML + '<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"' + main + '\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>';\n\n// ---------- DOCX aus Markdown ----------\nfunction buildDocx(title, md, cfg) {\n  const links = [], numbering = [];\n  const W = 'xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"';\n  const run = (text, f) => '<w:r>' + (f.b || f.i || f.code || f.link ? '<w:rPr>' + (f.link ? '<w:rStyle w:val=\"Hyperlink\"/>' : '') + (f.code ? '<w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\" w:cs=\"Consolas\"/>' : '') + (f.b ? '<w:b/>' : '') + (f.i ? '<w:i/>' : '') + '</w:rPr>' : '') + '<w:t xml:space=\"preserve\">' + esc(text) + '</w:t></w:r>';\n  function inline(text, base = {}) {\n    let out = '', rest = text;\n    const re = /(\\*\\*|__)(.+?)\\1|(\\*|_)(?!\\s)(.+?)(?<!\\s)\\3(?![A-Za-z0-9])|`([^`]+)`|\\[([^\\]]+)\\]\\(([^)\\s]+)\\)/;\n    while (rest) {\n      const m = re.exec(rest);\n      if (!m) { out += run(rest, base); break; }\n      if (m.index) out += run(rest.slice(0, m.index), base);\n      if (m[2] !== undefined) out += inline(m[2], { ...base, b: true });\n      else if (m[4] !== undefined) out += inline(m[4], { ...base, i: true });\n      else if (m[5] !== undefined) out += run(m[5], { ...base, code: true });\n      else {\n        const url = m[7];\n        if (/^(https?:|mailto:)/i.test(url)) { links.push(url); out += '<w:hyperlink r:id=\"rLink' + links.length + '\">' + inline(m[6], { ...base, link: true }).replace(/<w:hyperlink[^>]*>|<\\/w:hyperlink>/g, '') + '</w:hyperlink>'; }\n        else out += run(m[6] + ' (' + url + ')', base);\n      }\n      rest = rest.slice(m.index + m[0].length);\n    }\n    return out;\n  }\n  const para = (content, pPr = '') => '<w:p>' + (pPr ? '<w:pPr>' + pPr + '</w:pPr>' : '') + content + '</w:p>';\n  const cells = line => line.trim().replace(/^\\|/, '').replace(/\\|$/, '').split(/(?<!\\\\)\\|/).map(c => c.trim().replace(/\\\\\\|/g, '|'));\n  const lines = String(md).replace(/\\r\\n?/g, '\\n').split('\\n');\n  let body = '', i = 0, olNum = null;\n  while (i < lines.length) {\n    const line = lines[i];\n    if (!line.trim()) { i++; continue; }\n    if (!/^\\s*([-*+]|\\d+[.)])\\s+/.test(line)) olNum = null;\n    if (/^```/.test(line.trim())) {\n      i++; while (i < lines.length && !/^```/.test(lines[i].trim())) { body += para(run(lines[i] || ' ', { code: true }), '<w:pStyle w:val=\"Code\"/>'); i++; }\n      i++; continue;\n    }\n    let m;\n    if ((m = /^(#{1,6})\\s+(.*)$/.exec(line))) { body += para(inline(m[2].replace(/\\s+#+\\s*$/, '')), '<w:pStyle w:val=\"Heading' + Math.min(m[1].length, 4) + '\"/>'); i++; continue; }\n    if (/^\\s*([-*_])(\\s*\\1){2,}\\s*$/.test(line)) { body += para('', '<w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"999999\"/></w:pBdr>'); i++; continue; }\n    if (/^\\s*\\|.*\\|\\s*$/.test(line) && i + 1 < lines.length && /^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$/.test(lines[i + 1])) {\n      const rows = [cells(line)]; i += 2;\n      while (i < lines.length && /^\\s*\\|.*\\|\\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i++; }\n      const cols = Math.max(...rows.map(r => r.length)), width = Math.floor(9000 / cols);\n      body += '<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/></w:tblPr><w:tblGrid>' + '<w:gridCol w:w=\"' + width + '\"/>'.repeat(cols) + '</w:tblGrid>' +\n        rows.map((r, ri) => '<w:tr>' + (ri === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : '') + Array.from({ length: cols }, (_, ci) => '<w:tc><w:tcPr><w:tcW w:w=\"' + width + '\" w:type=\"dxa\"/>' + (ri === 0 ? '<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"E7EEF7\"/>' : '') + '</w:tcPr>' + para(inline(r[ci] ?? '', ri === 0 ? { b: true } : {}), '<w:spacing w:before=\"40\" w:after=\"40\"/>') + '</w:tc>').join('') + '</w:tr>').join('') + '</w:tbl>' + para('');\n      continue;\n    }\n    if ((m = /^(\\s*)([-*+]|\\d+[.)])\\s+(.*)$/.exec(line))) {\n      const ordered = /\\d/.test(m[2]), lvl = Math.min(2, Math.floor(m[1].replace(/\\t/g, '  ').length / 2));\n      if (ordered && olNum === null) { numbering.push(1); olNum = numbering.length + 1; }\n      if (!ordered && lvl === 0) olNum = null;\n      body += para(inline(m[3]), '<w:pStyle w:val=\"ListParagraph\"/><w:numPr><w:ilvl w:val=\"' + lvl + '\"/><w:numId w:val=\"' + (ordered ? olNum : 1) + '\"/></w:numPr>');\n      i++; continue;\n    }\n    if ((m = /^>\\s?(.*)$/.exec(line))) { body += para(inline(m[1]), '<w:pStyle w:val=\"Quote\"/>'); i++; continue; }\n    // Absatz: aufeinanderfolgende Textzeilen zusammenfassen\n    const buf = [line.trim()]; i++;\n    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\\s|```|>|\\s*([-*+]|\\d+[.)])\\s|\\s*\\|)/.test(lines[i])) { buf.push(lines[i].trim()); i++; }\n    body += para(buf.map(t => inline(t.replace(/\\s{2,}$/, ''))).join('<w:r><w:br/></w:r>'));\n  }\n  const lvls = (fmt, texts) => texts.map((t, l) => '<w:lvl w:ilvl=\"' + l + '\"><w:start w:val=\"1\"/><w:numFmt w:val=\"' + (Array.isArray(fmt) ? fmt[l] : fmt) + '\"/><w:lvlText w:val=\"' + t + '\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"' + (720 + 360 * l) + '\" w:hanging=\"360\"/></w:pPr>' + (fmt === 'bullet' ? '<w:rPr><w:rFonts w:ascii=\"Symbol\" w:hAnsi=\"Symbol\" w:hint=\"default\"/></w:rPr>' : '') + '</w:lvl>').join('');\n  const numberingXml = XML + '<w:numbering ' + W + '>' +\n    '<w:abstractNum w:abstractNumId=\"0\"><w:multiLevelType w:val=\"hybridMultilevel\"/>' + lvls('bullet', ['', 'o', '']).replace(/(<w:lvl w:ilvl=\"1\">.*?)<w:rFonts[^>]*\\/>/, '$1<w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:hint=\"default\"/>').replace(/(<w:lvl w:ilvl=\"2\">.*?)<w:rFonts[^>]*\\/>/, '$1<w:rFonts w:ascii=\"Wingdings\" w:hAnsi=\"Wingdings\" w:hint=\"default\"/>') + '</w:abstractNum>' +\n    '<w:abstractNum w:abstractNumId=\"1\"><w:multiLevelType w:val=\"hybridMultilevel\"/>' + lvls(['decimal', 'lowerLetter', 'lowerRoman'], ['%1.', '%2.', '%3.']) + '</w:abstractNum>' +\n    '<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>' +\n    numbering.map((_, k) => '<w:num w:numId=\"' + (k + 2) + '\"><w:abstractNumId w:val=\"1\"/><w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"1\"/></w:lvlOverride></w:num>').join('') + '</w:numbering>';\n  const font = esc(cfg.docxFont), size = Math.round(cfg.docxFontSizePt * 2);\n  const h = (id, name, sz, before, color) => '<w:style w:type=\"paragraph\" w:styleId=\"' + id + '\"><w:name w:val=\"' + name + '\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"9\"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before=\"' + before + '\" w:after=\"120\"/><w:outlineLvl w:val=\"' + (Number(id.slice(-1)) - 1) + '\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"' + color + '\"/><w:sz w:val=\"' + sz + '\"/></w:rPr></w:style>';\n  const stylesXml = XML + '<w:styles ' + W + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"' + font + '\" w:hAnsi=\"' + font + '\" w:cs=\"' + font + '\" w:eastAsia=\"' + font + '\"/><w:sz w:val=\"' + size + '\"/><w:szCs w:val=\"' + size + '\"/><w:lang w:val=\"de-DE\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"276\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>' +\n    '<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>' +\n    h('Heading1', 'heading 1', 36, 360, '1F3864') + h('Heading2', 'heading 2', 30, 280, '2F5496') + h('Heading3', 'heading 3', 26, 240, '2F5496') + h('Heading4', 'heading 4', 24, 200, '404040') +\n    '<w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"34\"/><w:qFormat/><w:pPr><w:spacing w:after=\"60\"/><w:contextualSpacing/></w:pPr></w:style>' +\n    '<w:style w:type=\"paragraph\" w:styleId=\"Quote\"><w:name w:val=\"Quote\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/><w:pPr><w:ind w:left=\"567\"/><w:pBdr><w:left w:val=\"single\" w:sz=\"12\" w:space=\"8\" w:color=\"A6A6A6\"/></w:pBdr></w:pPr><w:rPr><w:i/><w:color w:val=\"595959\"/></w:rPr></w:style>' +\n    '<w:style w:type=\"paragraph\" w:styleId=\"Code\"><w:name w:val=\"Code\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/></w:pPr><w:rPr><w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\" w:cs=\"Consolas\"/><w:sz w:val=\"' + (size - 2) + '\"/></w:rPr></w:style>' +\n    '<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>' +\n    '<w:style w:type=\"table\" w:styleId=\"TableGrid\"><w:name w:val=\"Table Grid\"/><w:tblPr><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/><w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/><w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/><w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/><w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/></w:tblBorders><w:tblCellMar><w:left w:w=\"100\" w:type=\"dxa\"/><w:right w:w=\"100\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style></w:styles>';\n  const documentXml = XML + '<w:document ' + W + '><w:body>' + (body || para('')) + '<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1417\" w:right=\"1417\" w:bottom=\"1134\" w:left=\"1417\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>';\n  const docRels = XML + '<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>' +\n    links.map((u, k) => '<Relationship Id=\"rLink' + (k + 1) + '\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"' + esc(u) + '\" TargetMode=\"External\"/>').join('') + '</Relationships>';\n  const types = XML + '<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>';\n  return zip([['[Content_Types].xml', types], ['_rels/.rels', rootRels('word/document.xml')], ['word/document.xml', documentXml], ['word/styles.xml', stylesXml], ['word/numbering.xml', numberingXml], ['word/settings.xml', XML + '<w:settings ' + W + '><w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>'], ['word/_rels/document.xml.rels', docRels], ['docProps/core.xml', coreProps(title)]]);\n}\n\n// ---------- XLSX aus JSON ----------\nfunction parseSheets(content, cfg) {\n  let data;\n  try { data = typeof content === 'string' ? JSON.parse(content) : content; } catch { throw Error('XLSX: content muss gültiges JSON sein.'); }\n  const sheets = Array.isArray(data) ? [{ name: 'Tabelle1', rows: data }] : Array.isArray(data?.sheets) ? data.sheets : null;\n  if (!sheets || !sheets.length || sheets.length > cfg.maxSheets) throw Error('XLSX: content muss ein Array von Zeilen oder {\"sheets\":[{\"name\",\"rows\"}]} mit 1-' + cfg.maxSheets + ' Blättern sein.');\n  const used = new Set();\n  return sheets.map((s, k) => {\n    let rows = s?.rows;\n    if (!Array.isArray(rows)) throw Error('XLSX: Blatt ' + (k + 1) + ' braucht rows als Array.');\n    if (rows.length > cfg.maxRowsPerSheet) throw Error('XLSX: maximal ' + cfg.maxRowsPerSheet + ' Zeilen pro Blatt.');\n    let header = !!s.header;\n    if (rows.length && rows.every(r => r && typeof r === 'object' && !Array.isArray(r))) {\n      const keys = [...new Set(rows.flatMap(r => Object.keys(r)))];\n      rows = [keys, ...rows.map(r => keys.map(key => r[key]))]; header = true;\n    } else if (rows.some(r => !Array.isArray(r))) throw Error('XLSX: rows muss nur Arrays oder nur Objekte enthalten.');\n    else if (s.header === undefined) header = true;\n    let name = String(s.name || 'Tabelle' + (k + 1)).replace(/[\\[\\]:*?\\/\\\\]/g, ' ').replace(/^'+|'+$/g, '').trim().slice(0, 31) || 'Tabelle' + (k + 1);\n    let base = name, n = 2; while (used.has(name.toLowerCase())) name = base.slice(0, 28) + ' ' + n++;\n    used.add(name.toLowerCase());\n    return { name, rows, header };\n  });\n}\nfunction colName(n) { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }\nfunction buildXlsx(title, content, cfg) {\n  const sheets = parseSheets(content, cfg);\n  const sheetXml = sheets.map(({ rows, header }) => {\n    const cols = Math.max(1, ...rows.map(r => r.length)), widths = Array(cols).fill(8);\n    const rowXml = rows.map((r, ri) => '<row r=\"' + (ri + 1) + '\">' + r.map((v, ci) => {\n      if (v === null || v === undefined || v === '') return '';\n      const ref = colName(ci) + (ri + 1), st = header && ri === 0 ? ' s=\"1\"' : '';\n      let cell;\n      if (typeof v === 'number' && Number.isFinite(v)) cell = '<c r=\"' + ref + '\"' + st + '><v>' + v + '</v></c>';\n      else if (typeof v === 'boolean') cell = '<c r=\"' + ref + '\"' + st + ' t=\"b\"><v>' + (v ? 1 : 0) + '</v></c>';\n      else if (typeof v === 'string' && cfg.allowFormulas && /^=[^=]/.test(v) && !(header && ri === 0)) cell = '<c r=\"' + ref + '\"' + st + '><f>' + esc(v.slice(1)) + '</f></c>';\n      else { const t = typeof v === 'object' ? JSON.stringify(v) : String(v); cell = '<c r=\"' + ref + '\"' + st + ' t=\"inlineStr\"><is><t xml:space=\"preserve\">' + esc(t.slice(0, 32767)) + '</t></is></c>'; }\n      widths[ci] = Math.max(widths[ci], Math.min(cfg.maxColumnWidth, String(v).split('\\n').reduce((a, l) => Math.max(a, l.length), 0) + 2));\n      return cell;\n    }).join('') + '</row>').join('');\n    const last = colName(cols - 1) + Math.max(1, rows.length);\n    return XML + '<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">' +\n      '<sheetViews><sheetView workbookViewId=\"0\">' + (header && rows.length > 1 ? '<pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/>' : '') + '</sheetView></sheetViews>' +\n      '<cols>' + widths.map((w, k) => '<col min=\"' + (k + 1) + '\" max=\"' + (k + 1) + '\" width=\"' + w + '\" customWidth=\"1\"/>').join('') + '</cols>' +\n      '<sheetData>' + rowXml + '</sheetData>' + (header && rows.length > 1 ? '<autoFilter ref=\"A1:' + last + '\"/>' : '') + '</worksheet>';\n  });\n  const wb = XML + '<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>' + sheets.map((s, k) => '<sheet name=\"' + esc(s.name) + '\" sheetId=\"' + (k + 1) + '\" r:id=\"rId' + (k + 1) + '\"/>').join('') + '</sheets>' +\n    (sheets.some(s => s.header && s.rows.length > 1) ? '<definedNames>' + sheets.map((s, k) => s.header && s.rows.length > 1 ? '<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"' + k + '\" hidden=\"1\">\\'' + esc(s.name.replace(/'/g, \"''\")) + '\\'!$A$1:$' + colName(Math.max(1, ...s.rows.map(r => r.length)) - 1) + '$' + s.rows.length + '</definedName>' : '').join('') + '</definedNames>' : '') +\n    '<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>';\n  const wbRels = XML + '<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">' + sheets.map((_, k) => '<Relationship Id=\"rId' + (k + 1) + '\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet' + (k + 1) + '.xml\"/>').join('') + '<Relationship Id=\"rId' + (sheets.length + 1) + '\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>';\n  const styles = XML + '<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE7EEF7\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>';\n  const types = XML + '<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>' + sheets.map((_, k) => '<Override PartName=\"/xl/worksheets/sheet' + (k + 1) + '.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>').join('') + '<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>';\n  return zip([['[Content_Types].xml', types], ['_rels/.rels', rootRels('xl/workbook.xml')], ['xl/workbook.xml', wb], ['xl/_rels/workbook.xml.rels', wbRels], ['xl/styles.xml', styles], ...sheetXml.map((x, k) => ['xl/worksheets/sheet' + (k + 1) + '.xml', x]), ['docProps/core.xml', coreProps(title)]]);\n}\n\nfunction buildOfficeFile(input, cfg) {\n  const format = String(input.format || '').trim().toLowerCase().replace(/^\\./, '');\n  if (!Object.hasOwn(MIME, format)) throw Error('Office File: format muss docx oder xlsx sein.');\n  const title = String(input.title || '').replace(/\\s+/g, ' ').trim();\n  if (!title || title.length > 150) throw Error('Office File: title (1-150 Zeichen) ist erforderlich.');\n  const content = typeof input.content === 'string' ? input.content : JSON.stringify(input.content ?? '');\n  if (!content.trim() || content.length > cfg.maxContentChars) throw Error('Office File: content ist leer oder länger als ' + cfg.maxContentChars + ' Zeichen.');\n  const buffer = format === 'docx' ? buildDocx(title, content, cfg) : buildXlsx(title, content, cfg);\n  if (buffer.length > cfg.maxFileBytes) throw Error('Office File: Datei überschreitet ' + cfg.maxFileBytes + ' Bytes.');\n  const base = title.normalize('NFC').replace(/[\\\\/:*?\"<>|\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '') || 'Dokument';\n  return { buffer, fileName: base + '.' + format, mimeType: MIME[format], format };\n}\n\nconst i=$input.first().json,cfg=i;\nlet ctx;try{ctx=JSON.parse(i.fileContext||'null')}catch{}\nconst id=v=>typeof v==='string'&&/^[A-Za-z0-9:_-]{1,200}$/.test(v);\nif(!ctx||ctx.available!==true||!id(ctx.ownerId)||!id(ctx.scopeId))throw Error('Office File: kein verifizierter Smart-Files-Kontext.');\nconst f=buildOfficeFile(i,cfg);\nconst e=String($execution.id);if(!/^\\d{1,20}$/.test(e))throw Error('Keine gültige Execution-ID.');\nconst h=BigInt(e).toString(16).padStart(24,'0')+'000000d0',requestId=h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);\nconst data=await this.helpers.prepareBinaryData(f.buffer,f.fileName,f.mimeType);\nreturn [{json:{operation:'register',ownerId:ctx.ownerId,scopeId:ctx.scopeId,requestId},binary:{data}}];"
+      }
+    },
+    {
+      "name": "Register Office File",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Smart Files}}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Return File Reference",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const j=$input.first().json;if(j.status!=='ready'||!j.assetId)throw Error('Office File: Registrierung in Smart Files fehlgeschlagen.');\nreturn [{json:{resultType:'smartFile',assetId:j.assetId,reference:'asset:'+j.assetId,fileName:j.fileName,mimeType:j.mimeType,sizeBytes:j.sizeBytes,expiresAt:j.expiresAt,status:'ready',note:'Temporäre Office-Datei im verifizierten Smart-Files-Kontext gespeichert. Keine öffentliche URL; Referenz exakt weitergeben.'}}];"
+      }
+    },
+    {
+      "name": "Sticky Note 9af7eacc",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -96
+      ],
+      "parameters": {
+        "content": "## 📄 Office File - Create\nErzeugt eine Word- (DOCX) oder Excel-Datei (XLSX) ohne externe Abhängigkeiten und legt sie als temporäres Original in Smart Files ab. Aufruf nur über **🔐 Agent Tools - Context Access** (Tool `Office_File_Create`); der verifizierte Smart-Files-Kontext kommt als `fileContext`, nie vom LLM.\n\n### Eingaben\n- `format`: docx | xlsx\n- `title`: Dokumenttitel, ergibt Dateiname und Metadaten\n- `content`: DOCX = Markdown (Überschriften, Absätze, Fett/Kursiv/Code, Links, Listen inkl. Nummerierung und 3 Ebenen, Tabellen, Zitate, Codeblöcke, Trennlinien). XLSX = JSON: Array von Zeilen (Arrays oder Objekte) oder `{\"sheets\":[{\"name\",\"rows\"}]}`; erste Zeile = fette Kopfzeile mit Filter und fixiertem Bereich; Zahlen/Boolesche Werte typisiert; Strings mit `=` als Formel (abschaltbar).\n\n### Logik\n**Build Office File** erzeugt das OOXML-Paket in einem Code-Node (ZIP-Methode STORE mit CRC32, keine npm-Module, kein externer Dienst). **Register Office File** speichert über 📂 Smart Files (Request-ID aus Execution-ID, idempotent). Rückgabe: `reference` = asset:UUID.\n\n### Konfiguration\nAlle Grenzen und Standardschrift zentral im Node **Configuration** (Zeichen, Bytes, Blätter, Zeilen, Spaltenbreite, Formeln).\n\n### Grenzen\nKeine Bilder, keine Vorlagen/CI, kein PPTX (Smart Files unterstützt PPTX noch nicht). Keine Veröffentlichung oder Weitergabe; dafür sind andere Werkzeuge mit eigener Freigabe zuständig.",
+        "color": 5,
+        "width": 1056,
+        "height": 224
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}
