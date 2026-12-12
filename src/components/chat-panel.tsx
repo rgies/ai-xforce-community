@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImage, chatAttachmentRetentionHint, type ChatAttachmentMeta } from "@/lib/chat-attachment-policy";
 import { UserAvatar } from "@/components/user-avatar";
+import { initials } from "@/lib/avatar-policy";
 import { agentsForTeam, teamChatEntry, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
 import { TeamPlanCard } from "@/components/team-plan-card";
 import { PersonnelPreview } from "@/components/personnel-preview";
@@ -113,12 +114,13 @@ function ChatAttachments({files}:{files:ChatAttachmentMeta[]}){
     {selection&&<ImageLightbox images={selection.images} initialIndex={selection.index} onClose={()=>setSelection(null)}/>}
   </>;
 }
-function ChatPortrait({ image, thinking = false, onOpen, label }: { image?: string; thinking?: boolean; onOpen?: () => void; label?: string }) {
+function ChatPortrait({ image, name, thinking = false, onOpen, label }: { image?: string; name?: string; thinking?: boolean; onOpen?: () => void; label?: string }) {
   const [failed, setFailed] = useState(false);
-  if (!thinking && (!image || failed)) return null;
+  // Ohne (ladbares) Bild zeigt ein KI-Mitarbeiter wie unter Teams einen Kreis mit Initialen.
+  if (!thinking && !name && (!image || failed)) return null;
   const content = image && !failed
     ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-    : <span>✦</span>;
+    : thinking ? <span>✦</span> : <span className="chat-sender-initials">{initials(name ?? "")}</span>;
   // Klick auf das Profilbild öffnet die Personalakte im Seitenfenster (wie unter Teams).
   if (onOpen) return <button type="button" className="chat-sender-portrait chat-portrait-button" aria-label={label} title={label} onClick={onOpen}>{content}</button>;
   return <span className={thinking ? "chat-thinking-orb" : "chat-sender-portrait"} aria-hidden="true">{content}</span>;
@@ -868,7 +870,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
           className={"chat-bubble " + (item.role === "user" ? "user" : "agent")}>
           <div className="chat-sender">
             {item.role === "user" && <UserAvatar/>}
-            {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} onOpen={profileOpener(item.agentId)} label={"Personalakte von " + item.agentName + " öffnen"} />}
+            {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} name={item.agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === item.agentId)?.name ?? item.agentName : undefined} onOpen={profileOpener(item.agentId)} label={"Personalakte von " + item.agentName + " öffnen"} />}
             <span>{item.role === "user"
               ? "Du → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName)
               : item.agentName}
