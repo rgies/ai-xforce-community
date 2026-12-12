@@ -25,6 +25,12 @@
 --color-sprint-hero:#172f4b;--color-sprint-hero-end:#102033;--color-sprint-hero-ink:#d6e0ec;--color-sprint-hero-glass:#ffffff12;--color-sprint-hero-line:#ffffff40;
 --color-sprint-decision-bg:#ffe9cc;--color-sprint-decision-border:#f3c48d;--color-sprint-decision-badge:#c2551a;--color-sprint-wait-bg:#fff1de;--color-sprint-wait-ink:#8a4a0e;
 --color-sprint-running:#1f7fc4;--color-sprint-running-soft:#c9dbef;--color-sprint-scheduled:#0e7490;--color-sprint-idle:#94a3b8;--color-sprint-idle-bg:#eef1f5;--color-sprint-column:#e9edf2;--color-overlay:#0f1d2e73;
+--color-autonomy-panel:#192d43;--color-autonomy-panel-ink:#c9d6e5;--color-autonomy-track:#2d4863;
+--color-autonomy-1:#64748b;--color-autonomy-1-strong:#64748b;--color-autonomy-1-bg:#f1f5f9;--color-autonomy-1-ink:#475569;--color-autonomy-1-light:#cbd5e1;--color-autonomy-1-on:var(--color-on-primary);
+--color-autonomy-2:#287fc1;--color-autonomy-2-strong:#2271ae;--color-autonomy-2-bg:#e9f4fc;--color-autonomy-2-ink:#1f6aa3;--color-autonomy-2-light:#8cc4ee;--color-autonomy-2-on:var(--color-on-primary);
+--color-autonomy-3:#0d9488;--color-autonomy-3-strong:#0b7c72;--color-autonomy-3-bg:#e3f7f4;--color-autonomy-3-ink:#0b6b62;--color-autonomy-3-light:#6ee0d2;--color-autonomy-3-on:var(--color-on-primary);
+--color-autonomy-4:#ea8a30;--color-autonomy-4-strong:#ea8a30;--color-autonomy-4-bg:#fff2e5;--color-autonomy-4-ink:#9a5410;--color-autonomy-4-light:#f6b877;--color-autonomy-4-on:var(--color-autonomy-panel);
+--color-autonomy-5:#8951cc;--color-autonomy-5-strong:#8951cc;--color-autonomy-5-bg:#f3ebfc;--color-autonomy-5-ink:#6e3bb0;--color-autonomy-5-light:#c9a5f2;--color-autonomy-5-on:var(--color-on-primary);
 }
 :root{color-scheme:light;font-family:var(--font-sans);color:var(--color-text);background:var(--color-bg)}
 *{box-sizing:border-box}body{margin:0}a{color:inherit;text-decoration:none}h1{font-size:var(--text-xl);margin:0}h2{font-size:var(--text-lg);margin:0}p{line-height:1.5;margin:.4rem 0}input,select,button{font:inherit}button{cursor:pointer;background:var(--color-primary);color:var(--color-on-primary);border:1px solid var(--color-primary);border-radius:9px;padding:.65rem .95rem;font-weight:600}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{background:var(--color-surface);color:var(--color-text);border-color:#dce1e7;padding:.42rem .65rem;font-size:.83rem}button.link-button{background:transparent;border:0;color:#31445d;padding:.3rem .55rem}button:hover:not(:disabled){filter:brightness(1.08)}

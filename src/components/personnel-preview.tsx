@@ -18,7 +18,8 @@ import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink,AiButton} from "@/co
 import {suggestLabels,suggestTextTopics,parseSuggestion,applySuggestion,type SuggestTopic,type SuggestMode} from "@/lib/personnel-hire";
 import {displayColor} from "@/lib/agent-identity";
 import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personnel-changes";
-import {AUTONOMY_LEVELS,DEFAULT_AUTONOMY,autonomyLabel} from "@/lib/autonomy";
+import {DEFAULT_AUTONOMY} from "@/lib/autonomy";
+import {AutonomyControl} from "@/components/autonomy-control";
 
 const tabs=["Übersicht","Profil","DNA","Fähigkeiten","Erinnerungen","Versionen"] as const;
 type Tab=typeof tabs[number];
@@ -251,9 +252,8 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
         {tab==="Profil"&&<div className="stack">
           <div className="personnel-section-heading"><div><h2>Profil</h2><p className="muted">Wer {p.profile.name} ist, welchen Auftrag {p.profile.employeeType==="AI"?"der KI-Mitarbeiter":"die Person"} erfüllt und wie {p.profile.name} erreichbar ist.</p></div></div>
           <div className="profile-grid profile-top-grid">
-            {p.profile.employeeType==="AI"&&p.autonomy!==undefined&&<article className="panel dna-card" id="profile-autonomy"><CardHead icon="◇" title="Autonomie" sub="Was der KI-Mitarbeiter ohne Rückfrage tun darf"/>
-              <label>Autonomiestufe<select disabled={!admin||locked} value={p.autonomy??""} onChange={e=>{const v=e.target.value?Number(e.target.value):null;update(r=>({...r,autonomy:v}));}}><option value="">Standard · {autonomyLabel(DEFAULT_AUTONOMY)}</option>{AUTONOMY_LEVELS.map(l=><option key={l.level} value={l.level}>{autonomyLabel(l.level)}</option>)}</select></label>
-              <small className="muted">{AUTONOMY_LEVELS.find(l=>l.level===(p.autonomy??DEFAULT_AUTONOMY))?.description} Eine Aufgabe kann für ihre Läufe eine andere Stufe festlegen. Freigaben erscheinen in deiner Nachrichtenzentrale.</small>
+            {p.profile.employeeType==="AI"&&p.autonomy!==undefined&&<article className="panel dna-card" id="profile-autonomy"><CardHead icon="◇" title="Autonomie" sub={"Handlungsspielraum von "+p.profile.name}/>
+              <AutonomyControl label="Autonomiestufe" value={p.autonomy} disabled={!admin||locked} onChange={v=>update(r=>({...r,autonomy:v}))} fallback={{label:"Systemstandard verwenden · A2",level:DEFAULT_AUTONOMY,explicit:DEFAULT_AUTONOMY,eyebrow:"Standard"}} note="Eine Aufgabe kann für ihre Läufe eine andere Stufe festlegen. Freigaben erscheinen in deiner Nachrichtenzentrale."/>
             </article>}
             <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
               {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}
