@@ -20,6 +20,11 @@ test("provider key requests and status lists are validated strictly",()=>run(`
  const parsed=list(ok);
  assert.deepEqual(parsed.map(p=>p.provider),["openai","openai-admin","gemini"]);
  assert.equal(JSON.stringify(parsed).includes(key),false,"Schlüssel darf die Liste nicht passieren");
+ const claude="sk-ant-api03-"+"d".repeat(40);
+ assert.deepEqual(req({action:"set",provider:"anthropic",key:claude}),{action:"set",provider:"anthropic",key:claude});
+ assert.equal(req({action:"set",provider:"anthropic",key:key}),null);
+ assert.deepEqual(list({version:1,providers:[...ok.providers,row("anthropic",{status:"unknown",last4:null,checkedAt:null,message:""})]}).map(p=>p.provider),["openai","openai-admin","gemini","anthropic"]);
+ assert.equal(list({version:1,providers:[row("openai"),row("openai-admin"),row("anthropic")]}),null,"ältere Pflichtanbieter fehlen");
  for(const bad of [{...ok,version:2},{version:1,providers:ok.providers.slice(1)},{version:1,providers:[row("openai"),row("openai"),row("gemini")]},{version:1,providers:[row("openai",{last4:"zu-lang"}),row("openai-admin"),row("gemini")]},{version:1,providers:[row("openai",{status:"maybe"}),row("openai-admin"),row("gemini")]}])assert.equal(list(bad),null);
 `));
 

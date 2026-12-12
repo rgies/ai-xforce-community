@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
-import {parseModelSettingsView,sameModelSettings,validModelId,validModelDescription,providerForModel,providerLabel,descriptionForModel,type ModelProvider,type ModelSettings,type ModelSettingsView} from "@/lib/model-settings";
+import {parseModelSettingsView,sameModelSettings,validModelId,validModelDescription,providerForModel,providerLabel,modelIdPrefixHint,descriptionForModel,type ModelProvider,type ModelSettings,type ModelSettingsView} from "@/lib/model-settings";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 
 function parseView(data:unknown):ModelSettingsView{
@@ -72,10 +72,10 @@ export function ModelSettingsPanel(){
     <button type="button" className="secondary" disabled={disabled||id===draft.defaultModelId||used.includes(id)} title={id===draft.defaultModelId?"Zuerst einen anderen Standard wählen":used.includes(id)?"In einer Personalakte zugewiesen":"Modell aus Freigabeliste entfernen"} onClick={()=>remove(id)}>Entfernen</button>
    </div>{hasDescriptions&&<label>Beschreibung<textarea rows={2} maxLength={400} value={descriptionForModel(draft.modelDescriptions,id)} placeholder="z. B. Günstiges Modell, gut geeignet für einfache Aufgaben" disabled={disabled} onChange={e=>describe(id,e.target.value)}/></label>}</div>)}</div>
    {hasDescriptions&&<label>Anbieter für neues Modell<select value={newProvider} disabled={disabled} onChange={e=>{setNewProvider(e.target.value as ModelProvider);setNewId("");}}>{providers.map(p=><option key={p} value={p}>{providerLabel(p as ModelProvider)}</option>)}</select></label>}
-   <label>Modell-ID hinzufügen<input value={newId} maxLength={128} disabled={disabled} placeholder={newProvider==="google"?"z. B. gemini-…":"z. B. gpt-…"} onChange={e=>setNewId(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add();}}}/></label>
+   <label>Modell-ID hinzufügen<input value={newId} maxLength={128} disabled={disabled} placeholder={"z. B. "+modelIdPrefixHint(newProvider)} onChange={e=>setNewId(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add();}}}/></label>
    <div className="actions"><button type="button" className="secondary" disabled={disabled||!canAdd} onClick={add}>Modell hinzufügen</button></div>
-   {newId.trim()&&validModelId(newId.trim())&&providerForModel(newId.trim())!==newProvider&&<p className="error">Gemini-IDs beginnen mit gemini-; bitte den passenden Anbieter wählen.</p>}
-   <small className="muted">Die Modell-ID muss zum angeschlossenen Anbieter und seinen n8n-Credentials passen. Beschreibungen dienen nur der Auswahlhilfe. Die Freigabe prüft keine Provider-Verfügbarkeit und startet keinen kostenpflichtigen Test. Gemini-Kosten sind derzeit nicht vollständig berechenbar.</small>
+   {newId.trim()&&validModelId(newId.trim())&&providerForModel(newId.trim())!==newProvider&&<p className="error">Gemini-IDs beginnen mit gemini-, Claude-IDs mit claude-; bitte den passenden Anbieter wählen.</p>}
+   <small className="muted">Die Modell-ID muss zum angeschlossenen Anbieter und seinen n8n-Credentials passen. Beschreibungen dienen nur der Auswahlhilfe. Die Freigabe prüft keine Provider-Verfügbarkeit und startet keinen kostenpflichtigen Test. Gemini- und Claude-Kosten sind derzeit nicht vollständig berechenbar.</small>
    {!!missing.length&&<p role="alert" className="error">Noch zugewiesene Modelle fehlen in der Freigabeliste: {missing.join(", ")}. Bitte ergänzen oder die Personalakten korrigieren.</p>}
    <div className="actions"><button type="button" disabled={disabled||!dirty||!!missing.length||!!newId.trim()} onClick={confirmSave}>{saving?"Speichert…":"Modellkonfiguration speichern"}</button><button type="button" className="secondary" disabled={loading||saving||confirmationOpen||(!dirty&&!newId)} onClick={()=>{setDraft(settings(base));setNewId("");setMessage("");}}>Änderungen verwerfen</button></div>
   </>}
