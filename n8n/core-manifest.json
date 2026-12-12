@@ -46,6 +46,7 @@
     "portal-api",
     "processes-api",
     "prompt-api",
+    "provider-keys-api",
     "runtime-personnel-create",
     "runtime-personnel-dismiss",
     "set-global-context",

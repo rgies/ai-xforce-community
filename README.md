@@ -9,7 +9,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 | Baustein | Inhalt |
 | --- | --- |
 | Portal (`src/`, Image `ghcr.io/rgies/ai-xforce-community`) | Next.js, Login und Rollen (Better Auth), eigene Tabellen im Schema `ai_portal` |
-| n8n-Kernpaket (`n8n/`) | 63 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
+| n8n-Kernpaket (`n8n/`) | 64 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
 | Installer (`ops/`) | `n8n-install.mjs` installiert das Kernpaket in eine n8n-Instanz; `workforce-instance.sh` baut komplette Installationen (Portal + n8n + PostgreSQL) mit `compose.workforce.yaml`; `install.sh` ergänzt nur das Portal |
 
 ## Funktionsumfang
@@ -23,6 +23,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Wissen:** Company Brain – firmenspezifisches Wissen, das für alle Mitarbeitenden wertvoll ist (fragen, erfassen, pflegen, Wissensgraph; lernt nachts automatisch aus den Gesprächen), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Erkenntnisse und Messpläne)
 - **Gedächtnis:** Gesprächsverlauf je Sitzung und Langzeitgedächtnis je KI-Mitarbeiter, Person und Team (stündlich aus den Agentenprotokollen gebildet, ausdrückliche „Merk dir“-Bitten bleiben ein Jahr); im Reiter „Erinnerung“ der Personalakte sieht und pflegt jede Person ihre eigenen Erinnerungen
 - **Aktivität:** laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten
+- **KI-Anbieter (Admins):** Schlüssel für OpenAI, OpenAI Admin (Rechnungskosten) und Google Gemini im Portal prüfen und ersetzen; gespeichert nur in n8n, sichtbar sind Status und die letzten vier Zeichen
 - **n8n Prozesse (Admins):** alle zeitgesteuerten Workflows mit Zeitplan, letztem Lauf und Kosten pro Lauf; ein- und ausschalten
 - **Steuerung:** System-Prompt mit Entwürfen und Historie, Benutzer und Teamfreigaben, Rolle Systembetreuer (Betrieb ohne n8n Setup, System Prompt, n8n Prozesse, Limits und Administratorkonten), Limits je Installation (Teams, AI-Mitarbeiter, AI-Stakeholder, AI-Experten, Skills, Benutzer), n8n-Verbindung, optionale Passwort-Wiederherstellung per SMTP
 - **E-Mail der KI-Mitarbeiter** über einen SMTP-Zugang je Installation (Empfänger ist der Administrator)

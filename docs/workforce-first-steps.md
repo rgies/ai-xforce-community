@@ -11,6 +11,10 @@ Du bist Administrator deiner eigenen Installation: einem Portal für die Zusamme
 
 Ohne Key antworten die KI-Mitarbeiter nicht. Der Key gehört dir, und die Kosten fallen in deinem OpenAI-Konto an. Ein Ausgabenlimit im OpenAI-Konto ist sinnvoll.
 
+Im Portal: *Einstellungen → n8n Setup → KI-Anbieter*, bei **OpenAI** *Schlüssel ersetzen*, Key einfügen und *Prüfen und speichern*. Der Key wird zuerst bei OpenAI geprüft und nur bei Erfolg gespeichert. Genauso trägst du den optionalen OpenAI-Admin-Key (Rechnungskosten) und einen Gemini-Key ein; *Testen* prüft einen gespeicherten Schlüssel.
+
+Alternativ direkt in n8n:
+
 1. In n8n *Overview → Credentials* öffnen.
 2. **AI-XForce OpenAI** auswählen, den Key bei *API Key* eintragen und speichern. Die anderen Felder bleiben unverändert.
 

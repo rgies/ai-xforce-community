@@ -39,6 +39,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | `POST /knowledge-dialog` | Innovation/Learning Brain fragen und pflegen | `knowledge-workspace-api` | `src/app/api/workforce/knowledge/dialog/route.ts` |
 | `POST /knowledge-experiments` | Learning-Messpläne und Auswertung | `knowledge-workspace-api` | `src/lib/learning-experiment-gateway.ts` |
 | `POST /memory` | Langzeitgedächtnis je KI-Mitarbeiter: Kennzahlen, Liste, Suche, Anlegen, Ändern, Löschen, Anheften (nur eigene Daten) | `memory-api` | `src/app/api/workforce/memory/route.ts` |
+| `POST /provider-keys` | Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin, Gemini): Status (`list`), gespeicherten Schlüssel testen (`test`), neuen Schlüssel prüfen und ersetzen (`set`, nur nach erfolgreichem Anbietertest). Antwort `{version:1, providers:[{provider, status (ok\|failed\|unknown), last4, checkedAt, message}]}`, nie ein Schlüssel; Fehler `{version:1,error}` mit 400/422/502 (nur Systemadministratoren) | `provider-keys-api` | `src/app/api/workforce/provider-keys/route.ts` |
 | `POST /processes` | Zeitgesteuerte Workflows auflisten, aktivieren, deaktivieren (nur Admins) | `processes-api` | `src/app/api/workforce/processes/route.ts` |
 | `GET /activity` | Live, Historie, Arbeitsprotokoll, Traces, Kosten (nur Admins) | `activity-api` | `src/lib/activity-server.ts` |
 
