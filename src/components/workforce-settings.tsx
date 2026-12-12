@@ -173,6 +173,6 @@ export function WorkforceSettings() {
     {message && <p role="status" className="success">{message}</p>}
     {loaded && hasToken && <ProviderKeysPanel key={"keys-" + connectionRevision}/>}
     {loaded && hasToken && <ModelSettingsPanel key={connectionRevision}/>}
-    {loaded && <MailSettingsPanel/>}
+    {loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken}/>}
   </>;
 }

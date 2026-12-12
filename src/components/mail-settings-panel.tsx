@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
+import {parseAgentMailStatus,validAddress,type AgentMailStatus} from "@/lib/agent-mail";
 
 type Source="portal"|"env"|"none";
 type Status={source:Source;host:string;port:number;user:string;from:string;fromName:string;checkedAt:string|null};
@@ -14,13 +15,22 @@ const isStatus=(v:unknown):v is Status=>{const s=v as Status;return !!s&&["porta
 const draftOf=(s:Status|null):Draft=>({host:s?.host??"",port:String(s?.port??587),user:s?.user??"",password:"",from:s?.from??"",fromName:s?.fromName||"AI-XForce"});
 
 /** n8n Setup → E-Mail: Systemkonto des Portals (Passwort vergessen, Testmail). Gespeichert wird nur nach erfolgreicher SMTP-Anmeldung. */
-export function MailSettingsPanel(){
+const modeInfo:{mode:1|2|3|4;title:string;text:string;ready:boolean}[]=[
+  {mode:1,title:"Kein E-Mail-Versand",text:"KI-Mitarbeiter senden keine E-Mails; das Werkzeug ist für alle gesperrt.",ready:true},
+  {mode:2,title:"Ein gemeinsames Konto",text:"Alle senden über das Systemkonto mit dessen Adresse; Absendername ist der KI-Mitarbeiter. Keine eigene Adresse nötig.",ready:true},
+  {mode:3,title:"Systemkonto, eigene Absenderadresse",text:"Absender ist die Adresse aus der Personalakte. Folgt.",ready:false},
+  {mode:4,title:"Eigenes Konto je KI-Mitarbeiter",text:"SMTP-Zugang in jeder Personalakte. Folgt.",ready:false},
+];
+
+export function MailSettingsPanel({connected}:{connected:boolean}){
   const [status,setStatus]=useState<Status|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState<""|"save"|"test">("");
   const [editing,setEditing]=useState(false),[draft,setDraft]=useState<Draft>(draftOf(null));
   const [error,setError]=useState(""),[message,setMessage]=useState("");
+  const [agents,setAgents]=useState<AgentMailStatus|null>(null),[agentsError,setAgentsError]=useState("");
+  const [alsoAgents,setAlsoAgents]=useState(true),[agentDraft,setAgentDraft]=useState<{mode:1|2;recipient:string}|null>(null),[agentBusy,setAgentBusy]=useState<""|"save"|"test">("");
   const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
   const lastAttempt=useRef(0),sequence=useRef(0),blocked=useRef(true);
-  blocked.current=loading||!!busy||editing||confirmationOpen;
+  blocked.current=loading||!!busy||editing||!!agentDraft||!!agentBusy||confirmationOpen;
 
   const load=useCallback(async()=>{
     const seq=++sequence.current;lastAttempt.current=Date.now();setLoading(true);setError("");
@@ -29,9 +39,14 @@ export function MailSettingsPanel(){
       if(!res.ok)throw Error(data.error||"Status nicht verfügbar.");
       if(!isStatus(data))throw Error("Ungültige Antwort.");
       if(seq===sequence.current)setStatus(data);
+      if(connected){
+        const r=await fetch("/api/workforce/email-settings",{cache:"no-store"}),d=await r.json().catch(()=>({}));
+        const parsed=r.ok?parseAgentMailStatus(d):null;
+        if(seq===sequence.current){setAgents(parsed);setAgentsError(parsed?"":(d.error||"E-Mail-Einstellungen in n8n nicht verfügbar."));}
+      }
     }catch(e){if(seq===sequence.current)setError(e instanceof Error?e.message:"Status nicht verfügbar.");}
     finally{if(seq===sequence.current)setLoading(false);}
-  },[]);
+  },[connected]);
   useEffect(()=>{void load();const onVisible=()=>{if(shouldAutoSync({now:Date.now(),lastAttempt:lastAttempt.current,visible:document.visibilityState==="visible",blocked:blocked.current}))void load();};
     document.addEventListener("visibilitychange",onVisible);return()=>{++sequence.current;document.removeEventListener("visibilitychange",onVisible);};},[load]);
 
@@ -41,8 +56,10 @@ export function MailSettingsPanel(){
       const res=await fetch("/api/portal-mail",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const data=await res.json();if(!res.ok)throw Error(data.error||"Nicht bestätigt.");
       if(!isStatus(data))throw Error("Ungültige Antwort.");
-      setStatus(data);lastAttempt.current=Date.now();setMessage(typeof (data as {message?:unknown}).message==="string"?String((data as {message?:unknown}).message):"Erledigt.");
-      if(kind==="save"){setEditing(false);setDraft(draftOf(data));}
+      setStatus(data);lastAttempt.current=Date.now();
+      const text=typeof (data as {message?:unknown}).message==="string"?String((data as {message?:unknown}).message):"Erledigt.";
+      if((data as {agents?:{ok?:boolean}}).agents?.ok===false)setError(text);else setMessage(text);
+      if(kind==="save"){setEditing(false);setDraft(draftOf(data));void load();}
     }catch(e){setError(e instanceof Error?e.message:"Nicht bestätigt.");}
     finally{setBusy("");}
   }
@@ -52,13 +69,31 @@ export function MailSettingsPanel(){
     e.preventDefault();if(!complete||busy)return;
     confirmAction({title:"Systemkonto prüfen und speichern?",confirmLabel:"Prüfen und speichern",
       description:<><p>Das Portal meldet sich mit diesen Angaben beim SMTP-Server an und speichert sie nur bei Erfolg; sonst bleibt der bisherige Zugang aktiv.</p><p className="muted">Das Passwort liegt danach nur geschützt im Portal-Datenverzeichnis und wird nie wieder angezeigt.</p></>,
-      onConfirm:()=>void post({action:"save",host:draft.host.trim(),port:Number(draft.port),user:draft.user.trim(),password:draft.password,from:draft.from.trim(),fromName:draft.fromName.trim()},"save")});
+      onConfirm:()=>void post({action:"save",host:draft.host.trim(),port:Number(draft.port),user:draft.user.trim(),password:draft.password,from:draft.from.trim(),fromName:draft.fromName.trim(),agents:!!agents&&alsoAgents},"save")});
   }
+  async function agentPost(body:object,kind:"save"|"test"){
+    setAgentBusy(kind);setError("");setMessage("");
+    try{
+      const res=await fetch("/api/workforce/email-settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const data=await res.json();if(!res.ok)throw Error(data.error||"Nicht bestätigt.");
+      if(kind==="save"){const parsed=parseAgentMailStatus(data);if(!parsed)throw Error("Ungültige Antwort.");setAgents(parsed);setAgentDraft(null);setMessage("E-Mail der KI-Mitarbeiter gespeichert.");}
+      else setMessage(typeof data.message==="string"?data.message:"Testmail gesendet.");
+      lastAttempt.current=Date.now();
+    }catch(e){setError("KI-Mitarbeiter: "+(e instanceof Error?e.message:"Nicht bestätigt."));}
+    finally{setAgentBusy("");}
+  }
+  function confirmAgentSave(e:React.FormEvent){
+    e.preventDefault();if(!agentDraft||!agents||!validAddress(agentDraft.recipient.trim())||agentBusy)return;
+    confirmAction({title:"E-Mail der KI-Mitarbeiter speichern?",confirmLabel:"Speichern",
+      description:<p>{agentDraft.mode===1?"Kein KI-Mitarbeiter kann danach E-Mails senden, auch bereits freigegebene nicht.":"Jeder KI-Mitarbeiter kann im Admin-Chat über das Systemkonto an den Empfänger senden."} Die Einstellung gilt sofort, auch für schon freigegebene E-Mails.</p>,
+      onConfirm:()=>void agentPost({action:"set",mode:agentDraft.mode,approvalRecipient:agentDraft.recipient.trim()},"save")});
+  }
+  const smtpDiffers=!!(agents?.smtp&&status&&status.source!=="none"&&(agents.smtp.host!==status.host||agents.smtp.user!==status.user));
   const set=(k:keyof Draft)=>(e:React.ChangeEvent<HTMLInputElement>)=>setDraft(d=>({...d,[k]:e.target.value}));
 
   return <div className="panel stack">
     <div className="workforce-connection-heading"><h2>E-Mail</h2>{loading&&<span className="muted">Status wird geladen…</span>}</div>
-    <p className="muted">Das Systemkonto verschickt Portal-Mails wie „Passwort vergessen“. Wie die KI-Mitarbeiter E-Mails senden, steht in n8n in der Datentabelle „Email Settings“.</p>
+    <p className="muted">Das Systemkonto verschickt Portal-Mails wie „Passwort vergessen“; auf Wunsch nutzen es auch die KI-Mitarbeiter. Ihre Einstellungen liegen in n8n (Datentabelle „Email Settings“, Credential „AI-XForce SMTP“) und lassen sich dort auch ohne Portal pflegen.</p>
     {status&&<article className="provider-key-card">
       <div className="provider-key-head"><strong>Systemkonto</strong><span className={"provider-key-state "+stateClass[status.source]}>{stateLabel[status.source]}</span></div>
       {status.source!=="none"?<dl className="mail-account-facts">
@@ -67,7 +102,7 @@ export function MailSettingsPanel(){
         <div><dt>Anmeldename</dt><dd>{status.user}</dd></div>
         <div><dt>Passwort</dt><dd>gespeichert <code>••••••••</code></dd></div>
         <div><dt>Absender</dt><dd>{status.fromName} &lt;{status.from}&gt;</dd></div>
-        <div><dt>Genutzt für</dt><dd>Passwort vergessen</dd></div>
+        <div><dt>Genutzt für</dt><dd>Passwort vergessen{agents?.mode===2&&!smtpDiffers?" · KI-Mitarbeiter":""}</dd></div>
       </dl>:<p className="provider-key-meta">Ohne Systemkonto verweist „Passwort vergessen“ an den Administrator.</p>}
       {status.source==="env"&&<p className="provider-key-meta">Die Werte stammen aus der Server-Datei (<code>SMTP_*</code>). Speichern übernimmt sie ins Portal; danach gilt nur noch der Portal-Zugang.</p>}
       {status.checkedAt&&<p className="provider-key-meta">Geprüft · {when(status.checkedAt)}</p>}
@@ -81,11 +116,35 @@ export function MailSettingsPanel(){
           <label>Absendername<input value={draft.fromName} onChange={set("fromName")} maxLength={80}/></label>
         </div>
         <p className="provider-key-meta">Port 587 nutzt STARTTLS, Port 465 TLS. Unverschlüsselte Verbindungen sind nicht möglich.</p>
+        {agents&&<label className="checkbox-label"><input type="checkbox" checked={alsoAgents} onChange={e=>setAlsoAgents(e.target.checked)}/>Auch für E-Mails der KI-Mitarbeiter (n8n-Credential „AI-XForce SMTP“, Absenderadresse)</label>}
         <div className="actions"><button type="submit" disabled={!complete||!!busy}>{busy==="save"?"Wird geprüft…":"Prüfen und speichern"}</button><button type="button" className="secondary" disabled={!!busy} onClick={()=>{setEditing(false);setDraft(draftOf(status));}}>Abbrechen</button></div>
       </form>:<div className="actions">
         <button type="button" className="secondary" disabled={!!busy} onClick={()=>{setDraft(draftOf(status));setEditing(true);setMessage("");}}>{status.source==="none"?"Systemkonto einrichten":"Systemkonto bearbeiten"}</button>
         {status.source!=="none"&&<button type="button" className="secondary" disabled={!!busy} onClick={()=>void post({action:"test"},"test")}>{busy==="test"?"Wird gesendet…":"Testmail an mich senden"}</button>}
       </div>}
+    </article>}
+    {connected&&<article className="provider-key-card">
+      <div className="provider-key-head"><strong>E-Mail der KI-Mitarbeiter</strong>{agents&&<span className={"provider-key-state "+(agents.mode===1?"unknown":"ok")}>Modus {agents.mode}</span>}</div>
+      {!agents?<p className="provider-key-meta">{agentsError||"Wird geladen…"}</p>:agentDraft?<form className="stack" onSubmit={confirmAgentSave}>
+        <fieldset className="mail-mode-options"><legend>Betriebsmodus</legend>
+          {modeInfo.map(m=><label key={m.mode} className="checkbox-label"><input type="radio" name="mail-mode" disabled={!m.ready} checked={agentDraft.mode===m.mode} onChange={()=>m.ready&&setAgentDraft({...agentDraft,mode:m.mode as 1|2})}/><span><strong>{m.mode} · {m.title}</strong><br/><span className="provider-key-meta">{m.text}</span></span></label>)}
+        </fieldset>
+        <label>Empfänger (Freigabeempfänger)<input required type="email" value={agentDraft.recipient} onChange={e=>setAgentDraft({...agentDraft,recipient:e.target.value})}/></label>
+        <div className="actions"><button type="submit" disabled={!validAddress(agentDraft.recipient.trim())||!!agentBusy}>{agentBusy==="save"?"Wird gespeichert…":"Speichern"}</button><button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>setAgentDraft(null)}>Abbrechen</button></div>
+      </form>:<>
+        <dl className="mail-account-facts">
+          <div><dt>Betriebsmodus</dt><dd>{modeInfo.find(m=>m.mode===agents.mode)?.title}</dd></div>
+          <div><dt>Absender</dt><dd>{agents.senderEmail||"nicht gesetzt"}</dd></div>
+          <div><dt>Empfänger</dt><dd>{agents.approvalRecipient||"nicht gesetzt"}</dd></div>
+          <div><dt>SMTP in n8n</dt><dd>{agents.smtp?agents.smtp.user+" @ "+agents.smtp.host:"per Skript gesetzt oder unbekannt"}</dd></div>
+        </dl>
+        {smtpDiffers&&<p className="provider-key-meta">Der Zugang in n8n weicht vom Systemkonto des Portals ab. „Systemkonto bearbeiten“ mit Häkchen „Auch für E-Mails der KI-Mitarbeiter“ gleicht beide an.</p>}
+        {agents.smtp?.checkedAt&&<p className="provider-key-meta">Zugang zuletzt gesetzt · {when(agents.smtp.checkedAt)}</p>}
+        <div className="actions">
+          <button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>{setAgentDraft({mode:agents.mode===1?1:2,recipient:agents.approvalRecipient});setMessage("");}}>Modus und Empfänger ändern</button>
+          {agents.mode===2&&<button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>void agentPost({action:"test"},"test")}>{agentBusy==="test"?"Wird gesendet…":"Testmail über n8n"}</button>}
+        </div>
+      </>}
     </article>}
     <p className="provider-key-meta">„Vom Server angenommen“ heißt nicht „im Postfach angekommen“. Kommt eine Mail nicht an: Spam-Ordner und die Freigabe der Absenderadresse beim Anbieter (SPF/DKIM) prüfen.</p>
     {error&&<p role="alert" className="error">{error}</p>}

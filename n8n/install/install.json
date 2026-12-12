@@ -9,6 +9,10 @@
       "key": "Email Send"
     },
     {
+      "slug": "email-settings-api",
+      "key": "Email Settings API"
+    },
+    {
       "slug": "agent-log-write",
       "key": "Agent Log Write"
     },
