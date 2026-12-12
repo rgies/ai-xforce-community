@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ModelSettingsPanel } from "@/components/model-settings-panel";
 import { ProviderKeysPanel } from "@/components/provider-keys-panel";
+import { MailSettingsPanel } from "@/components/mail-settings-panel";
 
 type Settings = {
   configured: boolean; n8nMainUrl: string; directoryUrl: string; hasToken: boolean; updatedAt: string | null;
@@ -172,5 +173,6 @@ export function WorkforceSettings() {
     {message && <p role="status" className="success">{message}</p>}
     {loaded && hasToken && <ProviderKeysPanel key={"keys-" + connectionRevision}/>}
     {loaded && hasToken && <ModelSettingsPanel key={connectionRevision}/>}
+    {loaded && <MailSettingsPanel/>}
   </>;
 }
