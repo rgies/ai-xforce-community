@@ -251,21 +251,6 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
         </div></div></>}
         {tab==="Profil"&&<div className="stack">
           <div className="personnel-section-heading"><div><h2>Profil</h2><p className="muted">Wer {p.profile.name} ist, welchen Auftrag {p.profile.employeeType==="AI"?"der KI-Mitarbeiter":"die Person"} erfüllt und wie {p.profile.name} erreichbar ist.</p></div></div>
-          <div className="profile-grid profile-top-grid">
-            {p.profile.employeeType==="AI"&&p.autonomy!==undefined&&<article className="panel dna-card" id="profile-autonomy"><CardHead icon="◇" title="Autonomie" sub={"Handlungsspielraum von "+p.profile.name}/>
-              <AutonomyControl label="Autonomiestufe" value={p.autonomy} disabled={!admin||locked} onChange={v=>update(r=>({...r,autonomy:v}))} fallback={{label:"Systemstandard verwenden · A2",level:DEFAULT_AUTONOMY,explicit:DEFAULT_AUTONOMY,eyebrow:"Standard"}} note="Eine Aufgabe kann für ihre Läufe eine andere Stufe festlegen. Freigaben erscheinen in deiner Nachrichtenzentrale."/>
-            </article>}
-            <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
-              {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}
-              {showCustomModel&&<><label>Sprachmodell<input readOnly className="readonly" value={!currentCustomModel?"Wird gelesen …":currentCustomModel.model?.status==="static"?(currentCustomModel.model.provider??"")+" · "+(currentCustomModel.model.modelId??"–"):currentCustomModel.model?.status==="dynamic"?"Dynamisch im Workflow":currentCustomModel.model?.status==="ambiguous"?"Mehrere Modelle":"Nicht eindeutig verfügbar"}/></label><small className="muted">Wird im individuellen n8n-Workflow verwaltet.</small></>}
-              <div className="personnel-fields">
-                <label>Sprache<select disabled={!canEdit("language")} value={p.profile.language} onChange={e=>field("language",e.target.value)}>{languages.map(l=><option key={l} value={l}>{l}</option>)}</select></label>
-                <label>Zeitzone<select disabled={!canEdit("timezone")} value={p.profile.timezone} onChange={e=>field("timezone",e.target.value)}>{timezones.map(z=><option key={z} value={z}>{z}</option>)}</select></label>
-              </div>
-              {p.profile.employeeType==="AI"&&<div className="profile-label-row"><strong>Laufzeitumgebung</strong><span className="profile-runtime"><small className="profile-optional">{runtimeLabel}</small>{workflowUrl&&<a href={workflowUrl} target="_blank" rel="noopener noreferrer">Workflow in n8n öffnen ↗</a>}</span></div>}
-            </article>
-          </div>
-          {admin&&<IdentityEditor p={p} disabled={locked} onColor={v=>field("color",v)} onSymbol={v=>field("symbol",v)}/>}
           <article className="panel dna-card" id="profile-fields"><CardHead icon="◎" title="Persönliche Angaben" sub="Identität und organisatorischer Bezug"/>
             <div className="personnel-fields">
               <label>Name<input readOnly className="readonly" value={p.profile.name}/></label>
@@ -277,6 +262,23 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             </div>
             <label>Kurzbeschreibung <small className="muted">erscheint im Kopfbereich unter dem Jobtitel</small><textarea rows={2} maxLength={1000} readOnly={!canEdit("summary")} value={p.profile.summary} onChange={e=>field("summary",e.target.value)}/></label>
           </article>
+          <div className="profile-grid profile-top-grid">
+            {p.profile.employeeType==="AI"&&p.autonomy!==undefined&&<article className="panel dna-card" id="profile-autonomy"><CardHead icon="◇" title="Autonomie" sub={"Handlungsspielraum von "+p.profile.name}/>
+              <AutonomyControl label="Autonomiestufe" value={p.autonomy} disabled={!admin||locked} onChange={v=>update(r=>({...r,autonomy:v}))} fallback={{label:"Systemstandard verwenden · A2",level:DEFAULT_AUTONOMY,explicit:DEFAULT_AUTONOMY,eyebrow:"Standard"}} note="Eine Aufgabe kann für ihre Läufe eine andere Stufe festlegen. Freigaben erscheinen in deiner Nachrichtenzentrale."/>
+            </article>}
+            <div className="profile-side">
+            <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
+              {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}
+              {showCustomModel&&<><label>Sprachmodell<input readOnly className="readonly" value={!currentCustomModel?"Wird gelesen …":currentCustomModel.model?.status==="static"?(currentCustomModel.model.provider??"")+" · "+(currentCustomModel.model.modelId??"–"):currentCustomModel.model?.status==="dynamic"?"Dynamisch im Workflow":currentCustomModel.model?.status==="ambiguous"?"Mehrere Modelle":"Nicht eindeutig verfügbar"}/></label><small className="muted">Wird im individuellen n8n-Workflow verwaltet.</small></>}
+              <div className="personnel-fields">
+                <label>Sprache<select disabled={!canEdit("language")} value={p.profile.language} onChange={e=>field("language",e.target.value)}>{languages.map(l=><option key={l} value={l}>{l}</option>)}</select></label>
+                <label>Zeitzone<select disabled={!canEdit("timezone")} value={p.profile.timezone} onChange={e=>field("timezone",e.target.value)}>{timezones.map(z=><option key={z} value={z}>{z}</option>)}</select></label>
+              </div>
+              {p.profile.employeeType==="AI"&&<div className="profile-label-row"><strong>Laufzeitumgebung</strong><span className="profile-runtime"><small className="profile-optional">{runtimeLabel}</small>{workflowUrl&&<a href={workflowUrl} target="_blank" rel="noopener noreferrer">Workflow in n8n öffnen ↗</a>}</span></div>}
+            </article>
+            {admin&&<IdentityEditor p={p} disabled={locked} onColor={v=>field("color",v)} onSymbol={v=>field("symbol",v)}/>}
+            </div>
+          </div>
           <article className="panel dna-card" id="profile-role"><CardHead icon="↗" title="Rolle und Verantwortung" sub="Auftrag, Zuständigkeiten und Ergebnisstandard" action={ai("responsibility")}/>{textField("responsibility","Verantwortung")}</article>
           <article className="panel dna-card" id="profile-contact"><CardHead icon="✉" title="E-Mail" sub="E-Mail-Konfiguration"/>
             <label>E-Mail-Adresse<input type="email" maxLength={254} readOnly={!(admin&&p.mailConfiguration?.addressEditable)||locked} className={admin&&p.mailConfiguration?.addressEditable?"":"readonly"} value={p.profile.email} onChange={e=>field("email",e.target.value.trim().toLowerCase())}/></label>
