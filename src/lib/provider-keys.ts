@@ -1,6 +1,8 @@
 /** Vertrag mit der n8n-Fassade `provider-keys-api`: Schlüssel der KI-Anbieter prüfen und ersetzen (nur Systemadministratoren).
  *  Schlüssel gehen nur Richtung n8n; Antworten tragen nie einen Schlüssel, nur Status und die letzten vier Zeichen. */
-export const PROVIDER_IDS=["openai","openai-admin","gemini"] as const;
+export const PROVIDER_IDS=["openai","openai-admin","gemini","anthropic"] as const;
+/** Ältere Fassaden kennen Anthropic noch nicht; diese drei müssen immer geliefert werden. */
+const REQUIRED:readonly ProviderId[]=["openai","openai-admin","gemini"];
 export type ProviderId=typeof PROVIDER_IDS[number];
 export type ProviderKeyState="ok"|"failed"|"unknown";
 export type ProviderKeyStatus={provider:ProviderId;status:ProviderKeyState;last4:string|null;checkedAt:string|null;message:string};
@@ -10,12 +12,14 @@ export const providerKeyInfo:Record<ProviderId,{label:string;purpose:string;plac
   openai:{label:"OpenAI",purpose:"API-Key · Modellnutzung",placeholder:"sk-…",hint:"Pflicht: Agenten, Wissen und Embeddings laufen über OpenAI."},
   "openai-admin":{label:"OpenAI Admin",purpose:"Admin-Key · Rechnungskosten (nur Lesen)",placeholder:"sk-admin-…",hint:"Optional: ohne ihn zeigt das Activity Center keine Rechnungskosten."},
   gemini:{label:"Google Gemini",purpose:"API-Key · Google AI Studio",placeholder:"AIza…",hint:"Optional: nur für Agenten mit Gemini-Modell."},
+  anthropic:{label:"Anthropic Claude",purpose:"API-Key · Claude Console",placeholder:"sk-ant-api03-…",hint:"Optional: nur für Agenten mit Claude-Modell."},
 };
 
 const keyShape:Record<ProviderId,RegExp>={
   openai:/^sk-(?!admin-)[A-Za-z0-9_-]{20,300}$/,
   "openai-admin":/^sk-admin-[A-Za-z0-9_-]{20,300}$/,
   gemini:/^[A-Za-z0-9._-]{20,200}$/,
+  anthropic:/^sk-ant-api\d{2}-[A-Za-z0-9_-]{20,300}$/,
 };
 const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 export const isProviderId=(v:unknown):v is ProviderId=>typeof v==="string"&&(PROVIDER_IDS as readonly string[]).includes(v);
@@ -32,7 +36,7 @@ export function parseProviderKeyRequest(v:unknown):ProviderKeyRequest|null{
 
 /** Übernimmt nur bekannte Felder; eine Antwort mit Lücken oder Dubletten gilt als ungültig. */
 export function parseProviderKeyList(v:unknown):ProviderKeyStatus[]|null{
-  if(!isRecord(v)||v.version!==1||!Array.isArray(v.providers)||v.providers.length!==PROVIDER_IDS.length)return null;
+  if(!isRecord(v)||v.version!==1||!Array.isArray(v.providers)||v.providers.length>PROVIDER_IDS.length)return null;
   const found=new Map<ProviderId,ProviderKeyStatus>();
   for(const p of v.providers){
     if(!isRecord(p)||!isProviderId(p.provider)||found.has(p.provider)||!["ok","failed","unknown"].includes(p.status as string))return null;
@@ -41,5 +45,6 @@ export function parseProviderKeyList(v:unknown):ProviderKeyStatus[]|null{
     if(last4===undefined||checkedAt===undefined||typeof p.message!=="string")return null;
     found.set(p.provider,{provider:p.provider,status:p.status as ProviderKeyState,last4,checkedAt,message:p.message.slice(0,300)});
   }
-  return PROVIDER_IDS.map(id=>found.get(id)!);
+  if(REQUIRED.some(id=>!found.has(id)))return null;
+  return PROVIDER_IDS.filter(id=>found.has(id)).map(id=>found.get(id)!);
 }
