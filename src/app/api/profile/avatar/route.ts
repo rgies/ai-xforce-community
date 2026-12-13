@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuth } from "@/lib/auth";
 import { getPortalBaseUrl } from "@/lib/portal-url";
-import { isAdministrator } from "@/lib/agent-access-policy";
 import { canReadAvatar, MAX_AVATAR_BYTES, validAvatarJpeg, validAvatarVersion } from "@/lib/avatar-policy";
 import { readAvatar, saveAvatar } from "@/lib/avatar-store";
-import { peopleRelated } from "@/lib/team-people-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status=200) => NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -28,9 +26,7 @@ export async function GET(request: NextRequest) {
     if (!session) return reply({error:"Anmeldung erforderlich."},401);
     const userId=request.nextUrl.searchParams.get("userId") ?? "";
     const version=request.nextUrl.searchParams.get("v");
-    const admin=isAdministrator(session.user.role);
-    const related=!admin&&session.user.id!==userId&&userId.length<=200?await peopleRelated(session.user.id,userId):false;
-    if (!canReadAvatar(session.user.id,userId,admin,related)) return reply({error:"Kein Zugriff."},403);
+    if (!canReadAvatar(session.user.id,userId)) return reply({error:"Kein Zugriff."},403);
     if (userId.length>200 || !validAvatarVersion(version)) return reply({error:"Profilbild nicht verfügbar."},404);
     const image=await readAvatar(userId,version);
     if (!image) return reply({error:"Profilbild nicht verfügbar."},404);

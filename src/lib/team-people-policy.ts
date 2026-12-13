@@ -21,7 +21,7 @@ export function knowledgeAccessLabel(access: string): string {
 
 /**
  * Serverseitige Sicht: nur Teams, die der Betrachter sieht; ohne sichtbares Team kein Eintrag.
- * Profilbilder sieht, wer ein Team teilt (gleiche Regel wie der Avatar-Endpunkt); `viewer` bleibt für Aufrufer erhalten.
+ * Profilbilder sind für alle angemeldeten Benutzer sichtbar (Avatar-Endpunkt); `viewer` bleibt für Aufrufer erhalten.
  */
 export function visibleTeamPeople(rows: readonly TeamPerson[], visibleTeamIds: readonly string[], _viewer: { id: string; admin: boolean }): TeamPerson[] {
   const visible = new Set(visibleTeamIds);

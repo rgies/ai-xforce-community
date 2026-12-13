@@ -11,12 +11,11 @@ test("Avatar references are same-origin, versioned and user-specific",()=>{
  assert.equal(policy.initials("  Alice Example  "),"AE");
  assert.equal(policy.initials(""),"?");
 });
-test("Only own or admin reads; no anonymous access",()=>{
- assert.equal(policy.canReadAvatar("alice","alice",false),true);
- assert.equal(policy.canReadAvatar("alice","bob",false),false);
- assert.equal(policy.canReadAvatar("admin","bob",true),true);
- assert.equal(policy.canReadAvatar("alice","bob",false,true),true);assert.equal(policy.canReadAvatar("","bob",false,true),false);
- assert.equal(policy.canReadAvatar("","bob",true),false);
+test("Signed-in users read all avatars; no anonymous access",()=>{
+ assert.equal(policy.canReadAvatar("alice","alice"),true);
+ assert.equal(policy.canReadAvatar("alice","bob"),true);
+ assert.equal(policy.canReadAvatar("","bob"),false);
+ assert.equal(policy.canReadAvatar("alice",""),false);
 });
 test("JPEG size, dimensions, format and metadata validation",()=>{
  const sample=Uint8Array.from([255,216,255,192,0,11,8,1,0,1,0,1,1,17,0,255,218,0,8,1,1,0,0,63,0,12,255,217]);

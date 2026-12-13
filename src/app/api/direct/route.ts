@@ -7,7 +7,7 @@ import { directDirectory, type DirectPerson } from "@/lib/direct-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const json = (data: object, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
-/** Nur erreichbare Menschen oder Gesprächspartner werden geliefert; deren Profilbild darf der Betrachter laden (Avatar-Endpunkt). */
+/** Profilbilder sind für alle angemeldeten Benutzer sichtbar (Avatar-Endpunkt). */
 const publicPerson = (p: DirectPerson) => ({ id: p.id, name: p.name, image: p.image, role: p.role, teams: p.teams });
 
 /**

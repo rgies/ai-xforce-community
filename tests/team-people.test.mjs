@@ -6,13 +6,11 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const policy=await import("data:text/javascript;base64,"+Buffer.from(transformSync(read("src/lib/team-people-policy.ts"),{loader:"ts",format:"esm"}).code).toString("base64"));
 const person=(id,teamIds,role="user")=>({id,name:id[0].toUpperCase()+id.slice(1),image:"/api/profile/avatar?v=x",role,teamIds});
 
-test("Team people: only visible teams; teammates see each other's pictures (avatar endpoint checks the relation)",()=>{
+test("Team people: only visible teams; all signed-in users see each other's pictures",()=>{
  const rows=[person("alice",["t1","t2"]),person("bob",["t2"]),person("carl",["t3"])];
  const seen=policy.visibleTeamPeople(rows,["t1"],{id:"bob",admin:false});
  assert.deepEqual(seen.map(p=>[p.id,p.teamIds,p.image]),[["alice",["t1"],"/api/profile/avatar?v=x"]]);
- const avatar=read("src/app/api/profile/avatar/route.ts"),server=read("src/lib/team-people-server.ts"),ap=read("src/lib/avatar-policy.ts");
- assert.match(avatar,/await peopleRelated\(session\.user\.id,userId\)/);assert.match(avatar,/canReadAvatar\(session\.user\.id,userId,admin,related\)/);
- assert.match(server,/x\.team_ids && y\.team_ids/);assert.match(server,/direct_threads WHERE user_a = LEAST\(\$1, \$2\)/);assert.match(ap,/requesterId === requestedId \|\| admin \|\| related/);
+ const avatar=read("src/app/api/profile/avatar/route.ts");assert.match(avatar,/canReadAvatar\(session\.user\.id,userId\)/);
 });
 
 test("Team tile mixes people and AI in one alphabetical row with a card limit",()=>{
