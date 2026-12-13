@@ -9,7 +9,7 @@ Die Leiste oben führt zu Übersicht, Chat, Aufträge, Teams, Wissen und (für A
 ## Nachrichten und Freigaben
 Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint nur, wenn etwas auf dich wartet; sie öffnet die Seite *Nachrichten*.
 - Der Zähler aktualisiert sich nach jeder Chat-Antwort, bei jedem Seitenwechsel und wenn du zum Browser-Tab zurückkehrst. Entsteht eine Freigabe im Hintergrund, etwa durch einen zeitgesteuerten Auftrag, erscheint die Sprechblase beim nächsten Seitenwechsel. Ist die Seite *Aufträge* offen, erscheint sie sofort, wenn ein dort laufender Auftrag auf deine Abnahme oder Planfreigabe wartet.
-- Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*), ein eigener Auftrag, dessen Ergebnis auf deine Abnahme oder dessen Teamplan auf deine Freigabe wartet (*Prüfen*, öffnet den Auftrag), oder ein Team-Sprint, der auf deine Entscheidung wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast.
+- Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*), ein eigener Auftrag, dessen Ergebnis auf deine Abnahme oder dessen Teamplan auf deine Freigabe wartet (*Prüfen*, öffnet den Auftrag), oder ein Team-Sprint, der auf deine Entscheidung wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast. Per E-Mail benachrichtigt dich das Portal, wenn du das unter *Profil → Benachrichtigungen* einstellst.
 - Eine Freigabe entsteht, wenn ein KI-Mitarbeiter etwas tun will, das er nach seiner Autonomiestufe nicht ohne Zustimmung tun darf. Die Seite sagt in einem Satz, was er vorhat und warum er fragt, und listet unter *Das soll passieren* die Angaben in verständlicher Form, etwa Aufgabe, Zuständig, Start und Abnahme, mit Namen statt IDs. Hast du die Anfrage selbst im Chat ausgelöst, siehst du ein angehängtes Bild direkt als Vorschau. *Technische Details* zeigt Werkzeug und Angaben unverändert.
 - *Freigeben* erlaubt dem KI-Mitarbeiter die angefragte Aktion; du führst selbst nichts aus. Nach einer Rückfrage erledigt das System sie sofort und genau einmal und zeigt danach, ob sie gelungen ist, oder die Fehlermeldung. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
 - Entscheiden darf, wer den Lauf ausgelöst hat; gibt es keinen Auslöser, die in der Personalakte hinterlegte Person, sonst Administratoren und Systembetreuer. Offene Freigaben verfallen nach einigen Tagen.
@@ -83,8 +83,10 @@ Unter Wissen liegen Company Brain (Was wissen wir?), Innovation Brain (Was könn
 
 ## Profil
 Im Profil stehen deine Angaben, die KI-Mitarbeiter für die Zusammenarbeit mit dir nutzen.
-- Über deinen Namen oben rechts oder *Einstellungen → Profil* erreichbar: Name, Namensansprache, Beruf/Funktion, *Über mich* und *Meine Wünsche an die Zusammenarbeit*, dann *Profil speichern*.
-- Darunter setzt *Passwort ändern* dein Portal-Passwort neu.
+- Über deinen Namen oben rechts oder *Einstellungen → Profil* erreichbar. Oben wählst du den Bereich: *Persönliche Daten*, *Passwort ändern* oder *Benachrichtigungen*.
+- *Persönliche Daten*: Name, Namensansprache, Beruf/Funktion, *Über mich* und *Meine Wünsche an die Zusammenarbeit*, dann *Profil speichern*.
+- *Passwort ändern* setzt dein Portal-Passwort neu.
+- *Benachrichtigungen*: Die Sprechblase im Portal ist immer an. Per E-Mail wählst du *Aus* (Standard), *Sofort (gebündelt)* (neue Nachrichten in einer E-Mail, höchstens alle 5 Minuten) oder *Tägliche Zusammenfassung* zu einer Uhrzeit in der Zeitzone deines Browsers (nur wenn etwas offen ist). Die E-Mail geht an die Adresse deines Kontos und nennt nur Art, Titel und Link. *Testmail an mich senden* prüft den Empfang. Ohne eingerichtetes Systemkonto (*n8n Setup → E-Mail*) ist E-Mail nicht wählbar.
 
 ## Einstellungen und Administration
 Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur für Administratoren sichtbar. Systembetreuer sehen nur *Benutzer*.

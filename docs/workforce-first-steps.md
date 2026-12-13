@@ -56,6 +56,7 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 ## 8. Nachrichten und Freigaben
 - Wartet etwas auf dich, erscheint oben rechts neben dem Zahnrad eine Sprechblase mit roter Zahl. Sie öffnet die Seite „Nachrichten“; jede Nachricht führt an die Stelle, an der du handeln musst.
 - Auch eigene Aufträge erscheinen dort, sobald ihr Ergebnis auf deine Abnahme oder ein Teamplan auf deine Freigabe wartet; die Nachricht öffnet den Auftrag. Wiederkehrende Aufträge mit persönlicher Abnahme laufen erst danach weiter.
+- Unter Profil › Benachrichtigungen kommt auf Wunsch zusätzlich eine E-Mail: sofort (gebündelt, höchstens alle 5 Minuten) oder als tägliche Zusammenfassung. Voraussetzung ist das Systemkonto unter n8n Setup › E-Mail.
 - Eine Freigabe zeigt, welcher KI-Mitarbeiter welches Werkzeug mit welchen Angaben ausführen möchte. „Freigeben“ führt die Aktion sofort und genau einmal aus, „Ablehnen“ verwirft sie.
 - Freigaben gibt es nur, wenn die Installation das Autonomy Gate und die Approvals API enthält.
 - Wann gefragt wird, bestimmt die Autonomiestufe: in der Personalakte unter *Profil → Autonomie* (ohne Auswahl Stufe 2 *Vorbereiten*), für einzelne Aufgaben im Aufgabenformular unter *Autonomie*.
