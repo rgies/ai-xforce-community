@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { INBOX_EVENT } from "@/lib/approval-policy";
 import { isLiveConnected } from "@/lib/live-client";
 import { LIVE_CHAT_EVENT, LIVE_STATUS_EVENT } from "@/lib/live-policy";
@@ -15,6 +15,8 @@ import { initials } from "@/lib/avatar-policy";
 import { agentsForTeam, teamChatEntry, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
 import { TeamPlanCard } from "@/components/team-plan-card";
 import { PersonnelPreview } from "@/components/personnel-preview";
+import { PersonFile } from "@/components/person-file";
+import type { DashboardAgent } from "@/lib/dashboard-portrait-policy";
 import { agentChatHref } from "@/lib/dashboard-galaxy-policy";
 import { TEAM_ROUTE_ID, type TeamRouting } from "@/lib/team-route-policy";
 import { TEAM_RECIPIENT_ID, canApproveTeam, canReviseTeam, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, teamPlanAnchor, teamStatusContext, checkedTeamStatus, type TeamRun } from "@/lib/team-contract";
@@ -122,16 +124,19 @@ function ChatAttachments({files}:{files:ChatAttachmentMeta[]}){
     {selection&&<ImageLightbox images={selection.images} initialIndex={selection.index} onClose={()=>setSelection(null)}/>}
   </>;
 }
-function ChatPortrait({ image, name, thinking = false, onOpen, label }: { image?: string; name?: string; thinking?: boolean; onOpen?: () => void; label?: string }) {
+function ChatPortrait({ image, name, thinking = false }: { image?: string; name?: string; thinking?: boolean }) {
   const [failed, setFailed] = useState(false);
   // Ohne (ladbares) Bild zeigt ein KI-Mitarbeiter wie unter Teams einen Kreis mit Initialen.
   if (!thinking && !name && (!image || failed)) return null;
   const content = image && !failed
     ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
     : thinking ? <span>✦</span> : <span className="chat-sender-initials">{initials(name ?? "")}</span>;
-  // Klick auf das Profilbild öffnet die Personalakte im Seitenfenster (wie unter Teams).
-  if (onOpen) return <button type="button" className="chat-sender-portrait chat-portrait-button" aria-label={label} title={label} onClick={onOpen}>{content}</button>;
   return <span className={thinking ? "chat-thinking-orb" : "chat-sender-portrait"} aria-hidden="true">{content}</span>;
+}
+
+function ChatIdentity({ onOpen, label, children }: { onOpen?: () => void; label: string; children: ReactNode }) {
+  return onOpen ? <button type="button" className="chat-sender-identity chat-portrait-button" aria-label={label} title={label} onClick={onOpen}>{children}</button>
+    : <span className="chat-sender-identity">{children}</span>;
 }
 
 class ChatApiError extends Error{constructor(message:string,readonly status:number){super(message);}}
@@ -167,7 +172,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const me = useCurrentAvatar();
   // Menschen im Chat: erreichbare Portal-Benutzer (Admins alle, sonst gemeinsames Team).
   const [people, setPeople] = useState<Person[]>([]);
-  const [agents, setAgents] = useState<Agent[]>([]);
+  const [agents, setAgents] = useState<DashboardAgent[]>([]);
   const [teams,setTeams]=useState<PortalTeam[]>([]);
   const [teamFilter,setTeamFilter]=useState("");
   const [teamAvailable,setTeamAvailable]=useState(false);
@@ -180,8 +185,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const [teamSnapshot,setTeamSnapshot]=useState<{conversationId:string;teamId:string;run:TeamRun|null;known:boolean;error:string}|null>(null);
   const [teamRefresh,setTeamRefresh]=useState(0);
   const [selectedAgentId, setSelectedAgentId] = useState("");
-  // Personalakte im Seitenfenster: Klick auf das Profilbild eines KI-Mitarbeiters im Verlauf.
-  const [profileAgentId, setProfileAgentId] = useState<string | null>(null);
+  // Personalakte im Seitenfenster: getrennte Identitäten für Menschen und KI-Mitarbeiter.
+  const [profile, setProfile] = useState<{ kind: "agent" | "person"; id: string } | null>(null);
   const [profileRevision, setProfileRevision] = useState(0);
   const [profileDiscard, setProfileDiscard] = useState<(() => void) | null>(null);
   const profileState = useRef({ dirty: false, busy: false });
@@ -191,16 +196,20 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     if (profileState.current.busy) return;
     if (profileState.current.dirty) setProfileDiscard(() => next); else next();
   }
-  function openProfile(agentId: string) {
-    if (profileAgentId === agentId) return;
-    leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfileRevision(n => n + 1); setProfileAgentId(agentId); });
+  function openProfile(kind: "agent" | "person", id: string) {
+    if (profile?.kind === kind && profile.id === id) return;
+    leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfileRevision(n => n + 1); setProfile({ kind, id }); });
   }
   function profileOpener(agentId?: string) {
     const agent = agentId && agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === agentId) : undefined;
-    return agent ? () => openProfile(agent.id) : undefined;
+    return agent ? () => openProfile("agent", agent.id) : undefined;
   }
-  function closeProfile() { leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfileAgentId(null); }); }
-  useEffect(() => { const el = profileRef.current; if (profileAgentId && el && !el.open) el.show(); }, [profileAgentId]);
+  function personProfileOpener(personId: string) {
+    // Die erreichbaren Personen aus der API, nicht historische Gesprächsteilnehmer, bestimmen den sichtbaren Einstieg.
+    return personId && (personId === me.id || admin || people.some(p => p.id === personId)) ? () => openProfile("person", personId) : undefined;
+  }
+  function closeProfile() { leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfile(null); }); }
+  useEffect(() => { const el = profileRef.current; if (profile && el && !el.open) el.show(); }, [profile]);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -249,7 +258,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       try {
         // Chat history stays available even when the external AI-Workforce is offline.
         const [directoryResult, historyResult, teamResult] = await Promise.allSettled([
-          api<{ configured: boolean; agents: Agent[]; teams?: PortalTeam[]; teamContext?:boolean; chatAttachmentsVersion?:1; teamRouteVersion?:1 }>("/api/workforce/directory?include=jobTitle,portrait"),
+          api<{ configured: boolean; agents: DashboardAgent[]; teams?: PortalTeam[]; teamContext?:boolean; chatAttachmentsVersion?:1; teamRouteVersion?:1 }>("/api/workforce/directory?include=jobTitle,portrait"),
           api<{ conversations: Conversation[] }>("/api/chat/conversations"),
           teamApi<{version:number;available:boolean;globalAvailable?:boolean;scopedTeams?:boolean;teamAttachmentsVersion?:1}>({action:"capabilities"}),
         ]);
@@ -1006,14 +1015,16 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
           <div
           className={"chat-bubble " + (item.role === "user" && !(item.senderId && item.senderId !== me.id) ? "user" : "agent") + (item.role === "user" && item.senderId && item.senderId !== me.id ? " person" : "")}>
           <div className="chat-sender">
+            <ChatIdentity onOpen={item.role === "user" ? personProfileOpener(item.senderId ?? me.id) : profileOpener(item.agentId)} label={"Personalakte von " + (item.role === "user" ? (item.senderId && item.senderId !== me.id ? item.senderName || "dieser Person" : me.name) : item.agentName) + " öffnen"}>
             {item.role === "user" && (item.senderId && item.senderId !== me.id
               ? <UserAvatar userId={item.senderId} name={item.senderName ?? ""} image={reachablePeople.find(p => p.id === item.senderId)?.image ?? null}/>
               : <UserAvatar/>)}
-            {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} name={item.agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === item.agentId)?.name ?? item.agentName : undefined} onOpen={profileOpener(item.agentId)} label={"Personalakte von " + item.agentName + " öffnen"} />}
+            {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} name={item.agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === item.agentId)?.name ?? item.agentName : undefined} />}
             <span>{item.role === "user"
               ? (item.senderId && item.senderId !== me.id ? (item.senderName || "Jemand") : "Du") + (item.agentId ? " → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName) : shared ? "" : " → Mensch")
               : item.agentName}
             {item.teamId&&item.teamId!==GLOBAL_TEAM_ID&&item.agentId!==TEAM_RECIPIENT_ID&&item.agentId!==TEAM_ROUTE_ID&&<small> · {teams.find(t=>t.id===item.teamId)?.name??"Team"}</small>}</span>
+            </ChatIdentity>
             <span className="chat-sender-meta">
               {item.content.trim() && <ChatCopyButton text={item.content} />}
               {chatDay(item.createdAt) && <time dateTime={item.createdAt} title={chatFullDate.format(new Date(item.createdAt))} style={{ whiteSpace: "nowrap" }}>{chatTime.format(new Date(item.createdAt))}</time>}
@@ -1125,9 +1136,10 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       </p>
       </div>
     </div>
-    {profileAgentId && <dialog ref={profileRef} className="tw-drawer" aria-labelledby="chat-profile-title" onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); closeProfile(); } }}>
-      <PersonnelPreview key={profileRevision} admin={admin} initialAgent={profileAgentId} onEditState={reportProfileState}
-        embedded={{ onClose: closeProfile, titleId: "chat-profile-title", chatHref: id => id === selectedAgentId ? null : agentChatHref(id) }} />
+    {profile && <dialog ref={profileRef} className="tw-drawer" aria-labelledby="chat-profile-title" onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); closeProfile(); } }}>
+      {profile.kind === "person" ? <PersonFile key={profile.id} personId={profile.id} admin={admin} agents={agents} titleId="chat-profile-title" onClose={closeProfile} onOpenAgent={id => profileOpener(id)?.()} />
+      : <PersonnelPreview key={profileRevision} admin={admin} initialAgent={profile.id} onEditState={reportProfileState}
+        embedded={{ onClose: closeProfile, titleId: "chat-profile-title", chatHref: id => id === selectedAgentId ? null : agentChatHref(id) }} />}
     </dialog>}
     {profileDiscard && <ConfirmDialog title="Änderungen verwerfen?" danger confirmLabel="Verwerfen" onCancel={() => setProfileDiscard(null)} onConfirm={() => { const next = profileDiscard; setProfileDiscard(null); next(); }}>
       <p>Deine ungespeicherten Änderungen in der Personalakte gehen verloren.</p>
