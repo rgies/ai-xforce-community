@@ -45,7 +45,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const data = $input.first()?.json || {};\nconst team = Array.isArray(data.teamMembers) ? data.teamMembers : [];\nconst expertList = Array.isArray(data.experts) ? data.experts : [];\n\nconst agents = team\n  .filter(person => typeof person.workflowId === 'string' && person.workflowId.trim())\n  .map(person => ({\n    id: String(person.workflowId).trim(),\n    name: String(person.name || '').trim(),\n    email: String(person.email || '').trim()\n  }))\n  .filter(person => person.name);\n\nconst experts = expertList\n  .filter(expert => typeof expert.name === 'string' && expert.name.trim())\n  .map(expert => ({\n    name: expert.name.trim(),\n    description: String(expert.description || '').trim()\n  }));\n\nreturn [{ json: { version: 1, agents, experts, teamContext: true, personalContext: true, taskAccessVersion: 1, chatAttachmentsVersion: 1, smartFilesVersion: 1, smartFilesFormatsVersion: 1, teamRouteVersion: 1, sharedContextVersion: 1 } }];"
+        "jsCode": "const data = $input.first()?.json || {};\nconst team = Array.isArray(data.teamMembers) ? data.teamMembers : [];\nconst expertList = Array.isArray(data.experts) ? data.experts : [];\n\nconst agents = team\n  .filter(person => typeof person.workflowId === 'string' && person.workflowId.trim())\n  .map(person => ({\n    id: String(person.workflowId).trim(),\n    name: String(person.name || '').trim(),\n    email: String(person.email || '').trim()\n  }))\n  .filter(person => person.name);\n\nconst experts = expertList\n  .filter(expert => typeof expert.name === 'string' && expert.name.trim())\n  .map(expert => ({\n    name: expert.name.trim(),\n    description: String(expert.description || '').trim()\n  }));\n\nreturn [{ json: { version: 1, agents, experts, teamContext: true, personalContext: true, taskAccessVersion: 1, chatAttachmentsVersion: 1, smartFilesVersion: 1, smartFilesFormatsVersion: 1, teamRouteVersion: 1, sharedContextVersion: 1, humanLogVersion: 1 } }];"
       },
       "name": "Format Directory Response",
       "type": "n8n-nodes-base.code",
@@ -628,6 +628,219 @@
         "height": 220,
         "color": 5
       }
+    },
+    {
+      "name": "POST Human Message Log",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        1900
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/human-log",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Validate Human Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        512,
+        1900
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Nachricht nur zwischen Menschen: als Protokolleintrag ohne Agent (Kanal PortalHumanChat). Nightly Learn wertet ihn aus, Agent Memory überspringt ihn.\nconst b = $input.first().json.body ?? {};\nconst ctx = b.userContext;\nif (!ctx || typeof ctx !== 'object' || typeof ctx.personId !== 'string' || !/^portal:[a-f0-9]{40}$/.test(ctx.personId) ||\n    typeof ctx.displayName !== 'string' || !ctx.displayName.trim() || ctx.displayName.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(ctx.displayName) ||\n    !['admin','user'].includes(ctx.role) || ctx.type !== 'human' || ctx.channel !== 'PortalChat') throw Error('Ungültiger oder fehlender Portal-Benutzerkontext.');\nconst sessionId = typeof b.sessionId === 'string' ? b.sessionId : '';\nif (!/^[a-f0-9]{40}$/.test(sessionId)) throw Error('Ungültige Sitzung.');\nconst message = typeof b.message === 'string' ? b.message.trim() : '';\nif (!message || message.length > 8000 || /[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(message)) throw Error('Ungültige Nachricht.');\nreturn [{ json: {\n  agentName: '', promptVersion: 'portal-human-v1', sourceChannel: 'PortalHumanChat',\n  sessionId: 'portal_human_' + sessionId, dataInput: ctx.displayName.trim() + ': ' + message, dataOutput: '',\n  workflowExecutionId: $execution.id, workflowId: $workflow.id, personId: ctx.personId + ':' + ctx.role, teamId: 'global'\n} }];"
+      }
+    },
+    {
+      "name": "Write Human Message Log",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        784,
+        1900
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Agent Log Write}}",
+          "cachedResultName": "📝 Agent Log - Write"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ $json.agentName }}",
+            "dataInput": "={{ $json.dataInput }}",
+            "dataOutput": "={{ $json.dataOutput }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "sessionId": "={{ $json.sessionId }}",
+            "promptVersion": "={{ $json.promptVersion }}",
+            "workflowExecutionId": "={{ $json.workflowExecutionId }}",
+            "workflowId": "={{ $json.workflowId }}",
+            "personId": "={{ $json.personId }}",
+            "teamId": "={{ $json.teamId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataOutput",
+              "displayName": "dataOutput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "promptVersion",
+              "displayName": "promptVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "workflowExecutionId",
+              "displayName": "workflowExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "workflowId",
+              "displayName": "workflowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "personId",
+              "displayName": "personId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Respond Human Log JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1056,
+        1900
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ version: 1, ok: true }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Human Log Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        112,
+        1780
+      ],
+      "parameters": {
+        "content": "## Nachrichten zwischen Menschen (humanLogVersion 1)\nGeschützter POST `/webhook/ai-xforce/human-log` mit `sessionId`, `message` und verifiziertem `userContext`. Schreibt über Agent Log - Write einen Protokolleintrag ohne Agent (`agent_name` leer, Kanal `PortalHumanChat`, Person mit Rolle). Nightly Learn übernimmt daraus Firmenwissen nach `brain.extraction`; Agent Memory lädt Einträge ohne Agent nicht.",
+        "width": 1232,
+        "height": 300,
+        "color": 6
+      }
     }
   ],
   "connections": {
@@ -848,6 +1061,39 @@
         [
           {
             "node": "Call Agent Human Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Human Message Log": {
+      "main": [
+        [
+          {
+            "node": "Validate Human Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Human Message": {
+      "main": [
+        [
+          {
+            "node": "Write Human Message Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Human Message Log": {
+      "main": [
+        [
+          {
+            "node": "Respond Human Log JSON",
             "type": "main",
             "index": 0
           }
