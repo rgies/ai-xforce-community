@@ -4,6 +4,7 @@ import { guardWorkforceRequest } from "@/lib/workforce-auth";
 import { chatError, validChatUuid } from "@/lib/chat-auth";
 import { ChatUploadError, acquireChatUpload, isMultipartChat, readChatRequest } from "@/lib/chat-attachment-input";
 import { addConversationMembers, beginUserMessage, conversationAccess } from "@/lib/chat-store";
+import { pushInboxSoon } from "@/lib/push-server";
 import { canSendDirect, validDirectUserId } from "@/lib/direct-policy";
 import { directDirectory } from "@/lib/direct-server";
 export const runtime = "nodejs";
@@ -48,6 +49,8 @@ export async function POST(request: NextRequest, context: Context) {
       senderName: session.user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer" });
     if (started === "not-found") return json({ error: "Chat nicht gefunden." }, 404);
     if (started === "duplicate") return json({ ok: true, duplicate: true });
+    // Web Push sofort an die übrigen Beteiligten (falls angemeldet); der Versandlauf fasst Fehlschläge nach.
+    pushInboxSoon([...present, ...fresh].filter(u => u !== userId));
     return json({ ok: true }, 201);
   } catch (error) {
     if (error instanceof ChatUploadError) return json({ error: error.message }, error.status);

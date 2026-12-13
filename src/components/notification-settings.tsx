@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { DAILY_TIMES, DEFAULT_NOTIFICATION_SETTINGS, type NotificationMode, type NotificationSettings } from "@/lib/notification-policy";
+import { PushSettings } from "./push-settings";
 import "./notification-settings.css";
 
 const MODES: { mode: NotificationMode; title: string; text: string }[] = [
@@ -44,11 +45,12 @@ export function NotificationSettingsForm({ email }: { email: string }) {
     catch (e) { setError(e instanceof Error ? e.message : "Testmail nicht gesendet."); } finally { setBusy(false); }
   }
   return <div className="stack">
-    <p className="muted">Wartet etwas auf dich (eine Freigabe, eine Abnahme oder eine Entscheidung in einem Team-Sprint), zeigt das Portal es in der Sprechblase oben rechts. Per E-Mail bekommst du zusätzlich einen Hinweis, wenn du nicht im Portal bist.</p>
+    <p className="muted">Wartet etwas auf dich (eine Freigabe, eine Abnahme oder eine Entscheidung in einem Team-Sprint), zeigt das Portal es in der Sprechblase oben rechts. Zusätzlich bekommst du auf Wunsch eine Mitteilung aufs Gerät (Push) oder eine E-Mail.</p>
     <div className="notify-channel">
       <div><strong>Im Portal</strong><p>Sprechblase mit Zähler und Seite <i>Nachrichten</i>. Dort handelst du.</p></div>
       <span className="notify-always">Immer an</span>
     </div>
+    <PushSettings />
     <fieldset className="notify-modes" disabled={!saved || busy}>
       <legend>Per E-Mail</legend>
       {saved && !mailAvailable && <p className="notify-warning" role="status">E-Mail-Benachrichtigungen sind erst möglich, wenn ein Administrator das Systemkonto unter <b>Einstellungen › n8n Setup › E-Mail</b> eingerichtet hat.</p>}

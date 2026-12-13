@@ -76,11 +76,11 @@ export async function markDigestSent(userId: string, date: string) {
 
 /** Höchstens ein Versandlauf gleichzeitig, auch bei mehreren Portal-Prozessen (Session-Lock auf einer eigenen Verbindung). */
 const LOCK_KEY = 74_201_312;
-export async function withNotificationLock(run: () => Promise<void>): Promise<boolean> {
+export async function withNotificationLock(run: () => Promise<void>, key = LOCK_KEY): Promise<boolean> {
   const client = await portalDataPool().connect();
   try {
-    const got = await client.query("SELECT pg_try_advisory_lock($1) AS ok", [LOCK_KEY]);
+    const got = await client.query("SELECT pg_try_advisory_lock($1) AS ok", [key]);
     if (!got.rows[0]?.ok) return false;
-    try { await run(); return true; } finally { await client.query("SELECT pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {}); }
+    try { await run(); return true; } finally { await client.query("SELECT pg_advisory_unlock($1)", [key]).catch(() => {}); }
   } finally { client.release(); }
 }
