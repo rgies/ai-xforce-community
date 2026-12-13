@@ -15,6 +15,10 @@ export const isActiveTask=(t:Pick<Task,"status">)=>t.status!=="done"&&t.status!=
 export const canDeleteTask=(t:Pick<Task,"status">)=>!isActiveTask(t);
 export const canStartTask=(t:Pick<Task,"status">)=>t.status==="open"||t.status==="waiting";
 export const canEditTask=canStartTask;
+/** Wartet auf den Auftraggeber: Abnahme oder Planfreigabe (Nachrichtenzentrale). */
+export const waitsOnOwner=(s:TaskStatus)=>s==="review"||s==="approval";
+/** Ist seit dem letzten Stand ein schon bekannter Auftrag in einen Wartezustand für den Auftraggeber gewechselt? */
+export function enteredOwnerWait(before:readonly Pick<Task,"id"|"status">[],after:readonly Pick<Task,"id"|"status">[]):boolean{const old=new Map(before.map(t=>[t.id,t.status]));return after.some(t=>{const s=old.get(t.id);return s!==undefined&&!waitsOnOwner(s)&&waitsOnOwner(t.status);});}
 export const canCloseTask=(t:Pick<Task,"status">)=>["open","waiting","review"].includes(t.status);
 export const validTaskId=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=2147483647;
 const teamId=(v:unknown):v is string=>typeof v==="string"&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(v);

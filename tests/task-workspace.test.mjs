@@ -229,3 +229,15 @@ test("Abnahme: new tasks default to no acceptance; wording separates acceptance 
  assert.match(ui,/<h3>Abnahme<\/h3>/);
  assert.doesNotMatch(ui,/Ergebnisfreigabe|Freigabe durch|Freigeber/);
 });
+test("Task page recounts the inbox when a known task enters acceptance or plan approval",()=>{
+ const run=spawnSync(process.execPath,["--experimental-strip-types","--no-warnings","--input-type=module","-e",[
+  "import {enteredOwnerWait as e,waitsOnOwner} from "+JSON.stringify(url)+";",
+  'const t=(id,status)=>({id,status});',
+  'if(!e([t(1,"running")],[t(1,"review")])||!e([t(1,"agentReview")],[t(1,"review")])||!e([t(2,"running")],[t(2,"approval")]))throw Error("enter");',
+  'if(e([],[t(1,"review")])||e([t(1,"review")],[t(1,"review")])||e([t(1,"approval")],[t(1,"review")])||e([t(1,"review")],[t(1,"done")])||e([t(1,"running")],[t(1,"reviewing")])||e([t(1,"running")],[t(2,"review")]))throw Error("no event");',
+  'if(waitsOnOwner("agentReview")||waitsOnOwner("waiting")||!waitsOnOwner("review"))throw Error("states");',
+ ].join("\n")],{encoding:"utf8"});
+ assert.equal(run.status,0,run.stderr);
+ const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ assert.match(ui,/if\(enteredOwnerWait\(seenTasks\.current,tasks\)\)window\.dispatchEvent\(new Event\(INBOX_EVENT\)\);seenTasks\.current=tasks;/);
+});
