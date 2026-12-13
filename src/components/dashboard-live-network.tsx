@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import type { DashboardAgent } from "@/lib/dashboard-portraits";
-import { pageOf, AGENTS_PER_PAGE, orbitSpread, teamTooltip, agentChatHref, teamActivitySnapshot } from "@/lib/dashboard-galaxy-policy";
+import { pageOf, AGENTS_PER_PAGE, orbitSpread, teamTooltip, agentChatHref, teamActivitySnapshot, teamMemberSummary } from "@/lib/dashboard-galaxy-policy";
 import { useActivity } from "@/components/activity-provider";
 import { avatarSrc } from "@/lib/avatar-policy";
 // Im Dashboard öffnet ein Mensch direkt ein Gespräch mit dieser Person im Chat.
@@ -71,9 +71,6 @@ export function DashboardLiveNetwork({agents:agentList,people,teamName,teamId,te
   },[keys,graphHeight,active,morph]);
   const statuses=new Map(snapshot.entries.map(e=>[e.agentId,e.status]));
   const visualStatus=(a:Node)=>a.personId?"":statuses.get(a.id)??(snapshot.scope==="workforce"?"idle":"");
-  const working=agents.filter(a=>statuses.get(a.id)==="running").length;
-  const waiting=agents.filter(a=>statuses.get(a.id)==="waiting").length;
-  const pending=agents.filter(a=>statuses.get(a.id)==="pending").length;
   const statusText=(a:Node)=>statuses.get(a.id)==="running"?(teamId?"Aktiver Team-Schritt":"Arbeitet"):statuses.get(a.id)==="waiting"?"Wartet":statuses.get(a.id)==="pending"?"Eigene Chat-Anfrage offen":snapshot.scope==="workforce"?(teamId?"Kein aktiver Team-Schritt":"Keine laufende Ausführung"):teamId?"Keine bestätigte Team-Ausführung":"Ausführungsstatus nicht verfügbar";
   return <div className="mc-live-wrap">
     <div className="mc-live-graph" data-highlight={highlighted?"true":undefined} ref={root} style={{aspectRatio:"350/"+graphHeight}}>
@@ -116,7 +113,7 @@ export function DashboardLiveNetwork({agents:agentList,people,teamName,teamId,te
     {pageCount>1&&<div className="mc-galaxy-pager"><button type="button" disabled={index===0} onClick={()=>{setHover(null);setFocus(null);setPage(index-1)}} aria-label="Vorherige Mitglieder">‹</button><span>{humans.length?"Mitglieder":"Agenten"} {index*AGENTS_PER_PAGE+1}–{index*AGENTS_PER_PAGE+shown.length} von {agents.length}</span><button type="button" disabled={index+1>=pageCount} onClick={()=>{setHover(null);setFocus(null);setPage(index+1)}} aria-label="Weitere Agenten">›</button></div>}
     {teamName&&!agents.length&&<div className="mc-live-legend">{onPersonSelect?"Keine Mitglieder in diesem Team":"Keine Agenten in diesem Team"}</div>}
     {!onMemberSelect&&!!agents.length&&<div className="mc-live-legend" aria-live="polite">
-      {snapshot.scope==="workforce"?<><span className="mc-live-working">{working} arbeiten</span><span>{teamId?`${pending} eigene Anfragen offen · ${agentList.length-working-pending} ohne aktiven Team-Schritt`:`${waiting} warten · ${agentList.length-working-waiting} ohne laufende Ausführung`}</span></>:snapshot.scope==="personal"?<><span className={pending?"mc-live-pending":""}>{pending} eigene Chat-Anfragen offen</span><span>{teamId?"Team-Ausführungsstatus nicht verfügbar":"Gesamtaktivität nicht verfügbar"}</span></>:<span>Aktivitätsstatus nicht verfügbar</span>}
+      <span>{teamMemberSummary(agentList,people)}</span>
     </div>}
   </div>;
 }

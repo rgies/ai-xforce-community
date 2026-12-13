@@ -51,7 +51,7 @@ test("Team editor scales: chips plus search, people writes the portal team grant
 test("Header orbit shows a team's people with the AI badge on the Teams page and the dashboard",()=>{
  const orbit=read("src/components/dashboard-live-network.tsx"),galaxy=read("src/components/dashboard-galaxy.tsx"),ui=read("src/components/teams-workspace.tsx"),mc=read("src/components/mission-control.tsx"),page=read("src/app/dashboard/teams/page.tsx");
  assert.match(orbit,/const humans=people\?\?\[\],showKind=people!==undefined/);assert.match(orbit,/person&&onPersonSelect\?onPersonSelect\(person\):onMemberSelect\(a\.id,teamId\)/);
- assert.match(orbit,/!person&&showKind&&<span className="mc-live-ai-badge">KI<\/span>/);assert.match(orbit,/a\.personId\?"":statuses/);assert.match(orbit,/agentList\.length-working-waiting/);
+ assert.match(orbit,/!person&&showKind&&<span className="mc-live-ai-badge">KI<\/span>/);assert.match(orbit,/a\.personId\?"":statuses/);assert.match(orbit,/teamMemberSummary\(agentList,people\)/);
  assert.match(orbit,/href:person\?personChatHref\(person\)/);assert.match(orbit,/dm:personId/);
  assert.match(galaxy,/people&&teamId\?people\.filter\(p=>p\.teamIds\.includes\(teamId\)\):undefined/);
  assert.match(ui,/people=\{teamPeople\} onPersonSelect=\{openPerson\}/);assert.match(ui,/initialPerson\?\{personId:initialPerson\}/);
