@@ -1,0 +1,20 @@
+.person-file{display:flex;flex-direction:column;gap:var(--space-3)}
+.person-file-hero{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4);border-radius:var(--radius-lg);background:var(--color-autonomy-panel);color:var(--color-on-primary)}
+.person-file-hero .eyebrow{color:var(--color-autonomy-panel-ink)}
+.person-file-hero-text{display:flex;flex-direction:column;gap:var(--space-1);min-width:0}
+.person-file-hero-text h1{margin:0;font-size:var(--text-xl);overflow-wrap:anywhere}
+.person-file-hero-text h2{margin:0;font-size:var(--text-md);font-weight:500;color:var(--color-autonomy-panel-ink)}
+.person-file-chips{display:flex;flex-wrap:wrap;gap:var(--space-1)}
+.person-file-hero .person-file-chips span{font-size:var(--text-xs);padding:var(--space-1) var(--space-2);border-radius:var(--radius-pill);background:var(--color-sprint-hero-glass)}
+.person-file-chips.agents button{display:inline-flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-2) var(--space-1) var(--space-1);border:1px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-surface);color:var(--color-text);font-size:var(--text-sm);cursor:pointer}
+.person-file-chips.agents .mc-person-avatar{width:28px;height:28px;border-radius:50%}
+.person-file-section{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface)}
+.person-file-section h3{margin:0;font-size:var(--text-base)}
+.person-file-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);margin:0}
+.person-file-facts dt{font-size:var(--text-xs);color:var(--color-text-muted)}
+.person-file-facts dd{margin:0;font-size:var(--text-sm);overflow-wrap:anywhere}
+.person-file-bio{margin:0;font-size:var(--text-sm);white-space:pre-wrap}
+.person-file-row{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);flex-wrap:wrap;padding:var(--space-2) var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:var(--text-sm)}
+.person-file-link{font-size:var(--text-sm);font-weight:600}
+.person-file-select{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:600}
+@media(max-width:480px){.person-file-facts{grid-template-columns:1fr}}

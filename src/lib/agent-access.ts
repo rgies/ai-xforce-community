@@ -5,6 +5,7 @@ import { isAdministrator } from "@/lib/agent-access-policy";
 import { DEFAULT_TEAM_ID, effectiveAgentIds, type PortalTeam } from "@/lib/team-access-policy";
 import { readWorkforceConfig } from "@/lib/workforce-config";
 import { readWorkforceTeams, mutateWorkforceTeam } from "@/lib/team-directory-gateway";
+import { portalPersonRole, type TeamPerson } from "@/lib/team-people-policy";
 
 let ready: Promise<void> | null = null;
 
@@ -80,6 +81,37 @@ export async function listPortalTeams(scope: string, userId: string, admin: bool
   const teams=await readWorkforceTeams(config);
   const live=new Set(liveIds);
   return teams.filter(t=>granted===null||granted.includes(t.id)).map(t=>({...t,agentIds:t.agentIds.filter(id=>live.has(id))}));
+}
+
+/** Menschen in Teams: aktive Portal-Benutzer mit Teamfreigabe in diesem Verzeichnis. Sichtbarkeit regelt visibleTeamPeople. */
+export async function listTeamPeople(scope: string, includeUnassigned = false): Promise<TeamPerson[]> {
+  await ensureAgentAccessSchema();
+  const result = await portalDataPool().query(`
+    SELECT u.id, u.name, u.image, u.role, COALESCE(a.team_ids, ARRAY[]::TEXT[]) AS team_ids
+    FROM ai_portal."user" u
+    LEFT JOIN ai_portal.agent_access a ON a.user_id = u.id AND a.directory_scope = $1
+    WHERE u.banned IS NOT TRUE AND ($2::BOOLEAN OR cardinality(a.team_ids) > 0)
+    ORDER BY u.name`, [scope, includeUnassigned]);
+  return result.rows.map(r => ({ id: String(r.id), name: String(r.name ?? ""), image: typeof r.image === "string" ? r.image : null, role: portalPersonRole(r.role), teamIds: (r.team_ids as string[]) ?? [] }));
+}
+
+/** Team-Editor: Menschen in genau einem Team ergänzen oder entfernen, in einer Transaktion; übrige Freigaben bleiben. */
+export async function setTeamPeople(scope: string, teamId: string, add: readonly string[], remove: readonly string[]): Promise<boolean> {
+  await ensureAgentAccessSchema();
+  const client = await portalDataPool().connect();
+  try {
+    await client.query("BEGIN");
+    const known = await client.query(`SELECT count(*)::INT AS n FROM ai_portal."user" WHERE id = ANY($1::TEXT[]) AND banned IS NOT TRUE`, [[...add, ...remove]]);
+    if (known.rows[0]?.n !== new Set([...add, ...remove]).size) { await client.query("ROLLBACK"); return false; }
+    if (add.length) await client.query(`
+      INSERT INTO ai_portal.agent_access (user_id, directory_scope, team_ids)
+      SELECT u.id, $1, ARRAY[$2::TEXT] FROM ai_portal."user" u WHERE u.id = ANY($3::TEXT[])
+      ON CONFLICT (user_id, directory_scope)
+      DO UPDATE SET team_ids = CASE WHEN $2::TEXT = ANY(ai_portal.agent_access.team_ids) THEN ai_portal.agent_access.team_ids ELSE array_append(ai_portal.agent_access.team_ids, $2::TEXT) END`, [scope, teamId, add]);
+    if (remove.length) await client.query(`UPDATE ai_portal.agent_access SET team_ids = array_remove(team_ids, $2::TEXT) WHERE directory_scope = $1 AND user_id = ANY($3::TEXT[])`, [scope, teamId, remove]);
+    await client.query("COMMIT");
+    return true;
+  } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; } finally { client.release(); }
 }
 
 /** Use one snapshot for the team filter and effective grants in each directory response. */

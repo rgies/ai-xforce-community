@@ -33,3 +33,29 @@
 .tw-admin-links{margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap}.tw-tabs{align-items:center}.tw-tabs a.secondary{display:inline-flex;align-items:center;border:1px solid #d6dde7;background:#fff;border-radius:8px;padding:.5rem .85rem;font-size:.85rem;font-weight:600}.tw-card{min-width:0;gap:.8rem}.tw-card.selected{outline:2px solid #8eafe3}.tw-card-heading{flex-wrap:wrap}.tw-card-heading h2{font-size:1.05rem;overflow-wrap:anywhere}.tw-card-heading small{white-space:nowrap}.tw-members{margin-top:auto;gap:.35rem}.tw-member{font-size:.72rem;max-width:80px;text-align:center;overflow-wrap:anywhere}.tw-member .mc-person-avatar{width:37px;height:37px;border-radius:50%}.tw-mission-details summary{cursor:pointer;list-style:none}.tw-mission-details summary::-webkit-details-marker{display:none}.tw-mission-preview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#52647a;font-size:.88rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.tw-mission-details[open] .tw-mission-preview{display:block}.tw-mission-toggle{display:block;color:#315eae;font-weight:600;font-size:.75rem;margin-top:.4rem}.tw-less,.tw-mission-details[open] .tw-more{display:none}.tw-mission-details[open] .tw-less{display:inline}.tw-card .ts-card-foot{margin-top:auto}.tw-card .ts-card-foot .secondary{font-size:.8rem}.tw-card .ts-delete{cursor:pointer}@media(max-width:700px){.tw-admin-links{margin-left:0;width:100%}}
 
 .tw-team-actions{display:flex;align-items:center;justify-content:flex-end;gap:.65rem;flex-wrap:wrap}@media(max-width:650px){.tw-team-actions{justify-content:flex-start}}
+/* Menschen und KI-Mitarbeiter in einer Reihe: KI-Abzeichen am Profilbild, Menschen ohne Abzeichen. */
+.tw-avatar{position:relative;display:inline-flex;flex:none}
+.tw-ai-badge{position:absolute;right:calc(var(--space-1) * -1);bottom:0;padding:1px var(--space-1);border:2px solid var(--color-surface);border-radius:var(--radius-pill);background:var(--color-ai);color:var(--color-on-primary);font-size:.55rem;font-weight:800;line-height:1.1;letter-spacing:.02em}
+.tw-member .portal-user-avatar,.tw-person .portal-user-avatar{flex:none}
+.tw-more-members{color:var(--color-link)}
+.tw-more-count{display:inline-grid;place-items:center;width:37px;height:37px;border-radius:50%;border:1px dashed var(--color-border-strong);background:var(--color-surface);color:var(--color-brand-navy);font-weight:700}
+.tw-people-filter{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:var(--space-1) var(--space-1) var(--space-1) var(--space-2);border-radius:var(--radius-pill);background:var(--color-ai-bg);color:var(--color-ai);font-size:var(--text-xs);font-weight:600}
+.tw-people-filter button{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:var(--color-surface);color:var(--color-text-muted);cursor:pointer}
+/* Team-Editor: Mitglieder als Chips, Hinzufügen über die Suche (skaliert auf viele Benutzer und Agenten). */
+.tmp h3 .muted{font-weight:400;font-size:var(--text-sm)}
+.tmp-filter{display:inline-flex;padding:2px;border-radius:var(--radius-sm);background:var(--color-sprint-idle-bg)}
+.tmp-filter button{padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-text-muted);font-size:var(--text-xs);font-weight:600;cursor:pointer}
+.tmp-filter button[aria-pressed="true"]{background:var(--color-surface);color:var(--color-text);box-shadow:var(--shadow-sm)}
+.tmp-chips{display:flex;flex-wrap:wrap;gap:var(--space-1);max-height:8.5rem;overflow:auto;overscroll-behavior:contain;padding:2px}
+.tmp-chip{display:inline-flex;align-items:center;gap:var(--space-1);padding:2px 2px 2px 3px;border:1px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-surface);font-size:var(--text-xs)}
+.tmp-chip .mc-person-avatar{width:24px;height:24px;border-radius:50%;font-size:.6rem}
+.tmp-chip .tw-ai-badge{font-size:.45rem;padding:0 2px;border-width:1px}
+.tmp-chip button{width:26px;height:26px;padding:0;border:0;border-radius:50%;background:var(--color-bg);color:var(--color-text-muted);cursor:pointer}
+.tmp-search{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:600}
+.tmp-results{border:1px solid var(--color-border);border-radius:var(--radius-sm);overflow:hidden;box-shadow:var(--shadow-md)}
+.tmp-results>p{margin:0;padding:var(--space-1) var(--space-2);font-size:var(--text-xs);background:var(--color-bg)}
+.tmp-result{display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding:var(--space-1) var(--space-2);border-bottom:1px solid var(--color-border);font-size:var(--text-sm)}
+.tmp-result>span:nth-child(2){flex:1;display:flex;flex-direction:column;min-width:0}
+.tmp-result small{color:var(--color-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmp-result .mc-person-avatar{width:28px;height:28px;border-radius:50%}
+.tmp-result button{font-size:var(--text-xs);white-space:nowrap}

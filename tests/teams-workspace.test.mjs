@@ -49,7 +49,7 @@ test("Team detail core opens the existing editor only for authorized administrat
  assert.ok(ui.includes("onTeamEdit={canManage&&!blocked&&data&&!pending?editTeam:undefined}"));
  assert.ok(ui.includes("if(!canManage||blocked||!data||pending||lock.current)return;"));
  assert.ok(ui.includes("const team=data.teams.find(t=>t.id===teamId);"));
- assert.ok(ui.includes('leavePersonnel(()=>changeEditor(()=>{setDrawer(null);setView("teams");open(copy(team));}));'));
+ assert.ok(ui.includes('leavePersonnel(()=>changeEditor(()=>{setDrawer(null);setView("teams");open(copy(team,data.people??[]));}));'));
  assert.ok(ui.includes('if(view==="teams"&&draft?.id===teamId)'));
  assert.ok(ui.includes("onClick={()=>editTeam(t.id)}"));
  assert.equal((galaxy.match(/onTeamEdit=\{onTeamEdit\}/g)||[]).length,2);
