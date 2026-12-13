@@ -2,7 +2,8 @@
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { canApproveTeam, canReviseTeam, isTeamBusy, type TeamRun, type TeamStatus } from "@/lib/team-contract";
 const labels:Record<TeamStatus,string>={planning:"Planung läuft",draft:"Wartet auf Freigabe",approved:"Freigegeben",running:"Team arbeitet",completed:"Abgeschlossen",failed:"Planung fehlgeschlagen",blocked:"Blockiert",uncertain:"Status unklar"};
-export function TeamPlanCard({run,teamName,disabled,onApprove,onRevise}:{run:TeamRun;teamName:string;disabled:boolean;onApprove:()=>void;onRevise:()=>void}){
+/** Nur noch lesend: alte Team-Pläne aus dem Chat (D3). Team-Aufträge entstehen unter Aufträge. */
+export function TeamPlanCard({run,teamName}:{run:TeamRun;teamName:string}){
   const done=run.results.filter(r=>r.status==="done").length,steps=run.plan?.steps??[];
   const completed=run.status==="completed";
   const finalResult=completed?run.results.find(r=>r.step===steps.length):undefined;
@@ -56,10 +57,7 @@ export function TeamPlanCard({run,teamName,disabled,onApprove,onRevise}:{run:Tea
     {isTeamBusy(run)&&<p className="team-plan-note" role="status">Die Ausführung wird von n8n verwaltet. Du kannst den Chat wechseln oder den Browser schließen.</p>}
     {run.status==="uncertain"&&<p className="team-plan-note">Der letzte Schritt ist nicht bestätigt. Keine automatische Wiederholung; bitte Ausführung in n8n prüfen.</p>}
     {run.status==="blocked"&&<p className="team-plan-note">Der Plan wurde an einer Blockade gestoppt. Weitere Schritte werden nicht automatisch gestartet.</p>}
-    {run.status==="failed"&&<p className="team-plan-note">Die Planung ist fehlgeschlagen. Es wurden keine Agenten gestartet; du kannst den Plan erneut anpassen.</p>}
-    {(canApproveTeam(run)||canReviseTeam(run))&&<div className="team-plan-actions">
-      {canApproveTeam(run)&&<button type="button" className="team-plan-approve" disabled={disabled} onClick={onApprove}>▶ Plan V{run.revision} freigeben &amp; starten</button>}
-      {canReviseTeam(run)&&<button type="button" className="secondary" disabled={disabled} onClick={onRevise}>Plan anpassen</button>}
-    </div>}
+    {run.status==="failed"&&<p className="team-plan-note">Die Planung ist fehlgeschlagen. Es wurden keine Agenten gestartet.</p>}
+    {(canApproveTeam(run)||canReviseTeam(run))&&<p className="team-plan-note">Team-Pläne im Chat gibt es nicht mehr. Lege einen Team-Auftrag unter „Aufträge“ an oder sprich das Team per @ an.</p>}
   </article>;
 }

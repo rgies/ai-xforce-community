@@ -24,11 +24,8 @@ test("file labels hide technical references, preserve user text and explain rete
   const run=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","-e",script],{encoding:"utf8"});
   assert.equal(run.status,0,run.stderr);
 });
-test("team archive changes only after plan confirmation and byte readback; response IDs stay internal",()=>{
-  const team=read("src/app/api/workforce/team/route.ts"),store=read("src/lib/chat-store.ts"),direct=read("src/app/api/workforce/chat/route.ts"),panel=read("src/components/chat-panel.tsx");
-  assert.ok(team.indexOf("await completeUserMessage(")<team.indexOf("await verifySmartOriginal("));
-  assert.ok(team.indexOf("await verifySmartOriginal(")<team.indexOf("await adoptSmartChatAttachment("));
-  assert.match(team,/smartFilesVersion===1/);
+test("smart file references stay internal; response IDs only after readback",()=>{
+  const store=read("src/lib/chat-store.ts"),direct=read("src/app/api/workforce/chat/route.ts"),panel=read("src/components/chat-panel.tsx");
   assert.match(store,/message\.role==="agent"\?presentSmartAssetReferences/);
   assert.match(store,/map\(\(\{verifiedAssetIds,\.\.\.message\}\)/);
   assert.match(direct,/reply:presentSmartAssetReferences\(result.reply,verifiedAssetIds\)/);

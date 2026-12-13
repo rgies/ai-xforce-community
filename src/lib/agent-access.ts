@@ -120,7 +120,8 @@ export async function getDirectoryAccess(userId:string,role:string|null|undefine
   const scope=directoryScope(directoryUrl);
   const user=admin?null:await getUserAgentAccess(userId,scope);
   const teams=await listPortalTeams(scope,userId,admin,liveIds,user?.teamIds??[]);
-  return {teams,grants:admin?null:effectiveAgentIds(teams,teams.map(t=>t.id)),teamChatEnabled:admin||user?.teamChatEnabled===true};
+  // Team als Empfänger im Chat: Teammitgliedschaft genügt (Entscheidung D2, 2026-12-13), kein eigener Schalter mehr.
+  return {teams,grants:admin?null:effectiveAgentIds(teams,teams.map(t=>t.id)),teamChatEnabled:admin||teams.length>0};
 }
 export async function createPortalTeam(scope: string, name: string, agentIds: string[], mission?: string): Promise<string|null> {
   const id=randomUUID();

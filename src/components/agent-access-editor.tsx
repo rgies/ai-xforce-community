@@ -72,10 +72,7 @@ export function AgentAccessEditor({ userId, email, onClose }: { userId: string; 
       </label>)}
       <p className="muted">{selectedTeams.length} von {access.teams.length} Teams freigegeben</p>
       <p className="muted">Aufträge: Die Sichtbarkeit und Beauftragung ergeben sich aus diesen Teamfreigaben. Bereits ausdrücklich delegierte Auftragsserien bleiben unabhängig vom Login aktiv; bei Austritt oder Teamwechsel bitte im Auftragsbereich prüfen und bei Bedarf übernehmen oder pausieren.</p>
-      <fieldset className="stack" disabled={busy}>
-        <legend>Team-Chat</legend>
-        <label className="checkbox-label"><input type="checkbox" checked={teamChatEnabled} onChange={event=>{setTeamChatEnabled(event.target.checked);setNotice("");}}/><span><strong>Team-Chat erlauben</strong><br/><span className="muted">Experimentelle Zusammenarbeit mit ganzen freigegebenen Teams. Kann erhöhte KI-Kosten verursachen. Einzelchats bleiben unabhängig davon möglich.</span></span></label>
-      </fieldset>
+      <p className="muted">Team im Chat: Wer einem Team angehört, kann es im Chat per @ ansprechen; es antwortet der passende KI-Mitarbeiter.</p>
       <fieldset className="stack" disabled={busy}>
         <legend>Company Brain</legend>
         <p className="muted">Direkter menschlicher Zugriff auf gemeinsames Wissen. KI-Mitarbeiter bleiben davon unberührt.</p>
