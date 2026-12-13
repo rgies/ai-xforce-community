@@ -77,13 +77,20 @@ export function capabilityDiff(a:CapabilityPolicy,b:CapabilityPolicy){
  ]);
 }
 /** Project only descriptions for identities in the corresponding visible category. */
+/** Kurzbeschreibung für Menschen: erster Absatz der Werkzeugbeschreibung, ohne Absatz der erste Satz. Der Rest steuert nur den Agenten. */
+export function capabilitySummary(text:string):string{
+ const first=text.trim().split(/\n\s*\n/)[0].trim();
+ if(first!==text.trim())return first;
+ const sentence=first.match(/^[\s\S]*?[.!?](?=\s+[A-ZÄÖÜ„"]|$)/)?.[0];
+ return (sentence??first).trim();
+}
 export function visibleCapabilityDescriptions(value:unknown,groups:Partial<CapabilityGroups>):CapabilityDescriptions{
  if(!object(value))return {};
  return Object.fromEntries(capabilityKeys.flatMap(k=>{
   const entries=value[k],names=groups[k];if(!object(entries)||!names)return [];
   const visible=Object.fromEntries(names.flatMap(name=>{
    const d=Object.hasOwn(entries,name)?entries[name]:null;
-   return typeof d==="string"&&d.trim()&&d.length<=4000?[[name,d.trim()]]:[];
+   return typeof d==="string"&&d.trim()&&d.length<=4000?[[name,capabilitySummary(d)]]:[];
   }));
   return Object.keys(visible).length?[[k,visible]]:[];
  }));

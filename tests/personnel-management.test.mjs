@@ -87,3 +87,12 @@ test("Optional model override is versioned, nullable, and legacy edits preserve 
 
 test("Custom model details are read-only and strictly validated",()=>{const v={version:1,memberId:1,model:{status:"static",provider:"OpenAI",modelId:"gpt-test"}};assert.deepEqual(parseReadOnlyModel(v,1),v.model);assert.throws(()=>parseReadOnlyModel(v,2));assert.throws(()=>parseReadOnlyModel({...v,model:{...v.model,modelId:"={{ secret }}" }},1));assert.throws(()=>parseReadOnlyModel({...v,model:{...v.model,status:"dynamic"}},1));assert.deepEqual(parseReadOnlyModel({...v,model:{status:"dynamic",provider:"OpenAI",modelId:null}},1),{status:"dynamic",provider:"OpenAI",modelId:null});});
 test("Capability confirmation ignores derived counts and version, not other fields",()=>{const a={memberId:1,version:"1.2",capabilityCounts:{Tools:20,Skills:1,Experts:0,Stakeholder:0},responsibility:"x",profile:{name:"A"}};const b={...a,version:"1.3",capabilityCounts:{...a.capabilityCounts,Tools:19}};assert.equal(sameUnchangedPersonnel(a,b),true);assert.equal(sameUnchangedPersonnel(a,{...b,responsibility:"y"}),false);assert.equal(sameUnchangedPersonnel(a,{...b,profile:{name:"B"}}),false);});
+
+test("capability descriptions show only the human summary, never the agent instructions",async()=>{
+ const {capabilitySummary,visibleCapabilityDescriptions}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+ assert.equal(capabilitySummary("Erstellt Aufgaben.\n\nJSON-Parameter payload: {\"task\":{}}"),"Erstellt Aufgaben.");
+ assert.equal(capabilitySummary("Beantwortet Fragen zum System. Quelle ist die Live-Konfiguration. Nur lesend."),"Beantwortet Fragen zum System.");
+ assert.equal(capabilitySummary("Start z.B. 2026-09-15 im Format ISO. Mehr folgt."),"Start z.B. 2026-09-15 im Format ISO.");
+ assert.equal(capabilitySummary("Ohne Satzende"),"Ohne Satzende");
+ assert.deepEqual(visibleCapabilityDescriptions({Tools:{A:"Kurz.\n\nLang"}},{Tools:["A"]}),{Tools:{A:"Kurz."}});
+});
