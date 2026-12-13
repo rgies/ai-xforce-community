@@ -1,7 +1,7 @@
 import { readWorkforceConfig, type WorkforceConfig } from "@/lib/workforce-config";
 import { ApprovalGatewayError, postApprovalRequest } from "@/lib/approval-gateway";
 import { createHash } from "node:crypto";
-import { approvalMessages, approvalOutcomeText, approvalViewer, parseApprovalList, sortInbox, sprintMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
+import { approvalMessages, approvalOutcomeText, approvalViewer, parseApprovalList, sortInbox, sprintMessages, taskMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
 import { addApprovalOutcome, attachSmartImageResult, conversationsBySession } from "@/lib/chat-store";
 import { smartFileScope, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
 import { portalPersonId, sprintContext } from "@/lib/sprint-server";
@@ -9,6 +9,10 @@ import { createWorkforceGateway } from "@/lib/workforce-gateway";
 import { getDirectoryAccess } from "@/lib/agent-access";
 import { postOrderRequest } from "@/lib/sprint-gateway";
 import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/lib/sprint-policy";
+import { isAdministrator } from "@/lib/agent-access-policy";
+import { postTaskRequest, TaskGatewayError } from "@/lib/task-gateway";
+import { parseTaskList, type Task } from "@/lib/task-contract";
+import { validTaskProjection, type TaskAccessActor } from "@/lib/task-access-policy";
 
 type User = { id: string; name: string; role?: string | null };
 export type ApprovalContext = { config: WorkforceConfig; viewer: { personId: string; role: ApprovalRole }; actor: { personId: string; displayName: string; role: ApprovalRole } };
@@ -28,7 +32,7 @@ export function approvalContext(user: User): ApprovalContext | null {
 export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; partial: boolean }> {
   const ctx = approvalContext(user);
   if (!ctx) return { messages: [], partial: false };
-  const [approvals, sprints] = await Promise.allSettled([
+  const [approvals, sprints, tasks] = await Promise.allSettled([
     postApprovalRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(async v => {
       const list = parseApprovalList(v);
       await deliverApprovalOutcomes(user, ctx.config, list).catch(() => { /* Zustellung ist optional; nächster Abruf versucht es erneut. */ });
@@ -42,10 +46,53 @@ export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; 
       return sprintMessages(rows.map(r => ({ orderId: r.orderId, title: r.title, updatedAt: r.updatedAt,
         context: r.pending ? (r.pending.packageId ? r.pending.packageId + " · " : "") + (r.pending.text || pendingTitle[r.pending.kind]) : "" })));
     }),
+    taskInbox(user, ctx.config),
   ]);
+  const ok = <T,>(r: PromiseSettledResult<T[]>) => r.status === "fulfilled" ? r.value : [];
   return {
-    messages: sortInbox([...(approvals.status === "fulfilled" ? approvals.value : []), ...(sprints.status === "fulfilled" ? sprints.value : [])]),
-    partial: approvals.status === "rejected" || sprints.status === "rejected",
+    messages: sortInbox([...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : [])]),
+    partial: approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete),
+  };
+}
+
+/** Höchstens so viele Listenseiten (je bis zu 200 Aufträge, neueste zuerst) je Abruf; darüber meldet die Liste sich als unvollständig. */
+const TASK_PAGES = 5;
+const WAITING = new Set<Task["status"]>(["review", "approval"]);
+/**
+ * Eigene Aufträge, die auf Abnahme oder Planfreigabe warten. Dieselben Regeln wie `/api/workforce/tasks` (Aktion `list`):
+ * Identität aus der Sitzung, Teamfreigaben aus dem Verzeichnis, ohne Auftragsberechtigungen der Workforce nur für Administratoren.
+ * Fehlt die Tasks API, liefert die Quelle nichts.
+ */
+async function taskInbox(user: User, config: WorkforceConfig): Promise<{ messages: InboxMessage[]; complete: boolean }> {
+  const admin = isAdministrator(user.role);
+  const directory = await createWorkforceGateway(config).getDirectory();
+  const scoped = directory.taskAccessVersion === 1;
+  if (!scoped && !admin) return { messages: [], complete: true };
+  const access = await getDirectoryAccess(user.id, user.role, config.directoryUrl, directory.agents.map(a => a.id));
+  const personId = portalPersonId(user.id);
+  const actor: TaskAccessActor = { personId, role: admin ? "admin" : "user", teamIds: admin ? [] : access.teams.map(t => t.id) };
+  const userContext = { personId, displayName: user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer", role: actor.role, type: "human", channel: "PortalChat" };
+  const names = new Map<string, string>([...directory.agents.map(a => [a.id, a.name] as [string, string]), ...access.teams.map(t => [t.id, t.name] as [string, string])]);
+  const waiting: Task[] = [];
+  let cursor: number | null = null;
+  for (let page = 0; page < TASK_PAGES; page++) {
+    let value: unknown;
+    try {
+      value = await postTaskRequest(config, { action: "list", userContext, ...(scoped ? { taskAccess: { version: 1, source: "portal", teamIds: actor.teamIds } } : {}), ...(cursor ? { cursor } : {}) }, 8000);
+    } catch (error) {
+      if (error instanceof TaskGatewayError && error.status === 503) return { messages: [], complete: true };
+      throw error;
+    }
+    const list = parseTaskList(value, scoped);
+    if (scoped && !list.tasks.every(t => validTaskProjection(actor, t))) throw Error("Auftragsberechtigungen stimmen nicht überein.");
+    waiting.push(...list.tasks.filter(t => WAITING.has(t.status)));
+    cursor = list.nextCursor;
+    if (!cursor) break;
+  }
+  return {
+    messages: taskMessages(waiting.map(t => ({ id: t.id, title: t.title, status: t.status, mine: t.mine, canManage: t.canManage, updatedAt: t.updatedAt,
+      assignee: t.assigneeType === "workflow" ? "" : names.get(t.assigneeId) ?? "" }))),
+    complete: !cursor,
   };
 }
 

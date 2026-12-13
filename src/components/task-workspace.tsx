@@ -10,6 +10,7 @@ import {matchesTaskScope,type TaskScope} from "@/lib/task-access-policy";
 import type {TeamRun} from "@/lib/team-contract";
 import "./task-workspace.css";
 import {autonomyLabel} from "@/lib/autonomy";
+import {INBOX_EVENT} from "@/lib/approval-policy";
 import {AutonomyChip,AutonomyControl} from "./autonomy-control";
 type Directory={agents:TaskAgent[];teams:TaskTeam[]};
 type ApiResult={version:1;tasks?:Task[];nextCursor?:number|null;task?:Task;run?:TeamRun|null;automationAvailable?:boolean;manualRepeatAvailable?:boolean;extendedScheduleAvailable?:boolean;permanentDeleteAvailable?:boolean;taskAccessVersion?:1;workflowTasksAvailable?:boolean;workflows?:TaskWorkflow[];deletedId?:number};
@@ -44,7 +45,7 @@ function CardActionMenu({task,busy,onDetails,onComplete,onArchive}:{task:Task;bu
 }
 function Status({task}:{task:Task}){return <span className="task-status" data-status={task.status}>{taskStatusLabel[task.status]}</span>;}
 function Avatar({agent,name,team=false,workflow=false}:{agent?:TaskAgent;name:string;team?:boolean;workflow?:boolean}){const [broken,setBroken]=useState(false);useEffect(()=>setBroken(false),[agent?.image]);return <span className="task-avatar" aria-hidden="true">{agent?.image&&!broken?<img src={agent.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setBroken(true)}/>:workflow?"⚙":team?"✦":initials(name)}</span>;}
-export function TaskWorkspace({initialExperimentDraft,sprintTeaser}:{initialExperimentDraft?:import("@/lib/learning-experiments").ExperimentTaskDraft;sprintTeaser?:ReactNode}={}){
+export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId}:{initialExperimentDraft?:import("@/lib/learning-experiments").ExperimentTaskDraft;sprintTeaser?:ReactNode;initialTaskId?:number}={}){
  const [tasks,setTasks]=useState<Task[]>([]),[directory,setDirectory]=useState<Directory|null>(null),[cursor,setCursor]=useState<number|null>(null);
  const [automationAvailable,setAutomationAvailable]=useState(false),[extendedScheduleAvailable,setExtendedScheduleAvailable]=useState(false),[manualRepeatAvailable,setManualRepeatAvailable]=useState(false);
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -93,6 +94,13 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser}:{initialExpe
   if(task.canManage&&teamRunAvailable(task)){try{const state=await request({action:"teamStatus",id:task.id,revision:task.revision});if(state.task){task=state.task;nextRun=state.run??null;}}catch{/* Teamzustand nicht bestätigt; gespeicherten Zustand unverändert anzeigen. */}}
   return {task,run:nextRun};
  },[]);
+ // Direktlink (?task=ID) genau einmal nach dem ersten Laden öffnen; danach den Parameter aus der Adresse nehmen.
+ const deepLink=useRef(initialTaskId??null);
+ useEffect(()=>{const id=deepLink.current;if(!loaded||!id||mutation.current)return;deepLink.current=null;
+  try{const url=new URL(window.location.href);url.searchParams.delete("task");window.history.replaceState(window.history.state,"",url);}catch{/* Adresse bleibt; erneutes Öffnen ist harmlos. */}
+  mutation.current=true;setBusy(true);
+  readDetail({id} as Task).then(d=>{replaceTask(d.task);setSelected(d.task);setRun(d.run);}).catch(()=>setError("Der verlinkte Auftrag ist nicht mehr verfügbar.")).finally(()=>{mutation.current=false;setBusy(false);});
+ },[loaded,readDetail,replaceTask]);
  const openTask=async(t:Task,mode:"details"|"edit"|"archive"="details")=>{
   if(mutation.current||inFlight.current)return;mutation.current=true;setBusy(true);setError("");setNotice("");setConfirmCancel(false);setConfirmDelete(false);setRun(null);editorFromCard.current=false;if(mode==="details")setSelected(t);
   try{const d=await readDetail(t);replaceTask(d.task);setSelected(d.task);setRun(d.run);if(mode==="edit"&&d.task.canManage&&canEditTask(d.task)){edit(d.task);editorFromCard.current=true;}else if(mode==="archive"&&d.task.canManage&&canCloseTask(d.task)){setConfirmCancel(true);}else if(mode!=="details"){setNotice("Die gewünschte Aktion ist im aktuellen Auftragsstatus nicht verfügbar.");}}
@@ -106,7 +114,7 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser}:{initialExpe
  useEffect(()=>{if(!selected||editor||!["running","agentReview","reviewing"].includes(selected.status))return;const id=window.setInterval(()=>void syncSelected(selected),10000);return()=>window.clearInterval(id);},[selected,editor,syncSelected]);
  const mutate=async(action:string,t:Task,extra:Record<string,unknown>={})=>{
   if(!t.canManage||(action==="delete"&&!t.canDelete)||mutation.current||inFlight.current)return;mutation.current=true;setBusy(true);setError("");setNotice("");++generation.current;
-  try{const d=await request({action,id:t.id,revision:t.revision,...extra});if(action==="delete"){if(d.deletedId!==t.id)throw Error("Löschung nicht bestätigt.");setTasks(old=>old.filter(x=>x.id!==t.id));setSelected(null);setRun(null);setConfirmDelete(false);setNotice("Auftrag endgültig gelöscht.");return;}const updated=d.task;if(!updated)throw Error("Änderung nicht bestätigt.");replaceTask(updated);setSelected(current=>current?.id===t.id?updated:current);setConfirmCancel(false);setRun(null);setNotice(action==="start"?"Auftrag angenommen. Die Ausführung erfolgt in n8n.":action==="approve"?"Teamplan zur Ausführung freigegeben.":"Auftrag aktualisiert.");}
+  try{const d=await request({action,id:t.id,revision:t.revision,...extra});if(action==="delete"){if(d.deletedId!==t.id)throw Error("Löschung nicht bestätigt.");setTasks(old=>old.filter(x=>x.id!==t.id));setSelected(null);setRun(null);setConfirmDelete(false);setNotice("Auftrag endgültig gelöscht.");return;}const updated=d.task;if(!updated)throw Error("Änderung nicht bestätigt.");replaceTask(updated);setSelected(current=>current?.id===t.id?updated:current);setConfirmCancel(false);setRun(null);if(["complete","approve","cancel"].includes(action))window.dispatchEvent(new Event(INBOX_EVENT));setNotice(action==="start"?"Auftrag angenommen. Die Ausführung erfolgt in n8n.":action==="approve"?"Teamplan zur Ausführung freigegeben.":"Auftrag aktualisiert.");}
   catch(e){setError(e instanceof Error?e.message:"Änderung nicht bestätigt.");}
   finally{mutation.current=false;setBusy(false);}
  };

@@ -1,11 +1,11 @@
 import type {WorkforceConfig} from "@/lib/workforce-config";
 export class TaskGatewayError extends Error{constructor(public readonly status:number,message:string){super(message);}}
-export async function postTaskRequest(config:WorkforceConfig,payload:Record<string,unknown>):Promise<unknown>{
+export async function postTaskRequest(config:WorkforceConfig,payload:Record<string,unknown>,timeoutMs=30000):Promise<unknown>{
  const url=new URL(config.directoryUrl);
  if(!url.pathname.endsWith("/directory"))throw new TaskGatewayError(409,"Auftrags-Schnittstelle nicht konfiguriert.");
  url.pathname=url.pathname.slice(0,-"/directory".length)+"/tasks";
  let response:Response;
- try{response=await fetch(url,{method:"POST",headers:{"X-Internal-Token":config.headerToken,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)});}
+ try{response=await fetch(url,{method:"POST",headers:{"X-Internal-Token":config.headerToken,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(timeoutMs)});}
  catch{throw new TaskGatewayError(502,"Auftrags-Anfrage nicht bestätigt. Bitte Status prüfen; nicht blind erneut starten.");}
  if(!response.ok){
    if(response.status===404)throw new TaskGatewayError(payload.action==="detail"?404:503,payload.action==="detail"?"Auftrag nicht verfügbar.":"Auftrags-API nicht eingerichtet oder nicht erreichbar.");

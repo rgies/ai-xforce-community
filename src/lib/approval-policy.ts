@@ -22,7 +22,7 @@ export type ApprovalOrigin = { session: string | null; agentId: string; teamId: 
 export type DisplayField = { label: string; path: string; kind?: "member" | "date" | "html"; map?: Record<string, string> };
 export type ApprovalDisplay = { version: 1; action: string | { path: string; map: Record<string, string>; default: string }; fields: DisplayField[] };
 export type ApprovalDecision = { id: number; decision: "approve" | "reject"; note: string };
-export type InboxMessage = { id: string; kind: "approval" | "sprint"; label: string; title: string; context: string; href: string; at: string | null };
+export type InboxMessage = { id: string; kind: "approval" | "sprint" | "task"; label: string; title: string; context: string; href: string; at: string | null };
 
 const PERSON_ID = /^portal:[a-f0-9]{40}$/;
 const STATUSES: readonly ApprovalStatus[] = ["pending", "expired", "approved", "executing", "executed", "failed", "rejected", "changes_requested"];
@@ -304,6 +304,25 @@ export function sprintMessages(rows: readonly { orderId: string; title: string; 
     id: "sprint:" + r.orderId, kind: "sprint" as const, label: "Team-Sprint", title: r.title,
     context: r.context, href: "/dashboard/tasks/sprints/" + r.orderId, at: time(r.updatedAt),
   }));
+}
+/** Auftragszustände, die auf eine Handlung des Auftraggebers warten: Label der Nachricht und Satz zur Handlung. */
+const TASK_WAITS: Record<string, { label: string; action: string }> = {
+  review: { label: "Abnahme", action: "wartet auf deine Abnahme" },
+  approval: { label: "Planfreigabe", action: "Plan wartet auf deine Freigabe" },
+};
+/**
+ * Eine Nachricht je eigenem Auftrag, der auf den Auftraggeber wartet. Nur eigene Aufträge mit Verwaltungsrecht:
+ * Administratoren dürfen fremde Aufträge abnehmen, bekommen sie aber nicht als Nachricht (sonst wartete jeder Auftrag auf alle Admins).
+ */
+export function taskMessages(rows: readonly { id: number; title: string; status: string; mine: boolean; canManage: boolean; updatedAt: string; assignee: string }[]): InboxMessage[] {
+  return rows.filter(r => r.mine && r.canManage && Object.hasOwn(TASK_WAITS, r.status) && Number.isSafeInteger(r.id) && r.id > 0).map(r => {
+    const w = TASK_WAITS[r.status];
+    return {
+      id: "task:" + r.id, kind: "task" as const, label: w.label, title: r.title,
+      context: (r.assignee ? r.assignee + " · " : "") + (r.status === "review" ? "Ergebnis " : "") + w.action,
+      href: "/dashboard/tasks?task=" + r.id, at: time(r.updatedAt),
+    };
+  });
 }
 /** Neueste zuerst; Nachrichten ohne Zeit ans Ende. */
 export const sortInbox = (messages: readonly InboxMessage[]) =>
