@@ -13,6 +13,10 @@
       "key": "Email Settings API"
     },
     {
+      "slug": "email-accounts-api",
+      "key": "Email Accounts API"
+    },
+    {
       "slug": "agent-log-write",
       "key": "Agent Log Write"
     },
