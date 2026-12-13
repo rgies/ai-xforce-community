@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {parseAgentMailStatus,validAddress,type AgentMailStatus} from "@/lib/agent-mail";
+import {MailboxAccounts} from "@/components/mailbox-accounts";
 
 type Source="portal"|"env"|"none";
 type Status={source:Source;host:string;port:number;user:string;from:string;fromName:string;checkedAt:string|null};
@@ -19,7 +20,7 @@ const modeInfo:{mode:1|2|3|4;title:string;text:string;ready:boolean}[]=[
   {mode:1,title:"Kein E-Mail-Versand",text:"KI-Mitarbeiter senden keine E-Mails; das Werkzeug ist für alle gesperrt.",ready:true},
   {mode:2,title:"Ein gemeinsames Konto",text:"Alle senden über das Systemkonto mit dessen Adresse; Absendername ist der KI-Mitarbeiter. Keine eigene Adresse nötig.",ready:true},
   {mode:3,title:"Systemkonto, eigene Absenderadresse",text:"Absender ist die Adresse aus der Personalakte. Folgt.",ready:false},
-  {mode:4,title:"Eigenes Konto je KI-Mitarbeiter",text:"SMTP-Zugang in jeder Personalakte. Folgt.",ready:false},
+  {mode:4,title:"Eigenes Postfach je KI-Mitarbeiter",text:"Jeder sendet mit der Adresse aus seiner Personalakte und eigenem Zugang. Wer kein eingerichtetes Postfach hat, sendet nicht.",ready:true},
 ];
 
 export function MailSettingsPanel({connected}:{connected:boolean}){
@@ -27,7 +28,7 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
   const [editing,setEditing]=useState(false),[draft,setDraft]=useState<Draft>(draftOf(null));
   const [error,setError]=useState(""),[message,setMessage]=useState("");
   const [agents,setAgents]=useState<AgentMailStatus|null>(null),[agentsError,setAgentsError]=useState("");
-  const [alsoAgents,setAlsoAgents]=useState(true),[agentDraft,setAgentDraft]=useState<{mode:1|2;recipient:string}|null>(null),[agentBusy,setAgentBusy]=useState<""|"save"|"test">("");
+  const [alsoAgents,setAlsoAgents]=useState(true),[agentDraft,setAgentDraft]=useState<{mode:1|2|4;recipient:string}|null>(null),[agentBusy,setAgentBusy]=useState<""|"save"|"test">("");
   const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
   const lastAttempt=useRef(0),sequence=useRef(0),blocked=useRef(true);
   blocked.current=loading||!!busy||editing||!!agentDraft||!!agentBusy||confirmationOpen;
@@ -85,7 +86,7 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
   function confirmAgentSave(e:React.FormEvent){
     e.preventDefault();if(!agentDraft||!agents||!validAddress(agentDraft.recipient.trim())||agentBusy)return;
     confirmAction({title:"E-Mail der KI-Mitarbeiter speichern?",confirmLabel:"Speichern",
-      description:<p>{agentDraft.mode===1?"Kein KI-Mitarbeiter kann danach E-Mails senden, auch bereits freigegebene nicht.":"Jeder KI-Mitarbeiter kann im Admin-Chat über das Systemkonto an den Empfänger senden."} Die Einstellung gilt sofort, auch für schon freigegebene E-Mails.</p>,
+      description:<p>{agentDraft.mode===1?"Kein KI-Mitarbeiter kann danach E-Mails senden, auch bereits freigegebene nicht.":agentDraft.mode===4?"KI-Mitarbeiter senden danach nur noch über ihr eigenes Postfach; wer keins hat, kann nicht senden.":"Jeder KI-Mitarbeiter kann im Admin-Chat über das Systemkonto an den Empfänger senden."} Die Einstellung gilt sofort, auch für schon freigegebene E-Mails.</p>,
       onConfirm:()=>void agentPost({action:"set",mode:agentDraft.mode,approvalRecipient:agentDraft.recipient.trim()},"save")});
   }
   const smtpDiffers=!!(agents?.smtp&&status&&status.source!=="none"&&(agents.smtp.host!==status.host||agents.smtp.user!==status.user));
@@ -127,21 +128,22 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
       <div className="provider-key-head"><strong>E-Mail der KI-Mitarbeiter</strong>{agents&&<span className={"provider-key-state "+(agents.mode===1?"unknown":"ok")}>Modus {agents.mode}</span>}</div>
       {!agents?<p className="provider-key-meta">{agentsError||"Wird geladen…"}</p>:agentDraft?<form className="stack" onSubmit={confirmAgentSave}>
         <fieldset className="mail-mode-options"><legend>Betriebsmodus</legend>
-          {modeInfo.map(m=><label key={m.mode} className="checkbox-label"><input type="radio" name="mail-mode" disabled={!m.ready} checked={agentDraft.mode===m.mode} onChange={()=>m.ready&&setAgentDraft({...agentDraft,mode:m.mode as 1|2})}/><span><strong>{m.mode} · {m.title}</strong><br/><span className="provider-key-meta">{m.text}</span></span></label>)}
+          {modeInfo.map(m=><label key={m.mode} className="checkbox-label"><input type="radio" name="mail-mode" disabled={!m.ready} checked={agentDraft.mode===m.mode} onChange={()=>m.ready&&setAgentDraft({...agentDraft,mode:m.mode as 1|2|4})}/><span><strong>{m.mode} · {m.title}</strong><br/><span className="provider-key-meta">{m.text}</span></span></label>)}
         </fieldset>
         <label>Empfänger (Freigabeempfänger)<input required type="email" value={agentDraft.recipient} onChange={e=>setAgentDraft({...agentDraft,recipient:e.target.value})}/></label>
         <div className="actions"><button type="submit" disabled={!validAddress(agentDraft.recipient.trim())||!!agentBusy}>{agentBusy==="save"?"Wird gespeichert…":"Speichern"}</button><button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>setAgentDraft(null)}>Abbrechen</button></div>
       </form>:<>
         <dl className="mail-account-facts">
           <div><dt>Betriebsmodus</dt><dd>{modeInfo.find(m=>m.mode===agents.mode)?.title}</dd></div>
-          <div><dt>Absender</dt><dd>{agents.senderEmail||"nicht gesetzt"}</dd></div>
+          <div><dt>Absender</dt><dd>{agents.mode===4?"Adresse aus der Personalakte":agents.senderEmail||"nicht gesetzt"}</dd></div>
           <div><dt>Empfänger</dt><dd>{agents.approvalRecipient||"nicht gesetzt"}</dd></div>
-          <div><dt>SMTP in n8n</dt><dd>{agents.smtp?agents.smtp.user+" @ "+agents.smtp.host:"per Skript gesetzt oder unbekannt"}</dd></div>
+          {agents.mode!==4&&<div><dt>SMTP in n8n</dt><dd>{agents.smtp?agents.smtp.user+" @ "+agents.smtp.host:"per Skript gesetzt oder unbekannt"}</dd></div>}
         </dl>
-        {smtpDiffers&&<p className="provider-key-meta">Der Zugang in n8n weicht vom Systemkonto des Portals ab. „Systemkonto bearbeiten“ mit Häkchen „Auch für E-Mails der KI-Mitarbeiter“ gleicht beide an.</p>}
+        {agents.mode===4&&<MailboxAccounts defaults={agents.smtp?.host?{host:agents.smtp.host,port:agents.smtp.port??587}:status&&status.source!=="none"?{host:status.host,port:status.port}:null}/>}
+        {smtpDiffers&&agents.mode!==4&&<p className="provider-key-meta">Der Zugang in n8n weicht vom Systemkonto des Portals ab. „Systemkonto bearbeiten“ mit Häkchen „Auch für E-Mails der KI-Mitarbeiter“ gleicht beide an.</p>}
         {agents.smtp?.checkedAt&&<p className="provider-key-meta">Zugang zuletzt gesetzt · {when(agents.smtp.checkedAt)}</p>}
         <div className="actions">
-          <button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>{setAgentDraft({mode:agents.mode===1?1:2,recipient:agents.approvalRecipient});setMessage("");}}>Modus und Empfänger ändern</button>
+          <button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>{setAgentDraft({mode:agents.mode===1||agents.mode===4?agents.mode:2,recipient:agents.approvalRecipient});setMessage("");}}>Modus und Empfänger ändern</button>
           {agents.mode===2&&<button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>void agentPost({action:"test"},"test")}>{agentBusy==="test"?"Wird gesendet…":"Testmail über n8n"}</button>}
         </div>
       </>}
