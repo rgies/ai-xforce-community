@@ -84,7 +84,7 @@ export function DashboardGalaxy({agents,teams,people,status="ready",globalChat=f
               <path d="M161 132l28 28m0-28l-28 28" stroke="white" strokeWidth="5" strokeLinecap="round"/>
             </g>
             {core.state&&<text x="175" y="215" textAnchor="middle" fill="#ffd3a1" fontSize="7.5">{core.detail}</text>}
-            <text x="175" y={core.state?202:207} textAnchor="middle" fill="#f6b16e" fontSize="8" letterSpacing="1.5">{canGlobalChat?"@ALLE · CHAT ÖFFNEN":"XFORCE CORE"}</text>
+            <text x="175" y={core.state?202:207} textAnchor="middle" fill="#f6b16e" fontSize="8" letterSpacing="1.5">{canGlobalChat?"@ALLE CHAT":"XFORCE CORE"}</text>
           </svg>
           {canGlobalChat&&<a href="/dashboard/chat?team=global" className="mc-galaxy-global-link" title={["@alle · Globalen Team-Chat öffnen",core.label].filter(Boolean).join(" · ")} aria-label={["Globalen Team-Chat mit allen öffnen",core.label].filter(Boolean).join(" · ")} onMouseEnter={()=>setHover("global")} onMouseLeave={()=>setHover(null)} onFocus={()=>setFocus("global")} onBlur={()=>setFocus(null)}/>}
           {visible.items.map((team,i)=>{

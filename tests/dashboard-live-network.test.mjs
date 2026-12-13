@@ -28,7 +28,7 @@ test("Dashboard presence is read-only and personal fallback is owner-scoped",()=
   assert.match(ui,/prefers-reduced-motion/);
   assert.match(ui,/cancelAnimationFrame/);
   assert.match(ui,/document.hidden/);
-  assert.match(ui,/Gesamtaktivität nicht verfügbar/);
+  assert.match(ui,/teamMemberSummary\(agentList,people\)/);
   assert.match(ui,/referrerPolicy="no-referrer"/);
 });
 

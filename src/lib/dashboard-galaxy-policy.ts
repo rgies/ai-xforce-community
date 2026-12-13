@@ -91,5 +91,10 @@ export function galaxySummary(teams:readonly {id:string}[],agents:readonly {id:s
   const agentCount=new Set(agents.map(a=>a.id)).size;
   const ids=new Set(teams.map(t=>t.id));
   const humans=people?new Set(people.filter(p=>p.teamIds.some(id=>ids.has(id))).map(p=>p.id)).size:undefined;
-  return {teams:teamCount+" "+(teamCount===1?"Team":"Teams"),agents:agentCount+" KI-Mitarbeiter",humans:humans===undefined?"":humans+" "+(humans===1?"Mensch":"Menschen")};
+  return {teams:teamCount+" "+(teamCount===1?"Team":"Teams"),agents:agentCount+" KI-Mitarbeiter",humans:humansLabel(humans)};
+}
+const humansLabel=(count?:number)=>count===undefined?"":count+" "+(count===1?"Mensch":"Menschen");
+/** Zeile unter einem einzelnen Team bzw. dem Agentennetz: gleich für alle Rollen, ohne Aktivitätsangaben. */
+export function teamMemberSummary(agents:readonly {id:string}[],people?:readonly {id:string}[]) {
+  return [new Set(agents.map(a=>a.id)).size+" KI-Mitarbeiter",humansLabel(people&&new Set(people.map(p=>p.id)).size)].filter(Boolean).join(" · ");
 }

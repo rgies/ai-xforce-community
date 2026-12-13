@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {build} from "esbuild";
 const out=await build({entryPoints:["src/lib/dashboard-galaxy-policy.ts"],bundle:true,write:false,platform:"node",format:"esm"});
-const {galaxyTeams,galaxySelection,galaxyCounts,galaxyPosition,pageOf,TEAMS_PER_PAGE,AGENTS_PER_PAGE,orbitSpread,ignitionPoints,teamTooltip,agentChatHref,galaxySummary,teamActivitySnapshot,galaxyCoreActivity}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+const {galaxyTeams,galaxySelection,galaxyCounts,galaxyPosition,pageOf,TEAMS_PER_PAGE,AGENTS_PER_PAGE,orbitSpread,ignitionPoints,teamTooltip,agentChatHref,galaxySummary,teamMemberSummary,teamActivitySnapshot,galaxyCoreActivity}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
 const agents=[{id:"mia",name:"Mia"},{id:"kai",name:"Kai"},{id:"jan",name:"Jan"}];
 const teams=[{id:"a",name:"Marketing",agentIds:["mia","kai","hidden","mia"]},{id:"b",name:"Research",agentIds:["kai","jan"]}];
 test("Zero, single and multi-team views; selected team is always resolved by stable granted ID",()=>{
@@ -156,6 +156,19 @@ test("Team overview return button uses user-facing terminology",()=>{
  const ui=readFileSync("src/components/dashboard-galaxy.tsx","utf8");
  assert.match(ui,/onClick=\{back\}>‹ Zurück zur Teamübersicht<\/button>/);
  assert.doesNotMatch(ui,/Zurück zur Galaxy/);
+});
+
+test("Team legend shows members for every role without activity wording",()=>{
+ const five=Array.from({length:5},(_,i)=>({id:"agent-"+i}));
+ assert.equal(teamMemberSummary(five,[{id:"p1"},{id:"p2"}]),"5 KI-Mitarbeiter · 2 Menschen");
+ assert.equal(teamMemberSummary([...five,five[0]],[{id:"p1"}]),"5 KI-Mitarbeiter · 1 Mensch");
+ assert.equal(teamMemberSummary(five,[]),"5 KI-Mitarbeiter · 0 Menschen");
+ assert.equal(teamMemberSummary(five),"5 KI-Mitarbeiter");
+ const ui=readFileSync("src/components/dashboard-live-network.tsx","utf8");
+ assert.match(ui,/teamMemberSummary\(agentList,people\)/);
+ assert.doesNotMatch(ui,/nicht verfügbar<\/span>|eigene Chat-Anfragen offen|\} arbeiten</);
+ const galaxy=readFileSync("src/components/dashboard-galaxy.tsx","utf8");
+ assert.match(galaxy,/"@ALLE CHAT"/);
 });
 
 test("Galaxy summary displays unique agents and unique people of the visible teams",()=>{
