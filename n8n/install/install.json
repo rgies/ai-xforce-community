@@ -176,6 +176,10 @@
       "key": "Provider Keys API"
     },
     {
+      "slug": "team-member-select",
+      "key": "Team Member Select"
+    },
+    {
       "slug": "portal-api",
       "key": "Portal API"
     },
