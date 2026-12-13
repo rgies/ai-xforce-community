@@ -9,6 +9,10 @@ import { readPersonnelSnapshot } from "@/lib/personnel-metadata";
 import { projectPortraits, projectJobTitles, projectPublicSummaries } from "@/lib/dashboard-portrait-policy";
 import { readWorkforceTeams } from "@/lib/team-directory-gateway";
 import { checkPortalLimit } from "@/lib/portal-limits";
+import { getAuth } from "@/lib/auth";
+import { isSystemAdministrator } from "@/lib/agent-access-policy";
+import { listTeamPeople, setTeamPeople } from "@/lib/agent-access";
+import { parsePersonIds } from "@/lib/team-people-policy";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const json = (data: object, status = 200) => NextResponse.json(data, {status, headers: {"Cache-Control":"no-store"}});
@@ -23,7 +27,11 @@ export async function GET(request: NextRequest) {
     const [teams, personnel] = await Promise.all([listPortalTeams(scope, "", true, directory.agents.map(a=>a.id)), readPersonnelSnapshot(config)]);
     const {rows,createEnabled}=personnel;
     const agents = projectPublicSummaries(projectJobTitles(projectPortraits(directory.agents, rows), rows), rows);
-    return json({scope, agents, teams, createEnabled});
+    // Alle aktiven Portal-Benutzer mit ihren Teamfreigaben (auch ohne Team, für den Team-Editor).
+    // Fehlen die Portaldaten, bleibt die Ansicht bei den KI-Mitarbeitern.
+    const known = new Set(teams.map(t=>t.id));
+    const people = await listTeamPeople(scope, true).then(rows=>rows.map(p=>({...p,teamIds:p.teamIds.filter(id=>known.has(id))}))).catch(()=>null);
+    return json({scope, agents, teams, createEnabled, ...(people?{people}:{})});
   } catch (error) { return workforceError(error); }
 }
 export async function POST(request: NextRequest) {
@@ -51,6 +59,17 @@ export async function POST(request: NextRequest) {
       return json({ok:true});
     }
     if (input.scope !== scope) return json({error:"AI-Workforce wurde geändert. Bitte neu laden."},409);
+    if (input.action === "people") {
+      // Team-Editor: Menschen = Teamfreigaben im Portal (ai_portal), keine Änderung an n8n.
+      const id = input.id, add = parsePersonIds(input.add), remove = parsePersonIds(input.remove);
+      if (!validTeamId(id) || !add || !remove || add.some(u=>remove.includes(u))) return json({error:"Ungültige Teamzuordnung."},400);
+      if (!(await readWorkforceTeams(config)).some(t=>t.id===id)) return json({error:"Team nicht gefunden. Bitte neu laden."},409);
+      const session = await getAuth().api.getSession({headers:request.headers});
+      // Systembetreuer ändern keine Administratorkonten (gleiche Regel wie die Benutzerverwaltung).
+      if (!isSystemAdministrator(session?.user.role) && (await listTeamPeople(scope,true)).some(p=>p.role==="admin"&&(add.includes(p.id)||remove.includes(p.id)))) return json({error:"Administratorkonten ändert nur ein Administrator."},403);
+      if (!await setTeamPeople(scope,id,add,remove)) return json({error:"Benutzer nicht mehr verfügbar. Bitte neu laden."},409);
+      return json({ok:true});
+    }
     const action = input.action;
     if (action !== "create" && action !== "update" && action !== "delete") return json({error:"Ungültige Team-Aktion."},400);
     const id = input.id, version = input.version;

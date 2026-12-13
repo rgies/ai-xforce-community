@@ -10,7 +10,7 @@ test("Team Studio changes compare membership as a set and preserve optional miss
 });
 test("Team Studio uses explicit accessible confirmations and preserves existing mutation contract",()=>{
  const ui=read("src/components/teams-workspace.tsx"),dialog=read("src/components/confirm-dialog.tsx"),route=read("src/app/api/workforce/teams/route.ts");
- assert.doesNotMatch(ui,/window\.confirm/);assert.match(ui,/scope:data\.scope,action,\.\.\.team/);assert.match(ui,/lock\.current\|\|needsReload/);assert.match(ui,/setNeedsReload\(true\)/);assert.match(ui,/t\.id!==DEFAULT_TEAM_ID/);assert.match(dialog,/showModal\(\)/);assert.match(dialog,/onCancel=/);assert.match(dialog,/cancel\.current\?\.focus/);assert.match(route,/guardWorkforceRequest\(request, \{admin:true,write:true\}\)/);assert.match(route,/projectJobTitles\(projectPortraits\(directory\.agents, rows\), rows\)/);
+ assert.doesNotMatch(ui,/window\.confirm/);assert.match(ui,/scope:data\.scope,action,id:team\.id,version:team\.version,name:team\.name,agentIds:team\.agentIds/);assert.match(ui,/lock\.current\|\|needsReload/);assert.match(ui,/setNeedsReload\(true\)/);assert.match(ui,/t\.id!==DEFAULT_TEAM_ID/);assert.match(dialog,/showModal\(\)/);assert.match(dialog,/onCancel=/);assert.match(dialog,/cancel\.current\?\.focus/);assert.match(route,/guardWorkforceRequest\(request, \{admin:true,write:true\}\)/);assert.match(route,/projectJobTitles\(projectPortraits\(directory\.agents, rows\), rows\)/);
 });
 test("Compact page heroes reuse Mission Control styling and do not replace live visualizations",()=>{
  const hero=read("src/components/page-hero.tsx");assert.match(hero,/mc-hero xf-page-hero/);
