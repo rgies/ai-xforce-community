@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 import {PageHero} from "./page-hero";
 import {TaskHeroMotion} from "./task-hero-motion";
 import {useHeroMotionVisibility} from "./use-hero-motion-visibility";
-import {assignmentAvailable,localScheduleInput,localScheduleToIso,scheduleWeekday,canCloseTask,canDeleteTask,canEditTask,canStartTask,isActiveTask,taskStatusLabel,visibleTasks,type Task,type TaskDraft,type TaskAgent,type TaskTeam,type TaskWorkflow,type TaskSchedule,type TaskTrigger} from "@/lib/task-contract";
+import {assignmentAvailable,localScheduleInput,localScheduleToIso,scheduleWeekday,canCloseTask,canDeleteTask,canEditTask,canStartTask,enteredOwnerWait,isActiveTask,taskStatusLabel,visibleTasks,type Task,type TaskDraft,type TaskAgent,type TaskTeam,type TaskWorkflow,type TaskSchedule,type TaskTrigger} from "@/lib/task-contract";
 import {matchesTaskScope,type TaskScope} from "@/lib/task-access-policy";
 import type {TeamRun} from "@/lib/team-contract";
 import "./task-workspace.css";
@@ -87,6 +87,9 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
  // Event-based sync, and bounded refresh only while an acknowledged run is active.
  useEffect(()=>{const refresh=()=>{if(document.visibilityState==="visible"&&!dialogOpen&&!mutation.current&&Date.now()-lastRead.current>=30000&&!cursorRef.current){void load(false,true);void loadDirectory();if(workflowTasksAvailable)void loadWorkflowCatalog();}};
  window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);return()=>{window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};},[dialogOpen,load,loadDirectory,workflowTasksAvailable,loadWorkflowCatalog]);
+ // Wechselt ein Auftrag im Hintergrund in Abnahme oder Planfreigabe, zählt die Sprechblase sofort neu (kein zusätzliches Polling).
+ const seenTasks=useRef<Task[]>([]);
+ useEffect(()=>{if(enteredOwnerWait(seenTasks.current,tasks))window.dispatchEvent(new Event(INBOX_EVENT));seenTasks.current=tasks;},[tasks]);
  const running=tasks.some(t=>["running","agentReview","reviewing"].includes(t.status));
  useEffect(()=>{if(!running||dialogOpen)return;const id=window.setInterval(()=>{if(document.visibilityState==="visible"&&!mutation.current&&!cursorRef.current)void load(false,true);},10000);return()=>window.clearInterval(id);},[running,dialogOpen,load]);
  const readDetail=useCallback(async(t:Task)=>{
