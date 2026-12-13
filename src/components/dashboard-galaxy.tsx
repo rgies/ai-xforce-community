@@ -8,7 +8,8 @@ import {GalaxyIgnition} from "@/components/galaxy-ignition";
 import {galaxyTeams,galaxySelection,galaxyCounts,galaxyPosition,pageOf,TEAMS_PER_PAGE,teamTooltip,galaxySummary,teamActivitySnapshot,galaxyCoreActivity} from "@/lib/dashboard-galaxy-policy";
 
 const points=[[0,-13],[12,-4],[8,11],[-8,11],[-12,-4],[0,0]];
-export function DashboardGalaxy({agents,teams,status="ready",globalChat=false,teamChatEnabled=false,onMemberSelect,onTeamEdit}:{agents:DashboardAgent[];teams:PortalTeam[];status?:string;globalChat?:boolean;teamChatEnabled?:boolean;onMemberSelect?:(agentId:string,teamId?:string)=>void;onTeamEdit?:(teamId:string)=>void}) {
+export function DashboardGalaxy({agents,teams,people=[],status="ready",globalChat=false,teamChatEnabled=false,onMemberSelect,onPersonSelect,onTeamEdit}:{agents:DashboardAgent[];teams:PortalTeam[];people?:{id:string;name:string;image:string|null;teamIds:string[]}[];status?:string;globalChat?:boolean;teamChatEnabled?:boolean;onMemberSelect?:(agentId:string,teamId?:string)=>void;onPersonSelect?:(personId:string)=>void;onTeamEdit?:(teamId:string)=>void}) {
+  const humansOf=(teamId?:string)=>teamId&&onPersonSelect?people.filter(p=>p.teamIds.includes(teamId)):[];
   const {snapshot:liveSnapshot}=useActivity();
   const snapshot=onMemberSelect?{scope:"unavailable" as const,entries:[]}:liveSnapshot;
   const canGlobalChat=globalChat&&!onMemberSelect;
@@ -54,7 +55,7 @@ export function DashboardGalaxy({agents,teams,status="ready",globalChat=false,te
     const members=selected?.agents??agents;
     const ignite=status==="ready"&&members.length>0;
     return <div className={"mc-galaxy mc-ignition-shell "+(hidden?"mc-galaxy-paused":"")}>
-      <div className={ignite?"mc-ignition-live":"mc-ignition-content"}><DashboardLiveNetwork key={selected?.id??"core"} agents={members} teamName={selected?.name} teamId={selected?.id} teamMission={selected?.mission} teamChatEnabled={teamChatEnabled} onMemberSelect={onMemberSelect} onTeamEdit={onTeamEdit}/></div>
+      <div className={ignite?"mc-ignition-live":"mc-ignition-content"}><DashboardLiveNetwork key={selected?.id??"core"} agents={members} teamName={selected?.name} people={humansOf(selected?.id)} onPersonSelect={onPersonSelect} teamId={selected?.id} teamMission={selected?.mission} teamChatEnabled={teamChatEnabled} onMemberSelect={onMemberSelect} onTeamEdit={onTeamEdit}/></div>
       {ignite&&<GalaxyIgnition loading={false} count={members.length} multi={false} graphHeight={members.length>10?320:306}/>}
     </div>;
   }
@@ -95,7 +96,7 @@ export function DashboardGalaxy({agents,teams,status="ready",globalChat=false,te
               {points.slice(0,5).map(([dx,dy],j)=><line key={j} x1={0} y1={0} x2={dx} y2={dy} stroke="currentColor" opacity=".55"/>)}
               <path d="M0 -13L12 -4L8 11L-8 11L-12 -4Z" fill="none" stroke="currentColor" opacity=".45"/>
               {points.map(([dx,dy],j)=><circle key={j} cx={dx} cy={dy} r={j===5?3.7:2.2} fill="currentColor"/>)}</svg>
-              <strong>{team.name}</strong><small>{team.agents.length} Agenten{c.working?" · "+c.working+" aktiv":c.pending?" · "+c.pending+" offen":c.waiting?" · "+c.waiting+" warten":""}</small>
+              <strong>{team.name}</strong><small>{team.agents.length} Agenten{humansOf(team.id).length?" · "+humansOf(team.id).length+(humansOf(team.id).length===1?" Mensch":" Menschen"):""}{c.working?" · "+c.working+" aktiv":c.pending?" · "+c.pending+" offen":c.waiting?" · "+c.waiting+" warten":""}</small>
             </button>;
           })}
         </div>
@@ -103,7 +104,7 @@ export function DashboardGalaxy({agents,teams,status="ready",globalChat=false,te
         <div className="mc-live-legend mc-galaxy-summary" aria-live="polite"><span>{summary.teams} · {summary.agents}</span>{!onMemberSelect&&<span className={summary.tone} title={[summary.detail,core.label].filter(Boolean).join(" · ")}>· {summary.activity}</span>}</div>
       </div>
       {detail&&<div className={"mc-galaxy-detail "+(open?"mc-galaxy-enter":"mc-galaxy-exit")} inert={!open} aria-hidden={!open}>
-        <DashboardLiveNetwork key={detail.id} agents={detail.agents} teamName={detail.name} teamId={detail.id} teamMission={detail.mission} teamChatEnabled={teamChatEnabled} active={open} morph onMemberSelect={onMemberSelect} onTeamEdit={onTeamEdit}/>
+        <DashboardLiveNetwork key={detail.id} agents={detail.agents} teamName={detail.name} people={humansOf(detail.id)} onPersonSelect={onPersonSelect} teamId={detail.id} teamMission={detail.mission} teamChatEnabled={teamChatEnabled} active={open} morph onMemberSelect={onMemberSelect} onTeamEdit={onTeamEdit}/>
       </div>}
     </div>
     {status==="ready"&&<GalaxyIgnition loading={false} count={Math.min(groups.length,TEAMS_PER_PAGE)} multi graphHeight={320}/>}

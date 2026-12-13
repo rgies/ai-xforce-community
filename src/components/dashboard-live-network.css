@@ -150,3 +150,5 @@
 .mc-galaxy-core-activity.waiting .mc-galaxy-core-ring,.mc-galaxy-core-activity.pending .mc-galaxy-core-ring{stroke:#d7b45d;stroke-width:2.4}
 .mc-galaxy-world[aria-hidden=true] .mc-galaxy-core-wave{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.mc-galaxy-core-activity.running .mc-galaxy-core-wave{animation:none;opacity:.5}.mc-galaxy-core-activity.running .mc-galaxy-core-wave-second{opacity:0}}
+/* Teams-Ansicht: KI-Abzeichen wie auf der Teamkarte; Menschen ohne Abzeichen und ohne Aktivitätspunkt. */
+.mc-live-ai-badge{position:absolute;right:-14%;bottom:-2%;padding:0 3px;border:1.5px solid var(--color-chat-header-bg);border-radius:var(--radius-pill);background:var(--color-ai);color:var(--color-on-primary);font-size:8px;font-weight:800;line-height:11px;pointer-events:none}

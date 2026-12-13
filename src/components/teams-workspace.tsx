@@ -145,8 +145,8 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
   function goAdmin(event:React.MouseEvent<HTMLAnchorElement>,url:string){event.preventDefault();leavePersonnel(()=>changeEditor(()=>{open(null);router.push(url);}));}
 
   return <div className="mc stack tw-workspace">
-    <PageHero eyebrow="AI-XFORCE · PEOPLE & INTELLIGENCE" title={admin?"Teams":"Deine Teams"} description="Entdecke deine KI-Mitarbeiter, ihre Teams und Missionen." motif="team" visual={<DashboardGalaxy agents={agents} teams={teams} status={status} onMemberSelect={openProfile} onTeamEdit={canManage&&!blocked&&data&&!pending?editTeam:undefined}/>}>
-      <div className="xf-hero-metrics"><div><strong>{status==="ready"?teams.length:"–"}</strong><small>Teams</small></div><div><strong>{status==="ready"?agents.length:"–"}</strong><small>KI-Mitarbeiter</small></div></div>
+    <PageHero eyebrow="AI-XFORCE · PEOPLE & INTELLIGENCE" title={admin?"Teams":"Deine Teams"} description="Entdecke deine KI-Mitarbeiter, ihre Teams und Missionen." motif="team" visual={<DashboardGalaxy agents={agents} teams={teams} status={status} onMemberSelect={openProfile} people={teamPeople} onPersonSelect={openPerson} onTeamEdit={canManage&&!blocked&&data&&!pending?editTeam:undefined}/>}>
+      <div className="xf-hero-metrics"><div><strong>{status==="ready"?teams.length:"–"}</strong><small>Teams</small></div><div><strong>{status==="ready"?agents.length:"–"}</strong><small>KI-Mitarbeiter</small></div>{status==="ready"&&teamPeople.length>0&&<div><strong>{teamPeople.length}</strong><small>Menschen</small></div>}</div>
     </PageHero>
     <nav className="tw-tabs" aria-label="Teams Workspace">
       <button className="secondary" aria-pressed={view==="teams"} onClick={()=>selectView("teams")}>Teams</button>

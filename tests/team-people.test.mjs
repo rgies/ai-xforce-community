@@ -49,3 +49,11 @@ test("Team editor scales: chips plus search, people writes the portal team grant
  assert.match(route,/input\.action === "people"/);assert.match(route,/Administratorkonten ändert nur ein Administrator/);assert.match(route,/admin:true,write:true/);
  assert.match(access,/BEGIN[\s\S]*array_append[\s\S]*array_remove[\s\S]*COMMIT/);
 });
+
+test("Header orbit shows a team's people with the AI badge only on the Teams page",()=>{
+ const orbit=read("src/components/dashboard-live-network.tsx"),galaxy=read("src/components/dashboard-galaxy.tsx"),ui=read("src/components/teams-workspace.tsx");
+ assert.match(orbit,/const humans=onPersonSelect\?people:\[\]/);assert.match(orbit,/person&&onPersonSelect\?onPersonSelect\(person\):onMemberSelect\(a\.id,teamId\)/);
+ assert.match(orbit,/!person&&onPersonSelect&&<span className="mc-live-ai-badge">KI<\/span>/);assert.match(orbit,/a\.personId\?"":statuses/);
+ assert.match(galaxy,/teamId&&onPersonSelect\?people\.filter\(p=>p\.teamIds\.includes\(teamId\)\):\[\]/);
+ assert.match(ui,/people=\{teamPeople\} onPersonSelect=\{openPerson\}/);
+});
