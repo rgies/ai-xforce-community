@@ -72,5 +72,5 @@ test("portal mail account is stored in the data directory, never returned and re
   for (const line of route.split("\n").filter((l) => l.includes("reply("))) assert.doesNotMatch(line, /pass/, line);
   const auth = read("src/lib/auth.ts");
   assert.match(auth, /sendResetPassword: async[\s\S]*resolvePortalMailConfig\(\)/);
-  assert.match(read("src/components/workforce-settings.tsx"), /<MailSettingsPanel key=\{"mail-" \+ connectionRevision\} connected=\{hasToken\}\/>/);
+  assert.match(read("src/components/workforce-settings.tsx"), /<MailSettingsPanel key=\{"mail-" \+ connectionRevision\} connected=\{hasToken\}[ /]/);
 });

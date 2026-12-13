@@ -3,12 +3,13 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {parseProviderKeyList,providerKeyInfo,validProviderKey,type ProviderId,type ProviderKeyStatus} from "@/lib/provider-keys";
+import {ConfigCardHead,icons} from "@/components/system-config-ui";
 
 const stateLabel={ok:"✓ Verbunden",failed:"⚠ Test fehlgeschlagen",unknown:"Nicht geprüft"} as const;
 const when=(iso:string|null)=>iso?new Date(iso).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"";
 
 /** KI-Anbieter: Status je Schlüssel, gespeicherte Schlüssel testen, neue Schlüssel prüfen und ersetzen. */
-export function ProviderKeysPanel(){
+export function ProviderKeysPanel({onProviders}:{onProviders?:(list:ProviderKeyStatus[]|null)=>void}){
   const [providers,setProviders]=useState<ProviderKeyStatus[]|null>(null);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState<ProviderId|null>(null);
   const [editing,setEditing]=useState<ProviderId|null>(null),[draft,setDraft]=useState("");
@@ -16,6 +17,7 @@ export function ProviderKeysPanel(){
   const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
   const lastAttempt=useRef(0),sequence=useRef(0),blocked=useRef(true);
   blocked.current=loading||!!busy||!!editing||confirmationOpen;
+  useEffect(()=>{onProviders?.(providers);},[providers,onProviders]);
 
   const load=useCallback(async()=>{
     const seq=++sequence.current;lastAttempt.current=Date.now();setLoading(true);setError("");
@@ -51,25 +53,32 @@ export function ProviderKeysPanel(){
   }
   function closeEditor(){setEditing(null);setDraft("");}
 
-  return <div className="panel stack">
-    <div className="workforce-connection-heading"><h2>KI-Anbieter</h2>{loading&&<span className="muted">Status wird geladen…</span>}</div>
-    <p className="muted">Schlüssel für Modellnutzung und Kostenabruf. Sie liegen nur als n8n-Credentials vor; das Portal zeigt danach nur die letzten vier Zeichen. Per Skript gesetzte Schlüssel erscheinen als „Nicht geprüft“, bis du sie testest.</p>
-    {providers&&<div className="provider-key-grid">{providers.map(p=>{const info=providerKeyInfo[p.provider],open=editing===p.provider,valid=validProviderKey(p.provider,draft);
-      return <article key={p.provider} className="provider-key-card">
-        <div className="provider-key-head"><strong>{info.label}</strong><span className={"provider-key-state "+p.status}>{stateLabel[p.status]}</span></div>
-        <div className="provider-key-row"><span>{info.purpose}</span>{p.last4&&<code>…{p.last4}</code>}</div>
-        <p className="provider-key-meta">{p.checkedAt?(p.message||"Geprüft")+" · "+when(p.checkedAt):info.hint}</p>
-        {open?<form className="stack" onSubmit={e=>{e.preventDefault();confirmReplace(p.provider);}}>
+  const checked=providers?.filter(p=>p.status==="ok").length??0;
+  return <section id="ki-anbieter" className="config-card">
+    <ConfigCardHead icon={icons.chip} title="KI-Anbieter" text="Schlüssel, Modellnutzung und Kostenabruf verwalten."
+      aside={loading&&!providers?<span>Status wird geladen…</span>:providers&&<span>{checked} von {providers.length} erfolgreich geprüft</span>}/>
+    {providers&&<div className="config-rows">{providers.map(p=>{const info=providerKeyInfo[p.provider],open=editing===p.provider,valid=validProviderKey(p.provider,draft);
+      const meta=p.checkedAt?(p.message||"Geprüft")+" · "+when(p.checkedAt):info.hint;
+      return <div key={p.provider} className="config-row">
+        <div className="config-row-main">
+          <span className="config-monogram" aria-hidden="true">{info.short}</span>
+          <div className="config-row-name"><strong>{info.label}{info.required&&<em> (Pflicht)</em>}</strong><small>{info.purpose}{p.last4&&<> · <code>…{p.last4}</code></>}</small></div>
+          <span className={"provider-key-state "+p.status+(info.required&&p.status==="unknown"?" attention":"")} title={meta}>{stateLabel[p.status]}</span>
+          {!open&&<div className="config-row-actions">
+            <button type="button" className="link-button" disabled={!!busy||!!editing} onClick={()=>void send(p.provider)}>{busy===p.provider?"Wird getestet…":"Testen"}</button>
+            <button type="button" className="link-button plain" aria-label={info.label+"-Schlüssel ersetzen"} disabled={!!busy||!!editing} onClick={()=>{setDraft("");setEditing(p.provider);}}>{icons.key}Ersetzen</button>
+          </div>}
+        </div>
+        {p.status==="failed"&&<p className="provider-key-meta">{meta}</p>}
+        {open&&<form className="stack" onSubmit={e=>{e.preventDefault();confirmReplace(p.provider);}}>
           <label>Neuer Schlüssel<input type="password" autoComplete="off" spellCheck={false} value={draft} placeholder={info.placeholder} onChange={e=>setDraft(e.target.value)} autoFocus/></label>
           {draft&&!valid&&<p className="provider-key-meta">Das Format passt nicht zu {info.label}.</p>}
           <div className="actions"><button type="submit" disabled={!valid||!!busy}>{busy===p.provider?"Wird geprüft…":"Prüfen und speichern"}</button><button type="button" className="secondary" onClick={closeEditor} disabled={busy===p.provider}>Abbrechen</button></div>
-        </form>:<div className="actions">
-          <button type="button" className="secondary" disabled={!!busy||!!editing} onClick={()=>{setDraft("");setEditing(p.provider);}}>Schlüssel ersetzen</button>
-          <button type="button" className="secondary" disabled={!!busy||!!editing} onClick={()=>void send(p.provider)}>{busy===p.provider?"Wird getestet…":"Testen"}</button>
-        </div>}
-      </article>;})}</div>}
+        </form>}
+      </div>;})}</div>}
+    <p className="config-note">Schlüssel liegen nur als n8n-Credentials vor; das Portal zeigt danach nur die letzten vier Zeichen. Per Skript gesetzte Schlüssel bleiben „Nicht geprüft“, bis sie getestet sind.</p>
     {error&&<p role="alert" className="error">{error}</p>}
     {message&&<p role="status" className="success">{message}</p>}
     {confirmationDialog}
-  </div>;
+  </section>;
 }

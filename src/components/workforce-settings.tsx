@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ModelSettingsPanel } from "@/components/model-settings-panel";
 import { ProviderKeysPanel } from "@/components/provider-keys-panel";
 import { MailSettingsPanel } from "@/components/mail-settings-panel";
+import { ConfigCardHead, ConfigStatusBar, icons, type SectionStatus } from "@/components/system-config-ui";
+import { providerKeyInfo, type ProviderKeyStatus } from "@/lib/provider-keys";
 
 type Settings = {
   configured: boolean; n8nMainUrl: string; directoryUrl: string; hasToken: boolean; updatedAt: string | null;
@@ -30,6 +32,10 @@ export function WorkforceSettings() {
   const [loaded, setLoaded] = useState(false);
   const [connectionRevision,setConnectionRevision] = useState("");
   const [connection, setConnection] = useState<Connection>({ state: "idle" });
+  const [editing, setEditing] = useState(false);
+  const [providers, setProviders] = useState<ProviderKeyStatus[] | null>(null);
+  const [modelStatus, setModelStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
+  const [mailStatus, setMailStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
   const checkSequence = useRef(0);
   const lastCheck = useRef(0);
 
@@ -105,7 +111,7 @@ export function WorkforceSettings() {
       }
       setN8nMainUrl(data.n8nMainUrl || "");
       setDirectoryUrl(data.directoryUrl || "");
-      setHeaderToken(""); setHasToken(Boolean(data.hasToken));
+      setHeaderToken(""); setHasToken(Boolean(data.hasToken)); setEditing(false);
       setConnectionRevision(data.updatedAt || "");
       try {
         await checkConnection();
@@ -124,55 +130,102 @@ export function WorkforceSettings() {
     });
   }
 
+  const connectionStatus: SectionStatus = !hasToken ? { state: "warn", detail: "Nicht eingerichtet" }
+    : connection.state === "connected" ? { state: "ok", detail: connection.n8nVersion ? "n8n " + versionLabel(connection.n8nVersion) : "Verbunden" }
+    : connection.state === "unconfirmed" ? { state: "warn", detail: "Verbindung nicht bestätigt" }
+    : { state: "pending", detail: "Wird geprüft…" };
+  const afterConnection: SectionStatus = { state: "pending", detail: "Erst Verbindung einrichten" };
+  const showForm = editing || (loaded && !hasToken);
+
   if (!loaded && !error) return <p className="muted">Lade Verbindungseinstellungen…</p>;
   return <>
-    <div className="panel stack">
-      <div className="workforce-connection-heading">
-        <h2>AI-Workforce-REST-Fassade</h2>
-        <div className="workforce-connection-status" role="status" title="Status der gespeicherten Verbindung">
-          {connection.state === "checking" && <span className="muted">Verbindung wird geprüft…</span>}
-          {connection.state === "connected" && <>
-            <span className="workforce-connected">✓ Verbunden</span>
-            {connection.n8nVersion && <a className="workforce-version" target="_blank" rel="noopener noreferrer"
-              href={"https://github.com/n8n-io/n8n/releases/tag/" + encodeURIComponent("n8n@" + connection.n8nVersion.replace(/^v/, ""))}
-              title="n8n Release Notes öffnen">n8n {connection.n8nVersion.startsWith("v") ? connection.n8nVersion : "v" + connection.n8nVersion}</a>}
-          </>}
-          {connection.state === "unconfirmed" && <span className="muted">Verbindung nicht bestätigt</span>}
-          {connection.state === "idle" && !hasToken && <span className="muted">Nicht verbunden</span>}
-        </div>
+    <div className="config-head">
+      <div className="config-title">{icons.gear}<div>
+        <div className="eyebrow">EINSTELLUNGEN · N8N SETUP</div>
+        <h1>Systemkonfiguration</h1>
+        <p className="muted">Verbindung, KI-Anbieter, Modelle und E-Mail verwalten.</p>
+      </div></div>
+      <div className="config-tools">
+        <span className="config-chip">{icons.info}Fachdaten liegen in n8n – auch ohne Portal pflegbar</span>
+        {n8nMainUrl && !editing && <a className="config-link-button" href={n8nMainUrl} target="_blank" rel="noopener noreferrer">n8n öffnen{icons.external}</a>}
       </div>
-      <p className="muted">Das Portal liest das fachliche Agenten- und Expertenverzeichnis über einen n8n-Webhook. Es verwendet keinen n8n-API-Schlüssel und keine n8n-Workflowverwaltung.</p>
-      <form className="stack" onSubmit={saveSettings}>
-        <label>Verzeichnis-Webhook (Produktions-URL)
-          <input required value={directoryUrl} placeholder="http://n8n:5678/webhook/ai-xforce/directory"
-            onChange={e => setDirectoryUrl(e.target.value)} />
-        </label>
-        <label>Externe n8n-URL
-          <input type="url" value={n8nMainUrl} placeholder="https://n8n.example.com"
-            onChange={e => setN8nMainUrl(e.target.value)} />
-        </label>
-        <p className="muted">Optional: im Browser erreichbare n8n-Adresse für direkte Workflow- und Execution-Links im Admin-Bereich. Die interne Webhook-Verbindung bleibt unverändert.</p>
-        <label>Webhook-Token (Header X-Internal-Token) {hasToken ? "(gespeichert; leer lassen zum Beibehalten)" : ""}
-          <input type="password" autoComplete="new-password" value={headerToken}
-            required={!hasToken} onChange={e => setHeaderToken(e.target.value)} />
-        </label>
-        <details className="workforce-key-help">
-          <summary>Wo finde ich den Webhook-Token?</summary>
-          <p>Der Schlüssel gehört zur <strong>Header-Auth-Anmeldung des n8n-Webhooks</strong>, nicht zur technischen n8n-REST-API. Öffne in n8n den Workflow der Portal-Fassade und dort im Webhook-Trigger die hinterlegten Header-Auth-Zugangsdaten. Der Header heißt <code>X-Internal-Token</code>; Portal und n8n benötigen denselben geheimen Wert.</p>
-          <p>Token niemals in GitHub, Screenshots oder Chats teilen.</p>
-        </details>
-        <div className="actions">
-          <button disabled={busy} type="submit">Verbindung speichern</button>
-          <button disabled={busy || !hasToken} type="button" className="secondary"
-            onClick={() => void test()}>Verbindung testen</button>
-        </div>
-      </form>
-      {hasToken && <p className="muted">Nach erfolgreichem Test werden die Agenten und Experten automatisch unter „Team“ angezeigt. Eine manuelle Workflow-Auswahl ist nicht nötig.</p>}
     </div>
-    {error && <p role="alert" className="error">{error}</p>}
-    {message && <p role="status" className="success">{message}</p>}
-    {loaded && hasToken && <ProviderKeysPanel key={"keys-" + connectionRevision}/>}
-    {loaded && hasToken && <ModelSettingsPanel key={connectionRevision}/>}
-    {loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken}/>}
+    <ConfigStatusBar items={[
+      { id: "verbindung", label: "Verbindung", status: connectionStatus },
+      { id: "ki-anbieter", label: "KI-Anbieter", status: hasToken ? providerSectionStatus(providers) : afterConnection },
+      { id: "ki-modelle", label: "KI-Modelle", status: hasToken ? modelStatus : afterConnection },
+      { id: "email", label: "E-Mail", status: mailStatus },
+    ]} />
+    <div className="config-grid">
+      <section id="verbindung" className="config-card">
+        <ConfigCardHead icon={icons.network} title="Workforce-Verbindung" text="Verzeichnis-Webhook (n8n REST-Fassade) und Token verwalten."
+          aside={<div className="workforce-connection-status" role="status" title="Status der gespeicherten Verbindung">
+            {connection.state === "checking" && <span className="config-badge">Wird geprüft…</span>}
+            {connection.state === "connected" && <>
+              <span className="config-badge ok">✓ Verbunden</span>
+              {connection.n8nVersion && <a className="config-badge" target="_blank" rel="noopener noreferrer"
+                href={"https://github.com/n8n-io/n8n/releases/tag/" + encodeURIComponent("n8n@" + connection.n8nVersion.replace(/^v/, ""))}
+                title="n8n Release Notes öffnen">n8n {versionLabel(connection.n8nVersion)}</a>}
+            </>}
+            {connection.state === "unconfirmed" && <span className="config-badge warn">Nicht bestätigt</span>}
+            {connection.state === "idle" && !hasToken && <span className="config-badge warn">Nicht verbunden</span>}
+          </div>} />
+        {showForm ? <form className="stack" onSubmit={saveSettings}>
+          <p className="muted">Das Portal liest das fachliche Agenten- und Expertenverzeichnis über einen n8n-Webhook. Es verwendet keinen n8n-API-Schlüssel und keine n8n-Workflowverwaltung.</p>
+          <label>Verzeichnis-Webhook (Produktions-URL)
+            <input required value={directoryUrl} placeholder="http://n8n:5678/webhook/ai-xforce/directory"
+              onChange={e => setDirectoryUrl(e.target.value)} />
+          </label>
+          <label>Externe n8n-URL
+            <input type="url" value={n8nMainUrl} placeholder="https://n8n.example.com"
+              onChange={e => setN8nMainUrl(e.target.value)} />
+          </label>
+          <p className="muted">Optional: im Browser erreichbare n8n-Adresse für direkte Workflow- und Execution-Links im Admin-Bereich. Die interne Webhook-Verbindung bleibt unverändert.</p>
+          <label>Webhook-Token (Header X-Internal-Token) {hasToken ? "(gespeichert; leer lassen zum Beibehalten)" : ""}
+            <input type="password" autoComplete="new-password" value={headerToken}
+              required={!hasToken} onChange={e => setHeaderToken(e.target.value)} />
+          </label>
+          <details className="workforce-key-help">
+            <summary>Wo finde ich den Webhook-Token?</summary>
+            <p>Der Schlüssel gehört zur <strong>Header-Auth-Anmeldung des n8n-Webhooks</strong>, nicht zur technischen n8n-REST-API. Öffne in n8n den Workflow der Portal-Fassade und dort im Webhook-Trigger die hinterlegten Header-Auth-Zugangsdaten. Der Header heißt <code>X-Internal-Token</code>; Portal und n8n benötigen denselben geheimen Wert.</p>
+            <p>Token niemals in GitHub, Screenshots oder Chats teilen.</p>
+          </details>
+          <div className="actions">
+            <button disabled={busy} type="submit">Verbindung speichern</button>
+            {hasToken && <button disabled={busy} type="button" className="secondary"
+              onClick={() => { setEditing(false); setHeaderToken(""); void loadSettings().catch(() => {}); }}>Abbrechen</button>}
+          </div>
+        </form> : <>
+          <dl className="config-facts">
+            <div><dt>Verzeichnis-Webhook</dt><dd>{directoryUrl}</dd></div>
+            <div><dt>Externe n8n-URL</dt><dd>{n8nMainUrl || <span className="muted">Nicht gesetzt</span>}</dd></div>
+            <div><dt>Webhook-Token</dt><dd className="config-secret">{icons.lock}Gespeichert</dd></div>
+          </dl>
+          <div className="config-card-foot">
+            <button disabled={busy} type="button" className="secondary" onClick={() => void test()}>{icons.play} Verbindung testen</button>
+            <button disabled={busy} type="button" onClick={() => { setEditing(true); setMessage(""); setError(""); }}>Bearbeiten</button>
+          </div>
+        </>}
+        {error && <p role="alert" className="error">{error}</p>}
+        {message && <p role="status" className="success">{message}</p>}
+        {!showForm && hasToken && connection.state !== "connected" && <p className="config-note">Nach erfolgreichem Test werden die Agenten und Experten automatisch unter „Team“ angezeigt. Eine manuelle Workflow-Auswahl ist nicht nötig.</p>}
+      </section>
+      {loaded && hasToken && <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders}/>}
+      {loaded && hasToken && <ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus}/>}
+      {loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus}/>}
+    </div>
   </>;
+}
+
+function versionLabel(version: string) {
+  return version.startsWith("v") ? version : "v" + version;
+}
+
+/** Bereitschaft der KI-Anbieter: Pflichtschlüssel müssen erfolgreich geprüft sein. */
+function providerSectionStatus(list: ProviderKeyStatus[] | null): SectionStatus {
+  if (!list) return { state: "pending", detail: "Wird geladen…" };
+  const open = list.filter(p => providerKeyInfo[p.provider].required && p.status !== "ok");
+  if (!open.length) return { state: "ok", detail: list.filter(p => p.status === "ok").length + " von " + list.length + " geprüft" };
+  const first = open[0];
+  return { state: "warn", detail: providerKeyInfo[first.provider].label + (first.status === "failed" ? ": Test fehlgeschlagen" : "-Schlüssel ungeprüft") };
 }

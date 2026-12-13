@@ -3,6 +3,8 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {parseModelSettingsView,sameModelSettings,validModelId,validModelDescription,providerForModel,providerLabel,modelIdPrefixHint,descriptionForModel,type ModelProvider,type ModelSettings,type ModelSettingsView} from "@/lib/model-settings";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
+import {ConfigCardHead,icons,type SectionStatus} from "@/components/system-config-ui";
+import {keyProviderForModel,providerKeyInfo,type ProviderKeyStatus} from "@/lib/provider-keys";
 
 function parseView(data:unknown):ModelSettingsView{
  if(!data||typeof data!=="object"||!("connectionRevision" in data)||typeof data.connectionRevision!=="string")throw Error("Ungültige Modellkatalog-Antwort.");
@@ -10,10 +12,11 @@ function parseView(data:unknown):ModelSettingsView{
  return parseModelSettingsView(view,connectionRevision);
 }
 const settings=(x:ModelSettings):ModelSettings=>({defaultModelId:x.defaultModelId,allowedModelIds:x.allowedModelIds.slice(),...(x.modelDescriptions!==undefined?{modelDescriptions:{...x.modelDescriptions}}:{})});
-export function ModelSettingsPanel(){
+/** KI-Modelle: Lesemodus als Karte, Bearbeitung im Drawer. `providers` (Schlüsselstatus) zeigt, ob freigegebene Modelle nutzbar sind. */
+export function ModelSettingsPanel({keyStatus,onStatus}:{keyStatus?:ProviderKeyStatus[]|null;onStatus?:(status:SectionStatus)=>void}){
  const [base,setBase]=useState<ModelSettingsView|null>(null),[draft,setDraft]=useState<ModelSettings|null>(null);
  const [newId,setNewId]=useState(""),[newProvider,setNewProvider]=useState<ModelProvider>("openai"),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
- const [error,setError]=useState(""),[message,setMessage]=useState("");
+ const [error,setError]=useState(""),[message,setMessage]=useState(""),[open,setOpen]=useState(false);
  const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
  const lastAttempt=useRef(0),sequence=useRef(0),blocked=useRef(true),savingRef=useRef(false);
  const dirty=!!(base&&draft&&!sameModelSettings(base,draft));
@@ -36,6 +39,10 @@ export function ModelSettingsPanel(){
  const hasDescriptions=base?.version===2;
  const canAdd=validModelId(newId.trim())&&providerForModel(newId.trim())===newProvider&&providers.includes(newProvider)&&!!draft&&!draft.allowedModelIds.includes(newId.trim())&&draft.allowedModelIds.length<100;
  const missing=draft?used.filter(id=>!draft.allowedModelIds.includes(id)):[];
+ useEffect(()=>{onStatus?.(base?{state:"ok",detail:base.allowedModelIds.length+" freigegeben"}:uncertain?{state:"warn",detail:"Modellkatalog nicht verfügbar"}:{state:"pending",detail:"Wird geladen…"});},[base,uncertain,onStatus]);
+ useEffect(()=>{if(!open)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!confirmationOpen)close();};document.addEventListener("keydown",onKey);return()=>document.removeEventListener("keydown",onKey);});
+ function close(){if(saving)return;if(dirty||newId.trim())confirmAction({title:"Änderungen verwerfen?",description:"Die Modellkonfiguration wurde noch nicht gespeichert.",confirmLabel:"Verwerfen",onConfirm:()=>{if(base)setDraft(settings(base));setNewId("");setOpen(false);}});else setOpen(false);}
+ const unconfirmed=base&&keyStatus?[...new Set(base.allowedModelIds.map(id=>keyProviderForModel(providerForModel(id))))].map(id=>keyStatus.find(p=>p.provider===id)).filter((p):p is ProviderKeyStatus=>!!p&&p.status!=="ok"):[];
  function add(){
   if(!draft||disabled)return;const id=newId.trim();
   if(!canAdd)return;
@@ -50,7 +57,7 @@ export function ModelSettingsPanel(){
    const res=await fetch("/api/workforce/model-settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({connectionRevision:base.connectionRevision,expected:settings(base),changes:draft})});
    const data=await res.json();if(!res.ok)throw Error(data.error||"Speichern nicht bestätigt.");
    const view=parseView(data);if(!sameModelSettings(view,draft))throw Error("Speichern nicht eindeutig bestätigt.");
-   setBase(view);setDraft(settings(view));setMessage("Modellkonfiguration gespeichert.");lastAttempt.current=Date.now();
+   setBase(view);setDraft(settings(view));setMessage("Modellkonfiguration gespeichert.");setOpen(false);lastAttempt.current=Date.now();
   }catch(e){setError(e instanceof Error?e.message:"Speichern nicht eindeutig bestätigt.");setUncertain(true);}
   finally{savingRef.current=false;setSaving(false);}
  }
@@ -59,10 +66,29 @@ export function ModelSettingsPanel(){
   confirmAction({title:"Modellkonfiguration speichern?",description:changedDefault?"Der Systemstandard wird auf "+draft.defaultModelId+" geändert. Das gilt ab dem nächsten Auftrag für Universal Agents ohne individuelle Auswahl und kann deren Kosten und Verhalten ändern.":"Die geänderte Freigabeliste steht Universal Agents ab dem nächsten Auftrag zur Verfügung.",confirmLabel:"Speichern",onConfirm:()=>void save()});
  }
  function reload(){if(dirty)confirmAction({title:"Modellkatalog erneut lesen?",description:"Nicht gespeicherte Änderungen werden verworfen. Es wird nichts geschrieben.",confirmLabel:"Stand prüfen",onConfirm:()=>void load()});else void load();}
- return <section className="panel stack">
-  <h2>KI-Modelle</h2>
-  <p className="muted">Zentrale Modellfreigabe für Universal Agents. Die Auswahl erscheint in den Personalakten. Custom Agents behalten ihre individuellen n8n-Modelle.</p>
-  {loading&&<p role="status" className="muted">Modellkatalog wird gelesen…</p>}
+ return <section id="ki-modelle" className="config-card">
+  <ConfigCardHead icon={icons.layers} title="KI-Modelle" text="Zentrale Modellfreigabe für Universal Agents."
+   aside={base?<span>{base.allowedModelIds.length} {base.allowedModelIds.length===1?"Modell":"Modelle"} freigegeben</span>:loading?<span>Wird gelesen…</span>:undefined}/>
+  {base&&<>
+   <div className="config-default"><span>Systemstandard</span><strong>{base.defaultModelId}</strong></div>
+   {unconfirmed.map(p=><p key={p.provider} className="config-warning" role="status"><strong aria-hidden="true">!</strong><span>Verfügbarkeit nicht bestätigt: {p.status==="failed"?"Der Test des "+providerKeyInfo[p.provider].label+"-Schlüssels ist fehlgeschlagen.":"Der "+providerKeyInfo[p.provider].label+"-Schlüssel ist noch ungeprüft."} <a href="#ki-anbieter">Jetzt testen</a></span></p>)}
+   <ul className="config-models">{base.allowedModelIds.map(id=><li key={id}>{icons.cube}<div>
+    <span className="config-model-title"><strong>{id}</strong>{id===base.defaultModelId&&<span className="config-badge link">Standard</span>}{base.usedModelIds.includes(id)&&<span className="config-badge link">Zugewiesen</span>}</span>
+    {descriptionForModel(base.modelDescriptions,id)&&<small>{descriptionForModel(base.modelDescriptions,id)}</small>}
+    <small>{providerLabel(providerForModel(id))}</small>
+   </div></li>)}</ul>
+   <div className="config-card-foot"><button type="button" disabled={loading||saving||uncertain} onClick={()=>{setMessage("");setError("");setOpen(true);}}>Modellkonfiguration bearbeiten</button></div>
+  </>}
+  {loading&&!base&&<p role="status" className="config-note">Modellkatalog wird gelesen…</p>}
+  {!open&&error&&<p role="alert" className="error">{error}</p>}
+  {!open&&uncertain&&<div className="config-card-foot"><button type="button" className="secondary" disabled={loading||saving||confirmationOpen} onClick={reload}>Stand prüfen</button></div>}
+  {!open&&message&&<p role="status" className="success">{message}</p>}
+  {open&&<div className="config-drawer-layer">
+   <button type="button" className="config-drawer-backdrop" aria-label="Schließen" onClick={close}/>
+   <aside className="config-drawer" role="dialog" aria-modal="true" aria-labelledby="model-drawer-title">
+    <div className="config-drawer-head"><div><h2 id="model-drawer-title">Modellkonfiguration bearbeiten</h2><p>Die Auswahl erscheint in den Personalakten. Custom Agents behalten ihre individuellen n8n-Modelle.</p></div>
+     <button type="button" className="secondary" aria-label="Schließen" onClick={close}>×</button></div>
+    <div className="config-drawer-body stack">
   {base&&draft&&<>
    {!hasDescriptions&&<p className="muted">Diese n8n-Fassade unterstützt bisher nur OpenAI und keine Modellbeschreibungen.</p>}
    <label>Systemstandard<select value={draft.defaultModelId} disabled={disabled} onChange={e=>{setDraft({...draft,defaultModelId:e.target.value});setMessage("");}}>{draft.allowedModelIds.map(id=><option key={id} value={id}>{id} · {providerLabel(providerForModel(id))}</option>)}</select></label>
@@ -82,6 +108,9 @@ export function ModelSettingsPanel(){
   {error&&<p role="alert" className="error">{error}</p>}
   {uncertain&&<button type="button" className="secondary" disabled={loading||saving||confirmationOpen} onClick={reload}>Stand prüfen</button>}
   {message&&<p role="status" className="success">{message}</p>}
+    </div>
+   </aside>
+  </div>}
   {confirmationDialog}
  </section>;
 }

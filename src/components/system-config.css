@@ -1,0 +1,82 @@
+/* n8n Setup (Systemkonfiguration): Statusleiste und vier Karten im Lesemodus. Nur Design-Tokens. */
+.config-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--space-3)}
+.config-title{display:flex;gap:var(--space-3);align-items:flex-start}.config-title>svg{flex:none;margin-top:.3rem;color:var(--color-text)}
+.config-title p{margin:.2rem 0 0}
+.config-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.config-chip{display:inline-flex;align-items:center;gap:var(--space-1);border:1px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-surface);padding:.3rem .75rem;font-size:var(--text-sm);color:var(--color-text-muted)}
+.config-link-button{display:inline-flex;align-items:center;gap:var(--space-1);min-height:40px;padding:0 var(--space-3);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);background:var(--color-surface);font-weight:600;font-size:var(--text-sm)}
+.config-link-button:hover{border-color:var(--color-text-muted)}
+
+.config-status{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3) var(--space-4);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4)}
+.config-status-summary{display:flex;flex-direction:column;gap:.1rem;min-width:11rem}.config-status-summary strong{font-size:var(--text-base)}.config-status-summary span{font-size:var(--text-sm);color:var(--color-text-muted)}
+.config-status-items{flex:999 1 36rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:var(--space-2)}
+.config-status-item{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border:1px solid transparent;border-radius:var(--radius-md);background:var(--color-bg);min-width:0}
+.config-status-item:hover{border-color:var(--color-border-strong)}
+.config-status-item>span:last-child{display:flex;flex-direction:column;min-width:0}.config-status-item strong{font-size:var(--text-md)}
+.config-status-item small{font-size:var(--text-xs);color:var(--color-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.config-status-item.warn{background:var(--color-warning-bg);border-color:var(--color-warning-bg)}.config-status-item.warn small{color:var(--color-warning)}
+.config-dot{flex:none;width:26px;height:26px;border-radius:var(--radius-pill);display:grid;place-items:center;font-weight:800;font-size:var(--text-sm);background:var(--color-surface);color:var(--color-text-muted)}
+.config-dot.ok{background:var(--color-success-bg);color:var(--color-success)}.config-dot.warn{background:var(--color-surface);color:var(--color-warning)}
+
+.config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:var(--space-4)}
+.config-card{display:flex;flex-direction:column;gap:0;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:var(--space-4);box-shadow:var(--shadow-sm);min-width:0;scroll-margin-top:var(--space-4)}
+.config-card-head{display:flex;gap:var(--space-3);align-items:flex-start;padding-bottom:var(--space-3);border-bottom:1px solid var(--color-border)}
+.config-card-head>div:nth-child(2){flex:1;min-width:0}.config-card-head h2{font-size:1.3rem}.config-card-head p{margin:.2rem 0 0;color:var(--color-text-muted);font-size:var(--text-md)}
+.config-card-aside{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-1);font-size:var(--text-sm);color:var(--color-text-muted);padding-top:.2rem}
+.config-icon{flex:none;width:52px;height:52px;border-radius:var(--radius-md);display:grid;place-items:center;background:var(--color-avatar-bg);color:var(--color-link)}
+.config-badge{display:inline-flex;align-items:center;gap:.3rem;border-radius:var(--radius-pill);padding:.22rem .7rem;font-size:var(--text-sm);font-weight:600;white-space:nowrap;background:var(--color-bg);color:var(--color-text-muted)}
+.config-badge.ok{background:var(--color-success-bg);color:var(--color-success)}.config-badge.warn{background:var(--color-warning-bg);color:var(--color-warning)}.config-badge.link{background:var(--color-avatar-bg);color:var(--color-link);font-weight:500;font-size:var(--text-xs)}
+.config-card-foot button{display:inline-flex;align-items:center;gap:var(--space-1);min-height:44px}.config-card-foot button.secondary{padding:.65rem .95rem;font-size:inherit;border-color:var(--color-border-strong)}
+.config-card-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-2);padding-top:var(--space-3);margin-top:auto}
+.config-card-aside .workforce-connection-status{flex-direction:column;align-items:flex-end;gap:var(--space-1)}
+.config-card .error,.config-card .success{margin:var(--space-3) 0 0}
+.config-facts{margin:0;display:flex;flex-direction:column}
+.config-facts>div{padding:var(--space-3) 0;border-bottom:1px solid var(--color-border);display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.config-facts dt{font-weight:600;font-size:var(--text-md)}.config-facts dd{margin:0;overflow-wrap:anywhere}
+.config-facts dd.config-secret{display:flex;align-items:center;gap:var(--space-2)}
+.config-card form{padding-top:var(--space-3)}
+.config-note{margin:var(--space-3) 0 0;font-size:var(--text-sm);color:var(--color-text-muted)}
+.config-warning{display:flex;gap:var(--space-2);align-items:flex-start;margin:var(--space-3) 0 0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--color-warning-bg);color:var(--color-warning);font-size:var(--text-sm)}
+.config-warning a{text-decoration:underline}
+
+/* KI-Anbieter: Zeilen statt Kacheln. */
+.config-rows{display:flex;flex-direction:column}
+.config-row{padding:var(--space-3) 0;border-bottom:1px solid var(--color-border);display:flex;flex-direction:column;gap:var(--space-2);min-width:0}
+.config-row-main{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;align-items:center;gap:var(--space-1) var(--space-2)}
+.config-row-name{display:flex;flex-direction:column;gap:.1rem;min-width:0}.config-row-name strong{font-size:var(--text-base)}.config-row-name small{font-size:var(--text-sm);color:var(--color-text-muted);overflow-wrap:anywhere}
+.config-row-name em{font-style:normal;font-weight:500;font-size:var(--text-md)}
+.config-monogram{width:36px;height:36px;border-radius:var(--radius-sm);display:grid;place-items:center;background:var(--color-bg);font-weight:800;font-size:var(--text-sm)}
+.config-row-actions{flex:none;display:flex;align-items:center}
+.config-card button.link-button{display:inline-flex;white-space:nowrap;align-items:center;gap:.3rem;min-height:40px;padding:.3rem .4rem;color:var(--color-link);font-weight:600}
+.config-card button.link-button.plain{color:var(--color-text)}
+
+/* KI-Modelle: Lesemodus. */
+.config-default{display:flex;flex-direction:column;gap:var(--space-1);padding-top:var(--space-3)}.config-default>span{font-weight:700}
+.config-default>strong{padding:var(--space-3);border-radius:var(--radius-sm);background:var(--color-bg);font-size:var(--text-base);overflow-wrap:anywhere}
+.config-models{list-style:none;margin:var(--space-2) 0 0;padding:0}
+.config-models li{display:flex;gap:var(--space-3);align-items:flex-start;padding:var(--space-3) 0;border-bottom:1px solid var(--color-border)}
+.config-models li>svg{flex:none;margin:.2rem .2rem 0;color:var(--color-text-muted)}
+.config-models li>div{display:flex;flex-direction:column;gap:.1rem;min-width:0}.config-models strong{font-size:var(--text-base);overflow-wrap:anywhere}
+.config-models small{font-size:var(--text-sm);color:var(--color-text-muted)}
+.config-model-title{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+
+/* E-Mail: Unterabschnitte statt Unterkarten. */
+.config-card .provider-key-card{border:0;border-bottom:1px solid var(--color-border);border-radius:0;padding:var(--space-3) 0}
+.config-card .provider-key-card+.provider-key-card{border-bottom:0}
+.config-card .provider-key-card .provider-key-head strong{font-size:var(--text-lg)}
+.config-card .mail-account-facts{grid-template-columns:minmax(8rem,auto) minmax(0,1fr);gap:var(--space-1) var(--space-3)}
+.config-card .mail-account-facts>div{display:contents}.config-card .mail-account-facts dt{font-size:var(--text-md);font-weight:400}.config-card .mail-account-facts dd{font-size:var(--text-md)}
+
+/* Drawer für die Modellkonfiguration. */
+.config-drawer-layer{position:fixed;inset:0;z-index:40}
+.config-drawer-backdrop{position:absolute;inset:0;width:100%;background:var(--color-overlay);border:0;border-radius:0;padding:0}
+.config-drawer{position:absolute;top:0;right:0;bottom:0;width:min(100%,560px);background:var(--color-surface);box-shadow:var(--shadow-md);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+.config-drawer-head{position:sticky;top:0;z-index:1;display:flex;align-items:flex-start;gap:var(--space-2);padding:var(--space-3) var(--space-4);background:var(--color-surface);border-bottom:1px solid var(--color-border)}
+.config-drawer-head>div{flex:1;min-width:0}.config-drawer-head p{margin:.2rem 0 0;color:var(--color-text-muted);font-size:var(--text-sm)}
+.config-drawer-head button{width:40px;height:40px;padding:0;font-size:1.2rem}
+.config-drawer-body{padding:var(--space-4)}
+.config-drawer textarea{font:inherit;width:100%;border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3);resize:vertical;font-weight:400}
+@media(max-width:700px){.config-card-head{flex-wrap:wrap}.config-card-aside,.config-card-aside .workforce-connection-status{order:3;flex-basis:100%;flex-direction:row;flex-wrap:wrap;align-items:center;padding-top:0}.config-row-main{grid-template-columns:36px minmax(0,1fr) auto}.config-row-actions{grid-column:2/-1;margin-left:calc(-1 * .4rem)}}
+@media(max-width:480px){.config-card{padding:var(--space-3)}.config-icon{width:44px;height:44px}.config-card-head h2{font-size:var(--text-lg)}}
+.provider-key-state.attention{color:var(--color-warning);background:var(--color-warning-bg)}
+.config-row-name code{white-space:nowrap;font-family:var(--font-mono)}
