@@ -56,6 +56,8 @@ export type WorkforceDirectory = {
   teamRouteVersion?: 1;
   /** chat-v2 akzeptiert sharedContext getrennt von der eigenen Nachricht. */
   sharedContextVersion?: 1;
+  /** POST /human-log: Nachrichten nur zwischen Menschen als Protokolleintrag fürs Company Brain. */
+  humanLogVersion?: 1;
 };
 
 export type WorkforceChatResult = {
@@ -81,6 +83,7 @@ export type WorkforceUserContext = {
 export interface WorkforceGateway {
   getDirectory(): Promise<WorkforceDirectory>;
   getN8nVersion(): Promise<string | null>;
+  logHumanMessage(request: { sessionId: string; message: string; userContext: WorkforceUserContext }): Promise<void>;
   sendMessage(request: { agentId?: string; route?: { teamId: string }; sharedContext?: string; message: string; sessionId: string; teamId?: string; userContext: WorkforceUserContext; attachments?: readonly ChatAttachmentInput[]; stableFileRequests?: boolean }): Promise<WorkforceChatResult>;
 }
 
@@ -127,6 +130,7 @@ export function createWorkforceGateway(config: WorkforceConfig): WorkforceGatewa
         ...(directory.smartFilesVersion===1&&directory.smartFilesFormatsVersion===1?{smartFilesFormatsVersion:1 as const}:{}),
         ...(directory.teamRouteVersion===1?{teamRouteVersion:1 as const}:{}),
         ...(directory.sharedContextVersion===1?{sharedContextVersion:1 as const}:{}),
+        ...(directory.humanLogVersion===1?{humanLogVersion:1 as const}:{}),
         agents: directory.agents.map(a => ({ id: a.id, name: a.name, email: a.email })),
         experts: directory.experts.map(e => ({ name: e.name, description: e.description })),
       };
@@ -152,6 +156,22 @@ export function createWorkforceGateway(config: WorkforceConfig): WorkforceGatewa
         // Optional capability: an older facade or missing metrics must not fail the connection test.
         return null;
       }
+    },
+    async logHumanMessage({ sessionId, message, userContext }) {
+      if (!/^[a-f0-9]{40}$/.test(sessionId) || !message.trim() || message.length > 8000 || !/^portal:[a-f0-9]{40}$/.test(userContext.personId)) {
+        throw new Error("Ungültiger Protokolleintrag.");
+      }
+      const url = new URL(config.directoryUrl);
+      if (!url.pathname.endsWith("/directory")) throw new Error("Die Verzeichnis-URL muss auf /directory enden.");
+      url.pathname = url.pathname.slice(0, -"/directory".length) + "/human-log";
+      const { personId, displayName, role, type, channel } = userContext;
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "X-Internal-Token": config.headerToken, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ sessionId, message: message.trim(), userContext: { personId, displayName, role, type, channel } }),
+        signal: AbortSignal.timeout(15000), cache: "no-store", redirect: "error",
+      });
+      if (!response.ok) throw new Error("Protokolleintrag nicht bestätigt (HTTP " + response.status + ").");
     },
     async sendMessage(request) {
       const { agentId="", route, sharedContext, message, sessionId, userContext, attachments=[], stableFileRequests=false } = request;

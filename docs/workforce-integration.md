@@ -17,6 +17,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | --- | --- | --- | --- |
 | `GET /directory` | Agenten, Experten, Capabilities | `portal-api` | `src/lib/workforce-gateway.ts` |
 | `POST /chat-v2` | Nachricht an einen Agenten (optional Teamkontext, Anhänge) oder an ein Team (`route`), optional getrennter Gesprächskontext (`sharedContext`), siehe unten | `portal-api` | `src/lib/workforce-gateway.ts` |
+| `POST /human-log` | Nachricht nur zwischen Menschen als Protokolleintrag fürs Company Brain: `{sessionId, message, userContext}` → `{version:1, ok:true}`; Directory meldet `humanLogVersion: 1`. Eintrag ohne Agent (Kanal `PortalHumanChat`), Agent Memory überspringt ihn | `portal-api` | `src/lib/human-log-server.ts` |
 | `GET /system-version` | n8n-Version und Verbindungsstatus | `portal-api` | `src/lib/workforce-gateway.ts` |
 | `POST /prompts` | System-Prompt und Company-Brain-Prompts lesen/veröffentlichen | `prompt-api` | `src/lib/prompt-gateway.ts` |
 | `GET`/`POST /personnel` | Personalakten lesen, Profil/Fähigkeiten/Modell/E-Mail veröffentlichen | `personnel-api` | `src/app/api/workforce/personnel/route.ts` |
