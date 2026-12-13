@@ -52,10 +52,10 @@ function transportFor(config: PortalMailConfig) {
   });
 }
 
-async function send(config: PortalMailConfig, to: string, subject: string, text: string) {
+async function send(config: PortalMailConfig, to: string, subject: string, text: string, html?: string) {
   const transport = transportFor(config);
   try {
-    await transport.sendMail({ from: { name: config.fromName, address: config.from }, to: [{ address: to, name: "" }], subject, text });
+    await transport.sendMail({ from: { name: config.fromName, address: config.from }, to: [{ address: to, name: "" }], subject, text, ...(html ? { html } : {}) });
   } finally {
     transport.close();
   }
@@ -90,4 +90,9 @@ export function smtpErrorMessage(error: unknown) {
   if (code === "ETLS" || /CERT|SSL|TLS/i.test(code)) return "Sichere Verbindung fehlgeschlagen. Port (587 STARTTLS oder 465 TLS) und Zertifikat prüfen.";
   if (response === 553 || response === 550 || response === 554) return "Der Server hat die Absenderadresse oder den Empfänger abgelehnt.";
   return "SMTP-Prüfung fehlgeschlagen.";
+}
+
+/** Benachrichtigung der Nachrichtenzentrale (Inhalt: notification-policy, nur Titel und Links). */
+export function sendNotificationMail(config: PortalMailConfig, email: string, mail: { subject: string; text: string; html: string }) {
+  return send(config, email, mail.subject, mail.text, mail.html);
 }
