@@ -106,13 +106,16 @@ test("every tool node of the MCP server goes through the gate and declares targe
     assert.equal(v.mcpContextHeader, "={{ $json.headers?.['x-xforce-context'] ?? '' }}", n.name);
   }
   const effect = Object.fromEntries(nodes.map((n) => [n.parameters.workflowInputs.value.tool, n.parameters.workflowInputs.value.effect]));
-  // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (payload genau {"assignments":true}) liest nur, Anlegen ändert.
+  // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (assignments=true) liest nur, Anlegen ändert.
   const create = JSON.parse(effect.Task_Create);
   assert.deepEqual(create, { field: "mode", map: { directory: "read" }, default: "internal" });
   assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal" });
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
-  const mode = (payload) => new Function("$fromAI", "return " + args.slice(3, -2))(() => payload).mode;
-  assert.equal(mode('{"assignments":true}'), "directory");
+  const call = (vals) => new Function("$fromAI", "return " + args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
+  assert.deepEqual(call({ assignments: true, task: "{}" }), { tool: "Task_Create", payload: '{"assignments":true}', mode: "directory" });
+  assert.deepEqual(call({ assignments: false, task: '{"title":"T","dueAt":null}' }), { tool: "Task_Create", payload: '{"task":{"title":"T","dueAt":null}}', mode: "write" });
+  // n8n-Ausdrücke: catch ohne Parameter in inneren Funktionen bricht den Ausdrucksparser („null does not match type Pattern“).
+  for (const n of nodes) assert.doesNotMatch(n.parameters.workflowInputs.value.args, /catch\s*\{/, n.name);
   // Verständliche Anzeige: statisch am Werkzeug deklariert, nur für die Freigabeseite.
   for (const name of ["Task_Create", "Task_Update"]) {
     const node = nodes.find((n) => n.name === name), raw = node.parameters.workflowInputs.value.display;
@@ -123,7 +126,7 @@ test("every tool node of the MCP server goes through the gate and declares targe
     assert.ok(d.fields.length > 5 && d.fields.every((f) => typeof f.label === "string" && /^[A-Za-z0-9_.]+$/.test(f.path)), name);
     assert.ok(node.parameters.workflowInputs.schema.some((c) => c.id === "display"), name);
   }
-  for (const p of ['{"task":{"title":"x"}}', '{"assignments":true,"task":{}}', '{"assignments":"true"}', '{"assignments":false}', "[]", "kein json", ""]) assert.equal(mode(p), "write", p);
+  for (const a of [false, "true", 1, undefined]) assert.equal(call({ assignments: a, task: '{"title":"x"}' }).mode, "write", String(a));
 });
 
 test("only the MCP server and the approvals API may call the gate; agents cannot set a task level", () => {
