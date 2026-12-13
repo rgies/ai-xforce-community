@@ -15,6 +15,7 @@ test("Only own or admin reads; no anonymous access",()=>{
  assert.equal(policy.canReadAvatar("alice","alice",false),true);
  assert.equal(policy.canReadAvatar("alice","bob",false),false);
  assert.equal(policy.canReadAvatar("admin","bob",true),true);
+ assert.equal(policy.canReadAvatar("alice","bob",false,true),true);assert.equal(policy.canReadAvatar("","bob",false,true),false);
  assert.equal(policy.canReadAvatar("","bob",true),false);
 });
 test("JPEG size, dimensions, format and metadata validation",()=>{

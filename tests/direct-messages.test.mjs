@@ -37,7 +37,7 @@ test("Direct message storage is portal-only, idempotent and separated from agent
  const store=read("src/lib/direct-store.ts"),route=read("src/app/api/direct/route.ts"),ui=read("src/components/direct-messages.tsx"),inbox=read("src/lib/inbox-server.ts");
  assert.match(store,/ai_portal\.direct_threads/);assert.match(store,/ai_portal\.direct_messages/);assert.match(store,/ON CONFLICT \(id\) DO NOTHING/);assert.match(store,/m\.thread_id !== threadId \|\| m\.sender_id !== senderId/);
  assert.doesNotMatch(store+route,/fetch\(/);
- assert.match(route,/guardWorkforceRequest\(request, \{ write: true \}\)/);assert.match(route,/Gespräch nicht verfügbar\." \}, 404/);assert.match(route,/image: admin \? p\.image : null/);
+ assert.match(route,/guardWorkforceRequest\(request, \{ write: true \}\)/);assert.match(route,/Gespräch nicht verfügbar\." \}, 404/);assert.match(route,/const publicPerson = \(p: DirectPerson\) =>/);
  assert.match(ui,/crypto\.randomUUID\(\)/);assert.match(ui,/document\.visibilityState!=="visible"/);assert.match(ui,/POLL_IDLE_LIMIT/);assert.match(ui,/lesen sie nicht/);
  assert.match(inbox,/listDirectThreads\(user\.id\)\.then\(directInboxMessages\)/);
  assert.match(read("src/components/direct-messages.css"),/\.dm-messages\{[^}]*overscroll-behavior:contain/);

@@ -21,14 +21,14 @@ export function knowledgeAccessLabel(access: string): string {
 
 /**
  * Serverseitige Sicht: nur Teams, die der Betrachter sieht; ohne sichtbares Team kein Eintrag.
- * Fremde Profilbilder nur für Administratoren (gleiche Regel wie der Avatar-Endpunkt), sonst Initialen.
+ * Profilbilder sieht, wer ein Team teilt (gleiche Regel wie der Avatar-Endpunkt); `viewer` bleibt für Aufrufer erhalten.
  */
-export function visibleTeamPeople(rows: readonly TeamPerson[], visibleTeamIds: readonly string[], viewer: { id: string; admin: boolean }): TeamPerson[] {
+export function visibleTeamPeople(rows: readonly TeamPerson[], visibleTeamIds: readonly string[], _viewer: { id: string; admin: boolean }): TeamPerson[] {
   const visible = new Set(visibleTeamIds);
   return rows.flatMap(p => {
     const teamIds = p.teamIds.filter(id => visible.has(id));
     if (!teamIds.length) return [];
-    return [{ ...p, teamIds, image: viewer.admin || viewer.id === p.id ? p.image : null }];
+    return [{ ...p, teamIds }];
   });
 }
 
