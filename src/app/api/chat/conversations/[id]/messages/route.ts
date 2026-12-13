@@ -7,6 +7,8 @@ import { addConversationMembers, beginUserMessage, conversationAccess } from "@/
 import { pushInboxSoon } from "@/lib/push-server";
 import { canSendDirect, validDirectUserId } from "@/lib/direct-policy";
 import { directDirectory } from "@/lib/direct-server";
+import { logHumanMessageSoon } from "@/lib/human-log-server";
+import { isAdministrator } from "@/lib/agent-access-policy";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
@@ -45,12 +47,14 @@ export async function POST(request: NextRequest, context: Context) {
       await addConversationMembers(id, userId, fresh);
     }
     if (present.size + fresh.length < 2) return json({ error: "Wähle einen Menschen als Empfänger oder einen KI-Mitarbeiter." }, 409);
-    const started = await beginUserMessage({ userId, conversationId: id, requestId: body.requestId, agentId: "", agentName: "", text, attachments,
-      senderName: session.user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer" });
+    const senderName = session.user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer";
+    const started = await beginUserMessage({ userId, conversationId: id, requestId: body.requestId, agentId: "", agentName: "", text, attachments, senderName });
     if (started === "not-found") return json({ error: "Chat nicht gefunden." }, 404);
     if (started === "duplicate") return json({ ok: true, duplicate: true });
     // Web Push sofort an die übrigen Beteiligten (falls angemeldet); der Versandlauf fasst Fehlschläge nach.
     pushInboxSoon([...present, ...fresh].filter(u => u !== userId));
+    // Company Brain (Roadmap 1c): Nachricht zwischen Menschen als Protokolleintrag an n8n, ohne Agent Memory.
+    logHumanMessageSoon({ userId, role: isAdministrator(session.user.role) ? "admin" : "user", displayName: senderName, ownerId: access.ownerId, conversationId: id, text });
     return json({ ok: true }, 201);
   } catch (error) {
     if (error instanceof ChatUploadError) return json({ error: error.message }, error.status);
