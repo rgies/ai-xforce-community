@@ -49,7 +49,7 @@ test("Hero uses existing filtered directory and activity provider; detail retain
  assert.match(galaxy,/e.key==="Escape"/);
  assert.match(galaxy,/document.hidden/);
  assert.doesNotMatch(galaxy,/\bfetch\(|setInterval\(/);
- assert.match(detail,/href:person\?personFileHref\(person\):agentChatHref\(a.id,teamId\)/);
+ assert.match(detail,/href:person\?personChatHref\(person\):agentChatHref\(a.id,teamId\)/);
  assert.match(detail,/<img src=\{a.image\}/);
  assert.match(detail,/pageOf\(agents,page,AGENTS_PER_PAGE\)/);
  assert.match(css,/mc-galaxy-dive/);

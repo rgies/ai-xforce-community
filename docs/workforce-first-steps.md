@@ -26,6 +26,8 @@ Fragen zum System selbst, etwa welche Workflows, Tools oder KI-Mitarbeiter es gi
 
 Word- und Excel-Dateien erstellt ein KI-Mitarbeiter mit dem Tool `Office_File_Create` (in der Personalakte unter Fähigkeiten freischalten), z. B. „Erstelle mir eine Word-Datei mit …“. Die Datei erscheint als Anhang der Antwort im Chat und bleibt nur vorübergehend gespeichert.
 
+Menschen schreiben sich über *Chat → Direktnachrichten* (*＋ Nachricht*) oder per Klick auf einen Menschen in der Team-Grafik der Übersicht. Direktnachrichten sind privat; KI-Mitarbeiter lesen sie nicht.
+
 ## 4. KI-Mitarbeiter und Teams
 
 - *Teams → ＋ Neues Teammitglied* stellt einen KI-Mitarbeiter ein: Du beschreibst in ein paar Sätzen die Rolle und wählst optional ein oder mehrere Teams, die KI entwirft Namen, Jobtitel, Mission, Rolle, Verhaltensregeln, Agenten-DNA, Symbol, Farbe, Fähigkeiten und Team. Du prüfst und änderst alles (oder lässt den Entwurf mit einem Anpassungswunsch überarbeiten) und stellst erst dann ein. *Ohne KI manuell anlegen* bleibt möglich. Danach pflegst du alles in der Personalakte; der KI-Button (Dokument mit „KI“) oben rechts an Rolle, Verhaltens-DNA, Kommunikationsstil, Beitrag im Team und Verhaltensregeln öffnet den KI-Ausfüllagenten: optional eine Anweisung (z. B. „höchstens drei Sätze“), bei Texten *Ergänzen* (Standard, der bisherige Text bleibt) oder *Ersetzen*, dann *Ausfüllen*. Der Vorschlag steht im Feld, du prüfst und speicherst oder verwirfst ihn. Der Stift am Profilbild öffnet *Profilbild ändern*: eigenes Bild hochladen und zuschneiden oder vier KI-Vorschläge erzeugen (erst auf Klick, kostet Modellguthaben), einen wählen und übernehmen.

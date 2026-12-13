@@ -76,9 +76,9 @@ export function InboxList() {
     {data?.partial && <p className="inbox-note" role="status">Eine Quelle war gerade nicht erreichbar. Die Liste kann unvollständig sein.</p>}
     {data && !data.messages.length && <p className="inbox-empty">Keine offenen Nachrichten. Das Sprechblasensymbol in der Kopfzeile erscheint erst, wenn etwas auf dich wartet.</p>}
     <div className="inbox-rows">{data?.messages.map(m => <Link key={m.id} href={m.href} className="inbox-row" data-kind={m.kind}>
-      <span className="inbox-icon" aria-hidden="true">{m.kind === "approval" ? "✓" : m.kind === "task" ? "☑" : "◷"}</span>
+      <span className="inbox-icon" aria-hidden="true">{m.kind === "approval" ? "✓" : m.kind === "task" ? "☑" : m.kind === "direct" ? "✉" : "◷"}</span>
       <span className="inbox-row-main"><small>{m.label}</small><strong className="inbox-clamp" title={m.title}>{m.title}</strong>{m.context && <span className="inbox-clamp" title={m.context}>{m.context}</span>}</span>
-      <span className="inbox-row-side"><b>{m.kind === "sprint" ? "Öffnen" : "Prüfen"} →</b><small>{when(m.at)}</small></span>
+      <span className="inbox-row-side"><b>{m.kind === "sprint" ? "Öffnen" : m.kind === "direct" ? "Antworten" : "Prüfen"} →</b><small>{when(m.at)}</small></span>
     </Link>)}</div>
     {!!data?.messages.length && <p className="inbox-note">Eine Nachricht verschwindet, sobald du an der verlinkten Stelle gehandelt hast.</p>}
   </section>;

@@ -12,6 +12,8 @@ import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/l
 import { isAdministrator } from "@/lib/agent-access-policy";
 import { postTaskRequest, TaskGatewayError } from "@/lib/task-gateway";
 import { parseTaskList, type Task } from "@/lib/task-contract";
+import { listDirectThreads } from "@/lib/direct-store";
+import { directInboxMessages } from "@/lib/direct-policy";
 import { validTaskProjection, type TaskAccessActor } from "@/lib/task-access-policy";
 
 type User = { id: string; name: string; role?: string | null };
@@ -30,8 +32,10 @@ export function approvalContext(user: User): ApprovalContext | null {
  * fehlt sie in der Installation, liefert sie nichts; ist sie gestört, meldet `partial`, dass die Liste unvollständig sein kann.
  */
 export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; partial: boolean }> {
+  // Direktnachrichten sind reine Portaldaten und brauchen keine AI-Workforce.
+  const direct = await listDirectThreads(user.id).then(directInboxMessages).catch(() => null);
   const ctx = approvalContext(user);
-  if (!ctx) return { messages: [], partial: false };
+  if (!ctx) return { messages: sortInbox(direct ?? []), partial: direct === null };
   const [approvals, sprints, tasks] = await Promise.allSettled([
     postApprovalRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(async v => {
       const list = parseApprovalList(v);
@@ -50,8 +54,8 @@ export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; 
   ]);
   const ok = <T,>(r: PromiseSettledResult<T[]>) => r.status === "fulfilled" ? r.value : [];
   return {
-    messages: sortInbox([...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : [])]),
-    partial: approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete),
+    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : [])]),
+    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete),
   };
 }
 
