@@ -148,7 +148,7 @@ test("Agent deep link retains authorized team context; rejects forged, revoked a
  assert.match(hero,/globalChat=\{isAdministrator\(role\)/);
  assert.match(route,/guardWorkforceRequest\(request,\{write:true\}\)/);
  assert.match(route,/canUseTeamChat\(admin,taskTeamIds,teamId\)/);
- assert.match(chat,/globalTeamAvailable\?\[\{id:"mention:global"/);
+ assert.match(chat,/routeAllowed\(GLOBAL_TEAM_ID\)\?\[\{id:"mention:global"/);
 });
 
 

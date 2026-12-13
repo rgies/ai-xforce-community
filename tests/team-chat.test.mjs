@@ -38,23 +38,25 @@ test("Team route has explicit team grants, origin, ownership and request dedup c
  assert.ok(route.indexOf("!admin&&grant?.teamChatEnabled!==true")<route.indexOf("await postTeamRequest("));
  assert.match(route,/Team-Chat ist für dich nicht freigegeben\.",403/);
  assert.match(route,/role:admin\?"admin":"user"/);
- assert.match(route,/parseUserTeamChatCapabilities\(capabilities\)/);
+ assert.match(route,/parseUserTeamChatCapabilities\(result\)/);
  assert.ok(route.indexOf("canUseTeamChat(admin,taskTeamIds,teamId)")<route.indexOf("await postTeamRequest("));
  assert.doesNotMatch(route,/body\.taskTeamIds|body\.role|body\.taskExecution/);
  assert.match(route,/ownsConversation\(userId,conversationId\)/);
  assert.match(route,/createHash\("sha256"\)/);
  assert.doesNotMatch(route,/body\.userContext|body\.plan\b|body\.agentId/);
- assert.ok(route.indexOf("await beginUserMessage(")<route.lastIndexOf("await postTeamRequest("));
- assert.match(route,/started==="duplicate"/);
- assert.match(route,/markMessageUncertain/);
+ // Team-Pläne im Chat sind abgelöst (D3): keine operative Aktion mehr, nur Fähigkeit und Status alter Pläne.
+ assert.match(route,/const actions=\["capabilities","status"\]/);
+ assert.match(route,/retired\.includes\(action\)\)return error\([^)]*,410\)/);
+ assert.doesNotMatch(route,/beginUserMessage|completeUserMessage/);
  const gateway=read("src/lib/team-gateway.ts");
  assert.match(gateway,/\+"\/team"/);assert.match(gateway,/X-Internal-Token/);assert.match(gateway,/redirect:"error"/);
  assert.doesNotMatch(gateway,/\/api\/v1\/workflows/);
 });
-test("Team approval is explicit and status polling does not resend operative calls",()=>{
- const ui=read("src/components/chat-panel.tsx");
- assert.match(ui,/approveTarget&&<ConfirmDialog/);assert.match(ui,/onApprove=\{requestTeamApproval\}/);assert.match(ui,/run\.revision!==target\.revision/);assert.match(ui,/run\.planId!==target\.planId/);assert.match(ui,/run\.teamId!==target\.teamId/);assert.match(ui,/id!==target\.conversationId/);
- assert.match(ui,/action:"approve",conversationId:id,planId:run.planId,revision:run.revision/);
+test("Old team plans stay readable only; status polling does not resend operative calls",()=>{
+ const ui=read("src/components/chat-panel.tsx"),card=read("src/components/team-plan-card.tsx");
+ assert.doesNotMatch(ui,/approveTarget|requestTeamApproval|action:"approve"|action:"revise"|action:"plan"/);
+ assert.match(card,/export function TeamPlanCard\(\{run,teamName\}/);
+ assert.doesNotMatch(card,/onApprove|onRevise/);
  assert.match(ui,/action:"status",conversationId:id,teamId:scope/);
  assert.match(ui,/teamStatusContext\(messages\)/);
  assert.match(ui,/checkedTeamStatus\(data,scope,expectsTeamRun\)/);
@@ -63,7 +65,6 @@ test("Team approval is explicit and status polling does not resend operative cal
  assert.match(ui,/document\.visibilityState==="visible"/);
  assert.match(ui,/controller\.abort\(\)/);
  assert.match(ui,/teamSendBlocked/);
- assert.match(ui,/action:"revise"/);
 });
 
 test("Team plan stays at its original request before later agent messages and revisions",()=>{
@@ -91,11 +92,10 @@ test("Team plan is rendered within the message timeline and completed details ar
 
 test("Scoped execution is server-validated and persisted on chat requests",()=>{
  const route=read("src/app/api/workforce/team/route.ts"),chat=read("src/app/api/workforce/chat/route.ts"),store=read("src/lib/chat-store.ts"),ui=read("src/components/chat-panel.tsx");
- assert.match(route,/run\.teamId!==teamId/);assert.match(route,/parseScopedTeamCapabilities\(capabilities\)/);
+ assert.match(route,/run\.teamId!==teamId/);
  assert.match(chat,/directory\.teamContext!==true/);assert.match(chat,/access\.teams\.some\(t=>t\.id===teamId&&t\.agentIds\.includes\(agentId\)\)/);
  assert.ok(chat.indexOf("access.teams.some")<chat.indexOf("await beginUserMessage("));
  assert.match(store,/ADD COLUMN IF NOT EXISTS team_id TEXT NOT NULL DEFAULT 'global'/);
- assert.match(ui,/teamRun\.teamId!==targetScope/);assert.match(ui,/teamId:run\.teamId/);
 });
 
 test("Team status is tied to the persisted request including uploads and rejects missing or foreign confirmed runs",()=>{

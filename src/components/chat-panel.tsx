@@ -12,14 +12,14 @@ import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImag
 import { UserAvatar, useCurrentAvatar } from "@/components/user-avatar";
 import { PEOPLE_RECIPIENT_ID, leadingPersonMention, personRecipient, recipientPersonId } from "@/lib/shared-chat-policy";
 import { initials } from "@/lib/avatar-policy";
-import { agentsForTeam, teamChatEntry, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
+import { agentsForTeam, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
 import { TeamPlanCard } from "@/components/team-plan-card";
 import { PersonnelPreview } from "@/components/personnel-preview";
 import { PersonFile } from "@/components/person-file";
 import type { DashboardAgent } from "@/lib/dashboard-portrait-policy";
 import { agentChatHref } from "@/lib/dashboard-galaxy-policy";
 import { TEAM_ROUTE_ID, type TeamRouting } from "@/lib/team-route-policy";
-import { TEAM_RECIPIENT_ID, canApproveTeam, canReviseTeam, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, teamPlanAnchor, teamStatusContext, checkedTeamStatus, type TeamRun } from "@/lib/team-contract";
+import { TEAM_RECIPIENT_ID, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, teamPlanAnchor, teamStatusContext, checkedTeamStatus, type TeamRun } from "@/lib/team-contract";
 
 type Agent = { id: string; name: string; jobTitle?: string; image?: string; scopeId?:string };
 type Person = { id: string; name: string; image: string | null; role?: string; teams?: string[] };
@@ -179,11 +179,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   // Team als Empfänger (teamRouteVersion 1): n8n wählt den passenden KI-Mitarbeiter; ersetzt den Team-Plan im Chat.
   const [teamRoute,setTeamRoute]=useState(false);
   const [switchFor,setSwitchFor]=useState<string|null>(null);
-  const [globalTeamAvailable,setGlobalTeamAvailable]=useState(false);
-  const [scopedTeams,setScopedTeams]=useState(false);
   const [teamContext,setTeamContext]=useState(false);
   const [teamSnapshot,setTeamSnapshot]=useState<{conversationId:string;teamId:string;run:TeamRun|null;known:boolean;error:string}|null>(null);
-  const [teamRefresh,setTeamRefresh]=useState(0);
   const [selectedAgentId, setSelectedAgentId] = useState("");
   // Personalakte im Seitenfenster: getrennte Identitäten für Menschen und KI-Mitarbeiter.
   const [profile, setProfile] = useState<{ kind: "agent" | "person"; id: string } | null>(null);
@@ -219,14 +216,12 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const [input, setInput] = useState("");
   const [files,setFiles]=useState<File[]>([]);
   const [uploadsAvailable,setUploadsAvailable]=useState(false);
-  const [teamUploadsAvailable,setTeamUploadsAvailable]=useState(false);
   const fileInputRef=useRef<HTMLInputElement>(null);
   const [caret, setCaret] = useState(0);
   const [activeOption, setActiveOption] = useState(0);
   const [sending, setSending] = useState(false);
   const [mutating, setMutating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
-  const [approveTarget,setApproveTarget]=useState<{conversationId:string;planId:string;revision:number;teamId:string;title:string;steps:number}|null>(null);
   const [waitingAgent, setWaitingAgent] = useState<Agent | null>(null);
   const [error, setError] = useState("");
   const [syncError, setSyncError] = useState("");
@@ -260,7 +255,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
         const [directoryResult, historyResult, teamResult] = await Promise.allSettled([
           api<{ configured: boolean; agents: DashboardAgent[]; teams?: PortalTeam[]; teamContext?:boolean; chatAttachmentsVersion?:1; teamRouteVersion?:1 }>("/api/workforce/directory?include=jobTitle,portrait"),
           api<{ conversations: Conversation[] }>("/api/chat/conversations"),
-          teamApi<{version:number;available:boolean;globalAvailable?:boolean;scopedTeams?:boolean;teamAttachmentsVersion?:1}>({action:"capabilities"}),
+          teamApi<{version:number;available:boolean}>({action:"capabilities"}),
         ]);
         const peopleList = await api<{ people: Person[] }>("/api/chat/people").then(v => v.people ?? []).catch(() => [] as Person[]);
         if (!cancelled) setPeople(peopleList);
@@ -271,18 +266,15 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
           const hasTeam=teamResult.status==="fulfilled"&&teamResult.value.version===1&&teamResult.value.available===true&&Boolean(directoryResult.value.configured);
           const route=Boolean(directoryResult.value.configured)&&directoryResult.value.teamRouteVersion===1;
           setTeamRoute(route);
-          const hasGlobal=route||hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.globalAvailable===true;
+          const hasGlobal=route;
           setTeamAvailable(hasTeam);
-          setGlobalTeamAvailable(hasGlobal);
-          setTeamUploadsAvailable(hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.teamAttachmentsVersion===1);
           setTeamContext(directoryResult.value.teamContext===true);
           setUploadsAvailable(directoryResult.value.chatAttachmentsVersion===1);
-          setScopedTeams(hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.scopedTeams===true&&directoryResult.value.teamContext===true);
           setAgents(realAgents);
           if(initialTeamId===GLOBAL_TEAM_ID&&!initialAgentId){
             setTeamFilter("");
             setSelectedAgentId(hasGlobal?TEAM_RECIPIENT_ID:"");
-            if(!hasGlobal)setError("Der globale Team-Chat ist derzeit nicht verfügbar.");
+            if(!hasGlobal)setError("Ein Team als Empfänger wird von dieser Workforce noch nicht unterstützt.");
           }else if(initialTeamId&&initialAgentId){
             const recipient=scopedAgentChatEntry(realAgents,directoryResult.value.teams??[],initialTeamId,initialAgentId,directoryResult.value.teamContext===true);
             setTeamFilter(initialTeamId);
@@ -290,10 +282,10 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
             if(!recipient)setError("Agent oder Teamkontext nicht freigegeben oder nicht verfügbar. Bitte einen gültigen Empfänger wählen.");
           }else if(initialTeamId){
             const known=(directoryResult.value.teams??[]).find(t=>t.id===initialTeamId);
-            const entry=route&&known&&directoryResult.value.teamContext===true?(realAgents.some(a=>known.agentIds.includes(a.id))?"ready":"unknown"):teamChatEntry(realAgents,directoryResult.value.teams??[],initialTeamId,directoryResult.value.teamContext===true,hasTeam&&teamResult.status==="fulfilled"&&teamResult.value.scopedTeams===true);
+            const entry=!known?"unknown":directoryResult.value.teamContext!==true?"context-unavailable":!route?"dialog-only":realAgents.some(a=>known.agentIds.includes(a.id))?"ready":"unknown";
             setTeamFilter(initialTeamId);
             setSelectedAgentId(entry==="ready"?TEAM_RECIPIENT_ID:"");
-            if(entry!=="ready")setError(entry==="unknown"?"Dieses Team ist nicht freigegeben oder nicht mehr verfügbar.":entry==="context-unavailable"?"Der Teamkontext ist derzeit nicht verfügbar.":"Team-Aufträge sind aktuell nicht verfügbar. Du kannst einen freigegebenen KI-Mitarbeiter im Team auswählen.");
+            if(entry!=="ready")setError(entry==="unknown"?"Dieses Team ist nicht freigegeben oder nicht mehr verfügbar.":entry==="context-unavailable"?"Der Teamkontext ist derzeit nicht verfügbar.":"Ein Team als Empfänger wird von dieser Workforce noch nicht unterstützt. Du kannst einen freigegebenen KI-Mitarbeiter im Team auswählen.");
           }else setSelectedAgentId(initialAgentId ? (realAgents.find(a => a.id === initialAgentId)?.id || "") : (realAgents[0]?.id || ""));
           setConfigured(Boolean(directoryResult.value.configured));
         } else {
@@ -521,8 +513,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     const team=teams.find(t=>t.id===teamId);
     return !!team&&agents.some(a=>team.agentIds.includes(a.id))&&otherHumans.every(p=>!!p&&(p.role==="admin"||!!p.teams?.includes(team.name)));
   },[teamRoute,shared,admin,otherHumans,teams,agents]);
-  const teamEntry=teamRoute?routeAllowed(teamFilter||GLOBAL_TEAM_ID):teamAvailable&&(teamFilter?scopedTeams&&scopedAgents.length>=2:globalTeamAvailable);
-  const visibleAgents=useMemo<Agent[]>(()=>[...scopedAgents,...(teamEntry?[{id:TEAM_RECIPIENT_ID,name:teamFilter?"Gesamtes Team":"alle",jobTitle:teamRoute?"Passender KI-Mitarbeiter antwortet":teamFilter?"Aktuelles Team · Execution Plan":"Gesamte Workforce · Execution Plan"}]:[])],[scopedAgents,teamEntry,teamRoute,teamFilter]);
+  const teamEntry=routeAllowed(teamFilter||GLOBAL_TEAM_ID);
+  const visibleAgents=useMemo<Agent[]>(()=>[...scopedAgents,...(teamEntry?[{id:TEAM_RECIPIENT_ID,name:teamFilter?"Gesamtes Team":"alle",jobTitle:"Passender KI-Mitarbeiter antwortet"}]:[])],[scopedAgents,teamEntry,teamFilter]);
   const selectedScope=teamFilter||GLOBAL_TEAM_ID;
   const searchTerm = query.trim().toLocaleLowerCase("de");
   const visibleConversations = useMemo(() => {
@@ -544,14 +536,10 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       ...(teamFilter&&routeAllowed(teamFilter)?[{id:"mention:current",name:"Team",scopeId:teamFilter,jobTitle:"Aktuelles Team · passender KI-Mitarbeiter"}]:[]),
       ...(routeAllowed(GLOBAL_TEAM_ID)?[{id:"mention:global",name:"alle",scopeId:GLOBAL_TEAM_ID,jobTitle:"Alle Teams · passender KI-Mitarbeiter"}]:[]),
       ...teams.filter(t=>routeAllowed(t.id)&&!["team","alle"].includes(t.name.toLocaleLowerCase("de"))).map(t=>({id:"mention:"+t.id,name:t.name,scopeId:t.id,jobTitle:"Team · passender KI-Mitarbeiter"})),
-    ]:globalTeamAvailable?[{id:"mention:global",name:"alle",scopeId:GLOBAL_TEAM_ID,jobTitle:"Gesamte Workforce · Execution Plan"}]:[];
-    if(!teamRoute&&scopedTeams){
-      if(teamFilter&&scopedAgents.length>=2)collective.unshift({id:"mention:current",name:"Team",scopeId:teamFilter,jobTitle:"Aktuell ausgewähltes Team"});
-      collective.push(...teams.filter(t=>t.agentIds.length>=2&&!["team","alle"].includes(t.name.toLocaleLowerCase("de"))).map(t=>({id:"mention:"+t.id,name:t.name,scopeId:t.id,jobTitle:"Team · Execution Plan"})));
-    }
+    ]:[];
     const humans:Agent[]=reachablePeople.map(p=>({id:personRecipient(p.id),name:p.name,jobTitle:"Mensch"}));
     return [...collective,...scopedAgents,...humans].filter(a=>a.name.toLocaleLowerCase("de").includes(term)).slice(0,8);
-  }, [mention,globalTeamAvailable,scopedTeams,teamFilter,scopedAgents,teams,reachablePeople,teamRoute,routeAllowed]);
+  }, [mention,teamFilter,teams,reachablePeople,teamRoute,routeAllowed]);
   const visibleOption = Math.min(activeOption, suggestions.length - 1);
   const statusContext=teamStatusContext(messages);
   const statusTeamId=statusContext?.teamId;
@@ -565,7 +553,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const explicitAgent=explicitTeam?null:leadingAgentMention(input,agents);
   const teamTarget=explicitTeam!==null||(!explicitAgent&&selectedAgentId===TEAM_RECIPIENT_ID);
   const targetScope=explicitTeam?explicitTeam.teamId:selectedScope;
-  const teamSendBlocked=teamRoute?teamTarget&&!routeAllowed(targetScope):teamTarget&&(!teamAvailable||!targetScope||(targetScope===GLOBAL_TEAM_ID?!globalTeamAvailable:!scopedTeams)||!teamStatusKnown||!!teamRun&&(!canReviseTeam(teamRun)||teamRun.teamId!==targetScope));
+  const teamSendBlocked=teamTarget&&!routeAllowed(targetScope);
 
   // Read only: one visible-tab status poll per conversation while a plan is active.
   useEffect(()=>{
@@ -592,26 +580,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     function visible(){if(timer)clearTimeout(timer);if(document.visibilityState==="visible")void poll();}
     document.addEventListener("visibilitychange",visible);void poll();
     return()=>{cancelled=true;controller.abort();if(timer)clearTimeout(timer);document.removeEventListener("visibilitychange",visible);};
-  },[activeConversationId,teamAvailable,statusTeamId,expectsTeamRun,sending,mutating,loadingMessages,teamRefresh]);
+  },[activeConversationId,teamAvailable,statusTeamId,expectsTeamRun,sending,mutating,loadingMessages]);
 
-  function requestTeamApproval(){
-    const id=activeRef.current,run=teamRun;
-    if(!id||!run||!canApproveTeam(run)||!teamStatusKnown||sending||mutating||approveTarget)return;
-    setApproveTarget({conversationId:id,planId:run.planId,revision:run.revision,teamId:run.teamId,title:run.plan?.title||"Team-Auftrag",steps:run.plan?.steps.length??0});
-  }
-  async function approveTeamPlan(){
-    const target=approveTarget,id=activeRef.current,run=teamRun;
-    setApproveTarget(null);
-    if(!target||!id||!run||!canApproveTeam(run)||!teamStatusKnown||sending||mutating||id!==target.conversationId||run.planId!==target.planId||run.revision!==target.revision||run.teamId!==target.teamId){
-      setError("Der Plan oder sein Status hat sich geändert. Bitte prüfe ihn erneut.");return;
-    }
-    setMutating(true);setError("");
-    try{
-      const data=await teamApi<{version:number;run:TeamRun}>({action:"approve",conversationId:id,planId:run.planId,revision:run.revision,teamId:run.teamId});
-      if(activeRef.current===id)setTeamSnapshot({conversationId:id,teamId:run.teamId,run:data.run,known:true,error:""});
-    }catch(cause){setError(cause instanceof Error?cause.message:"Freigabe nicht bestätigt.");}
-    finally{setMutating(false);setTeamRefresh(v=>v+1);}
-  }
 
   async function reloadConversations() {
     const data = await api<{ conversations: Conversation[] }>("/api/chat/conversations");
@@ -757,7 +727,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   }
 
   function addFiles(incoming:File[]) {
-    if(!(teamTarget&&!teamRoute?teamUploadsAvailable:uploadsAvailable)||sending||mutating||loadingMessages){if(incoming.length)setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar.");return;}
+    if(!uploadsAvailable||sending||mutating||loadingMessages){if(incoming.length)setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar.");return;}
     const next=[...files,...incoming];const invalid=chatFileError(next);
     if(invalid){setError(invalid);return;}
     setFiles(next);setError("");
@@ -805,14 +775,13 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     const agent:Agent|undefined=isTeam?{id:TEAM_RECIPIENT_ID,name:scope===GLOBAL_TEAM_ID?"alle":scopeTeam?.name??"Team"}:scopedAgents.find(a=>a.id===(direct?.id??selectedAgentId));
     if(direct&&!agent){setError("Dieser Agent gehört nicht zum ausgewählten Team.");return;}
     if (!agent || !text || sending || mutating || loadingConversations || loadingMessages) return;
-    if(files.length&&!(isTeam&&!teamRoute?teamUploadsAvailable:uploadsAvailable)){setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar. Bitte Empfänger ändern oder Anhänge entfernen.");return;}
+    if(files.length&&!uploadsAvailable){setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar. Bitte Empfänger ändern oder Anhänge entfernen.");return;}
     const selectedFiles=files;
     const invalidFiles=chatFileError(selectedFiles);if(invalidFiles){setError(invalidFiles);return;}
     if(scope!==GLOBAL_TEAM_ID&&(!teamContext||!scopeTeam)){setError("Teamkontext nicht verfügbar. Bitte Team neu auswählen oder die Browserseite neu laden.");return;}
-    if(isTeam&&teamRoute&&!routeAllowed(scope)){setError(shared?"Dieses Team dürfen nicht alle Menschen im Gespräch nutzen. Bitte ein gemeinsames Team oder einen KI-Mitarbeiter wählen.":"Dieses Team ist als Empfänger nicht verfügbar.");return;}
-    if(isTeam&&!teamRoute&&(teamSendBlocked||scope!==GLOBAL_TEAM_ID&&(!scopeTeam||scopeTeam.agentIds.length<2))){setError("Team-Auftrag nicht verfügbar, Teamkontext geändert oder Plan bereits abgeschlossen. Für ein neues Ziel einen neuen Chat öffnen.");return;}
+    if(isTeam&&!routeAllowed(scope)){setError(shared?"Dieses Team dürfen nicht alle Menschen im Gespräch nutzen. Bitte ein gemeinsames Team oder einen KI-Mitarbeiter wählen.":"Dieses Team ist als Empfänger nicht verfügbar.");return;}
     const teamText=isTeam?(mention?.text??text):"";
-    if(isTeam&&(!teamText||teamText.length>(teamRun&&!teamRoute?4000:8000))){setError(teamRoute?"Bitte eine Nachricht an das Team eingeben.":"Bitte ein Ziel oder eine konkrete Plananpassung eingeben.");return;}
+    if(isTeam&&(!teamText||teamText.length>8000)){setError("Bitte eine Nachricht an das Team eingeben.");return;}
     if(isTeam){setTeamFilter(scope===GLOBAL_TEAM_ID?"":scope);setSelectedAgentId(TEAM_RECIPIENT_ID);}
     else if(direct)setSelectedAgentId(direct.id);
     stickToBottom.current = true;
@@ -822,7 +791,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     try {
       if (!id) id = (await createConversation()).id;
       const conversationId = id;
-      const routed=isTeam&&teamRoute;
+      const routed=isTeam;
       const optimistic: Message = {
         id: requestId, role: "user", agentId: routed?TEAM_ROUTE_ID:agent.id, agentName: agent.name, teamId:scope,
         content: routed?teamText:text, status: "pending", createdAt: new Date().toISOString(),
@@ -831,12 +800,6 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       setMessages(previous => [...previous, optimistic]);
       setInput(""); setCaret(0); setFiles([]);
 
-      if(isTeam&&!teamRoute){
-        const data=await teamApi<{version:number;run:TeamRun}>(teamRun?{action:"revise",conversationId,requestId,planId:teamRun.planId,revision:teamRun.revision,teamId:scope,feedback:teamText}:{action:"plan",conversationId,requestId,teamId:scope,goal:teamText},undefined,selectedFiles);
-        if(activeRef.current===conversationId)setTeamSnapshot({conversationId,teamId:scope,run:data.run,known:true,error:""});
-        setMessages(previous=>previous.map(m=>m.id===requestId?{...m,status:"completed" as const}:m));
-        return;
-      }
       const payload=routed?{route:{type:"team",teamId:scope},agentName:agent.name,message:teamText,conversationId,requestId}:{agentId:agent.id,agentName:agent.name,message:text,conversationId, requestId,teamId:scope};
       const result = await api<{ agentId: string; agentName: string; reply: string; routing?: TeamRouting }>("/api/workforce/chat",chatRequest(payload,selectedFiles));
       // Show the answer immediately, even if reloading the saved history fails.
@@ -861,7 +824,6 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       try { await reloadConversations(); } catch { /* keep existing list */ }
       sendingRef.current = false;
       setSending(false);
-      if(isTeam&&!teamRoute)setTeamRefresh(v=>v+1);
       // Der Auftrag kann eine Freigabe ausgelöst haben: Nachrichtenzähler der Kopfzeile sofort neu laden.
       window.dispatchEvent(new Event(INBOX_EVENT));
     }
@@ -887,7 +849,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     }
   }
 
-  const planCard=teamRun?<TeamPlanCard key={teamRun.planId} run={teamRun} teamName={teamRun.teamId===GLOBAL_TEAM_ID?"alle":teams.find(t=>t.id===teamRun.teamId)?.name??"Nicht mehr verfügbares Team"} disabled={sending||mutating||!teamStatusKnown||teamRun.teamId!==GLOBAL_TEAM_ID&&!scopedTeams} onApprove={requestTeamApproval} onRevise={()=>{setTeamFilter(teamRun.teamId===GLOBAL_TEAM_ID?"":teamRun.teamId);setSelectedAgentId(TEAM_RECIPIENT_ID);inputRef.current?.focus();}}/>:null;
+  // Alte Team-Pläne aus dem Chat bleiben eine Version lang lesbar (D3); freigeben oder anpassen geht nicht mehr.
+  const planCard=teamRun?<TeamPlanCard key={teamRun.planId} run={teamRun} teamName={teamRun.teamId===GLOBAL_TEAM_ID?"alle":teams.find(t=>t.id===teamRun.teamId)?.name??"Nicht mehr verfügbares Team"}/>:null;
 
   if (loadingConversations) return <p className="muted">Gespräche und Agenten werden geladen …</p>;
   // Do not hide saved conversations when agents are unavailable.
@@ -898,17 +861,12 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const memberNames = (c?: Conversation) => (c?.members ?? []).map(m => m.name).join(", ");
   const showTeamContext = teams.length > 0 && teamContext || !!teamFilter;
   const teamLabel = teamFilter ? teams.find(t => t.id === teamFilter)?.name ?? "Nicht verfügbares Team" : "Global";
-  const sendLabel = sending ? "Wird ausgeführt …" : teamTarget && !teamRoute ? (teamRun?"Plan anpassen":"Plan erstellen") : "Senden";
-  const canAttach = teamTarget && !teamRoute ? teamUploadsAvailable : uploadsAvailable;
+  const sendLabel = sending ? "Wird ausgeführt …" : "Senden";
+  const canAttach = uploadsAvailable;
   const rowMenuConversation = rowMenu ? conversations.find(c => c.id === rowMenu.id) ?? null : null;
   const activeTitle = conversations.find(c => c.id === activeConversationId)?.title ?? "";
 
   return <div className="chat-workspace" ref={workspaceRef}>
-    {approveTarget&&<ConfirmDialog title={"Plan V"+approveTarget.revision+" freigeben?"} confirmLabel="Freigeben & starten" onCancel={()=>setApproveTarget(null)} onConfirm={()=>void approveTeamPlan()}>
-      <p>Die aufgeführten Arbeitsschritte werden nach deiner Freigabe gestartet.</p>
-      <p className="xf-confirm-subject">{approveTarget.title}<br/><small>{approveTarget.steps} {approveTarget.steps===1?"Schritt":"Schritte"}</small></p>
-      <p className="xf-confirm-note">Die Ausführung erfolgt durch die KI-Mitarbeiter des Plans.</p>
-    </ConfirmDialog>}
     {deleteTarget && <ConfirmDialog title={deleteTarget.ownerId && deleteTarget.ownerId !== me.id ? "Gespräch verlassen?" : "Gespräch löschen?"} confirmLabel={deleteTarget.ownerId && deleteTarget.ownerId !== me.id ? "Verlassen" : "Gespräch löschen"} danger
       icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>}
       onCancel={() => setDeleteTarget(null)} onConfirm={() => void removeConversation(deleteTarget.id)}>
@@ -1037,7 +995,11 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
           {item.role === "agent" && item.routing && <ChatRouting routing={item.routing} teamName={item.routing.teamId===GLOBAL_TEAM_ID?"alle":teams.find(t=>t.id===item.routing!.teamId)?.name??item.routing.teamName}
             open={switchFor===item.id} disabled={sending||mutating} onToggle={()=>setSwitchFor(v=>v===item.id?null:item.id)}
             options={item.routing.alternatives.filter(a=>agents.some(x=>x.id===a.agentId))}
-            onAsk={agentId=>{const r=item.routing!;setTeamFilter(r.teamId===GLOBAL_TEAM_ID?"":r.teamId);setSelectedAgentId(agentId);setSwitchFor(null);inputRef.current?.focus();}}
+            onAsk={agentId=>{const r=item.routing!;setTeamFilter(r.teamId===GLOBAL_TEAM_ID?"":r.teamId);setSelectedAgentId(agentId);setSwitchFor(null);
+              // Dieselbe Frage an den anderen: ins leere Eingabefeld übernehmen, Senden bleibt beim Menschen.
+              const question=messages.slice(0,index).reverse().find(m=>m.role==="user"&&m.agentId===TEAM_ROUTE_ID)?.content??"";
+              if(question&&!input.trim()){setInput(question);setCaret(question.length);}
+              requestAnimationFrame(()=>{inputRef.current?.focus();if(question)inputRef.current?.setSelectionRange(question.length,question.length);});}}
             onChoose={()=>{setSwitchFor(null);setRecipientOpen(true);}}/>}
           {item.role === "user" && item.status === "pending" &&
             <div className="chat-message-status">Bearbeitung angefragt · Status wird automatisch geprüft</div>}
@@ -1086,7 +1048,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
             {recipientOpen && <div id="chat-recipient-menu" className="chat-recipient-menu" role="group" aria-label="Empfänger wählen">
           {showTeamContext&&<><label htmlFor="chat-team-filter">Teamkontext</label><select id="chat-team-filter" value={teamFilter} disabled={sending||mutating||loadingMessages} onChange={e=>{
             const next=e.target.value;setTeamFilter(next);const list=agentsForTeam(agents,teams,next);
-            if(selectedAgentId===TEAM_RECIPIENT_ID&&teamAvailable&&(next?scopedTeams&&list.length>=2:globalTeamAvailable))return;
+            if(selectedAgentId===TEAM_RECIPIENT_ID&&routeAllowed(next||GLOBAL_TEAM_ID))return;
             if(!list.some(a=>a.id===selectedAgentId))setSelectedAgentId(list[0]?.id??"");
           }}><option value="">Global · alle freigegebenen Agenten</option>{teamFilter&&!teams.some(t=>t.id===teamFilter)&&<option value={teamFilter}>Nicht verfügbares Team</option>}{teams.map(t=><option key={t.id} value={t.id} disabled={!teamContext}>{t.name}</option>)}</select></>}
           <label htmlFor="chat-agent">Nachricht an</label>
@@ -1111,7 +1073,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
             </button>)}
           </div>}
           <textarea ref={inputRef} rows={1} aria-label="Chat-Nachricht" aria-describedby="chat-ai-notice chat-input-keys" value={input}
-            placeholder={teamTarget?(teamRun&&canReviseTeam(teamRun)?"Was soll am Plan geändert werden?":"Beschreibe dein Ziel für das Team …"):personTarget||selectedAgentId===PEOPLE_RECIPIENT_ID?"Nachricht an "+recipientName+" … @ holt KI-Mitarbeiter dazu":"Nachricht schreiben … @ für KI-Mitarbeiter oder Menschen"} maxLength={teamTarget&&teamRun?4000:8000}
+            placeholder={teamTarget?"Nachricht an das Team … der passende KI-Mitarbeiter antwortet":personTarget||selectedAgentId===PEOPLE_RECIPIENT_ID?"Nachricht an "+recipientName+" … @ holt KI-Mitarbeiter dazu":"Nachricht schreiben … @ für KI-Mitarbeiter oder Menschen"} maxLength={8000}
             disabled={sending || mutating || loadingMessages || visibleAgents.length === 0 && reachablePeople.length === 0}
             onChange={event => updateInput(event.target.value, event.target.selectionStart)}
             onClick={event => setCaret(event.currentTarget.selectionStart)}

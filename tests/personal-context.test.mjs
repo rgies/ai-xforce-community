@@ -18,5 +18,5 @@ test("profile writes are scoped to session and guarded",()=>{
   const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
   const route=read("src/app/api/profile/route.ts");assert.match(route,/guardWorkforceRequest\(request,\{write:true\}\)/);assert.match(route,/savePersonalProfile\(session.user.id,profile\)/);
   assert.match(read("src/lib/profile-store.ts"),/WHERE user_id=\$1/);
-  for(const path of ["src/app/api/workforce/chat/route.ts","src/app/api/workforce/team/route.ts"])assert.match(read(path),/readPersonalProfile\(userId,session.user.name\)/);
+  for(const path of ["src/app/api/workforce/chat/route.ts"])assert.match(read(path),/readPersonalProfile\(userId,session.user.name\)/);
 });

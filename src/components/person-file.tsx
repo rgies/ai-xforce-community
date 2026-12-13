@@ -43,7 +43,7 @@ export function PersonFile({personId,admin,agents,titleId,onClose,onOpenAgent}:{
           {person.self&&<Link className="person-file-link" href="/dashboard/profile">Eigenes Profil bearbeiten ↗</Link>}
         </section>
         <section className="person-file-section"><h3>Teams und Zugriff</h3>
-          {person.teams.length?person.teams.map(t=><div className="person-file-row" key={t.id}><strong>{t.name}</strong>{person.private&&<span className="muted">{person.private.teamChatEnabled?"Teamchat erlaubt":"Kein Teamchat"} · Wissen: {knowledgeAccessLabel(person.private.knowledgeAccess)}</span>}</div>):<p className="muted">Keinem Team zugeordnet.</p>}
+          {person.teams.length?person.teams.map(t=><div className="person-file-row" key={t.id}><strong>{t.name}</strong>{person.private&&<span className="muted">Wissen: {knowledgeAccessLabel(person.private.knowledgeAccess)}</span>}</div>):<p className="muted">Keinem Team zugeordnet.</p>}
           {admin&&<Link className="person-file-link" href="/dashboard/users">In Benutzerverwaltung bearbeiten ↗</Link>}
         </section>
       </div>}

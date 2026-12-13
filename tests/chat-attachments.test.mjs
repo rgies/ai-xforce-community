@@ -103,12 +103,10 @@ test("Office archive extraction, named worksheets, shared cells, formulas and ma
   await assert.rejects(parse("bad.docx",Buffer.from("not a zip")),/Office-Datei/);
   await assert.rejects(parse("dtd.docx",zip({"[Content_Types].xml":"<Types/>","word/document.xml":"<!DOCTYPE x><x/>"})),/Office-Datei/);
 });
-test("team attachment dispatch is guarded, persists before the planner and preserves approval",()=>{
-  const route=read("src/app/api/workforce/team/route.ts"),gateway=read("src/lib/team-gateway.ts"),ui=read("src/components/chat-panel.tsx");
-  assert.match(route,/caps\?\.teamAttachmentsVersion!==1/);
-  assert.match(route,/agentName:recipientName,text,teamId,attachments/);
-  assert.match(route,/postTeamRequest\(config,payload,attachments\)/);
-  assert.match(gateway,/workforceAttachmentBody\(payload,attachments\)/);
-  assert.match(ui,/undefined,selectedFiles/);
-  assert.match(ui,/teamUploadsAvailable/);
+test("team messages use the normal chat upload path; retired team plans accept no files",()=>{
+  const route=read("src/app/api/workforce/team/route.ts"),ui=read("src/components/chat-panel.tsx");
+  assert.doesNotMatch(route,/attachments/);
+  assert.match(route,/retired=\["plan","revise","approve"\]/);
+  assert.doesNotMatch(ui,/teamUploadsAvailable/);
+  assert.match(ui,/const canAttach = uploadsAvailable;/);
 });

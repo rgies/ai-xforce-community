@@ -59,7 +59,9 @@ test("Directory is filtered and grants administration is protected", () => {
   assert.match(store, /team_chat_enabled = COALESCE\(\$5::BOOLEAN, ai_portal\.agent_access\.team_chat_enabled\)/);
   assert.match(admin, /typeof input\.teamChatEnabled === "boolean"/);
   assert.match(admin, /"teamChatEnabled" in input && teamChatEnabled === undefined/);
-  assert.match(read("src/components/agent-access-editor.tsx"), /Team-Chat erlauben/);
+  // D2: Teammitgliedschaft genügt; kein eigener Team-Chat-Schalter mehr.
+  assert.doesNotMatch(read("src/components/agent-access-editor.tsx"), /Team-Chat erlauben/);
+  assert.match(read("src/lib/agent-access.ts"), /teamChatEnabled:admin\|\|teams\.length>0/);
   assert.match(read("src/components/dashboard-live-network.tsx"), /!onMemberSelect&&teamChatEnabled&&teamId&&teamName/);
   assert.match(store, /ON CONFLICT \(user_id, directory_scope\)/);
   assert.match(store, /effectiveAgentIds\(await readWorkforceTeams\(config\),user.teamIds\)/);
