@@ -363,3 +363,15 @@ test("Email Allowlist API: exact patterns, internal kind, check without subdomai
   assert.equal(plan({ action: "remove", id: 99 }).status, 404);
   assert.ok(seed.tables.some((t) => t.key === "Email Allowlist" && t.columns.map((c) => c.name).join() === "pattern,kind,use,note"));
 });
+
+test("Personnel API carries reachability (internal/public) like the contact person", () => {
+  const wf = JSON.parse(text("n8n/workflows/personnel-api.json"));
+  const n = (name) => wf.nodes.find((x) => x.name === name);
+  for (const name of ["Format Personnel", "Plan Personnel Change", "Confirm Personnel Change"])
+    assert.match(n(name).parameters.jsCode, /reachability:r\.reachability==='public'\?'public':'internal'/, name);
+  const plan = n("Plan Personnel Change").parameters.jsCode;
+  assert.match(plan, /\["internal","public"\]\.includes\(x\.reachability\)/);
+  assert.match(plan, /withReach&&p\.profile\.employeeType!=="AI"/);
+  assert.match(n("Write Personnel").parameters.columns.value.reachability, /np\.reachability/);
+  assert.ok(seed.tables.find((t) => t.name === "Personnel").columns.some((c) => c.name === "reachability"));
+});
