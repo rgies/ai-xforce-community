@@ -2,7 +2,8 @@
   "name": "🔌 AI-XForce - Manual API",
   "settings": {
     "executionOrder": "v1",
-    "availableInMCP": true
+    "availableInMCP": true,
+    "saveDataSuccessExecution": "none"
   },
   "description": "Geschützte Portal-Schnittstelle für den Hilfe-Dialog: beantwortet Fragen über das Systemhandbuch und meldet die Fähigkeit manualVersion.",
   "connections": {

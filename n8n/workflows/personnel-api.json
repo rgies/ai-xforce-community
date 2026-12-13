@@ -2198,7 +2198,8 @@
   },
   "settings": {
     "executionOrder": "v1",
-    "availableInMCP": true
+    "availableInMCP": true,
+    "saveDataSuccessExecution": "none"
   },
   "nodeGroups": [
     {
