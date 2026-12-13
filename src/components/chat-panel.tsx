@@ -134,9 +134,9 @@ function ChatPortrait({ image, name, thinking = false }: { image?: string; name?
   return <span className={thinking ? "chat-thinking-orb" : "chat-sender-portrait"} aria-hidden="true">{content}</span>;
 }
 
-function ChatIdentity({ onOpen, label, children }: { onOpen?: () => void; label: string; children: ReactNode }) {
-  return onOpen ? <button type="button" className="chat-sender-identity chat-portrait-button" aria-label={label} title={label} onClick={onOpen}>{children}</button>
-    : <span className="chat-sender-identity">{children}</span>;
+function ChatAvatarLink({ onOpen, label, children }: { onOpen?: () => void; label: string; children: ReactNode }) {
+  return onOpen ? <button type="button" className="chat-portrait-button" aria-label={label} title={label} onClick={onOpen}>{children}</button>
+    : <>{children}</>;
 }
 
 class ChatApiError extends Error{constructor(message:string,readonly status:number){super(message);}}
@@ -973,16 +973,16 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
           <div
           className={"chat-bubble " + (item.role === "user" && !(item.senderId && item.senderId !== me.id) ? "user" : "agent") + (item.role === "user" && item.senderId && item.senderId !== me.id ? " person" : "")}>
           <div className="chat-sender">
-            <ChatIdentity onOpen={item.role === "user" ? personProfileOpener(item.senderId ?? me.id) : profileOpener(item.agentId)} label={"Personalakte von " + (item.role === "user" ? (item.senderId && item.senderId !== me.id ? item.senderName || "dieser Person" : me.name) : item.agentName) + " öffnen"}>
+            <ChatAvatarLink onOpen={item.role === "user" ? personProfileOpener(item.senderId ?? me.id) : profileOpener(item.agentId)} label={"Personalakte von " + (item.role === "user" ? (item.senderId && item.senderId !== me.id ? item.senderName || "dieser Person" : me.name) : item.agentName) + " öffnen"}>
             {item.role === "user" && (item.senderId && item.senderId !== me.id
               ? <UserAvatar userId={item.senderId} name={item.senderName ?? ""} image={reachablePeople.find(p => p.id === item.senderId)?.image ?? null}/>
               : <UserAvatar/>)}
             {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} name={item.agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === item.agentId)?.name ?? item.agentName : undefined} />}
+            </ChatAvatarLink>
             <span>{item.role === "user"
               ? (item.senderId && item.senderId !== me.id ? (item.senderName || "Jemand") : "Du") + (item.agentId ? " → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName) : shared ? "" : " → Mensch")
               : item.agentName}
             {item.teamId&&item.teamId!==GLOBAL_TEAM_ID&&item.agentId!==TEAM_RECIPIENT_ID&&item.agentId!==TEAM_ROUTE_ID&&<small> · {teams.find(t=>t.id===item.teamId)?.name??"Team"}</small>}</span>
-            </ChatIdentity>
             <span className="chat-sender-meta">
               {item.content.trim() && <ChatCopyButton text={item.content} />}
               {chatDay(item.createdAt) && <time dateTime={item.createdAt} title={chatFullDate.format(new Date(item.createdAt))} style={{ whiteSpace: "nowrap" }}>{chatTime.format(new Date(item.createdAt))}</time>}
