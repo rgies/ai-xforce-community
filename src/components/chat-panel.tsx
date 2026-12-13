@@ -2,6 +2,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { INBOX_EVENT } from "@/lib/approval-policy";
+import { isLiveConnected } from "@/lib/live-client";
+import { LIVE_CHAT_EVENT, LIVE_STATUS_EVENT } from "@/lib/live-policy";
 import { findMention, insertMention, leadingAgentMention } from "@/lib/chat-mentions";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -222,6 +224,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const threadRef = useRef<HTMLDivElement>(null);
   const sendingRef = useRef(false);
   const activeRef = useRef<string | null>(null);
+  const [live, setLive] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -405,8 +408,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     }
     function schedule() {
       if (timer) clearTimeout(timer);
-      // Gemeinsame Gespräche: solange sichtbar alle 5 s nachsehen, höchstens 30 Minuten ohne neue Nachricht.
-      if (eligible() && (Date.now() + 5000 <= pendingUntil || shared && Date.now() - lastChange < 30 * 60_000)) timer = setTimeout(() => void refresh(), 5000);
+      // Gemeinsame Gespräche: mit Live-Stream kommen Änderungen sofort; ohne ihn alle 5 s nachsehen, höchstens 30 Minuten ohne neue Nachricht.
+      if (eligible() && (Date.now() + 5000 <= pendingUntil || shared && !live && Date.now() - lastChange < 30 * 60_000)) timer = setTimeout(() => void refresh(), 5000);
     }
     async function refresh() {
       if (!eligible() || inFlight) return;
@@ -419,6 +422,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
         if (cancelled || sendingRef.current || activeRef.current !== id) return;
         // Do not touch the composer or recipient; skip identical snapshots.
         setMessages(previous => { if (JSON.stringify(previous) === JSON.stringify(data.messages)) return previous; lastChange = Date.now(); return data.messages; });
+        // Der Abruf hat das Gespräch als gelesen markiert: Sprechblase danach neu zählen (das Live-Signal kam schon vorher an).
+        if (shared) window.dispatchEvent(new Event(INBOX_EVENT));
         // Mitglieder und Besitzer kommen aus der Liste; der Einzelabruf liefert nur Titel und Zeiten.
         setConversations(previous => previous.map(item => item.id === id ? { ...item, ...data.conversation, ownerId: item.ownerId, members: item.members, pinnedAt: item.pinnedAt, unread: 0 } : item));
         setSyncError("");
@@ -444,7 +449,29 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       window.removeEventListener("focus", onReturn);
       window.removeEventListener("online", onReturn);
     };
-  }, [activeConversationId, sending, mutating, loadingMessages, pendingUntil, shared]);
+  }, [activeConversationId, sending, mutating, loadingMessages, pendingUntil, shared, live]);
+
+  // Live-Signale: offenes Gespräch sofort nachladen, die Liste (Ungelesen, neue Gespräche) kurz gebündelt.
+  const reloadRef = useRef<() => Promise<void>>(async () => {});
+  reloadRef.current = reloadConversations;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onChat = (e: Event) => {
+      const id = (e as CustomEvent<{ conversationId: string }>).detail?.conversationId;
+      if (id && id === activeRef.current) retryHistoryRef.current?.();
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { reloadRef.current().catch(() => { /* Liste bleibt */ }); }, 400);
+    };
+    const onStatus = (e: Event) => {
+      const connected = !!(e as CustomEvent<{ connected: boolean }>).detail?.connected;
+      setLive(connected);
+      if (connected) retryHistoryRef.current?.(); // Lücke nachholen
+    };
+    setLive(isLiveConnected());
+    window.addEventListener(LIVE_CHAT_EVENT, onChat);
+    window.addEventListener(LIVE_STATUS_EVENT, onStatus);
+    return () => { if (timer) clearTimeout(timer); window.removeEventListener(LIVE_CHAT_EVENT, onChat); window.removeEventListener(LIVE_STATUS_EVENT, onStatus); };
+  }, []);
 
   const scopedAgents=useMemo(()=>agentsForTeam(agents,teams,teamFilter),[agents,teams,teamFilter]);
   const visibleAgents=useMemo<Agent[]>(()=>[...scopedAgents,...(teamAvailable&&(teamFilter?scopedTeams&&scopedAgents.length>=2:globalTeamAvailable)?[{id:TEAM_RECIPIENT_ID,name:teamFilter?"Gesamtes Team":"alle",jobTitle:teamFilter?"Aktuelles Team · Execution Plan":"Gesamte Workforce · Execution Plan"}]:[])],[scopedAgents,teamAvailable,globalTeamAvailable,scopedTeams,teamFilter]);

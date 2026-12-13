@@ -49,6 +49,10 @@ Das Portal ist ein eigenständig deploybarer Zusatzcontainer zu einer vorhandene
 7. DNS, TLS und Proxyroute werden vom Kundenadministrator eingerichtet. Das
    Skript gibt das erwartete Proxy-Ziel aus, bearbeitet aber keine Caddyfiles
    oder fremde Proxy-Konfiguration.
+   Der Proxy darf `/api/live` (Server-Sent Events) nicht puffern und lange
+   Verbindungen (bis 10 Minuten) zulassen; Caddy tut das ohne Einstellung, nginx
+   beachtet den gesendeten Header `X-Accel-Buffering: no`. Ohne Stream
+   funktioniert das Portal weiter, Änderungen erscheinen dann bis zu einer Minute später.
 8. `https://<kunden-domain>/setup` öffnen, Token ausschließlich aus lokalen
    Portal-Logs auslesen, DB testen und ersten Administrator anlegen.
    Die Einrichtung wird nach erfolgreichem Abschluss deaktiviert.
