@@ -1,9 +1,12 @@
 "use client";
 import { authClient } from "@/lib/auth-client";
+import { disablePush } from "@/lib/push-client";
 import { useRouter } from "next/navigation";
 export function SignOutButton() {
   const router = useRouter();
   return <button className="link-button signout-button" title="Abmelden" aria-label="Abmelden" onClick={async () => {
+    // Auf geteilten Geräten keine Mitteilungen mehr für dieses Konto.
+    await disablePush().catch(() => {});
     await authClient.signOut(); router.replace("/login"); router.refresh();
   }}><span className="signout-label">Abmelden</span>
     <svg className="signout-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

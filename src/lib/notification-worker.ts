@@ -7,6 +7,7 @@ import { resolvePortalMailConfig } from "@/lib/portal-mail-config";
 import { getPortalBaseUrl } from "@/lib/portal-url";
 import { sendNotificationMail, type PortalMailConfig } from "@/lib/reset-mail";
 import { isPortalConfigured } from "@/lib/setup-config";
+import { runPushCycle } from "@/lib/push-server";
 
 /**
  * E-Mail-Benachrichtigungen: alle 5 Minuten im Portal-Prozess. Die Nachrichten kommen aus derselben Ableitung wie die Sprechblase
@@ -57,8 +58,11 @@ export function startNotificationWorker() {
   const tick = () => {
     if (running) return;
     running = true;
-    runNotificationCycle().catch(error => console.warn("[notifications] Versandlauf fehlgeschlagen.", error instanceof Error ? error.message : ""))
-      .finally(() => { running = false; });
+    Promise.all([
+      runNotificationCycle().catch(error => console.warn("[notifications] Versandlauf fehlgeschlagen.", error instanceof Error ? error.message : "")),
+      // Web Push unabhängig vom E-Mail-Systemkonto.
+      runPushCycle().catch(error => console.warn("[push] Versandlauf fehlgeschlagen.", error instanceof Error ? error.message : "")),
+    ]).finally(() => { running = false; });
   };
   setTimeout(() => { tick(); setInterval(tick, NOTIFICATION_INTERVAL_MS).unref(); }, 60_000).unref();
 }

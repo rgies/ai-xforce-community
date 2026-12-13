@@ -1,3 +1,4 @@
+import { pushInboxSoon } from "@/lib/push-server";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { ChatUploadError, readChatRequest, isMultipartChat, acquireChatUpload } from "@/lib/chat-attachment-input";
@@ -127,6 +128,8 @@ export async function POST(request: NextRequest) {
         conversationId, requestId, agentId,
         agentName: result.agentName, reply: result.reply, teamId,
       });
+      // Gemeinsames Gespräch: die KI-Antwort ist für die anderen Menschen neu (Web Push).
+      if (access) pushInboxSoon([access.ownerId, ...access.memberIds].filter(u => u !== userId));
       // Bound the entire optional post-processing phase; never repeat the completed agent action.
       // Old file APIs do not supply result metadata, so text-only replies remain compatible.
       const verifiedAssetIds:string[]=[];
