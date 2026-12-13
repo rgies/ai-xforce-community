@@ -41,10 +41,15 @@ test("Inbox entries name the sender and count, never text or title; one id per u
 
 test("Shared conversations: members stored in the portal, people messages without agent call, DMs migrated",()=>{
  const store=read("src/lib/chat-store.ts"),route=read("src/app/api/chat/conversations/[id]/messages/route.ts"),item=read("src/app/api/chat/conversations/[id]/route.ts"),ui=read("src/components/chat-panel.tsx");
- assert.match(store,/ai_portal\.conversation_members/);assert.match(store,/to_regclass\('ai_portal\.direct_threads'\)/);assert.match(store,/ON CONFLICT \(id\) DO NOTHING;\n        END IF;/);
+ assert.match(store,/ai_portal\.conversation_members/);assert.match(store,/to_regclass\('ai_portal\.direct_threads'\)/);assert.match(store,/ON CONFLICT \(id\) DO NOTHING;\n.*\n.*\n          ALTER TABLE ai_portal\.direct_messages RENAME TO direct_messages_migrated;\n          ALTER TABLE ai_portal\.direct_threads RENAME TO direct_threads_migrated;\n        END IF;/);
  assert.match(store,/input\.agentId\?"pending":"completed"/);
  assert.match(route,/guardWorkforceRequest\(request, \{ write: true \}\)/);assert.match(route,/canSendDirect\(viewer, people\.get\(u\) \?\? null, false\)/);assert.doesNotMatch(route,/createWorkforceGateway|sendMessage/);
  assert.match(read("src/app/api/chat/people/route.ts"),/image: p\.image/);
  assert.match(item,/leaveConversation\(userId, id\)/);assert.match(item,/markConversationRead\(userId, id\)/);
  assert.match(ui,/shared && Date\.now\(\) - lastChange < 30 \* 60_000/);assert.match(ui,/"Verlassen" : "Löschen"/);
+});
+
+test("Chat always shows the AI and storage notice above the composer",()=>{
+ const ui=read("src/components/chat-panel.tsx");
+ assert.match(ui,/<div className="chat-dock">\n.*\n      <p className="chat-notice">KI kann Fehler machen\. Inhalte können gespeichert werden\.<\/p>\n      <div className="chat-composer"/);
 });

@@ -134,6 +134,10 @@ async function initializeSchema() {
             SELECT d.id, d.thread_id, 'user', '', '', d.content, 'completed', 'global', d.sender_id, u.name, d.created_at
             FROM ai_portal.direct_messages d JOIN ai_portal."user" u ON u.id = d.sender_id
           ON CONFLICT (id) DO NOTHING;
+          -- Nur einmal übernehmen: sonst kämen Verlassene und gelöschte Gespräche bei jedem Start zurück.
+          -- Umbenennen statt Löschen, damit die alten Daten erhalten bleiben.
+          ALTER TABLE ai_portal.direct_messages RENAME TO direct_messages_migrated;
+          ALTER TABLE ai_portal.direct_threads RENAME TO direct_threads_migrated;
         END IF;
       END $$`);
       await client.query("COMMIT");

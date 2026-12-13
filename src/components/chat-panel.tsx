@@ -309,7 +309,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       window.dispatchEvent(new Event(INBOX_EVENT));
       setConversations(previous => previous.map(c => c.id === activeConversationId ? { ...c, unread: 0 } : c));
       const lastUserMessage = [...data.messages].reverse().find(m => m.role === "user");
-      if (lastUserMessage && !lastUserMessage.agentId) setSelectedAgentId(PEOPLE_RECIPIENT_ID);
+      // "Alle im Gespräch" nur, solange noch andere Menschen dabei sind (nach Verlassen sonst ein leerer Empfänger).
+      if (lastUserMessage && !lastUserMessage.agentId && conversations.find(c => c.id === activeConversationId)?.members?.length) setSelectedAgentId(PEOPLE_RECIPIENT_ID);
       else if (lastUserMessage && (agents.some(a => a.id === lastUserMessage.agentId)||lastUserMessage.agentId===TEAM_RECIPIENT_ID)) {
         const scope=lastUserMessage.teamId??GLOBAL_TEAM_ID;
         setTeamFilter(scope===GLOBAL_TEAM_ID?"":scope);
@@ -977,6 +978,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       {error && <p className="error" role="alert">{error}</p>}
       {syncError && activeConversationId && <p className="muted" role="status">{syncError} {<button type="button" className="secondary" disabled={sending || mutating || loadingMessages} onClick={() => retryHistoryRef.current?.()}>Erneut versuchen</button>}</p>}
       <div className="chat-dock">
+      {/* Fester Hinweis (Entscheidung 2026-12-13): KI-Antworten prüfen; Inhalte gehen in Gedächtnis und Company Brain. */}
+      <p className="chat-notice">KI kann Fehler machen. Inhalte können gespeichert werden.</p>
       <div className="chat-composer" onDragOver={event=>{if(event.dataTransfer.types.includes("Files"))event.preventDefault();}} onDrop={event=>{if(event.dataTransfer.files.length){event.preventDefault();addFiles(Array.from(event.dataTransfer.files));}}}>
         {explicitTeam&&explicitTeam.teamId===null&&<p className="muted" role="status">@Team benötigt einen ausgewählten Teamkontext. Für die gesamte Workforce nutze @alle.</p>}
         {files.length>0&&<div aria-label="Ausgewählte Anhänge" style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>{files.map((file,index)=><span key={index} style={{display:"inline-flex",alignItems:"center",gap:".4rem",border:"1px solid #d6e0ea",borderRadius:8,padding:".35rem .5rem",fontSize:".8rem"}}><LocalChatImage file={file}/>📎 {file.name} <small>{chatFileSize(file.size)}</small><button className="secondary" type="button" aria-label={file.name+" entfernen"} disabled={sending} onClick={()=>setFiles(previous=>previous.filter((_,i)=>i!==index))}>×</button></span>)}</div>}
