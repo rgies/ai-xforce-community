@@ -378,6 +378,65 @@
           "approvalRecipient": "{{CONFIG:Email Approval Recipient}}"
         }
       ]
+    },
+    {
+      "key": "Email Accounts",
+      "name": "Email Accounts",
+      "columns": [
+        {
+          "name": "memberId",
+          "type": "number"
+        },
+        {
+          "name": "address",
+          "type": "string"
+        },
+        {
+          "name": "smtpCredentialId",
+          "type": "string"
+        },
+        {
+          "name": "smtpHost",
+          "type": "string"
+        },
+        {
+          "name": "smtpPort",
+          "type": "number"
+        },
+        {
+          "name": "smtpUser",
+          "type": "string"
+        },
+        {
+          "name": "imapCredentialId",
+          "type": "string"
+        },
+        {
+          "name": "imapHost",
+          "type": "string"
+        },
+        {
+          "name": "imapPort",
+          "type": "number"
+        },
+        {
+          "name": "imapUser",
+          "type": "string"
+        },
+        {
+          "name": "smtpStatus",
+          "type": "string"
+        },
+        {
+          "name": "imapStatus",
+          "type": "string"
+        },
+        {
+          "name": "checkedAt",
+          "type": "string"
+        }
+      ],
+      "rows": []
     }
   ]
 }
