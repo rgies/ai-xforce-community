@@ -28,10 +28,10 @@ type Mutation="create"|"update"|"delete";
 type Pending={kind:"mutation";action:Mutation;team:Draft}|{kind:"discard";next:()=>void};
 const fresh=(supported:boolean):Draft=>({id:"",version:0,name:"",agentIds:[],personIds:[],...(supported?{mission:""}:{})});
 const copy=(team:PortalTeam,people:readonly TeamPerson[]):Draft=>({...team,agentIds:[...team.agentIds],personIds:people.filter(p=>p.teamIds.includes(team.id)).map(p=>p.id)});
-export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,people:initialPeople=[],status:initialStatus,initialView="teams",initialAgent}:{admin:boolean;agents:DashboardAgent[];teams:PortalTeam[];people?:TeamPerson[];status:string;initialView?:"teams"|"people";initialAgent?:string}){
+export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,people:initialPeople=[],status:initialStatus,initialView="teams",initialAgent,initialPerson}:{initialPerson?:string;admin:boolean;agents:DashboardAgent[];teams:PortalTeam[];people?:TeamPerson[];status:string;initialView?:"teams"|"people";initialAgent?:string}){
   const [view,setView]=useState<"teams"|"stakeholders"|"experts"|"skills">("teams");
   // Personalakte im Seitenfenster der Teams-Ansicht; Auswahl über die Personalakten-Spalte oder Teamkarten.
-  const [drawer,setDrawer]=useState<{agentId?:string;teamId?:string;hire?:boolean;personId?:string}|null>(initialView==="people"?{agentId:initialAgent}:null);
+  const [drawer,setDrawer]=useState<{agentId?:string;teamId?:string;hire?:boolean;personId?:string}|null>(initialView==="people"?(initialPerson?{personId:initialPerson}:{agentId:initialAgent}):null);
   const drawerState=useRef({dirty:false,busy:false});
   const reportDrawerState=useCallback((dirty:boolean,busy:boolean)=>{drawerState.current={dirty,busy};},[]);
   const [peopleQuery,setPeopleQuery]=useState(""),[peopleTeam,setPeopleTeam]=useState<string|null>(null);
@@ -145,8 +145,8 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
   function goAdmin(event:React.MouseEvent<HTMLAnchorElement>,url:string){event.preventDefault();leavePersonnel(()=>changeEditor(()=>{open(null);router.push(url);}));}
 
   return <div className="mc stack tw-workspace">
-    <PageHero eyebrow="AI-XFORCE · PEOPLE & INTELLIGENCE" title={admin?"Teams":"Deine Teams"} description="Entdecke deine KI-Mitarbeiter, ihre Teams und Missionen." motif="team" visual={<DashboardGalaxy agents={agents} teams={teams} status={status} onMemberSelect={openProfile} onTeamEdit={canManage&&!blocked&&data&&!pending?editTeam:undefined}/>}>
-      <div className="xf-hero-metrics"><div><strong>{status==="ready"?teams.length:"–"}</strong><small>Teams</small></div><div><strong>{status==="ready"?agents.length:"–"}</strong><small>KI-Mitarbeiter</small></div></div>
+    <PageHero eyebrow="AI-XFORCE · PEOPLE & INTELLIGENCE" title={admin?"Teams":"Deine Teams"} description="Entdecke deine KI-Mitarbeiter, ihre Teams und Missionen." motif="team" visual={<DashboardGalaxy agents={agents} teams={teams} status={status} onMemberSelect={openProfile} people={teamPeople} onPersonSelect={openPerson} onTeamEdit={canManage&&!blocked&&data&&!pending?editTeam:undefined}/>}>
+      <div className="xf-hero-metrics"><div><strong>{status==="ready"?teams.length:"–"}</strong><small>Teams</small></div><div><strong>{status==="ready"?agents.length:"–"}</strong><small>KI-Mitarbeiter</small></div>{status==="ready"&&teamPeople.length>0&&<div><strong>{teamPeople.length}</strong><small>Menschen</small></div>}</div>
     </PageHero>
     <nav className="tw-tabs" aria-label="Teams Workspace">
       <button className="secondary" aria-pressed={view==="teams"} onClick={()=>selectView("teams")}>Teams</button>
