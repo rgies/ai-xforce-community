@@ -158,18 +158,20 @@ test("Team overview return button uses user-facing terminology",()=>{
  assert.doesNotMatch(ui,/Zurück zur Galaxy/);
 });
 
-test("Galaxy summary displays unique agents and only confirmed workforce activity",()=>{
+test("Galaxy summary displays unique agents and unique people of the visible teams",()=>{
  const seven=Array.from({length:7},(_,i)=>({id:"agent-"+i}));
- const all={scope:"workforce",entries:[]};
- const line=summary=>[summary.teams,summary.agents,summary.activity].join(" · ");
- assert.equal(line(galaxySummary(4,[...seven,seven[0]],all)),"4 Teams · 7 KI-Mitarbeiter · 0 arbeiten");
- assert.equal(line(galaxySummary(1,seven,{...all,entries:[{agentId:"agent-0",status:"running"},{agentId:"hidden",status:"running"}]})),"1 Team · 7 KI-Mitarbeiter · 1 arbeitet");
- assert.match(galaxySummary(4,seven,{scope:"personal",entries:[{agentId:"agent-1",status:"pending"}]}).activity,/1 eigene Anfrage offen/);
- assert.equal(galaxySummary(4,seven,{scope:"unavailable",entries:[]}).activity,"Aktivität nicht verfügbar");
+ const teams=[{id:"a"},{id:"b"},{id:"c"},{id:"d"}];
+ const people=[{id:"p1",teamIds:["a","b"]},{id:"p2",teamIds:["c"]},{id:"p3",teamIds:["hidden"]},{id:"p1",teamIds:["d"]}];
+ const line=summary=>[summary.teams,summary.agents,summary.humans].filter(Boolean).join(" · ");
+ assert.equal(line(galaxySummary(teams,[...seven,seven[0]],people)),"4 Teams · 7 KI-Mitarbeiter · 2 Menschen");
+ assert.equal(line(galaxySummary([{id:"c"}],seven,people)),"1 Team · 7 KI-Mitarbeiter · 1 Mensch");
+ assert.equal(line(galaxySummary([{id:"x"}],seven,people)),"1 Team · 7 KI-Mitarbeiter · 0 Menschen");
+ assert.equal(line(galaxySummary(teams,seven)),"4 Teams · 7 KI-Mitarbeiter");
  const ui=readFileSync("src/components/dashboard-galaxy.tsx","utf8");
  const css=readFileSync("src/components/dashboard-live-network.css","utf8");
  assert.equal((ui.match(/className="mc-live-legend mc-galaxy-summary"/g)||[]).length,1);
- assert.match(ui,/summary\.teams.*summary\.agents.*summary\.activity/);
+ assert.match(ui,/summary\.teams,summary\.agents,summary\.humans/);
+ assert.doesNotMatch(ui,/summary\.activity/);
  assert.match(css,/\.mc-galaxy-stage\{display:grid;width:min\(100%,390px\)/);
  assert.match(css,/\.mc-galaxy-graph\{position:relative;width:min\(100%,390px\)/);
  assert.match(css,/\.mc-ignition\{width:min\(100%,390px\)/);

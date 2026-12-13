@@ -32,7 +32,7 @@ export function DashboardGalaxy({agents,teams,people,status="ready",globalChat=f
   const multi=groups.length>1;
   const open=multi&&!!selected;
   const visible=pageOf(groups,page,TEAMS_PER_PAGE);
-  const summary=galaxySummary(groups.length,agents,snapshot);
+  const summary=galaxySummary(groups,agents,people);
   const core=galaxyCoreActivity(agents,snapshot);
   useEffect(()=>{
     const update=()=>setHidden(document.hidden);
@@ -101,7 +101,7 @@ export function DashboardGalaxy({agents,teams,people,status="ready",globalChat=f
           })}
         </div>
         {visible.pageCount>1&&<div className="mc-galaxy-pager"><button type="button" disabled={visible.index===0} onClick={()=>{setHover(null);setFocus(null);setPage(visible.index-1)}} aria-label="Vorherige Teams">‹</button><span>Teams {visible.index*TEAMS_PER_PAGE+1}–{visible.index*TEAMS_PER_PAGE+visible.items.length} von {groups.length}</span><button type="button" disabled={visible.index+1>=visible.pageCount} onClick={()=>{setHover(null);setFocus(null);setPage(visible.index+1)}} aria-label="Weitere Teams">›</button></div>}
-        <div className="mc-live-legend mc-galaxy-summary" aria-live="polite"><span>{summary.teams} · {summary.agents}</span>{!onMemberSelect&&<span className={summary.tone} title={[summary.detail,core.label].filter(Boolean).join(" · ")}>· {summary.activity}</span>}</div>
+        <div className="mc-live-legend mc-galaxy-summary" aria-live="polite"><span>{[summary.teams,summary.agents,summary.humans].filter(Boolean).join(" · ")}</span></div>
       </div>
       {detail&&<div className={"mc-galaxy-detail "+(open?"mc-galaxy-enter":"mc-galaxy-exit")} inert={!open} aria-hidden={!open}>
         <DashboardLiveNetwork key={detail.id} agents={detail.agents} teamName={detail.name} people={humansOf(detail.id)} onPersonSelect={onPersonSelect} teamId={detail.id} teamMission={detail.mission} teamChatEnabled={teamChatEnabled} active={open} morph onMemberSelect={onMemberSelect} onTeamEdit={onTeamEdit}/>
