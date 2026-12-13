@@ -10,11 +10,11 @@ import {uuid,type ExperimentTaskDraft} from "@/lib/learning-experiments";
 import {sprintsAvailable} from "@/lib/sprint-server";
 import {SprintTeaser} from "@/components/sprint-teaser";
 export const dynamic="force-dynamic";
-export default async function TasksPage({searchParams}:{searchParams:Promise<{experiment?:string|string[]}>}){
+export default async function TasksPage({searchParams}:{searchParams:Promise<{experiment?:string|string[];task?:string|string[]}>}){
  const session=await getAuth().api.getSession({headers:await headers()});
  if(!session)notFound();
  if(!isAdministrator(session.user.role)&&(await dashboardDirectory(session.user.id,session.user.role)).taskAccessVersion!==1)notFound();
- const experiment=(await searchParams).experiment;
+ const params=await searchParams,experiment=params.experiment;
  if(experiment!==undefined){
   if(!isAdministrator(session.user.role)||!uuid(experiment))notFound();
   let draft:ExperimentTaskDraft|undefined;
@@ -23,5 +23,7 @@ export default async function TasksPage({searchParams}:{searchParams:Promise<{ex
   return <TaskWorkspace key={experiment} initialExperimentDraft={draft}/>;
  }
  // Sprint Control Center nur, wenn die Workforce Team-Sprints anbietet (Order-API).
- return <TaskWorkspace sprintTeaser={await sprintsAvailable()?<SprintTeaser/>:undefined}/>;
+ // Direktlink aus der Nachrichtenzentrale: öffnet den Auftrag; Rechte prüft wie immer die Detailabfrage.
+ const task=typeof params.task==="string"&&/^[1-9]\d{0,14}$/.test(params.task)?Number(params.task):undefined;
+ return <TaskWorkspace initialTaskId={task} sprintTeaser={await sprintsAvailable()?<SprintTeaser/>:undefined}/>;
 }

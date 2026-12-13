@@ -75,6 +75,37 @@ test("inbox: only what waits on this user, newest first, each message links to t
   assert.deepEqual(sortInbox([...m,...s,{...m[0],id:"approval:9",at:null}]).map(x=>x.id),["sprint:Oabc123","approval:1","approval:9"]);
 `));
 
+test("inbox tasks: own tasks waiting for acceptance or plan approval, linked to the task", () => run(`
+  import {taskMessages,sortInbox} from ${JSON.stringify(policy)};
+  import assert from "node:assert/strict";
+  const row={title:"Wochenbericht",mine:true,canManage:true,updatedAt:"2026-12-12T09:00:00Z",assignee:"Pia"};
+  const m=taskMessages([{...row,id:7,status:"review"},{...row,id:8,status:"approval",assignee:"Marketing-Team"},{...row,id:9,status:"review",assignee:""},
+    {...row,id:10,status:"review",mine:false},{...row,id:11,status:"review",canManage:false},{...row,id:12,status:"running"},{...row,id:13,status:"agentReview"},
+    {...row,id:14,status:"done"},{...row,id:15,status:"toString"},{...row,id:0,status:"review"}]);
+  assert.deepEqual(m[0],{id:"task:7",kind:"task",label:"Abnahme",title:"Wochenbericht",context:"Pia · Ergebnis wartet auf deine Abnahme",href:"/dashboard/tasks?task=7",at:"2026-12-12T09:00:00.000Z"});
+  assert.deepEqual(m[1],{id:"task:8",kind:"task",label:"Planfreigabe",title:"Wochenbericht",context:"Marketing-Team · Plan wartet auf deine Freigabe",href:"/dashboard/tasks?task=8",at:"2026-12-12T09:00:00.000Z"});
+  assert.equal(m[2].context,"Ergebnis wartet auf deine Abnahme");
+  assert.deepEqual(m.map(x=>x.id),["task:7","task:8","task:9"]);
+  assert.deepEqual(sortInbox([{...m[0],at:null},m[1]]).map(x=>x.id),["task:8","task:7"]);
+`));
+
+test("inbox tasks server: same identity and access rules as the tasks route, bounded paging, missing API means no source", () => {
+  const server = read("src/lib/inbox-server.ts"), page = read("src/app/dashboard/tasks/page.tsx"), workspace = read("src/components/task-workspace.tsx"), ui = read("src/components/inbox.tsx");
+  assert.match(server, /taskInbox\(user, ctx\.config\)/);
+  assert.match(server, /if \(!scoped && !admin\) return \{ messages: \[\], complete: true \}/);
+  assert.match(server, /personId = portalPersonId\(user\.id\)/);
+  assert.match(server, /taskAccess: \{ version: 1, source: "portal", teamIds: actor\.teamIds \}/);
+  assert.match(server, /validTaskProjection\(actor, t\)/);
+  assert.match(server, /error\.status === 503\) return \{ messages: \[\], complete: true \}/);
+  assert.match(server, /page < TASK_PAGES/);
+  assert.match(server, /!tasks\.value\.complete/);
+  assert.match(page, /\/\^\[1-9\]\\d\{0,14\}\$\/\.test\(params\.task\)/);
+  assert.match(workspace, /readDetail\(\{id\} as Task\)/);
+  assert.match(workspace, /searchParams\.delete\("task"\)/);
+  assert.match(workspace, /window\.dispatchEvent\(new Event\(INBOX_EVENT\)\)/);
+  assert.match(ui, /m\.kind === "task"/);
+});
+
 test("gateway: one call, a missing webhook means not available, an unclear outcome is never retried", () => run(`
   import assert from "node:assert/strict";
   const mod=await import(${JSON.stringify(gateway)});
