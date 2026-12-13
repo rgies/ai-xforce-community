@@ -209,3 +209,27 @@ test("Email Accounts API: one native credential per agent, partial updates, no p
   assert.equal(cols.some((c) => /pass/i.test(c)), false);
   assert.equal(n("Save Account").parameters.operation, "upsert");
 });
+
+test("portal contract mode 4: mailbox list, requests without password echo, AI personnel only", async () => {
+  const { parseAgentMailRequest, parseMailAccounts, parseAccountRequest, mailboxRows } = await import("../src/lib/agent-mail.ts");
+  assert.equal(parseAgentMailRequest({ action: "set", mode: 4 })?.mode, 4);
+  const acc = { memberId: 13, address: "lena@example.com", smtp: { host: "smtp.example.com", port: 587, user: "lena", status: "ok" }, imap: null, checkedAt: "2026-12-13T10:00:00.000Z" };
+  assert.equal(parseMailAccounts({ version: 1, accounts: [acc] })?.[0].smtp.status, "ok");
+  assert.equal(parseMailAccounts({ version: 1, accounts: [{ ...acc, smtp: { ...acc.smtp, port: 0 } }] }), null);
+  const set = parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "smtp.example.com", port: "587", user: " lena ", password: "" }, imap: null });
+  assert.deepEqual(set, { action: "set", memberId: 13, smtp: { host: "smtp.example.com", port: 587, user: "lena" }, imap: null }, "empty password = unchanged");
+  assert.equal(parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "bad host", port: 587, user: "u" }, imap: null }), null);
+  assert.equal(parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "h", port: 587, user: "u", extra: 1 }, imap: null }), null);
+  assert.equal(parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "h", port: 587, user: "u\r\nX" }, imap: null }), null);
+  assert.deepEqual(parseAccountRequest({ action: "remove", memberId: 13 }), { action: "remove", memberId: 13 });
+  assert.equal(parseAccountRequest({ action: "remove", memberId: 13, smtp: {} }), null);
+  const person = (memberId, name, type, email) => ({ profile: JSON.stringify({ memberId, profile: { name, employeeType: type, email } }) });
+  const rows = mailboxRows([person(13, "Lena", "AI", "lena@example.com"), person(2, "Robert", "Human", "r@example.com"), person(14, "Arno", "AI", ""), { profile: "{" }], [acc]);
+  assert.deepEqual(rows.map((r) => [r.name, !!r.account]), [["Arno", false], ["Lena", true]]);
+  const route = text("src/app/api/workforce/email-accounts/route.ts");
+  assert.match(route, /admin: true, system: true \}\)/);
+  assert.match(route, /admin: true, system: true, write: true \}\)/);
+  const ui = text("src/components/mailbox-accounts.tsx");
+  assert.match(ui, /type="password"/);
+  assert.equal(/value=\{[^}]*\.password\b/.test(ui), false, "stored passwords are never shown");
+});
