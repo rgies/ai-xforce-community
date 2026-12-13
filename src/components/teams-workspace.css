@@ -35,7 +35,7 @@
 .tw-team-actions{display:flex;align-items:center;justify-content:flex-end;gap:.65rem;flex-wrap:wrap}@media(max-width:650px){.tw-team-actions{justify-content:flex-start}}
 /* Menschen und KI-Mitarbeiter in einer Reihe: KI-Abzeichen am Profilbild, Menschen ohne Abzeichen. */
 .tw-avatar{position:relative;display:inline-flex;flex:none}
-.tw-ai-badge{position:absolute;right:calc(var(--space-1) * -1);bottom:0;padding:1px var(--space-1);border:2px solid var(--color-surface);border-radius:var(--radius-pill);background:var(--color-ai);color:var(--color-on-primary);font-size:.55rem;font-weight:800;line-height:1.1;letter-spacing:.02em}
+.tw-ai-badge{position:absolute;right:-7px;bottom:-1px;padding:0 3px;border:1.5px solid var(--color-surface);border-radius:var(--radius-pill);background:var(--color-ai);color:var(--color-on-primary);font-size:8px;font-weight:800;line-height:11px;letter-spacing:0}
 .tw-member .portal-user-avatar,.tw-person .portal-user-avatar{flex:none}
 .tw-more-members{color:var(--color-link)}
 .tw-more-count{display:inline-grid;place-items:center;width:37px;height:37px;border-radius:50%;border:1px dashed var(--color-border-strong);background:var(--color-surface);color:var(--color-brand-navy);font-weight:700}
@@ -49,7 +49,7 @@
 .tmp-chips{display:flex;flex-wrap:wrap;gap:var(--space-1);max-height:8.5rem;overflow:auto;overscroll-behavior:contain;padding:2px}
 .tmp-chip{display:inline-flex;align-items:center;gap:var(--space-1);padding:2px 2px 2px 3px;border:1px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-surface);font-size:var(--text-xs)}
 .tmp-chip .mc-person-avatar{width:24px;height:24px;border-radius:50%;font-size:.6rem}
-.tmp-chip .tw-ai-badge{font-size:.45rem;padding:0 2px;border-width:1px}
+.tmp-chip .tw-ai-badge{right:-5px;bottom:-2px;padding:0 2px;font-size:6px;line-height:8px;border-width:1px}
 .tmp-chip button{width:26px;height:26px;padding:0;border:0;border-radius:50%;background:var(--color-bg);color:var(--color-text-muted);cursor:pointer}
 .tmp-search{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:600}
 .tmp-results{border:1px solid var(--color-border);border-radius:var(--radius-sm);overflow:hidden;box-shadow:var(--shadow-md)}
