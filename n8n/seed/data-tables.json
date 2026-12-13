@@ -82,6 +82,10 @@
         {
           "name": "contactPersonId",
           "type": "string"
+        },
+        {
+          "name": "reachability",
+          "type": "string"
         }
       ],
       "rows": []
