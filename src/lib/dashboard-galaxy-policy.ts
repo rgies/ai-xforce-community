@@ -86,11 +86,10 @@ export function agentChatHref(agentId:string,teamId?:string) {
 }
 
 /** One compact overview line; personal/unavailable data never imply a workforce-wide zero. */
-export function galaxySummary(teamCount:number,agents:readonly {id:string}[],snapshot:NetworkSnapshot) {
+export function galaxySummary(teams:readonly {id:string}[],agents:readonly {id:string}[],people?:readonly {id:string;teamIds:readonly string[]}[]) {
+  const teamCount=teams.length;
   const agentCount=new Set(agents.map(a=>a.id)).size;
-  const counts=galaxyCounts(agents,snapshot);
-  const base={teams:teamCount+" "+(teamCount===1?"Team":"Teams"),agents:agentCount+" KI-Mitarbeiter"};
-  if(snapshot.scope==="workforce")return {...base,activity:counts.working+" "+(counts.working===1?"arbeitet":"arbeiten"),tone:"mc-live-working",detail:counts.waiting+" warten · "+counts.idle+" ohne laufende Ausführung"};
-  if(snapshot.scope==="personal")return {...base,activity:counts.pending+" eigene "+(counts.pending===1?"Anfrage":"Anfragen")+" offen",tone:counts.pending?"mc-live-pending":"",detail:"Gesamtaktivität nicht verfügbar"};
-  return {...base,activity:"Aktivität nicht verfügbar",tone:"",detail:"Aktivitätsstatus nicht verfügbar"};
+  const ids=new Set(teams.map(t=>t.id));
+  const humans=people?new Set(people.filter(p=>p.teamIds.some(id=>ids.has(id))).map(p=>p.id)).size:undefined;
+  return {teams:teamCount+" "+(teamCount===1?"Team":"Teams"),agents:agentCount+" KI-Mitarbeiter",humans:humans===undefined?"":humans+" "+(humans===1?"Mensch":"Menschen")};
 }
