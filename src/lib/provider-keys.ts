@@ -8,12 +8,15 @@ export type ProviderKeyState="ok"|"failed"|"unknown";
 export type ProviderKeyStatus={provider:ProviderId;status:ProviderKeyState;last4:string|null;checkedAt:string|null;message:string};
 export type ProviderKeyRequest={action:"list"}|{action:"test";provider:ProviderId}|{action:"set";provider:ProviderId;key:string};
 
-export const providerKeyInfo:Record<ProviderId,{label:string;purpose:string;placeholder:string;hint:string}>={
-  openai:{label:"OpenAI",purpose:"API-Key · Modellnutzung",placeholder:"sk-…",hint:"Pflicht: Agenten, Wissen und Embeddings laufen über OpenAI."},
-  "openai-admin":{label:"OpenAI Admin",purpose:"Admin-Key · Rechnungskosten (nur Lesen)",placeholder:"sk-admin-…",hint:"Optional: ohne ihn zeigt das Activity Center keine Rechnungskosten."},
-  gemini:{label:"Google Gemini",purpose:"API-Key · Google AI Studio",placeholder:"AIza…",hint:"Optional: nur für Agenten mit Gemini-Modell."},
-  anthropic:{label:"Anthropic Claude",purpose:"API-Key · Claude Console",placeholder:"sk-ant-api03-…",hint:"Optional: nur für Agenten mit Claude-Modell."},
+/** `required`: ohne geprüften Schlüssel ist die Workforce nicht einsatzbereit. `short`: neutrales Kürzel statt Anbieterlogo. */
+export const providerKeyInfo:Record<ProviderId,{label:string;short:string;required:boolean;purpose:string;placeholder:string;hint:string}>={
+  openai:{label:"OpenAI",short:"OA",required:true,purpose:"API-Key · Modellnutzung",placeholder:"sk-…",hint:"Pflicht: Agenten, Wissen und Embeddings laufen über OpenAI."},
+  "openai-admin":{label:"OpenAI Admin",short:"OA",required:false,purpose:"Admin-Key · Rechnungskosten (nur Lesen)",placeholder:"sk-admin-…",hint:"Optional: ohne ihn zeigt das Activity Center keine Rechnungskosten."},
+  gemini:{label:"Google Gemini",short:"G",required:false,purpose:"API-Key · Google AI Studio",placeholder:"AIza…",hint:"Optional: nur für Agenten mit Gemini-Modell."},
+  anthropic:{label:"Anthropic Claude",short:"AC",required:false,purpose:"API-Key · Claude Console",placeholder:"sk-ant-api03-…",hint:"Optional: nur für Agenten mit Claude-Modell."},
 };
+/** KI-Anbieter, dessen Schlüssel ein Modell des Katalogs nutzt (Modellkatalog → Schlüsselpflege). */
+export const keyProviderForModel=(provider:"openai"|"google"|"anthropic"):ProviderId=>provider==="google"?"gemini":provider;
 
 const keyShape:Record<ProviderId,RegExp>={
   openai:/^sk-(?!admin-)[A-Za-z0-9_-]{20,300}$/,

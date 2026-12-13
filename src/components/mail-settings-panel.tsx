@@ -4,6 +4,7 @@ import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {parseAgentMailStatus,validAddress,type AgentMailStatus} from "@/lib/agent-mail";
 import {MailboxAccounts} from "@/components/mailbox-accounts";
+import {ConfigCardHead,icons,type SectionStatus} from "@/components/system-config-ui";
 
 type Source="portal"|"env"|"none";
 type Status={source:Source;host:string;port:number;user:string;from:string;fromName:string;checkedAt:string|null};
@@ -23,7 +24,7 @@ const modeInfo:{mode:1|2|3|4;title:string;text:string;ready:boolean}[]=[
   {mode:4,title:"Eigenes Postfach je KI-Mitarbeiter",text:"Jeder sendet mit der Adresse aus seiner Personalakte und eigenem Zugang. Wer kein eingerichtetes Postfach hat, sendet nicht.",ready:true},
 ];
 
-export function MailSettingsPanel({connected}:{connected:boolean}){
+export function MailSettingsPanel({connected,onStatus}:{connected:boolean;onStatus?:(status:SectionStatus)=>void}){
   const [status,setStatus]=useState<Status|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState<""|"save"|"test">("");
   const [editing,setEditing]=useState(false),[draft,setDraft]=useState<Draft>(draftOf(null));
   const [error,setError]=useState(""),[message,setMessage]=useState("");
@@ -50,6 +51,8 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
   },[connected]);
   useEffect(()=>{void load();const onVisible=()=>{if(shouldAutoSync({now:Date.now(),lastAttempt:lastAttempt.current,visible:document.visibilityState==="visible",blocked:blocked.current}))void load();};
     document.addEventListener("visibilitychange",onVisible);return()=>{++sequence.current;document.removeEventListener("visibilitychange",onVisible);};},[load]);
+
+  useEffect(()=>{onStatus?.(status?{state:status.source==="portal"?"ok":status.source==="env"?"info":"warn",detail:status.source==="portal"?"Systemkonto geprüft":status.source==="env"?"Systemkonto aus Server-Datei":"Systemkonto fehlt"}:error?{state:"warn",detail:"Status nicht verfügbar"}:{state:"pending",detail:"Wird geladen…"});},[status,error,onStatus]);
 
   async function post(body:object,kind:"save"|"test"){
     setBusy(kind);setError("");setMessage("");
@@ -92,9 +95,8 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
   const smtpDiffers=!!(agents?.smtp&&status&&status.source!=="none"&&(agents.smtp.host!==status.host||agents.smtp.user!==status.user));
   const set=(k:keyof Draft)=>(e:React.ChangeEvent<HTMLInputElement>)=>setDraft(d=>({...d,[k]:e.target.value}));
 
-  return <div className="panel stack">
-    <div className="workforce-connection-heading"><h2>E-Mail</h2>{loading&&<span className="muted">Status wird geladen…</span>}</div>
-    <p className="muted">Das Systemkonto verschickt Portal-Mails wie „Passwort vergessen“; auf Wunsch nutzen es auch die KI-Mitarbeiter. Ihre Einstellungen liegen in n8n (Datentabelle „Email Settings“, Credential „AI-XForce SMTP“) und lassen sich dort auch ohne Portal pflegen.</p>
+  return <section id="email" className="config-card">
+    <ConfigCardHead icon={icons.mail} title="E-Mail" text="Systemkonto und E-Mail der KI-Mitarbeiter verwalten." aside={loading&&!status?<span>Status wird geladen…</span>:undefined}/>
     {status&&<article className="provider-key-card">
       <div className="provider-key-head"><strong>Systemkonto</strong><span className={"provider-key-state "+stateClass[status.source]}>{stateLabel[status.source]}</span></div>
       {status.source!=="none"?<dl className="mail-account-facts">
@@ -125,7 +127,7 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
       </div>}
     </article>}
     {connected&&<article className="provider-key-card">
-      <div className="provider-key-head"><strong>E-Mail der KI-Mitarbeiter</strong>{agents&&<span className={"provider-key-state "+(agents.mode===1?"unknown":"ok")}>Modus {agents.mode}</span>}</div>
+      <div className="provider-key-head"><strong>E-Mail der KI-Mitarbeiter</strong>{agents&&<span className={"provider-key-state "+(agents.mode===1?"unknown":"ok")}>Modus {agents.mode}{agents.mode===1?" · Kein Versand":""}</span>}</div>
       {!agents?<p className="provider-key-meta">{agentsError||"Wird geladen…"}</p>:agentDraft?<form className="stack" onSubmit={confirmAgentSave}>
         <fieldset className="mail-mode-options"><legend>Betriebsmodus</legend>
           {modeInfo.map(m=><label key={m.mode} className="checkbox-label"><input type="radio" name="mail-mode" disabled={!m.ready} checked={agentDraft.mode===m.mode} onChange={()=>m.ready&&setAgentDraft({...agentDraft,mode:m.mode as 1|2|4})}/><span><strong>{m.mode} · {m.title}</strong><br/><span className="provider-key-meta">{m.text}</span></span></label>)}
@@ -140,6 +142,7 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
           {agents.mode!==4&&<div><dt>SMTP in n8n</dt><dd>{agents.smtp?agents.smtp.user+" @ "+agents.smtp.host:"per Skript gesetzt oder unbekannt"}</dd></div>}
         </dl>
         {agents.mode===4&&<MailboxAccounts defaults={agents.smtp?.host?{host:agents.smtp.host,port:agents.smtp.port??587}:status&&status.source!=="none"?{host:status.host,port:status.port}:null}/>}
+        {agents.mode===1&&!agents.senderEmail&&<p className="config-warning">Absender nicht gesetzt – nötig, sobald der Versand aktiv ist.</p>}
         {smtpDiffers&&agents.mode!==4&&<p className="provider-key-meta">Der Zugang in n8n weicht vom Systemkonto des Portals ab. „Systemkonto bearbeiten“ mit Häkchen „Auch für E-Mails der KI-Mitarbeiter“ gleicht beide an.</p>}
         {agents.smtp?.checkedAt&&<p className="provider-key-meta">Zugang zuletzt gesetzt · {when(agents.smtp.checkedAt)}</p>}
         <div className="actions">
@@ -148,9 +151,9 @@ export function MailSettingsPanel({connected}:{connected:boolean}){
         </div>
       </>}
     </article>}
-    <p className="provider-key-meta">„Vom Server angenommen“ heißt nicht „im Postfach angekommen“. Kommt eine Mail nicht an: Spam-Ordner und die Freigabe der Absenderadresse beim Anbieter (SPF/DKIM) prüfen.</p>
+    <p className="config-note">Die Einstellungen der KI-Mitarbeiter liegen in n8n (Datentabelle „Email Settings“, Credential „AI-XForce SMTP“) und lassen sich dort auch ohne Portal pflegen. „Vom Server angenommen“ heißt nicht „im Postfach angekommen“. Kommt eine Mail nicht an: Spam-Ordner und die Freigabe der Absenderadresse beim Anbieter (SPF/DKIM) prüfen.</p>
     {error&&<p role="alert" className="error">{error}</p>}
     {message&&<p role="status" className="success">{message}</p>}
     {confirmationDialog}
-  </div>;
+  </section>;
 }
