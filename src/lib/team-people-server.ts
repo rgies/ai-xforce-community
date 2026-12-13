@@ -16,3 +16,4 @@ export async function readPortalPerson(userId: string): Promise<{ id: string; na
   const r = result.rows[0];
   return r ? { id: String(r.id), name: String(r.name ?? ""), email: String(r.email ?? ""), image: typeof r.image === "string" ? r.image : null, role: portalPersonRole(r.role) } : null;
 }
+

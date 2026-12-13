@@ -44,6 +44,7 @@ test("Shared conversations: members stored in the portal, people messages withou
  assert.match(store,/ai_portal\.conversation_members/);assert.match(store,/to_regclass\('ai_portal\.direct_threads'\)/);assert.match(store,/ON CONFLICT \(id\) DO NOTHING;\n        END IF;/);
  assert.match(store,/input\.agentId\?"pending":"completed"/);
  assert.match(route,/guardWorkforceRequest\(request, \{ write: true \}\)/);assert.match(route,/canSendDirect\(viewer, people\.get\(u\) \?\? null, false\)/);assert.doesNotMatch(route,/createWorkforceGateway|sendMessage/);
+ assert.match(read("src/app/api/chat/people/route.ts"),/image: p\.image/);
  assert.match(item,/leaveConversation\(userId, id\)/);assert.match(item,/markConversationRead\(userId, id\)/);
  assert.match(ui,/shared && Date\.now\(\) - lastChange < 30 \* 60_000/);assert.match(ui,/"Verlassen" : "Löschen"/);
 });

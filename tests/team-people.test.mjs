@@ -6,13 +6,11 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const policy=await import("data:text/javascript;base64,"+Buffer.from(transformSync(read("src/lib/team-people-policy.ts"),{loader:"ts",format:"esm"}).code).toString("base64"));
 const person=(id,teamIds,role="user")=>({id,name:id[0].toUpperCase()+id.slice(1),image:"/api/profile/avatar?v=x",role,teamIds});
 
-test("Team people: only visible teams, other people's pictures only for administrators",()=>{
+test("Team people: only visible teams; all signed-in users see each other's pictures",()=>{
  const rows=[person("alice",["t1","t2"]),person("bob",["t2"]),person("carl",["t3"])];
  const seen=policy.visibleTeamPeople(rows,["t1"],{id:"bob",admin:false});
- assert.deepEqual(seen.map(p=>[p.id,p.teamIds,p.image]),[["alice",["t1"],null]]);
- const own=policy.visibleTeamPeople(rows,["t2"],{id:"bob",admin:false});
- assert.equal(own.find(p=>p.id==="bob").image,"/api/profile/avatar?v=x");assert.equal(own.find(p=>p.id==="alice").image,null);
- assert.equal(policy.visibleTeamPeople(rows,["t3"],{id:"x",admin:true})[0].image,"/api/profile/avatar?v=x");
+ assert.deepEqual(seen.map(p=>[p.id,p.teamIds,p.image]),[["alice",["t1"],"/api/profile/avatar?v=x"]]);
+ const avatar=read("src/app/api/profile/avatar/route.ts");assert.match(avatar,/canReadAvatar\(session\.user\.id,userId\)/);
 });
 
 test("Team tile mixes people and AI in one alphabetical row with a card limit",()=>{
@@ -30,7 +28,7 @@ test("Person file access: admin, self or shared team; unknown and foreign look i
  assert.equal(policy.canOpenPersonFile({id:"a",admin:true},"b",[]),true);
  const route=read("src/app/api/workforce/people/route.ts");
  assert.match(route,/guardWorkforceRequest\(request\)/);assert.match(route,/Personalakte nicht verfügbar\." \}, 404/);
- assert.match(route,/admin \|\| self \? \{ private:/);assert.match(route,/image: admin \|\| self \? person\.image : null/);
+ assert.match(route,/admin \|\| self \? \{ private:/);assert.match(route,/image: person\.image,/);
  const ui=read("src/components/person-file.tsx");assert.match(ui,/person\?\.self\?\["Profil","Zusammenarbeit","Erinnerungen"\]/);
 });
 
