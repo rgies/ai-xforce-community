@@ -1,4 +1,6 @@
 "use client";
+import { isLiveConnected, startLive } from "@/lib/live-client";
+import { LIVE_STATUS_EVENT } from "@/lib/live-policy";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -42,12 +44,20 @@ function useInbox(pathKey?: string) {
     document.addEventListener("visibilitychange", onVisible); window.addEventListener(INBOX_EVENT, onChange);
     return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(INBOX_EVENT, onChange); };
   }, [load]);
-  const open = !!data?.count;
+  // Live-Stream meldet Änderungen sofort. Nur ohne Stream (Proxy, Netzwerk) fragt der Tab selbst nach – auch bei Zähler 0.
+  const [live, setLive] = useState(false);
   useEffect(() => {
-    if (!open) return;
+    startLive();
+    setLive(isLiveConnected());
+    const onStatus = (e: Event) => setLive(!!(e as CustomEvent<{ connected: boolean }>).detail?.connected);
+    window.addEventListener(LIVE_STATUS_EVENT, onStatus);
+    return () => window.removeEventListener(LIVE_STATUS_EVENT, onStatus);
+  }, []);
+  useEffect(() => {
+    if (live) return;
     const timer = window.setInterval(() => { if (document.visibilityState === "visible" && polls.current < 30) { polls.current++; load(); } }, 60000);
     return () => window.clearInterval(timer);
-  }, [open, load]);
+  }, [live, load]);
   return { data, error, load };
 }
 

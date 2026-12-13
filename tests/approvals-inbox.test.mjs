@@ -169,7 +169,9 @@ test("interface: bubble left of the gear only with open items; approve asks firs
   // Nach jeder Chat-Antwort neu zählen: Der Auftrag kann eine Freigabe ausgelöst haben.
   assert.match(read("src/components/chat-panel.tsx"), /setSending\(false\);[\s\S]{0,200}window\.dispatchEvent\(new Event\(INBOX_EVENT\)\)/);
   assert.match(ui, /window\.addEventListener\(INBOX_EVENT, onChange\)/);
-  assert.match(ui, /if \(!open\) return;/);
+  // Nachfragen nur ohne Live-Stream, dann aber auch bei Zähler 0 (früher nur bei offenen Vorgängen: neue Meldung erst nach Reload).
+  assert.match(ui, /if \(live\) return;/);
+  assert.doesNotMatch(ui, /if \(!open\) return;/);
   assert.match(css, /overscroll-behavior:contain/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });

@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { readPortalConfig } from "@/lib/setup-config";
 import { presentSmartAssetReferences, type ChatAttachmentMeta, type ChatAttachmentInput } from "@/lib/chat-attachment-policy";
 import type { SmartFileReference, SmartImageResult } from "@/lib/smart-file-gateway";
+import { LIVE_CHANNEL } from "@/lib/live-policy";
 
 export type ChatConversation = {
   id: string;
@@ -138,6 +139,43 @@ async function initializeSchema() {
           -- Umbenennen statt Löschen, damit die alten Daten erhalten bleiben.
           ALTER TABLE ai_portal.direct_messages RENAME TO direct_messages_migrated;
           ALTER TABLE ai_portal.direct_threads RENAME TO direct_threads_migrated;
+        END IF;
+      END $$`);
+      // Live-Signale (live-server.ts): Trigger melden geänderte Gespräche per NOTIFY an alle Beteiligten.
+      // Nur Kennungen, keine Inhalte. Lesezeitpunkte und Anheften lösen bewusst nichts aus (sonst Schleife beim Lesen).
+      await client.query(`
+        CREATE OR REPLACE FUNCTION ai_portal.notify_live() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        DECLARE cid UUID; users TEXT[];
+        BEGIN
+          IF TG_TABLE_NAME = 'messages' THEN
+            cid := NEW.conversation_id;
+            SELECT array_agg(u) INTO users FROM (
+              SELECT user_id AS u FROM ai_portal.conversations WHERE id = cid
+              UNION SELECT user_id FROM ai_portal.conversation_members WHERE conversation_id = cid) p;
+          ELSIF TG_TABLE_NAME = 'conversation_members' THEN
+            cid := COALESCE(NEW.conversation_id, OLD.conversation_id);
+            users := ARRAY[COALESCE(NEW.user_id, OLD.user_id)];
+          ELSE
+            cid := OLD.id;
+            users := ARRAY[OLD.user_id];
+          END IF;
+          IF users IS NOT NULL AND cardinality(users) <= 100 THEN
+            PERFORM pg_notify('${LIVE_CHANNEL}', json_build_object('c', cid, 'u', users)::text);
+          END IF;
+          RETURN NULL;
+        END $fn$`);
+      await client.query(`DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'messages_live' AND tgrelid = 'ai_portal.messages'::regclass) THEN
+          CREATE TRIGGER messages_live AFTER INSERT OR UPDATE OF status, content ON ai_portal.messages
+            FOR EACH ROW EXECUTE FUNCTION ai_portal.notify_live();
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'members_live' AND tgrelid = 'ai_portal.conversation_members'::regclass) THEN
+          CREATE TRIGGER members_live AFTER INSERT OR DELETE ON ai_portal.conversation_members
+            FOR EACH ROW EXECUTE FUNCTION ai_portal.notify_live();
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'conversations_live' AND tgrelid = 'ai_portal.conversations'::regclass) THEN
+          CREATE TRIGGER conversations_live AFTER DELETE ON ai_portal.conversations
+            FOR EACH ROW EXECUTE FUNCTION ai_portal.notify_live();
         END IF;
       END $$`);
       await client.query("COMMIT");
