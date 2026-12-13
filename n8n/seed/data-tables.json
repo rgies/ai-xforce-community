@@ -464,6 +464,29 @@
         }
       ],
       "rows": []
+    },
+    {
+      "key": "Email Allowlist",
+      "name": "Email Allowlist",
+      "columns": [
+        {
+          "name": "pattern",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "use",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        }
+      ],
+      "rows": []
     }
   ]
 }

@@ -17,6 +17,10 @@
       "key": "Email Accounts API"
     },
     {
+      "slug": "email-allowlist-api",
+      "key": "Email Allowlist API"
+    },
+    {
       "slug": "agent-log-write",
       "key": "Agent Log Write"
     },
