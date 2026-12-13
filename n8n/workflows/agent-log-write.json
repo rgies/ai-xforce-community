@@ -1,6 +1,6 @@
 {
   "name": "📝 Agent Log - Write",
-  "description": "Speichert Agentenkommunikation mit Personen- und Teamkontext. Teambezogene und private Portal-Logs bleiben von der automatischen gemeinsamen Wissensaufbereitung ausgeschlossen.",
+  "description": "Speichert Agentenkommunikation mit Personen- und Teamkontext. Alle Kanäle außer dem eingeschränkten Portal-Dialog stehen dem nächtlichen Lernen fürs Company Brain offen.",
   "active": false,
   "nodes": [
     {
@@ -50,7 +50,7 @@
     },
     {
       "parameters": {
-        "content": "## 🛠️ Agent Log Setup / Migration\n\nDieser Zweig ist **nicht-destruktiv**.\n\nEr:\n- legt `agent_logs` an, falls die Tabelle noch nicht existiert,\n- migriert `prompt_version` auf `TEXT`, damit lange Prompt-Versionen vollständig gespeichert werden,\n- ergänzt bestehende Tabellen um `workflow_execution_id` und `workflow_id`,\n- legt Indizes für spätere System-Improvement-Analysen an,\n- **löscht keine vorhandenen Agent Logs**.\n\nNach Import einmal manuell ausführen.\n\nErgänzt `person_id` als optionalen, rollenbezogenen Memory-Schlüssel. Portal-Chats werden nicht automatisch für das gemeinsame Company Brain vorgemerkt. Migration einmal über `Run Log Schema Migration` ausführen.\n\nTrust by Design: Auch globale Portal-Delegationen bleiben private Gesprächshistorie und werden nicht automatisch in gemeinsames Wissen übernommen.",
+        "content": "## 🛠️ Agent Log Setup / Migration\n\nDieser Zweig ist **nicht-destruktiv**.\n\nEr:\n- legt `agent_logs` an, falls die Tabelle noch nicht existiert,\n- migriert `prompt_version` auf `TEXT`, damit lange Prompt-Versionen vollständig gespeichert werden,\n- ergänzt bestehende Tabellen um `workflow_execution_id` und `workflow_id`,\n- legt Indizes für spätere System-Improvement-Analysen an,\n- **löscht keine vorhandenen Agent Logs**.\n\nNach Import einmal manuell ausführen.\n\nErgänzt `person_id` als optionalen, rollenbezogenen Memory-Schlüssel. Migration einmal über `Run Log Schema Migration` ausführen.\n\nCompany Brain: Neue Logs aller Kanäle (auch Portal-Chats, Team-Delegationen und Teamkontexte) bleiben für Nightly Learn offen (`processed_for_wiki = false`); nur der eingeschränkte Portal-Dialog (`PortalChatRestricted`) wird sofort als verarbeitet markiert. Was ins Company Brain darf, entscheidet der Prompt `brain.extraction` (keine personenbezogenen oder vertraulichen Einzelheiten).",
         "height": 512,
         "width": 688
       },
@@ -85,7 +85,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO agent_logs (\n    agent_name,\n    prompt_version,\n    source_channel,\n    session_id,\n    workflow_execution_id,\n    workflow_id,\n    user_input,\n    agent_output,\n    person_id,\n    team_id,\n    processed_for_wiki\n)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, ($10 <> 'global' OR $3 IN ('PortalChat','PortalChatRestricted','TeamDelegation')))\nRETURNING\n    id,\n    timestamp,\n    agent_name,\n    workflow_execution_id,\n    workflow_id,\n    team_id;",
+        "query": "INSERT INTO agent_logs (\n    agent_name,\n    prompt_version,\n    source_channel,\n    session_id,\n    workflow_execution_id,\n    workflow_id,\n    user_input,\n    agent_output,\n    person_id,\n    team_id,\n    processed_for_wiki\n)\n-- Company Brain (Nightly Learn) wertet alle Kanäle aus, auch Portal-, Team- und Delegationsgespräche (Entscheidungen 08./09.12.2026); nur der eingeschränkte Portal-Dialog bleibt ausgenommen.\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, ($3 = 'PortalChatRestricted'))\nRETURNING\n    id,\n    timestamp,\n    agent_name,\n    workflow_execution_id,\n    workflow_id,\n    team_id;",
         "options": {
           "queryReplacement": "={{ [\n  $json.agentName,\n  $json.promptVersion,\n  $json.sourceChannel,\n  $json.sessionId,\n  $json.workflowExecutionId || null,\n  $json.workflowId || null,\n  $json.dataInput,\n  $json.dataOutput,\n  $json.personId || null,\n  $json.teamId || 'global'\n] }}"
         }
@@ -138,7 +138,7 @@
         -300
       ],
       "parameters": {
-        "content": "## Teamkontext\nVorhandene Logs und Langzeiterinnerungen bleiben erhalten und erhalten bei fehlendem Kontext global. Neue Logs speichern die Team-ID separat; teambezogene Logs werden von der gemeinsamen Wiki-Aufbereitung ausgenommen. Keine automatische Zuordnung alter Daten zu Teams.",
+        "content": "## Teamkontext\nVorhandene Logs und Langzeiterinnerungen bleiben erhalten und erhalten bei fehlendem Kontext global. Neue Logs speichern die Team-ID separat. Teambezogene Logs sind für das Company Brain nicht gesperrt (Entscheidung 09.12.2026); das Gedächtnis bleibt nach Team getrennt. Keine automatische Zuordnung alter Daten zu Teams.",
         "width": 480,
         "height": 210
       }
