@@ -13,7 +13,9 @@ import {
   beginUserMessage, completeUserMessage, markMessageUncertain, adoptSmartChatAttachment, attachSmartImageResult,
   conversationAccess, humanContextSinceAgent,
 } from "@/lib/chat-store";
-import { sharedConversationMessage } from "@/lib/shared-chat-policy";
+import { sharedConversationMessage, sharedConversationContext } from "@/lib/shared-chat-policy";
+import { TEAM_ROUTE_ID, teamRouteAllowedFor } from "@/lib/team-route-policy";
+import { directDirectory } from "@/lib/direct-server";
 import { guardWorkforceRequest, workforceError } from "@/lib/workforce-auth";
 import { readWorkforceConfig } from "@/lib/workforce-config";
 import { createWorkforceGateway, type WorkforceUserContext } from "@/lib/workforce-gateway";
@@ -36,16 +38,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Nachricht fehlt." }, { status: 400 });
     }
     const body = payload as Record<string, unknown>;
-    if (typeof body.agentId !== "string" || typeof body.message !== "string" ||
+    // Team als Empfänger (teamRouteVersion 1): route statt agentId; n8n wählt genau einen KI-Mitarbeiter.
+    const route = body.route as { type?: unknown; teamId?: unknown } | undefined;
+    const isRoute = route !== undefined;
+    if (isRoute && (!route || typeof route !== "object" || Array.isArray(route) || route.type !== "team" ||
+        !validExecutionTeamId(route.teamId) || body.agentId !== undefined || (body.teamId !== undefined && body.teamId !== route.teamId))) {
+      return NextResponse.json({ error: "Ungültiger Team-Empfänger." }, { status: 400 });
+    }
+    if ((!isRoute && (typeof body.agentId !== "string" || !/^[A-Za-z0-9_-]{3,80}$/.test(body.agentId))) ||
+        typeof body.message !== "string" ||
         typeof body.conversationId !== "string" || typeof body.requestId !== "string" ||
-        !/^[A-Za-z0-9_-]{3,80}$/.test(body.agentId) ||
         !validChatUuid(body.conversationId) || !validChatUuid(body.requestId) ||
         !body.message.trim() || body.message.length > 8000) {
       return NextResponse.json({
         error: "Bitte einen Agenten und eine gültige Nachricht auswählen.",
       }, { status: 400 });
     }
-    const teamId=body.teamId??"global";
+    const teamId=isRoute?route!.teamId as string:body.teamId??"global";
     if(!validExecutionTeamId(teamId))return NextResponse.json({error:"Ungültiger Teamkontext."},{status:400});
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return NextResponse.json({ error: "Anmeldung erforderlich." }, { status: 401 });
@@ -57,7 +66,7 @@ export async function POST(request: NextRequest) {
     // Der ausführende Workflow wird in n8n über die agentId verifiziert.
     const agentName = typeof body.agentName === "string" &&
       body.agentName.trim().length > 0 && body.agentName.length <= 100
-      ? body.agentName.trim() : body.agentId;
+      ? body.agentName.trim() : isRoute ? (teamId === "global" ? "alle" : "Team") : body.agentId as string;
     const userId = session.user.id;
     const userContext:WorkforceUserContext = {
       personId: "portal:" + createHash("sha256").update(userId).digest("hex").slice(0, 40),
@@ -70,31 +79,55 @@ export async function POST(request: NextRequest) {
     // Trust by Design: the authenticated role is identity/administration context, not an agent capability.
     const conversationId = body.conversationId;
     const requestId = body.requestId;
-    const agentId = body.agentId;
+    const agentId = isRoute ? "" : body.agentId as string;
     const message = body.message.trim();
 
-    let stableFileRequests=false,extendedFileFormats=false;
+    // Gesprächsmitglieder vor dem Speichern: entscheidet über Teamfreigabe (D1) und getrennten Kontext.
+    let access: Awaited<ReturnType<typeof conversationAccess>> = null;
+    try { access = await conversationAccess(userId, conversationId); }
+    catch { return chatError(); }
+    const shared = !!access?.memberIds.length;
+
+    let stableFileRequests=false,extendedFileFormats=false,separateContext=false;
     try {
-      if(teamId!=="global"||userContext.role==="user"||attachments.length){
+      if(teamId!=="global"||userContext.role==="user"||attachments.length||isRoute||shared){
         const directory=await createWorkforceGateway(config).getDirectory();
+        separateContext=directory.sharedContextVersion===1;
+        if(isRoute&&directory.teamRouteVersion!==1)return NextResponse.json({error:"Ein Team als Empfänger wird von dieser Workforce noch nicht unterstützt."},{status:409});
         if(attachments.length&&directory.chatAttachmentsVersion!==1)return NextResponse.json({error:"Datei-Uploads werden von dieser Workforce noch nicht unterstützt."},{status:409});
         stableFileRequests=directory.smartFilesVersion===1;
         extendedFileFormats=stableFileRequests&&directory.smartFilesFormatsVersion===1;
         if(teamId!=="global"&&directory.teamContext!==true)return NextResponse.json({error:"Teamkontext wird von dieser Workforce noch nicht unterstützt."},{status:409});
         const access=await getDirectoryAccess(userId,session.user.role,config.directoryUrl,directory.agents.map(a=>a.id));
         const grants=access.grants;
-        if (!canUseAgent(grants, agentId)) return NextResponse.json({error:"Dieser Agent ist für dich nicht freigegeben."},{ status: 403 });
-        if(teamId!=="global"&&!access.teams.some(t=>t.id===teamId&&t.agentIds.includes(agentId)))return NextResponse.json({error:"Agent oder Team nicht freigegeben."},{ status: 403 });
-        if(directory.taskAccessVersion===1)userContext.taskTeamIds=userContext.role==="admin"?[]:access.teams.map(t=>t.id);
+        if(isRoute){
+          // Teammitgliedschaft genügt (D2); die Auswahl in n8n bleibt auf die freigegebenen Teams begrenzt.
+          if(teamId!=="global"?!access.teams.some(t=>t.id===teamId&&t.agentIds.length>0):!access.teams.length)return NextResponse.json({error:"Dieses Team ist für dich nicht freigegeben."},{ status: 403 });
+          userContext.taskTeamIds=userContext.role==="admin"?[]:access.teams.map(t=>t.id);
+        }else{
+          if (!canUseAgent(grants, agentId)) return NextResponse.json({error:"Dieser Agent ist für dich nicht freigegeben."},{ status: 403 });
+          if(teamId!=="global"&&!access.teams.some(t=>t.id===teamId&&t.agentIds.includes(agentId)))return NextResponse.json({error:"Agent oder Team nicht freigegeben."},{ status: 403 });
+          if(directory.taskAccessVersion===1)userContext.taskTeamIds=userContext.role==="admin"?[]:access.teams.map(t=>t.id);
+        }
       }
     } catch {
       return NextResponse.json({ error: "Agentenberechtigungen konnten nicht geprüft werden." }, { status: 503 });
+    }
+    // Gemeinsames Gespräch (D1): ein Team nur, wenn alle Menschen darin es nutzen dürfen; „alle“ nur unter Administratoren.
+    if (isRoute && shared && access) {
+      try {
+        const { people } = await directDirectory(session.user);
+        const humans = [access.ownerId, ...access.memberIds].map(id => people.get(id) ?? null);
+        if (!teamRouteAllowedFor(teamId, humans)) return NextResponse.json({ error: teamId === "global" ? "„alle“ ist in einem gemeinsamen Gespräch nicht verfügbar. Bitte ein Team wählen, das alle hier nutzen dürfen." : "Dieses Team dürfen nicht alle Menschen im Gespräch nutzen. Bitte ein gemeinsames Team oder einen KI-Mitarbeiter wählen." }, { status: 403 });
+      } catch {
+        return NextResponse.json({ error: "Teamfreigaben im Gespräch konnten nicht geprüft werden." }, { status: 503 });
+      }
     }
 
     let started: Awaited<ReturnType<typeof beginUserMessage>>;
     try {
       started = await beginUserMessage({
-        userId, conversationId, requestId, agentId, agentName, text: message, teamId, attachments,
+        userId, conversationId, requestId, agentId: isRoute ? TEAM_ROUTE_ID : agentId, agentName, text: message, teamId, attachments,
         senderName: userContext.displayName,
       });
     } catch {
@@ -111,22 +144,24 @@ export async function POST(request: NextRequest) {
 
     // Preserve the exact memory identity used before persistence was introduced. In a shared conversation
     // every person talks to the same agent session: the one of the conversation owner.
-    let access: Awaited<ReturnType<typeof conversationAccess>> = null, context: { name: string; text: string }[] = [];
-    try { access = await conversationAccess(userId, conversationId); if (access?.memberIds.length) context = await humanContextSinceAgent(conversationId, requestId); }
+    let context: { name: string; text: string }[] = [];
+    try { if (shared) context = await humanContextSinceAgent(conversationId, requestId); }
     catch { /* Kontext ist optional; die Nachricht selbst ist gespeichert. */ }
     const sessionId = createHash("sha256")
       .update((access?.ownerId ?? userId) + "\0" + conversationId)
       .digest("hex")
       .slice(0, 40);
-    const agentMessage = access?.memberIds.length ? sharedConversationMessage(userContext.displayName, message, context) : message;
+    // Neuere Fassaden bekommen den Verlauf anderer Menschen getrennt (nur Kontext, nie unter dem Absender protokolliert).
+    const agentMessage = shared && !separateContext ? sharedConversationMessage(userContext.displayName, message, context) : message;
+    const sharedContext = shared && separateContext ? sharedConversationContext(context) : undefined;
 
     try {
       const result = await createWorkforceGateway(config).sendMessage({
-        agentId, message: agentMessage, sessionId, userContext, teamId, attachments, stableFileRequests,
+        ...(isRoute ? { route: { teamId } } : { agentId, teamId }), message: agentMessage, sharedContext, sessionId, userContext, attachments, stableFileRequests,
       });
       const replyId=await completeUserMessage({
-        conversationId, requestId, agentId,
-        agentName: result.agentName, reply: result.reply, teamId,
+        conversationId, requestId, agentId: result.agentId,
+        agentName: result.agentName, reply: result.reply, teamId, ...(result.routing ? { routing: result.routing } : {}),
       });
       // Gemeinsames Gespräch: die KI-Antwort ist für die anderen Menschen neu (Web Push).
       if (access) pushInboxSoon([access.ownerId, ...access.memberIds].filter(u => u !== userId));
@@ -134,7 +169,7 @@ export async function POST(request: NextRequest) {
       // Old file APIs do not supply result metadata, so text-only replies remain compatible.
       const verifiedAssetIds:string[]=[];
       if(result.mode==="operational"){
-        const signal=AbortSignal.timeout(15000),scope=smartFileScope(userId,conversationId,teamId,agentId);
+        const signal=AbortSignal.timeout(15000),scope=smartFileScope(userId,conversationId,teamId,result.agentId);
         let remaining=20*1024*1024;
         for(const assetId of smartImageCandidates(result.reply)){
           if(signal.aborted||remaining<=0)break;

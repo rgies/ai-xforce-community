@@ -14,7 +14,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 
 ## Funktionsumfang
 
-- **Chat** mit KI-Mitarbeitern, Teams und anderen Menschen (gemeinsame Gespräche, KI per @Name dazuholen): Empfängerwahl und `@`-Schnellauswahl, Teamkontext, gespeicherte Gespräche mit Suche, eigenen Namen und Anheften, fest unten sichtbares Eingabefeld, Dateianhänge, Kopieren einzelner Nachrichten, Personalakte per Klick auf das Profilbild
+- **Chat** mit KI-Mitarbeitern, Teams und anderen Menschen (gemeinsame Gespräche, KI per @Name dazuholen; ein Team per @Team ansprechen, der passende KI-Mitarbeiter antwortet): Empfängerwahl und `@`-Schnellauswahl, Teamkontext, gespeicherte Gespräche mit Suche, eigenen Namen und Anheften, fest unten sichtbares Eingabefeld, Dateianhänge, Kopieren einzelner Nachrichten, Personalakte per Klick auf das Profilbild
 - **KI-Mitarbeiter:** einstellen, Personalakte (Rolle, Mission, Agenten-DNA für Arbeitsweise und Ton, Modell, Fähigkeiten, E-Mail-Adresse, Telefon) pflegen, entlassen; Start-Mitarbeiter wird bei der Installation angelegt
 - **Teams** mit Mission und Mitgliedern (Menschen mit Teamfreigabe und KI-Mitarbeiter, Personalakte auch für Menschen); **Experten**, **Skills** und **Stakeholder** anlegen und testen
 - **Aufträge:** Arbeit für KI-Mitarbeiter (keine persönlichen To-dos), einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; Zeitsteuerung per Schalter auf der Kachel pausieren; n8n-Workflows als Aufgaben (Tag `XForce Task`)
@@ -31,7 +31,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Autonomiestufen und Freigaben** (n8n-Kern; Bedienung im Portal folgt): fünf Stufen je KI-Mitarbeiter, überschreibbar je Auftrag; jedes Werkzeug erklärt seine Wirkung (lesen, intern, außen), ein zentrales Gate führt aus, sperrt oder legt eine Freigabe an, die genau einmal ausgeführt wird
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser
 
-**Grenzen:** Kein E-Mail-Empfang (IMAP). Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten (`@alle`, `@Team`) und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
+**Grenzen:** Kein E-Mail-Empfang (IMAP). Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
 
 ## Installation
 

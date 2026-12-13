@@ -34,11 +34,14 @@ Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
 - Läuft eine Antwort lange oder bricht ab, wird nichts automatisch erneut gesendet. Prüfe zuerst den Verlauf, bevor du die Nachricht noch einmal schickst.
 - Du kannst einen KI-Mitarbeiter im Chat auch bitten, einen Auftrag für dich anzulegen; er nutzt dafür seine Werkzeuge, sofern sie in seiner Personalakte freigegeben sind.
 
-## Team-Auftrag im Chat
-Ein Team-Auftrag lässt mehrere KI-Mitarbeiter nach einem gemeinsamen Plan arbeiten.
-- Im Chat ein Team als Empfänger wählen (z. B. per „@“) und das Ziel beschreiben; der Senden-Knopf heißt dann *Plan erstellen*.
-- Die Teamleitung legt einen Plan mit Schritten vor. *Freigeben & starten* führt ihn aus, *Plan anpassen* ändert ihn per weiterer Nachricht.
-- Der Fortschritt erscheint als Plankarte im Chat.
+## Ein Team im Chat ansprechen
+Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @Team (das gewählte Team) oder @alle (alle deine Teams). Dann antwortet der KI-Mitarbeiter, der fachlich am besten passt.
+- Unter seiner Antwort steht, über welches Team er gewählt wurde und warum. Mit *Andere fragen* wählst du einen anderen KI-Mitarbeiter, etwa einen der vorgeschlagenen.
+- Folgefragen gehen an denselben KI-Mitarbeiter. Neu gewählt wird erst, wenn du wieder ein Team ansprichst.
+- Beginnt deine Nachricht mit dem Namen eines KI-Mitarbeiters im Team (etwa „Rudi, …“), antwortet er direkt.
+- In gemeinsamen Gesprächen stehen nur Teams zur Wahl, die alle Menschen darin nutzen dürfen; @alle nur, wenn alle Administratoren sind.
+- Aufträge für ein Team legst du unter *Aufträge* an. Im Chat kann ein KI-Mitarbeiter auf deine Bitte einen Auftrag anlegen und bestätigt das; verfolgt wird er nur dort.
+- Ist die Workforce älter, erstellt ein Team stattdessen einen Plan (*Plan erstellen*, *Freigeben & starten*), dessen Fortschritt als Plankarte im Chat erscheint.
 
 ## Aufträge
 Unter *Aufträge* vergibst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder einen Workflow, einmalig oder zeitgesteuert. Aufträge sind Arbeit für die KI-Mitarbeiter, keine persönlichen To-dos der Menschen.
