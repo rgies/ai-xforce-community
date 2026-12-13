@@ -78,10 +78,10 @@ test("Hiring action lives in the Teams toolbar, reuses the verified Personnel ca
 
 test("Chat opens the same personnel drawer from an agent portrait, with server-side read scope and discard protection",()=>{
  const panel=read("src/components/chat-panel.tsx"),page=read("src/app/dashboard/chat/page.tsx");
- assert.match(panel,/onOpen=\{profileOpener\(item\.agentId\)\}/);
+ assert.match(panel,/onOpen=\{item\.role === "user" \? personProfileOpener\(item\.senderId \?\? me\.id\) : profileOpener\(item\.agentId\)\}/);
  assert.match(panel,/agentId !== TEAM_RECIPIENT_ID \? agents\.find/);
  assert.match(panel,/className="tw-drawer"/);
- assert.match(panel,/<PersonnelPreview key=\{profileRevision\} admin=\{admin\} initialAgent=\{profileAgentId\}/);
+ assert.match(panel,/<PersonnelPreview key=\{profileRevision\} admin=\{admin\} initialAgent=\{profile\.id\}/);
  assert.match(panel,/if \(profileState\.current\.dirty\) setProfileDiscard/);
  assert.match(page,/admin=\{isAdmin\}/);
  assert.doesNotMatch(read("src/components/teams-workspace.css"),/\.tw-drawer\{/);

@@ -57,3 +57,14 @@ test("Header orbit shows a team's people with the AI badge on the Teams page and
  assert.match(ui,/people=\{teamPeople\} onPersonSelect=\{openPerson\}/);assert.match(ui,/initialPerson\?\{personId:initialPerson\}/);
  assert.match(mc,/readVisibleTeamPeople\(\{id:userId,admin:isAdministrator\(role\)\}/);assert.match(page,/initialPerson=\{initialPerson\}/);
 });
+
+
+test("Chat sender avatar and name open the matching person or agent file in the existing drawer",()=>{
+ const ui=read("src/components/chat-panel.tsx");
+ assert.match(ui,/function ChatIdentity[\s\S]*?<button type="button" className="chat-sender-identity chat-portrait-button"[\s\S]*?onClick=\{onOpen\}/);
+ assert.match(ui,/personProfileOpener\(item\.senderId \?\? me\.id\) : profileOpener\(item\.agentId\)/);
+ assert.match(ui,/personId === me\.id \|\| admin \|\| people\.some\(p => p\.id === personId\)/);
+ assert.match(ui,/<ChatIdentity[\s\S]*?<UserAvatar[\s\S]*?<ChatPortrait[\s\S]*?item\.agentName[\s\S]*?<\/ChatIdentity>/);
+ assert.match(ui,/profile\.kind === "person" \? <PersonFile key=\{profile\.id\} personId=\{profile\.id\}[\s\S]*?: <PersonnelPreview/);
+ assert.match(ui,/leaveProfile\(\(\) => \{ profileState\.current = \{ dirty: false, busy: false \}; setProfileRevision/);
+});
