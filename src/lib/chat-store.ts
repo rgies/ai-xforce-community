@@ -30,6 +30,8 @@ export type ChatMessage = {
   /** Absender einer Nachricht von Menschen (null bei älteren Nachrichten des Besitzers); leere agentId = an Menschen. */
   senderId?: string | null;
   senderName?: string | null;
+  /** Nur an KI-Antworten auf eine Nachricht an ein Team. */
+  routing?: import("./team-route-policy").TeamRouting | null;
 };
 
 let pool: Pool | null = null;
@@ -108,6 +110,8 @@ async function initializeSchema() {
       // Gemeinsame Gespräche (Menschen im Chat): Absender je Nachricht, weitere Mitglieder je Gespräch.
       await client.query("ALTER TABLE ai_portal.messages ADD COLUMN IF NOT EXISTS sender_id TEXT");
       await client.query("ALTER TABLE ai_portal.messages ADD COLUMN IF NOT EXISTS sender_name TEXT");
+      // Team als Empfänger: Auswahl (Team, Mitarbeiter, Grund, Alternativen) an der KI-Antwort.
+      await client.query("ALTER TABLE ai_portal.messages ADD COLUMN IF NOT EXISTS routing JSONB");
       await client.query("ALTER TABLE ai_portal.conversations ADD COLUMN IF NOT EXISTS owner_read_at TIMESTAMPTZ");
       await client.query(`
         CREATE TABLE IF NOT EXISTS ai_portal.conversation_members (
@@ -225,7 +229,7 @@ function restoreConversationTitle(row: ChatConversation & { legacyTitleSource?: 
 }
 const messageFields = `m.id, m.role, m.agent_id AS "agentId",
     m.agent_name AS "agentName", m.team_id AS "teamId", m.content, m.status, m.created_at AS "createdAt",
-    m.sender_id AS "senderId", m.sender_name AS "senderName",
+    m.sender_id AS "senderId", m.sender_name AS "senderName", m.routing,
     COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'mimeType',a.mime_type,'size',a.size) || CASE WHEN a.data IS NULL THEN jsonb_build_object('storage','smart','smartExpiresAt',a.smart_expires_at) ELSE '{}'::jsonb END ORDER BY a.name,a.id)
       FROM ai_portal.chat_attachments a WHERE a.message_id = m.id), '[]'::jsonb) AS attachments,
     ARRAY(SELECT a.smart_asset_id::text FROM ai_portal.chat_attachments a WHERE a.message_id=m.id AND a.smart_asset_id IS NOT NULL AND a.data IS NULL) AS "verifiedAssetIds"`;
@@ -467,6 +471,8 @@ export async function beginUserMessage(input: {
 export async function completeUserMessage(input: {
   conversationId: string; requestId: string;
   agentId: string; agentName: string; reply: string; teamId?:string;
+  /** Team als Empfänger: Nachricht bleibt an das Team adressiert, die Antwort trägt die Auswahl. */
+  routing?: import("./team-route-policy").TeamRouting;
 }) {
   await ensureChatSchema();
   const client = await portalDataPool().connect();
@@ -475,14 +481,14 @@ export async function completeUserMessage(input: {
     const replyId = randomUUID();
     await client.query(`
       INSERT INTO ai_portal.messages
-        (id, conversation_id, role, agent_id, agent_name, content, status, team_id)
-      VALUES ($1, $2, 'agent', $3, $4, $5, 'completed', $6)`,
-      [replyId, input.conversationId, input.agentId, input.agentName, input.reply,input.teamId??"global"]);
+        (id, conversation_id, role, agent_id, agent_name, content, status, team_id, routing)
+      VALUES ($1, $2, 'agent', $3, $4, $5, 'completed', $6, $7)`,
+      [replyId, input.conversationId, input.agentId, input.agentName, input.reply,input.teamId??"global",input.routing?JSON.stringify(input.routing):null]);
     await client.query(`
       UPDATE ai_portal.messages
-      SET status = 'completed', agent_name = $3
+      SET status = 'completed', agent_name = CASE WHEN $4 THEN agent_name ELSE $3 END
       WHERE id = $1 AND conversation_id = $2 AND role = 'user'`,
-      [input.requestId, input.conversationId, input.agentName]);
+      [input.requestId, input.conversationId, input.agentName, !!input.routing]);
     await client.query(`
       UPDATE ai_portal.conversations SET updated_at = NOW() WHERE id = $1`,
       [input.conversationId]);

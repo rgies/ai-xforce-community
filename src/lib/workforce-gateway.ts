@@ -1,5 +1,6 @@
 import type { WorkforceConfig } from "@/lib/workforce-config";
 import type { ChatAttachmentInput } from "@/lib/chat-attachment-policy";
+import type { TeamRouting } from "@/lib/team-route-policy";
 
 export const EMAIL_DRAFT_GUIDANCE = '\n\n[Portal-Ausgabeformat: Nur wenn du einen E-Mail-Entwurf im Chat lieferst, gib den vollständigen Entwurf einmal als Markdown-Codeblock mit Sprache email-draft aus. Inhalt: gültiges JSON mit to (bekannte E-Mail-Adresse oder leer), subject und body (Klartext mit \\n). Keine Adresse erfinden. Bestehende Versand- und Freigaberegeln bleiben unverändert. Kein Codeblock bei anderen Aufgaben. Wenn du eine Smart-Files-Datei als Arbeitsergebnis bereitstellst, nenne ihre tatsächliche asset:UUID-Referenz aus dem Tool-Ergebnis einmal in der Antwort.]';
 
@@ -24,6 +25,21 @@ export function workforceAttachmentBody(payload:Record<string,unknown>,attachmen
   return body;
 }
 
+const routingText = (value: unknown, max: number) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
+
+/** Auswahl aus der Fassade: nur gültig, wenn Team und Mitarbeiter zur Antwort passen. */
+export function parseTeamRouting(value: unknown, teamId: string, agentId: string): TeamRouting | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const r = value as Record<string, unknown>;
+  if (r.teamId !== teamId || r.agentId !== agentId || !/^[A-Za-z0-9_-]{3,80}$/.test(agentId) || (r.mode !== "rule" && r.mode !== "model")) return null;
+  const agentName = routingText(r.agentName, 100);
+  if (!agentName) return null;
+  const alternatives = (Array.isArray(r.alternatives) ? r.alternatives : [])
+    .filter((a): a is { agentId: string; agentName: string } => !!a && typeof a === "object" && typeof (a as { agentId?: unknown }).agentId === "string" && /^[A-Za-z0-9_-]{3,80}$/.test((a as { agentId: string }).agentId) && (a as { agentId: string }).agentId !== agentId && !!routingText((a as { agentName?: unknown }).agentName, 100))
+    .slice(0, 2).map(a => ({ agentId: a.agentId, agentName: routingText(a.agentName, 100) }));
+  return { teamId, teamName: routingText(r.teamName, 100), agentId, agentName, reason: routingText(r.reason, 160), mode: r.mode, alternatives };
+}
+
 export type WorkforceAgent = { id: string; name: string; email: string };
 export type WorkforceExpert = { name: string; description: string };
 export type WorkforceDirectory = {
@@ -36,6 +52,10 @@ export type WorkforceDirectory = {
   chatAttachmentsVersion?: 1;
   smartFilesVersion?: 1;
   smartFilesFormatsVersion?: 1;
+  /** chat-v2 akzeptiert route {type:"team",teamId}; n8n wählt den KI-Mitarbeiter. */
+  teamRouteVersion?: 1;
+  /** chat-v2 akzeptiert sharedContext getrennt von der eigenen Nachricht. */
+  sharedContextVersion?: 1;
 };
 
 export type WorkforceChatResult = {
@@ -45,6 +65,7 @@ export type WorkforceChatResult = {
   agentName: string;
   reply: string;
   teamId?: string;
+  routing?: TeamRouting;
 };
 
 export type WorkforceUserContext = {
@@ -60,7 +81,7 @@ export type WorkforceUserContext = {
 export interface WorkforceGateway {
   getDirectory(): Promise<WorkforceDirectory>;
   getN8nVersion(): Promise<string | null>;
-  sendMessage(request: { agentId: string; message: string; sessionId: string; teamId?: string; userContext: WorkforceUserContext; attachments?: readonly ChatAttachmentInput[]; stableFileRequests?: boolean }): Promise<WorkforceChatResult>;
+  sendMessage(request: { agentId?: string; route?: { teamId: string }; sharedContext?: string; message: string; sessionId: string; teamId?: string; userContext: WorkforceUserContext; attachments?: readonly ChatAttachmentInput[]; stableFileRequests?: boolean }): Promise<WorkforceChatResult>;
 }
 
 export function createWorkforceGateway(config: WorkforceConfig): WorkforceGateway {
@@ -104,6 +125,8 @@ export function createWorkforceGateway(config: WorkforceConfig): WorkforceGatewa
         ...(directory.chatAttachmentsVersion===1?{chatAttachmentsVersion:1 as const}:{}),
         ...(directory.smartFilesVersion===1?{smartFilesVersion:1 as const}:{}),
         ...(directory.smartFilesVersion===1&&directory.smartFilesFormatsVersion===1?{smartFilesFormatsVersion:1 as const}:{}),
+        ...(directory.teamRouteVersion===1?{teamRouteVersion:1 as const}:{}),
+        ...(directory.sharedContextVersion===1?{sharedContextVersion:1 as const}:{}),
         agents: directory.agents.map(a => ({ id: a.id, name: a.name, email: a.email })),
         experts: directory.experts.map(e => ({ name: e.name, description: e.description })),
       };
@@ -131,8 +154,10 @@ export function createWorkforceGateway(config: WorkforceConfig): WorkforceGatewa
       }
     },
     async sendMessage(request) {
-      const { agentId, message, sessionId, userContext, teamId="global", attachments=[], stableFileRequests=false } = request;
-      if (!/^[A-Za-z0-9_-]{3,80}$/.test(agentId) ||
+      const { agentId="", route, sharedContext, message, sessionId, userContext, attachments=[], stableFileRequests=false } = request;
+      const teamId = route ? route.teamId : request.teamId ?? "global";
+      if ((route ? agentId !== "" : !/^[A-Za-z0-9_-]{3,80}$/.test(agentId)) ||
+          (sharedContext !== undefined && (typeof sharedContext !== "string" || sharedContext.length > 8000)) ||
           typeof teamId!=="string"||!/^(global|default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(teamId)||
           !message.trim() || message.length > 8000 ||
           !/^[a-f0-9]{40}$/.test(sessionId) ||
@@ -148,7 +173,8 @@ export function createWorkforceGateway(config: WorkforceConfig): WorkforceGatewa
       }
       // REST-Fassade: dieselbe Basis und derselbe Header-Token, kein zweiter Zugang.
       url.pathname = url.pathname.slice(0, -"/directory".length) + "/chat-v2";
-      const payload = { agentId, message: portalChatMessage(message), sessionId, userContext, ...(teamId==="global"?{}:{teamId}) };
+      const payload = { ...(route ? { route: { type: "team", teamId } } : { agentId, ...(teamId==="global"?{}:{teamId}) }),
+        message: portalChatMessage(message), sessionId, userContext, ...(sharedContext ? { sharedContext } : {}) };
       const body=workforceAttachmentBody(payload,attachments,stableFileRequests);
       let response: Response;
       try {
@@ -182,12 +208,17 @@ export function createWorkforceGateway(config: WorkforceConfig): WorkforceGatewa
       const result = data as Partial<WorkforceChatResult>;
       // Both human roles use the same contract. Older facades may still return conversation mode.
       // Authorization is enforced before dispatch, never inferred from a response mode.
-      if (result.version !== 2 || (result.mode !== "operational" && result.mode !== "conversation") || result.agentId !== agentId ||
+      const answeredBy = typeof result.agentId === "string" ? result.agentId : "";
+      // Team als Empfänger: n8n nennt den gewählten Mitarbeiter samt Auswahl; ohne gültige Auswahl keine Anzeige.
+      const routing = route ? parseTeamRouting(result.routing, teamId, answeredBy) : null;
+      if (result.version !== 2 || (result.mode !== "operational" && result.mode !== "conversation") ||
+          (route ? !routing : answeredBy !== agentId) ||
           (result.teamId??"global")!==teamId ||
           typeof result.agentName !== "string" || typeof result.reply !== "string" ||
           !result.reply.trim()) throw new Error("Ungültige Chat-Antwort.");
       return {
-        version: 2, mode: result.mode, agentId, agentName: result.agentName, reply: result.reply, teamId,
+        version: 2, mode: result.mode, agentId: answeredBy, agentName: result.agentName, reply: result.reply, teamId,
+        ...(routing ? { routing } : {}),
       };
     },
   };

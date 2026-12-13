@@ -16,7 +16,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | Endpunkt | Zweck | Kern-Workflow | Portal |
 | --- | --- | --- | --- |
 | `GET /directory` | Agenten, Experten, Capabilities | `portal-api` | `src/lib/workforce-gateway.ts` |
-| `POST /chat-v2` | Nachricht an einen Agenten (optional Teamkontext, Anhänge) | `portal-api` | `src/lib/workforce-gateway.ts` |
+| `POST /chat-v2` | Nachricht an einen Agenten (optional Teamkontext, Anhänge) oder an ein Team (`route`), optional getrennter Gesprächskontext (`sharedContext`), siehe unten | `portal-api` | `src/lib/workforce-gateway.ts` |
 | `GET /system-version` | n8n-Version und Verbindungsstatus | `portal-api` | `src/lib/workforce-gateway.ts` |
 | `POST /prompts` | System-Prompt und Company-Brain-Prompts lesen/veröffentlichen | `prompt-api` | `src/lib/prompt-gateway.ts` |
 | `GET`/`POST /personnel` | Personalakten lesen, Profil/Fähigkeiten/Modell/E-Mail veröffentlichen | `personnel-api` | `src/app/api/workforce/personnel/route.ts` |
@@ -47,9 +47,16 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 
 Agenten nutzen zusätzlich MCP-Server (Tools, Skills, Experten, Stakeholder) mit eigenem Header-Token; sie sind keine Portal-Schnittstelle. Der Pfad `ai-xforce-capability-status` liefert nur ein Statussignal für gesperrte Kategorien und ist ungeschützt.
 
+## Team als Empfänger und gemeinsamer Kontext (`POST /chat-v2`)
+
+Directory meldet `teamRouteVersion: 1` und `sharedContextVersion: 1`; ohne Signal nutzt das Portal das bisherige Verhalten.
+
+- **`route: {type: "team", teamId}`** statt `agentId` (`teamId` = Team-UUID, `default` oder `global` für alle freigegebenen Teams; kein zusätzliches `teamId`). Nur `purpose: human_chat`. Normale Benutzer brauchen `userContext.taskTeamIds`; die Fassade lehnt nicht freigegebene Teams vor jedem Agentenlauf ab. Der Kern-Workflow `team-member-select` bildet die Kandidaten fest aus Teamverzeichnis, Personalakten und Freigaben (Benutzer nie Master-Runtime oder `runtime-*`) und wählt genau einen: per Regel, wenn nur einer passt oder die Nachricht mit seinem Namen beginnt, sonst per Modell nur aus dieser Liste; ungültige Modellantwort = Fehler ohne Agentenlauf. Antwort wie gewohnt plus `routing: {teamId, teamName, agentId, agentName, reason, mode: "rule"|"model", alternatives: [{agentId, agentName}] (≤ 2)}`; `agentId` ist der gewählte Mitarbeiter. Das Portal verwirft Antworten ohne passendes `routing`. Folgenachrichten adressiert das Portal direkt mit `agentId` und dem `teamId` der Auswahl.
+- **`sharedContext`** (bis 8000 Zeichen): Verlauf anderer Menschen in einem gemeinsamen Gespräch. n8n setzt ihn als `<shared_conversation authority="context_only">` (spitze Klammern maskiert) vor die Nachricht in `chatInput`; `dataInput`, Logs und Gedächtnis enthalten nur die eigene Nachricht. Ältere Fassaden bekommen den Verlauf wie bisher in der Nachricht.
+
 ## Nicht im Kernpaket
 
-- `POST /team` – Team-Ausführungspläne für `@alle`/`@Team` (Planner, Runner, Team-API; Portal: `src/lib/team-gateway.ts`). Ohne Capability bietet das Portal diese Empfänger nicht an.
+- `POST /team` – Team-Ausführungspläne (Planner, Runner, Team-API; Portal: `src/lib/team-gateway.ts`). Mit `teamRouteVersion` sprechen `@alle`/`@Team` im Chat stattdessen einen passenden KI-Mitarbeiter an; ohne beides bietet das Portal diese Empfänger nicht an.
 - `POST /order` – Team-Sprints (Auftragsakten), Vertrag unten. Ohne erreichbaren Endpunkt blendet das Portal Team-Sprints aus.
 - `POST /approvals` – Freigaben von Werkzeugaufrufen (Nachrichtenzentrale). Das Portal sendet `list` und `get` mit `viewer {personId, role}` sowie `decide` mit `id`, `decision` (`approve` oder `reject`), `note` und `actor {personId, displayName, role}`; `role` ist `admin`, `operator` oder `member`, alles aus der Sitzung gebildet. Eine Freigabe kann `display` tragen (Anzeigebeschreibung des Werkzeugs, siehe `n8n/README.md`); fehlt sie oder ist sie ungültig, zeigt das Portal die Parameter generisch. Für die auslösende Person enthält sie `origin {session, agentId, teamId, channel}` (`session`: die 40-stellige Portal-Sitzung aus dem Laufkontext oder `null`), sonst `origin: null`; das Portal nutzt sie nur serverseitig, um das Ergebnis ins Ursprungsgespräch zu schreiben. Antworten tragen `version: 1`; Fehler `{version: 1, error}` mit 400, 404, 409 oder 502 (Ausgang einer freigegebenen Ausführung unklar, keine Wiederholung). Ohne erreichbaren Endpunkt zeigt die Nachrichtenzentrale keine Freigaben.
 - E-Mail-Empfang (IMAP) und die automatische Auswertung des Learning Brain (Curator, Transfer).
