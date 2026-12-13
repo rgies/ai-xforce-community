@@ -89,7 +89,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Passwort verlässt diesen Workflow nur Richtung n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Email Settings').first().json.body ?? {};\nconst rows = $('Read Settings').all().map(i => i.json).filter(r => r && Object.hasOwn(r, 'mode'));\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst MAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/, HOST = /^[A-Za-z0-9.-]{1,253}$/;\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'set', 'test'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (rows.length !== 1) return fail(409, 'Die Datentabelle „Email Settings“ fehlt oder hat nicht genau eine Zeile. Installer-Update ausführen.');\nconst row = rows[0];\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (b.action === 'test') {\n  if (!MAIL.test(String(row.senderEmail || '')) || !MAIL.test(String(row.approvalRecipient || ''))) return fail(409, 'Absender oder Empfänger fehlt.');\n  return [{ json: { route: 'test', from: '\"AI-XForce\" <' + row.senderEmail + '>', to: row.approvalRecipient } }];\n}\nconst allowed = ['mode', 'senderEmail', 'approvalRecipient', 'smtp'];\nif (Object.keys(b).some(k => k !== 'action' && !allowed.includes(k))) return fail(400, 'Unbekanntes Feld.');\nconst next = { mode: row.mode, senderEmail: row.senderEmail ?? '', approvalRecipient: row.approvalRecipient ?? '', smtpHost: row.smtpHost ?? '', smtpPort: row.smtpPort ?? null, smtpUser: row.smtpUser ?? '', smtpCheckedAt: row.smtpCheckedAt ?? '' };\nif (b.mode !== undefined) { if (![1, 2, 4].includes(b.mode)) return fail(422, 'Diese Version unterstützt die Modi 1, 2 und 4.'); next.mode = b.mode; }\nfor (const k of ['senderEmail', 'approvalRecipient']) if (b[k] !== undefined) {\n  const v = typeof b[k] === 'string' ? b[k].trim() : null;\n  if (v === null || v.length > 254 || !MAIL.test(v)) return fail(400, 'Ungültige E-Mail-Adresse: ' + k + '.');\n  next[k] = v;\n}\nlet patchBody = null;\nif (b.smtp !== undefined) {\n  const s = b.smtp, port = Number(s?.port);\n  if (!s || typeof s !== 'object' || !HOST.test(String(s.host || '')) || !Number.isInteger(port) || port < 1 || port > 65535 ||\n      typeof s.user !== 'string' || !s.user.trim() || s.user.length > 254 || /[\\r\\n]/.test(s.user) ||\n      typeof s.password !== 'string' || !s.password || s.password.length > 1024) return fail(400, 'Ungültiger SMTP-Zugang.');\n  patchBody = { data: { host: s.host, port, user: s.user.trim(), password: s.password, secure: port === 465 } };\n  Object.assign(next, { smtpHost: s.host, smtpPort: port, smtpUser: s.user.trim(), smtpCheckedAt: new Date().toISOString() });\n}\nreturn [{ json: { route: 'set', rowId: row.id, next, credentialChange: patchBody !== null, patchBody } }];"
+        "jsCode": "// Passwort verlässt diesen Workflow nur Richtung n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Email Settings').first().json.body ?? {};\nconst rows = $('Read Settings').all().map(i => i.json).filter(r => r && Object.hasOwn(r, 'mode'));\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst MAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/, HOST = /^[A-Za-z0-9.-]{1,253}$/;\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'set', 'test'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (rows.length !== 1) return fail(409, 'Die Datentabelle „Email Settings“ fehlt oder hat nicht genau eine Zeile. Installer-Update ausführen.');\nconst row = rows[0];\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (b.action === 'test') {\n  if (!MAIL.test(String(row.approvalRecipient || ''))) return fail(409, 'Freigabeempfänger fehlt.');\n  if (b.memberId === undefined) {\n    if (!MAIL.test(String(row.senderEmail || ''))) return fail(409, 'Absender oder Empfänger fehlt.');\n    return [{ json: { route: 'test', from: '\"AI-XForce\" <' + row.senderEmail + '>', to: row.approvalRecipient,\n      subject: 'AI-XForce – Testmail der KI-Mitarbeiter', text: 'Diese Testmail bestätigt, dass n8n über den SMTP-Zugang „AI-XForce SMTP“ E-Mails der KI-Mitarbeiter versenden kann.' } }];\n  }\n  // Modus 3: „Senden als“ je Adresse mit echter Testmail über das Systemkonto prüfen.\n  if (Object.keys(b).length !== 2 || !Number.isSafeInteger(b.memberId) || b.memberId < 1) return fail(400, 'Ungültige Mitarbeiter-ID.');\n  const people = $('Read Personnel').all().map(i => i.json).filter(r => r && r.memberId === b.memberId);\n  let profile = null; try { profile = JSON.parse(people[0]?.profile ?? 'null'); } catch { profile = null; }\n  const address = String(people[0]?.email || ''), name = String(people[0]?.name || '').replace(/[\"<>\\\\\\r\\n]/g, '').trim().slice(0, 80);\n  if (people.length !== 1 || profile?.employeeType !== 'AI' || !name) return fail(409, 'Keine eindeutige KI-Personalakte.');\n  if (!MAIL.test(address) || address !== address.trim().toLowerCase()) return fail(409, 'In der Personalakte fehlt eine gültige E-Mail-Adresse (Kleinbuchstaben).');\n  return [{ json: { route: 'test', from: '\"' + name + '\" <' + address + '>', to: row.approvalRecipient, check: { memberId: b.memberId, address },\n    subject: 'AI-XForce – Absenderprüfung ' + address, text: 'Testmail im Namen von ' + address + ' über das Systemkonto. Bitte prüfen: Kam diese Mail an, und steht als Absender ' + address + '? Manche Anbieter ersetzen den Absender durch die Adresse des Systemkontos.' } }];\n}\nconst allowed = ['mode', 'senderEmail', 'approvalRecipient', 'smtp'];\nif (Object.keys(b).some(k => k !== 'action' && !allowed.includes(k))) return fail(400, 'Unbekanntes Feld.');\nconst next = { mode: row.mode, senderEmail: row.senderEmail ?? '', approvalRecipient: row.approvalRecipient ?? '', smtpHost: row.smtpHost ?? '', smtpPort: row.smtpPort ?? null, smtpUser: row.smtpUser ?? '', smtpCheckedAt: row.smtpCheckedAt ?? '' };\nif (b.mode !== undefined) { if (![1, 2, 3, 4].includes(b.mode)) return fail(422, 'Ungültiger Modus (1–4).'); next.mode = b.mode; }\nfor (const k of ['senderEmail', 'approvalRecipient']) if (b[k] !== undefined) {\n  const v = typeof b[k] === 'string' ? b[k].trim() : null;\n  if (v === null || v.length > 254 || !MAIL.test(v)) return fail(400, 'Ungültige E-Mail-Adresse: ' + k + '.');\n  next[k] = v;\n}\nlet patchBody = null;\nif (b.smtp !== undefined) {\n  const s = b.smtp, port = Number(s?.port);\n  if (!s || typeof s !== 'object' || !HOST.test(String(s.host || '')) || !Number.isInteger(port) || port < 1 || port > 65535 ||\n      typeof s.user !== 'string' || !s.user.trim() || s.user.length > 254 || /[\\r\\n]/.test(s.user) ||\n      typeof s.password !== 'string' || !s.password || s.password.length > 1024) return fail(400, 'Ungültiger SMTP-Zugang.');\n  patchBody = { data: { host: s.host, port, user: s.user.trim(), password: s.password, secure: port === 465 } };\n  Object.assign(next, { smtpHost: s.host, smtpPort: port, smtpUser: s.user.trim(), smtpCheckedAt: new Date().toISOString() });\n}\nreturn [{ json: { route: 'set', rowId: row.id, next, credentialChange: patchBody !== null, patchBody } }];"
       }
     },
     {
@@ -448,7 +448,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && Object.hasOwn(r, 'mode'));\nif (rows.length !== 1) return [{ json: { status: 502, body: { version: 1, error: 'Einstellungen nicht eindeutig gelesen.' } } }];\nconst r = rows[0], p = $('Plan Request').first().json;\nif (p.route === 'set' && (r.mode !== p.next.mode || r.senderEmail !== p.next.senderEmail || r.approvalRecipient !== p.next.approvalRecipient || r.smtpHost !== p.next.smtpHost))\n  return [{ json: { status: 502, body: { version: 1, error: 'Speichern nicht bestätigt. Stand prüfen.' } } }];\nreturn [{ json: { status: 200, body: { version: 1, mode: r.mode, senderEmail: r.senderEmail ?? '', approvalRecipient: r.approvalRecipient ?? '',\n  smtp: r.smtpHost ? { host: r.smtpHost, port: r.smtpPort ?? null, user: r.smtpUser ?? '', checkedAt: r.smtpCheckedAt || null } : null,\n  credentialChanged: p.route === 'set' && p.credentialChange === true } } }];"
+        "jsCode": "const rows = $('Read Back').all().map(i => i.json).filter(r => r && Object.hasOwn(r, 'mode'));\nif (rows.length !== 1) return [{ json: { status: 502, body: { version: 1, error: 'Einstellungen nicht eindeutig gelesen.' } } }];\nconst r = rows[0], p = $('Plan Request').first().json;\nif (p.route === 'set' && (r.mode !== p.next.mode || r.senderEmail !== p.next.senderEmail || r.approvalRecipient !== p.next.approvalRecipient || r.smtpHost !== p.next.smtpHost))\n  return [{ json: { status: 502, body: { version: 1, error: 'Speichern nicht bestätigt. Stand prüfen.' } } }];\nreturn [{ json: { status: 200, body: { version: 1, mode: r.mode, senderEmail: r.senderEmail ?? '', approvalRecipient: r.approvalRecipient ?? '',\n  smtp: r.smtpHost ? { host: r.smtpHost, port: r.smtpPort ?? null, user: r.smtpUser ?? '', checkedAt: r.smtpCheckedAt || null } : null,\n  credentialChanged: p.route === 'set' && p.credentialChange === true,\n  senderChecks: $('Read Sender Checks').all().map(i => i.json).filter(c => c && Number.isSafeInteger(c.memberId))\n    .map(c => ({ memberId: c.memberId, address: c.address ?? '', status: c.status === 'accepted' ? 'accepted' : 'rejected', detail: String(c.detail ?? '').slice(0, 40), checkedAt: c.checkedAt || null })) } } }];"
       }
     },
     {
@@ -462,9 +462,9 @@
       "parameters": {
         "fromEmail": "={{ $json.from }}",
         "toEmail": "={{ $json.to }}",
-        "subject": "AI-XForce – Testmail der KI-Mitarbeiter",
+        "subject": "={{ $json.subject }}",
         "emailFormat": "text",
-        "text": "Diese Testmail bestätigt, dass n8n über den SMTP-Zugang „AI-XForce SMTP“ E-Mails der KI-Mitarbeiter versenden kann.",
+        "text": "={{ $json.text }}",
         "options": {
           "appendAttribution": false
         }
@@ -487,7 +487,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const r = $input.first().json ?? {};\nif (r.error || !(r.messageId || r.accepted)) return [{ json: { status: 422, body: { version: 1, error: 'Testmail über n8n fehlgeschlagen. SMTP-Zugang in n8n prüfen.' } } }];\nreturn [{ json: { status: 200, body: { version: 1, ok: true, message: 'Testmail über n8n an ' + $('Plan Request').first().json.to.replace(/^.*<|>$/g, '') + ' vom Server angenommen.', recipient: $('Plan Request').first().json.to } } }];"
+        "jsCode": "const r = $input.first().json ?? {}, p = $('Plan Request').first().json, to = p.to;\nconst ok = !r.error && !!(r.messageId || r.accepted);\nif (!p.check) {\n  if (!ok) return [{ json: { status: 422, body: { version: 1, error: 'Testmail über n8n fehlgeschlagen. SMTP-Zugang in n8n prüfen.' } } }];\n  return [{ json: { status: 200, body: { version: 1, ok: true, message: 'Testmail über n8n an ' + to + ' vom Server angenommen.', recipient: to } } }];\n}\n// Nur der SMTP-Statuscode wird gespeichert, nie die Serverantwort.\nconst code = /\\b([45][0-9]{2})\\b/.exec(String(r.error?.message ?? r.error ?? ''))?.[1];\nconst check = { ...p.check, status: ok ? 'accepted' : 'rejected', detail: ok ? '' : (code ? 'SMTP ' + code : 'abgelehnt'), checkedAt: new Date().toISOString() };\nreturn [{ json: { status: 200, check, body: { version: 1, ok, check, message: ok ? 'Testmail im Namen von ' + check.address + ' an ' + to + ' vom Server angenommen. Absender im Posteingang prüfen.' : 'Der Server hat das Senden im Namen von ' + check.address + ' abgelehnt (' + check.detail + '). Adresse beim Anbieter als Alias freigeben.' } } }];"
       }
     },
     {
@@ -526,8 +526,198 @@
         "color": 7,
         "width": 900,
         "height": 460,
-        "content": "## 🔌 AI-XForce - Email Settings API\n**Funktion:** Geschützte Portal-Fassade für den E-Mail-Versand der KI-Mitarbeiter: liest und ändert Betriebsmodus, Systemabsender und Freigabeempfänger in der Datentabelle „Email Settings“ und ersetzt den SMTP-Zugang im Credential „AI-XForce SMTP“. Testmail über n8n an den Freigabeempfänger.\n**Übergabeparameter:** POST `action` = `list` | `set` | `test`; bei set optional `mode` (1 kein Versand, 2 Systemkonto, 4 eigenes Postfach je Agent über *Email Accounts API*), `senderEmail`, `approvalRecipient`, `smtp` {host, port, user, password}. Antwort `{version:1, mode, senderEmail, approvalRecipient, smtp:{host, port, user, checkedAt}|null, credentialChanged}`; test `{version:1, ok, message}`; Fehler `{version:1, error}` mit 400/409/422/502.\n**Konfiguration:** n8n-API-Basis-URL, Credential-ID „SMTP“, Timeout im Node Configuration.\n**Besonderheiten:** Das Portal prüft den SMTP-Zugang vorher per Anmeldung (Variante B: ein Formular, zwei Speicher); dieser Workflow speichert das Passwort nur im Credential (PATCH ersetzt `data` vollständig) und nie in der Tabelle – dort stehen nur Server, Port, Benutzer und Zeitpunkt. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert. Ohne Portal pflegt man Modus und Adressen direkt in der Tabelle und den Zugang im Credential."
+        "content": "## 🔌 AI-XForce - Email Settings API\n**Funktion:** Geschützte Portal-Fassade für den E-Mail-Versand der KI-Mitarbeiter: liest und ändert Betriebsmodus, Systemabsender und Freigabeempfänger in der Datentabelle „Email Settings“ und ersetzt den SMTP-Zugang im Credential „AI-XForce SMTP“. Testmail über n8n an den Freigabeempfänger.\n**Übergabeparameter:** POST `action` = `list` | `set` | `test`; bei set optional `mode` (1 kein Versand, 2 Systemkonto, 4 eigenes Postfach je Agent über *Email Accounts API*), `senderEmail`, `approvalRecipient`, `smtp` {host, port, user, password}. Antwort `{version:1, mode, senderEmail, approvalRecipient, smtp:{host, port, user, checkedAt}|null, credentialChanged}`; test `{version:1, ok, message}`; Fehler `{version:1, error}` mit 400/409/422/502.\n**Konfiguration:** n8n-API-Basis-URL, Credential-ID „SMTP“, Timeout im Node Configuration.\n**Besonderheiten:** Das Portal prüft den SMTP-Zugang vorher per Anmeldung (Variante B: ein Formular, zwei Speicher); dieser Workflow speichert das Passwort nur im Credential (PATCH ersetzt `data` vollständig) und nie in der Tabelle – dort stehen nur Server, Port, Benutzer und Zeitpunkt. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert. Ohne Portal pflegt man Modus und Adressen direkt in der Tabelle und den Zugang im Credential.\n\n**Modus 3:** `set` erlaubt Modus 3. `test` mit `memberId` sendet über das Systemkonto eine Testmail im Namen der Adresse aus der Personalakte an den Freigabeempfänger und speichert das Ergebnis (angenommen/abgelehnt, SMTP-Code, Zeit) in „Email Sender Checks“; `list` liefert es als `senderChecks`. Ob der Anbieter den Absender umschreibt, sieht nur der Empfänger."
       }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ Number.isSafeInteger($('POST Email Settings').first().json.body?.memberId) ? $('POST Email Settings').first().json.body.memberId : -1 }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 2
+      },
+      "id": "62f2cd45-d462-4658-862e-9bab96359b88",
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        558,
+        212
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.check }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cecc9759-31c9-4efa-99b2-e29c51e46351",
+      "name": "Record Check?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1564,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Sender Checks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $json.check.memberId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "memberId": "={{ $json.check.memberId }}",
+            "address": "={{ $json.check.address }}",
+            "status": "={{ $json.check.status }}",
+            "detail": "={{ $json.check.detail }}",
+            "checkedAt": "={{ $json.check.checkedAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "memberId",
+              "displayName": "memberId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "8640310a-4ffe-464f-bc4a-49b23122a877",
+      "name": "Save Sender Check",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1784,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Evaluate Test').first().json }];"
+      },
+      "id": "15548ded-a17a-4de6-b548-c7d3f9c66da7",
+      "name": "Check Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2004,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Sender Checks}}"
+        },
+        "returnAll": true
+      },
+      "id": "108651e6-9a79-4adb-9abd-659ca1e31264",
+      "name": "Read Sender Checks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2350,
+        340
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -557,7 +747,7 @@
       "main": [
         [
           {
-            "node": "Plan Request",
+            "node": "Read Personnel",
             "type": "main",
             "index": 0
           }
@@ -680,7 +870,7 @@
       "main": [
         [
           {
-            "node": "Build Status",
+            "node": "Read Sender Checks",
             "type": "main",
             "index": 0
           }
@@ -713,7 +903,69 @@
       "main": [
         [
           {
+            "node": "Record Check?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Plan Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Check?": {
+      "main": [
+        [
+          {
+            "node": "Save Sender Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Sender Check": {
+      "main": [
+        [
+          {
+            "node": "Check Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Response": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sender Checks": {
+      "main": [
+        [
+          {
+            "node": "Build Status",
             "type": "main",
             "index": 0
           }

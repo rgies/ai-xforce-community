@@ -106,6 +106,7 @@
     "CREDENTIAL:n8n API",
     "CREDENTIAL:n8n API - XForce Management",
     "TABLE:Email Accounts",
+    "TABLE:Email Sender Checks",
     "TABLE:Email Settings",
     "TABLE:Model Settings",
     "TABLE:Personnel",
