@@ -25,7 +25,7 @@ export function PersonFile({personId,admin,agents,titleId,onClose,onOpenAgent}:{
   const tabs:Tab[]=person?.self?["Profil","Zusammenarbeit","Erinnerungen"]:["Profil","Zusammenarbeit"];
   const memoryId=memoryAgent||agents[0]?.id||"",memoryName=agents.find(a=>a.id===memoryId)?.name??"";
   return <div className="person-file">
-    <div className="personnel-drawer-bar"><span className="eyebrow" id={titleId}>AI-XFORCE · PERSONALAKTE{person?" · "+person.name:""}</span><span className="personnel-test-label">Mensch</span><button type="button" className="secondary personnel-close" aria-label="Personalakte schließen" onClick={onClose}>×</button></div>
+    <div className="personnel-drawer-bar"><span className="eyebrow" id={titleId}>AI-XFORCE · PERSONALAKTE{person?" · "+person.name:""}</span><span className="personnel-test-label">Mensch</span>{person&&!person.self&&<Link className="personnel-chat" href={"/dashboard/chat?"+new URLSearchParams({dm:person.id})}>Nachricht senden</Link>}<button type="button" className="secondary personnel-close" aria-label="Personalakte schließen" onClick={onClose}>×</button></div>
     {error&&<p className="error" role="alert">{error}</p>}
     {!person&&!error&&<p className="muted" role="status">Personalakte wird geladen …</p>}
     {person&&<>

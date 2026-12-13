@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImage, chatAttachmentRetentionHint, type ChatAttachmentMeta } from "@/lib/chat-attachment-policy";
 import { UserAvatar } from "@/components/user-avatar";
+import { DirectThreadList } from "@/components/direct-messages";
 import { initials } from "@/lib/avatar-policy";
 import { agentsForTeam, teamChatEntry, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
 import { TeamPlanCard } from "@/components/team-plan-card";
@@ -788,6 +789,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
         <input type="search" aria-label="Gespräche durchsuchen" placeholder="Gespräche durchsuchen …" value={query}
           onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
       </div>}
+      <DirectThreadList/>
       <div className="chat-sidebar-heading"><span>Deine Gespräche</span>
         {searchTerm && <span className="chat-sidebar-count" role="status">{visibleConversations.length} Treffer</span>}</div>
       <div className="chat-conversation-list" id="chat-conversation-list">
