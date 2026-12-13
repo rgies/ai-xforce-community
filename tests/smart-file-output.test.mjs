@@ -29,7 +29,7 @@ test("result candidates are bounded and scope-verified PNG/JPEG/PDF/DOCX/XLSX by
 test("result reference attaches only to the owned completed agent reply after verification",()=>{
   const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
   const store=read("src/lib/chat-store.ts"),route=read("src/app/api/workforce/chat/route.ts");
-  assert.match(store,/c\.user_id=\$2 AND c\.id=\$3 AND m\.id=\$4 AND m\.role='agent' AND m\.status='completed'/);
+  assert.match(store,/\"\+ACCESS\+\" AND c\.id=\$3 AND m\.id=\$4 AND m\.role='agent' AND m\.status='completed'/);
   assert.match(store,/m\.id,\$5,\$6,\$7,NULL,\$8,\$9,\$10/);
   assert.ok(route.indexOf("await completeUserMessage(")<route.indexOf("await verifySmartImageResult("));
   assert.ok(route.indexOf("await verifySmartImageResult(")<route.indexOf("await attachSmartImageResult("));

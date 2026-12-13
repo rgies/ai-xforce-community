@@ -10,7 +10,9 @@ import { canUseAgent, isAdministrator } from "@/lib/agent-access-policy";
 import { validChatUuid, chatError } from "@/lib/chat-auth";
 import {
   beginUserMessage, completeUserMessage, markMessageUncertain, adoptSmartChatAttachment, attachSmartImageResult,
+  conversationAccess, humanContextSinceAgent,
 } from "@/lib/chat-store";
+import { sharedConversationMessage } from "@/lib/shared-chat-policy";
 import { guardWorkforceRequest, workforceError } from "@/lib/workforce-auth";
 import { readWorkforceConfig } from "@/lib/workforce-config";
 import { createWorkforceGateway, type WorkforceUserContext } from "@/lib/workforce-gateway";
@@ -92,6 +94,7 @@ export async function POST(request: NextRequest) {
     try {
       started = await beginUserMessage({
         userId, conversationId, requestId, agentId, agentName, text: message, teamId, attachments,
+        senderName: userContext.displayName,
       });
     } catch {
       return chatError();
@@ -105,15 +108,20 @@ export async function POST(request: NextRequest) {
       }, { status: 409 });
     }
 
-    // Preserve the exact memory identity used before persistence was introduced.
+    // Preserve the exact memory identity used before persistence was introduced. In a shared conversation
+    // every person talks to the same agent session: the one of the conversation owner.
+    let access: Awaited<ReturnType<typeof conversationAccess>> = null, context: { name: string; text: string }[] = [];
+    try { access = await conversationAccess(userId, conversationId); if (access?.memberIds.length) context = await humanContextSinceAgent(conversationId, requestId); }
+    catch { /* Kontext ist optional; die Nachricht selbst ist gespeichert. */ }
     const sessionId = createHash("sha256")
-      .update(userId + "\0" + conversationId)
+      .update((access?.ownerId ?? userId) + "\0" + conversationId)
       .digest("hex")
       .slice(0, 40);
+    const agentMessage = access?.memberIds.length ? sharedConversationMessage(userContext.displayName, message, context) : message;
 
     try {
       const result = await createWorkforceGateway(config).sendMessage({
-        agentId, message, sessionId, userContext, teamId, attachments, stableFileRequests,
+        agentId, message: agentMessage, sessionId, userContext, teamId, attachments, stableFileRequests,
       });
       const replyId=await completeUserMessage({
         conversationId, requestId, agentId,

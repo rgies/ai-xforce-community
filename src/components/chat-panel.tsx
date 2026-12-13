@@ -7,8 +7,8 @@ import { ChatMarkdown } from "@/components/chat-markdown";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImage, chatAttachmentRetentionHint, type ChatAttachmentMeta } from "@/lib/chat-attachment-policy";
-import { UserAvatar } from "@/components/user-avatar";
-import { DirectThreadList } from "@/components/direct-messages";
+import { UserAvatar, useCurrentAvatar } from "@/components/user-avatar";
+import { PEOPLE_RECIPIENT_ID, leadingPersonMention, personRecipient, recipientPersonId } from "@/lib/shared-chat-policy";
 import { initials } from "@/lib/avatar-policy";
 import { agentsForTeam, teamChatEntry, scopedAgentChatEntry, type PortalTeam } from "@/lib/team-access-policy";
 import { TeamPlanCard } from "@/components/team-plan-card";
@@ -17,7 +17,8 @@ import { agentChatHref } from "@/lib/dashboard-galaxy-policy";
 import { TEAM_RECIPIENT_ID, canApproveTeam, canReviseTeam, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, teamPlanAnchor, teamStatusContext, checkedTeamStatus, type TeamRun } from "@/lib/team-contract";
 
 type Agent = { id: string; name: string; jobTitle?: string; image?: string; scopeId?:string };
-type Conversation = { id: string; title: string; createdAt: string; updatedAt: string; pinnedAt?: string | null };
+type Person = { id: string; name: string; image: string | null; teams?: string[] };
+type Conversation = { id: string; title: string; createdAt: string; updatedAt: string; pinnedAt?: string | null; ownerId?: string; members?: Person[]; unread?: number };
 
 // Pinned conversations first, then by last activity, matching the server order.
 function sortConversations(list: Conversation[]) {
@@ -38,6 +39,8 @@ type Message = {
   status: "pending" | "completed" | "uncertain";
   createdAt: string;
   attachments?: ChatAttachmentMeta[];
+  senderId?: string | null;
+  senderName?: string | null;
 };
 
 // All timestamps are stored as instants; grouping and display use the browser's local day.
@@ -144,7 +147,10 @@ function teamApi<T>(body:Record<string,unknown>,signal?:AbortSignal,files:readon
   return api<T>("/api/workforce/team",{...chatRequest(body,files),signal});
 }
 
-export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,admin=false }: { initialAgentId?: string;initialTeamId?:string;initialConversationId?:string;admin?:boolean } = {}) {
+export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,initialPersonId,admin=false }: { initialAgentId?: string;initialTeamId?:string;initialConversationId?:string;initialPersonId?:string;admin?:boolean } = {}) {
+  const me = useCurrentAvatar();
+  // Menschen im Chat: erreichbare Portal-Benutzer (Admins alle, sonst gemeinsames Team).
+  const [people, setPeople] = useState<Person[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [teams,setTeams]=useState<PortalTeam[]>([]);
   const [teamFilter,setTeamFilter]=useState("");
@@ -227,6 +233,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
           api<{ conversations: Conversation[] }>("/api/chat/conversations"),
           teamApi<{version:number;available:boolean;globalAvailable?:boolean;scopedTeams?:boolean;teamAttachmentsVersion?:1}>({action:"capabilities"}),
         ]);
+        const peopleList = await api<{ people: Person[] }>("/api/chat/people").then(v => v.people ?? []).catch(() => [] as Person[]);
+        if (!cancelled) setPeople(peopleList);
         if (cancelled) return;
         if (directoryResult.status === "fulfilled") {
           const realAgents = directoryResult.value.agents ?? [];
@@ -264,7 +272,10 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
         if (historyResult.status === "fulfilled") {
           setConversations(historyResult.value.conversations);
           const requested = initialConversationId ? historyResult.value.conversations.find(c => c.id === initialConversationId)?.id : undefined;
-          const first = requested ?? (initialAgentId ? null : initialTeamId ? null : mostRecent(historyResult.value.conversations)?.id || null);
+          // Aus Dashboard oder Personalakte: das letzte Gespräch nur mit diesem Menschen, sonst ein neues mit ihm als Empfänger.
+          const withPerson = initialPersonId ? mostRecent(historyResult.value.conversations.filter(c => c.members?.length === 1 && c.members[0].id === initialPersonId))?.id : undefined;
+          if (initialPersonId) setSelectedAgentId(personRecipient(initialPersonId));
+          const first = requested ?? withPerson ?? (initialAgentId || initialPersonId ? null : initialTeamId ? null : mostRecent(historyResult.value.conversations)?.id || null);
           activeRef.current = first;
           setActiveConversationId(first);
         } else {
@@ -278,7 +289,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
       }
     })();
     return () => { cancelled = true; };
-  }, [initialAgentId,initialTeamId,initialConversationId]);
+  }, [initialAgentId,initialTeamId,initialConversationId,initialPersonId]);
 
   useEffect(() => {
     if (!activeConversationId) {
@@ -295,8 +306,11 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
     ).then(data => {
       if (cancelled) return;
       setMessages(data.messages);
+      window.dispatchEvent(new Event(INBOX_EVENT));
+      setConversations(previous => previous.map(c => c.id === activeConversationId ? { ...c, unread: 0 } : c));
       const lastUserMessage = [...data.messages].reverse().find(m => m.role === "user");
-      if (lastUserMessage && (agents.some(a => a.id === lastUserMessage.agentId)||lastUserMessage.agentId===TEAM_RECIPIENT_ID)) {
+      if (lastUserMessage && !lastUserMessage.agentId) setSelectedAgentId(PEOPLE_RECIPIENT_ID);
+      else if (lastUserMessage && (agents.some(a => a.id === lastUserMessage.agentId)||lastUserMessage.agentId===TEAM_RECIPIENT_ID)) {
         const scope=lastUserMessage.teamId??GLOBAL_TEAM_ID;
         setTeamFilter(scope===GLOBAL_TEAM_ID?"":scope);
         setSelectedAgentId(lastUserMessage.agentId);
@@ -375,12 +389,14 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
 
   // Only fresh pending messages need periodic history reads. Old/uncertain requests
   // remain visible and are checked on tab return, never resubmitted.
+  const activeConversation = conversations.find(c => c.id === activeConversationId);
+  const shared = !!activeConversation?.members?.length;
   const pendingUntil = messages.reduce((until, item) => item.role === "user" && item.status === "pending"
     ? Math.max(until, Date.parse(item.createdAt) + 180_000 || 0) : until, 0);
   useEffect(() => {
     if (!activeConversationId || sending || mutating || loadingMessages) return;
     const id = activeConversationId;
-    let cancelled = false, inFlight = false, lastAttempt = Date.now();
+    let cancelled = false, inFlight = false, lastAttempt = Date.now(), lastChange = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     function eligible() {
@@ -388,7 +404,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
     }
     function schedule() {
       if (timer) clearTimeout(timer);
-      if (eligible() && Date.now() + 5000 <= pendingUntil) timer = setTimeout(() => void refresh(), 5000);
+      // Gemeinsame Gespräche: solange sichtbar alle 5 s nachsehen, höchstens 30 Minuten ohne neue Nachricht.
+      if (eligible() && (Date.now() + 5000 <= pendingUntil || shared && Date.now() - lastChange < 30 * 60_000)) timer = setTimeout(() => void refresh(), 5000);
     }
     async function refresh() {
       if (!eligible() || inFlight) return;
@@ -400,8 +417,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
           "/api/chat/conversations/" + encodeURIComponent(id), { signal: controller.signal });
         if (cancelled || sendingRef.current || activeRef.current !== id) return;
         // Do not touch the composer or recipient; skip identical snapshots.
-        setMessages(previous => JSON.stringify(previous) === JSON.stringify(data.messages) ? previous : data.messages);
-        setConversations(previous => previous.map(item => item.id === id ? data.conversation : item));
+        setMessages(previous => { if (JSON.stringify(previous) === JSON.stringify(data.messages)) return previous; lastChange = Date.now(); return data.messages; });
+        // Mitglieder und Besitzer kommen aus der Liste; der Einzelabruf liefert nur Titel und Zeiten.
+        setConversations(previous => previous.map(item => item.id === id ? { ...item, ...data.conversation, ownerId: item.ownerId, members: item.members, pinnedAt: item.pinnedAt, unread: 0 } : item));
         setSyncError("");
       } catch {
         if (!cancelled && !sendingRef.current && activeRef.current === id) setSyncError("Chatverlauf konnte nicht synchronisiert werden.");
@@ -425,7 +443,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
       window.removeEventListener("focus", onReturn);
       window.removeEventListener("online", onReturn);
     };
-  }, [activeConversationId, sending, mutating, loadingMessages, pendingUntil]);
+  }, [activeConversationId, sending, mutating, loadingMessages, pendingUntil, shared]);
 
   const scopedAgents=useMemo(()=>agentsForTeam(agents,teams,teamFilter),[agents,teams,teamFilter]);
   const visibleAgents=useMemo<Agent[]>(()=>[...scopedAgents,...(teamAvailable&&(teamFilter?scopedTeams&&scopedAgents.length>=2:globalTeamAvailable)?[{id:TEAM_RECIPIENT_ID,name:teamFilter?"Gesamtes Team":"alle",jobTitle:teamFilter?"Aktuelles Team · Execution Plan":"Gesamte Workforce · Execution Plan"}]:[])],[scopedAgents,teamAvailable,globalTeamAvailable,scopedTeams,teamFilter]);
@@ -436,6 +454,13 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
     return searchTerm ? sorted.filter(c => c.title.toLocaleLowerCase("de").includes(searchTerm)) : sorted;
   }, [conversations, searchTerm]);
   const mention = useMemo(() => findMention(input, caret), [input, caret]);
+  // Erreichbare Menschen plus Mitglieder des offenen Gesprächs (auch wenn kein gemeinsames Team mehr besteht).
+  const reachablePeople = useMemo<Person[]>(() => {
+    const all = new Map(people.map(p => [p.id, p]));
+    for (const m of activeConversation?.members ?? []) if (!all.has(m.id)) all.set(m.id, m);
+    return [...all.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));
+  }, [people, activeConversation]);
+  const personTarget = recipientPersonId(selectedAgentId);
   const suggestions = useMemo(() => {
     if (!mention) return [];
     const term = mention.query.toLocaleLowerCase("de");
@@ -444,8 +469,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
       if(teamFilter&&scopedAgents.length>=2)collective.unshift({id:"mention:current",name:"Team",scopeId:teamFilter,jobTitle:"Aktuell ausgewähltes Team"});
       collective.push(...teams.filter(t=>t.agentIds.length>=2&&!["team","alle"].includes(t.name.toLocaleLowerCase("de"))).map(t=>({id:"mention:"+t.id,name:t.name,scopeId:t.id,jobTitle:"Team · Execution Plan"})));
     }
-    return [...collective,...scopedAgents].filter(a=>a.name.toLocaleLowerCase("de").includes(term)).slice(0,8);
-  }, [mention,globalTeamAvailable,scopedTeams,teamFilter,scopedAgents,teams]);
+    const humans:Agent[]=reachablePeople.map(p=>({id:personRecipient(p.id),name:p.name,jobTitle:"Mensch"}));
+    return [...collective,...scopedAgents,...humans].filter(a=>a.name.toLocaleLowerCase("de").includes(term)).slice(0,8);
+  }, [mention,globalTeamAvailable,scopedTeams,teamFilter,scopedAgents,teams,reachablePeople]);
   const visibleOption = Math.min(activeOption, suggestions.length - 1);
   const statusContext=teamStatusContext(messages);
   const statusTeamId=statusContext?.teamId;
@@ -657,8 +683,38 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
     setFiles(next);setError("");
   }
 
+  /** Nachricht an Menschen: speichert ohne KI-Aufruf; `person` holt einen Menschen dazu, sonst gehen sie an alle im Gespräch. */
+  async function sendToPeople(text:string,person:Person|null){
+    if(!text||sending||mutating||loadingConversations||loadingMessages)return;
+    if(!person&&!shared){setError("Wähle einen Menschen als Empfänger.");return;}
+    const selectedFiles=files;
+    const invalidFiles=chatFileError(selectedFiles);if(invalidFiles){setError(invalidFiles);return;}
+    stickToBottom.current=true;setError("");setSyncError("");setSending(true);setWaitingAgent(null);sendingRef.current=true;
+    let id=activeRef.current;const requestId=crypto.randomUUID();
+    try{
+      if(!id)id=(await createConversation()).id;
+      const conversationId=id;
+      setMessages(previous=>[...previous,{id:requestId,role:"user",agentId:"",agentName:"",content:text,status:"completed",createdAt:new Date().toISOString(),senderId:me.id,senderName:me.name,
+        attachments:selectedFiles.map(file=>({id:"",name:file.name,mimeType:chatFileType(file.name)!,size:file.size}))}]);
+      setInput("");setCaret(0);setFiles([]);
+      const already=activeConversation?.members?.some(m=>m.id===person?.id)||activeConversation?.ownerId===person?.id;
+      await api<{ok:boolean}>("/api/chat/conversations/"+encodeURIComponent(conversationId)+"/messages",chatRequest({requestId,message:text,...(person&&!already?{add:[person.id]}:{})},selectedFiles));
+      setSelectedAgentId(PEOPLE_RECIPIENT_ID);
+    }catch(cause){
+      if(cause instanceof ChatApiError&&[400,403,409,413].includes(cause.status)){setInput(text);setCaret(text.length);setFiles(selectedFiles);setMessages(previous=>previous.filter(m=>m.id!==requestId));}
+      setError(cause instanceof Error?cause.message:"Senden fehlgeschlagen.");
+    }finally{
+      if(id){try{await reloadMessages(id);setSyncError("");}catch{setSyncError("Chatverlauf konnte nicht synchronisiert werden.");}}
+      try{await reloadConversations();}catch{/* keep existing list */}
+      sendingRef.current=false;setSending(false);
+    }
+  }
   async function sendMessage() {
     const text = input.trim();
+    // Menschen: führende @Erwähnung oder gewählter Empfänger „Mensch“ bzw. „Alle im Gespräch“ (ohne @KI-Mitarbeiter/Team).
+    const personMention=leadingPersonMention(text,reachablePeople);
+    if(personMention){void sendToPeople(text,personMention);return;}
+    if((personTarget||selectedAgentId===PEOPLE_RECIPIENT_ID)&&!text.startsWith("@")){void sendToPeople(text,personTarget?reachablePeople.find(p=>p.id===personTarget)??{id:personTarget,name:"",image:null}:null);return;}
     const mention=resolveTeamMention(text,teamFilter,teams);
     const scope=mention?mention.teamId:selectedScope;
     const direct=mention?null:leadingAgentMention(text,agents);
@@ -753,7 +809,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
   // Do not hide saved conversations when agents are unavailable.
   // Sending stays disabled until a valid agent list has loaded.
 
-  const recipientName = visibleAgents.find(a => a.id === selectedAgentId)?.name ?? (visibleAgents.length ? "Empfänger wählen" : "Keine Agenten verfügbar");
+  const recipientName = selectedAgentId === PEOPLE_RECIPIENT_ID ? "Alle im Gespräch" : personTarget ? reachablePeople.find(p => p.id === personTarget)?.name ?? "Mensch"
+    : visibleAgents.find(a => a.id === selectedAgentId)?.name ?? (visibleAgents.length || reachablePeople.length ? "Empfänger wählen" : "Keine Agenten verfügbar");
+  const memberNames = (c?: Conversation) => (c?.members ?? []).map(m => m.name).join(", ");
   const showTeamContext = teams.length > 0 && teamContext || !!teamFilter;
   const teamLabel = teamFilter ? teams.find(t => t.id === teamFilter)?.name ?? "Nicht verfügbares Team" : "Global";
   const sendLabel = sending ? "Wird ausgeführt …" : teamTarget ? (teamRun?"Plan anpassen":"Plan erstellen") : "Senden";
@@ -767,10 +825,10 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
       <p className="xf-confirm-subject">{approveTarget.title}<br/><small>{approveTarget.steps} {approveTarget.steps===1?"Schritt":"Schritte"}</small></p>
       <p className="xf-confirm-note">Die Ausführung erfolgt durch die KI-Mitarbeiter des Plans.</p>
     </ConfirmDialog>}
-    {deleteTarget && <ConfirmDialog title="Gespräch löschen?" confirmLabel="Gespräch löschen" danger
+    {deleteTarget && <ConfirmDialog title={deleteTarget.ownerId && deleteTarget.ownerId !== me.id ? "Gespräch verlassen?" : "Gespräch löschen?"} confirmLabel={deleteTarget.ownerId && deleteTarget.ownerId !== me.id ? "Verlassen" : "Gespräch löschen"} danger
       icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>}
       onCancel={() => setDeleteTarget(null)} onConfirm={() => void removeConversation(deleteTarget.id)}>
-      <p>Möchtest du dieses Gespräch dauerhaft löschen?</p>
+      <p>{deleteTarget.ownerId && deleteTarget.ownerId !== me.id ? "Das Gespräch verschwindet aus deiner Liste; die anderen schreiben weiter." : deleteTarget.members?.length ? "Das Gespräch wird für alle Beteiligten dauerhaft gelöscht." : "Möchtest du dieses Gespräch dauerhaft löschen?"}</p>
       <p className="xf-confirm-subject" title={deleteTarget.title}><span className="xf-confirm-subject-title">{deleteTarget.title}</span></p>
       <p className="xf-confirm-note">Laufende Team-Aufträge werden dadurch nicht abgebrochen.</p>
     </ConfirmDialog>}
@@ -789,7 +847,6 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
         <input type="search" aria-label="Gespräche durchsuchen" placeholder="Gespräche durchsuchen …" value={query}
           onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
       </div>}
-      <DirectThreadList/>
       <div className="chat-sidebar-heading"><span>Deine Gespräche</span>
         {searchTerm && <span className="chat-sidebar-count" role="status">{visibleConversations.length} Treffer</span>}</div>
       <div className="chat-conversation-list" id="chat-conversation-list">
@@ -821,7 +878,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
             onClick={() => selectConversation(conversation.id)}
             onDoubleClick={() => setRenameTarget({ id: conversation.id, value: conversation.title })}>
             {highlightTitle(conversation.title, searchTerm)}
+            {!!conversation.members?.length && <small className="chat-conversation-members">mit {memberNames(conversation)}</small>}
           </button>
+          {!!conversation.unread && conversation.id !== activeConversationId && <b className="chat-unread" aria-label={conversation.unread + " ungelesen"}>{conversation.unread}</b>}
           <button type="button" className="chat-conversation-more" title="Weitere Aktionen"
             aria-label={'Aktionen für Gespräch "' + conversation.title + '"'} aria-haspopup="menu"
             aria-expanded={rowMenu?.id === conversation.id} aria-controls={rowMenu?.id === conversation.id ? "chat-row-menu" : undefined}
@@ -833,16 +892,17 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
       </div>
       {rowMenuConversation && <div id="chat-row-menu" ref={rowMenuRef} className="chat-conversation-menu" role="menu"
         aria-label={'Aktionen für Gespräch "' + rowMenuConversation.title + '"'} style={{ top: rowMenu!.top, left: rowMenu!.left }} onKeyDown={rowMenuKeys}>
-        <button type="button" role="menuitem" disabled={mutating || renaming}
+        {/* Umbenennen gilt für alle Beteiligten und bleibt dem Besitzer vorbehalten. */}
+        {(!rowMenuConversation.ownerId || rowMenuConversation.ownerId === me.id) && <button type="button" role="menuitem" disabled={mutating || renaming}
           onClick={() => { setRowMenu(null); setRenameTarget({ id: rowMenuConversation.id, value: rowMenuConversation.title }); }}>
           <PencilIcon />Umbenennen
-        </button>
+        </button>}
         <button type="button" role="menuitem" disabled={mutating} onClick={() => void togglePin(rowMenuConversation)}>
           <PinIcon />{rowMenuConversation.pinnedAt ? "Lösen" : "Anheften"}
         </button>
         <button type="button" role="menuitem" className="danger" disabled={sending || mutating}
           onClick={() => { setRowMenu(null); setDeleteTarget(rowMenuConversation); }}>
-          <TrashIcon />Löschen
+          <TrashIcon />{rowMenuConversation.ownerId && rowMenuConversation.ownerId !== me.id ? "Verlassen" : "Löschen"}
         </button>
       </div>}
     </aside>
@@ -858,7 +918,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
         {loadingMessages && <p className="muted">Gespräch wird geladen …</p>}
         {!loadingMessages && messages.length === 0 && <div className="chat-empty">
           <h2>Was möchtest du erledigen?</h2>
-          <p>Wähle einen Agenten aus oder tippe <strong>@</strong>, um ihn direkt auszuwählen.</p>
+          <p>Wähle einen KI-Mitarbeiter oder Menschen aus oder tippe <strong>@</strong>, um direkt zu wählen.</p>
         </div>}
         {!loadingMessages&&planCard&&!planAnchor&&<><p className="team-plan-note">Der ursprüngliche Team-Auftrag ist im geladenen Verlauf nicht vorhanden.</p>{planCard}</>}
         {messages.map((item, index) => <Fragment key={item.id}>
@@ -869,12 +929,14 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
               <span aria-hidden="true" style={{ flex: 1, height: 1, background: "currentColor", opacity: .2 }} />
             </div>}
           <div
-          className={"chat-bubble " + (item.role === "user" ? "user" : "agent")}>
+          className={"chat-bubble " + (item.role === "user" && !(item.senderId && item.senderId !== me.id) ? "user" : "agent") + (item.role === "user" && item.senderId && item.senderId !== me.id ? " person" : "")}>
           <div className="chat-sender">
-            {item.role === "user" && <UserAvatar/>}
+            {item.role === "user" && (item.senderId && item.senderId !== me.id
+              ? <UserAvatar userId={item.senderId} name={item.senderName ?? ""} image={reachablePeople.find(p => p.id === item.senderId)?.image ?? null}/>
+              : <UserAvatar/>)}
             {item.role === "agent" && <ChatPortrait key={agents.find(a => a.id === item.agentId)?.image ?? ""} image={agents.find(a => a.id === item.agentId)?.image} name={item.agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === item.agentId)?.name ?? item.agentName : undefined} onOpen={profileOpener(item.agentId)} label={"Personalakte von " + item.agentName + " öffnen"} />}
             <span>{item.role === "user"
-              ? "Du → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName)
+              ? (item.senderId && item.senderId !== me.id ? (item.senderName || "Jemand") : "Du") + (item.agentId ? " → " + (agents.find(a => a.id === item.agentId)?.name || item.agentName) : shared ? "" : " → Mensch")
               : item.agentName}
             {item.teamId&&item.teamId!==GLOBAL_TEAM_ID&&item.agentId!==TEAM_RECIPIENT_ID&&<small> · {teams.find(t=>t.id===item.teamId)?.name??"Team"}</small>}</span>
             <span className="chat-sender-meta">
@@ -936,10 +998,11 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
           }}><option value="">Global · alle freigegebenen Agenten</option>{teamFilter&&!teams.some(t=>t.id===teamFilter)&&<option value={teamFilter}>Nicht verfügbares Team</option>}{teams.map(t=><option key={t.id} value={t.id} disabled={!teamContext}>{t.name}</option>)}</select></>}
           <label htmlFor="chat-agent">Nachricht an</label>
           <select id="chat-agent" aria-label="Agent auswählen" value={selectedAgentId}
-            disabled={sending || visibleAgents.length === 0}
+            disabled={sending || visibleAgents.length === 0 && reachablePeople.length === 0}
             onChange={event => { setSelectedAgentId(event.target.value); setRecipientOpen(false); inputRef.current?.focus(); }}>
-            {(!selectedAgentId||visibleAgents.length===0)&&<option value="">{visibleAgents.length?"Empfänger auswählen":"Keine Agenten verfügbar"}</option>}
-            {visibleAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+            {(!selectedAgentId||visibleAgents.length===0&&reachablePeople.length===0)&&<option value="">{visibleAgents.length||reachablePeople.length?"Empfänger auswählen":"Keine Agenten verfügbar"}</option>}
+            {reachablePeople.length>0||shared?<optgroup label="KI-Mitarbeiter">{visibleAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</optgroup>:visibleAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+            {(reachablePeople.length>0||shared)&&<optgroup label="Menschen">{shared&&<option value={PEOPLE_RECIPIENT_ID}>Alle im Gespräch ({memberNames(activeConversation)})</option>}{reachablePeople.map(p=><option key={p.id} value={personRecipient(p.id)}>{p.name}</option>)}</optgroup>}
           </select>
             </div>}
           </div>
@@ -955,8 +1018,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,a
             </button>)}
           </div>}
           <textarea ref={inputRef} rows={1} aria-label="Chat-Nachricht" aria-describedby="chat-ai-notice chat-input-keys" value={input}
-            placeholder={teamTarget?(teamRun&&canReviseTeam(teamRun)?"Was soll am Plan geändert werden?":"Beschreibe dein Ziel für das Team …"):"Nachricht schreiben … @ für Agentenwahl"} maxLength={teamTarget&&teamRun?4000:8000}
-            disabled={sending || mutating || loadingMessages || visibleAgents.length === 0}
+            placeholder={teamTarget?(teamRun&&canReviseTeam(teamRun)?"Was soll am Plan geändert werden?":"Beschreibe dein Ziel für das Team …"):personTarget||selectedAgentId===PEOPLE_RECIPIENT_ID?"Nachricht an "+recipientName+" … @ holt KI-Mitarbeiter dazu":"Nachricht schreiben … @ für KI-Mitarbeiter oder Menschen"} maxLength={teamTarget&&teamRun?4000:8000}
+            disabled={sending || mutating || loadingMessages || visibleAgents.length === 0 && reachablePeople.length === 0}
             onChange={event => updateInput(event.target.value, event.target.selectionStart)}
             onClick={event => setCaret(event.currentTarget.selectionStart)}
             onKeyUp={event => {

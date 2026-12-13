@@ -4,7 +4,7 @@ import type { DashboardAgent } from "@/lib/dashboard-portraits";
 import { pageOf, AGENTS_PER_PAGE, orbitSpread, teamTooltip, agentChatHref, teamActivitySnapshot } from "@/lib/dashboard-galaxy-policy";
 import { useActivity } from "@/components/activity-provider";
 import { avatarSrc } from "@/lib/avatar-policy";
-// Im Dashboard öffnet ein Mensch direkt die Direktnachricht (Chat zwischen Menschen).
+// Im Dashboard öffnet ein Mensch direkt ein Gespräch mit dieser Person im Chat.
 const personChatHref=(personId:string)=>"/dashboard/chat?"+new URLSearchParams({dm:personId});
 import "./dashboard-live-network.css";
 

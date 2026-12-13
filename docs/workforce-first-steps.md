@@ -26,7 +26,7 @@ Fragen zum System selbst, etwa welche Workflows, Tools oder KI-Mitarbeiter es gi
 
 Word- und Excel-Dateien erstellt ein KI-Mitarbeiter mit dem Tool `Office_File_Create` (in der Personalakte unter Fähigkeiten freischalten), z. B. „Erstelle mir eine Word-Datei mit …“. Die Datei erscheint als Anhang der Antwort im Chat und bleibt nur vorübergehend gespeichert.
 
-Menschen schreiben sich über *Chat → Direktnachrichten* (*＋ Nachricht*) oder per Klick auf einen Menschen in der Team-Grafik der Übersicht. Direktnachrichten sind privat; KI-Mitarbeiter lesen sie nicht.
+Menschen schreiben sich im normalen Chat: im Empfänger-Menü unter *Menschen*, per @Name oder per Klick auf einen Menschen in der Team-Grafik der Übersicht. Mit @Name eines KI-Mitarbeiters arbeitet die KI im selben Gespräch mit.
 
 ## 4. KI-Mitarbeiter und Teams
 

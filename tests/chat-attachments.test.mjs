@@ -41,7 +41,7 @@ test("actual multipart parser validates file bytes, bounds and text extraction",
 test("attachments are stored before dispatch, owned by conversation and excluded from history blobs",()=>{
   const store=read("src/lib/chat-store.ts"),route=read("src/app/api/workforce/chat/route.ts"),download=read("src/app/api/chat/attachments/[id]/route.ts");
   assert.match(store,/REFERENCES ai_portal\.messages\(id\) ON DELETE CASCADE/);
-  assert.match(store,/WHERE a\.id=\$1 AND c\.user_id=\$2/);
+  assert.match(store,/WHERE a\.id=\$1 AND \$\{ACCESS\}/);assert.match(store,/const ACCESS = `\(c\.user_id = \$2 OR EXISTS \(SELECT 1 FROM ai_portal\.conversation_members cm WHERE cm\.conversation_id = c\.id AND cm\.user_id = \$2\)\)`/);
   assert.match(store,/jsonb_build_object\('id',a\.id,'name',a\.name,'mimeType',a\.mime_type,'size',a\.size\)/);
   assert.match(download,/chatUser\(request\)/);
   assert.match(download,/Content-Disposition/);

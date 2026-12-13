@@ -15,9 +15,11 @@ test("Dashboard is authenticated, uses filtered directory and admin-only prompt 
  assert.ok(ui.includes('{admin&&<Suspense fallback={<Loading/>}><Health {...identity}/></Suspense>}'));
  assert.doesNotMatch(data,/X-N8N-API-KEY|\/api\/v1\/|execution_trace/);
 });
-test("Personal dashboard only aggregates owned chat records without reading message bodies",()=>{
+test("Personal dashboard only aggregates own and shared chat records without reading message bodies",()=>{
  const data=read("src/lib/dashboard-data.ts");
- assert.equal((data.match(/WHERE (?:c\.)?user_id = \$1/g)||[]).length,3);
+ assert.equal((data.match(/WHERE c\.user_id = \$1/g)||[]).length,1);
+ assert.equal((data.match(/WHERE \(c\.user_id = \$1 OR EXISTS \(SELECT 1 FROM ai_portal\.conversation_members cm WHERE cm\.conversation_id = c\.id AND cm\.user_id = \$1\)\)/g)||[]).length,2);
+ assert.match(data,/m\.role = 'user' AND m\.agent_id <> '' AND COALESCE\(m\.sender_id, c\.user_id\) = \$1/);
  assert.doesNotMatch(data,/m\.content|SELECT \*/);
  assert.match(data,/AT TIME ZONE 'UTC'/);
  assert.match(data,/m.role = 'agent' AND m.status = 'completed'/);
@@ -28,7 +30,7 @@ test("Agent deep link is restricted to the live filtered list and does not auto-
  assert.match(page,/initialAgentId=\{initialAgentId\}/);
  assert.match(chat,/const realAgents = directoryResult\.value\.agents \?\? \[\]/);
  assert.match(chat,/realAgents\.find\(a => a.id === initialAgentId\)/);
- assert.match(chat,/const first = requested \?\? \(initialAgentId \? null/);
+ assert.match(chat,/const first = requested \?\? withPerson \?\? \(initialAgentId \|\| initialPersonId \? null/);
 });
 
 test("Dashboard cost metric uses the existing admin activity provider and does not request executions",()=>{

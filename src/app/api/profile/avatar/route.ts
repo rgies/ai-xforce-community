@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuth } from "@/lib/auth";
 import { getPortalBaseUrl } from "@/lib/portal-url";
-import { isAdministrator } from "@/lib/agent-access-policy";
 import { canReadAvatar, MAX_AVATAR_BYTES, validAvatarJpeg, validAvatarVersion } from "@/lib/avatar-policy";
 import { readAvatar, saveAvatar } from "@/lib/avatar-store";
 export const runtime = "nodejs";
@@ -27,7 +26,7 @@ export async function GET(request: NextRequest) {
     if (!session) return reply({error:"Anmeldung erforderlich."},401);
     const userId=request.nextUrl.searchParams.get("userId") ?? "";
     const version=request.nextUrl.searchParams.get("v");
-    if (!canReadAvatar(session.user.id,userId,isAdministrator(session.user.role))) return reply({error:"Kein Zugriff."},403);
+    if (!canReadAvatar(session.user.id,userId)) return reply({error:"Kein Zugriff."},403);
     if (userId.length>200 || !validAvatarVersion(version)) return reply({error:"Profilbild nicht verfügbar."},404);
     const image=await readAvatar(userId,version);
     if (!image) return reply({error:"Profilbild nicht verfügbar."},404);

@@ -4,14 +4,16 @@ import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Only two chat tables are created in the portal schema, with cascade deletion", () => {
+test("Chat tables live in the portal schema with cascade deletion; access is owner or member", () => {
   const sql = read("src/lib/chat-store.ts");
   assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS ai_portal.conversations"));
   assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS ai_portal.messages"));
   assert.ok(sql.includes('REFERENCES ai_portal."user"(id) ON DELETE CASCADE'));
   assert.ok(sql.includes("REFERENCES ai_portal.conversations(id) ON DELETE CASCADE"));
   assert.ok(sql.includes("WHERE id = $1 AND user_id = $2"));
-  assert.ok(sql.includes("WHERE c.id = $1 AND c.user_id = $2"));
+  assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS ai_portal.conversation_members"));
+  assert.ok(sql.includes("WHERE c.id = $1 AND ${ACCESS}"));
+  assert.ok(sql.includes("const ACCESS = `(c.user_id = $2 OR EXISTS (SELECT 1 FROM ai_portal.conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id = $2))`"));
   assert.ok(sql.includes("FOR UPDATE"));
   assert.ok(!sql.includes("/api/v1/workflows"));
   assert.ok(!sql.includes("n8n."));
@@ -86,7 +88,7 @@ test("Chat history uses bounded visible-tab read-only auto-sync instead of a per
   assert.ok(!deletion.includes("window.confirm"));
   assert.ok(deletion.includes('method: "DELETE"'));
   assert.ok(ui.includes("onClick={() => { setRowMenu(null); setDeleteTarget(rowMenuConversation); }}"));
-  assert.ok(ui.includes('<ConfirmDialog title="Gespräch löschen?"'));
+  assert.ok(ui.includes('<ConfirmDialog title={deleteTarget.ownerId && deleteTarget.ownerId !== me.id ? "Gespräch verlassen?" : "Gespräch löschen?"}'));
   assert.ok(ui.includes("onCancel={() => setDeleteTarget(null)}"));
   assert.ok(ui.includes("onConfirm={() => void removeConversation(deleteTarget.id)}"));
   assert.ok(ui.includes("Laufende Team-Aufträge werden dadurch nicht abgebrochen."));
@@ -105,7 +107,7 @@ test("Conversation titles are kept intact and the delete dialog truncates visual
   assert.ok(store.includes("fullTitle.startsWith(conversation.title)"));
   assert.ok(store.includes("conversation.title.length !== 80"));
   assert.ok(store.includes("m.conversation_id = conversations.id AND m.role = 'user'"));
-  assert.ok(store.includes("result.rows.map(restoreConversationTitle)"));
+  assert.ok(store.includes("restoreConversationTitle(row)"));
   assert.ok(store.includes("conversation: restoreConversationTitle(result.rows[0])"));
   assert.ok(ui.includes('title={deleteTarget.title}><span className="xf-confirm-subject-title">{deleteTarget.title}</span>'));
   assert.match(css, /\.xf-confirm-subject-title\{[^}]*-webkit-line-clamp:2;[^}]*overflow:hidden;[^}]*text-overflow:ellipsis/);
@@ -164,7 +166,7 @@ test("Conversations can be pinned by their owner; pinned ones are listed first w
   const item = read("src/app/api/chat/conversations/[id]/route.ts");
   const ui = read("src/components/chat-panel.tsx");
   assert.ok(store.includes("ALTER TABLE ai_portal.conversations ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ"));
-  assert.ok(store.includes("ORDER BY (pinned_at IS NULL), updated_at DESC, id DESC"));
+  assert.ok(store.includes("ORDER BY (CASE WHEN conversations.user_id = $1 THEN conversations.pinned_at ELSE me.pinned_at END IS NULL), conversations.updated_at DESC, conversations.id DESC"));
   const pin = store.slice(store.indexOf("export async function setConversationPinned"), store.indexOf("export type BeginMessageResult"));
   assert.ok(pin.includes("WHERE id = $1 AND user_id = $2"));
   assert.ok(pin.includes("COALESCE(pinned_at, NOW())"));
