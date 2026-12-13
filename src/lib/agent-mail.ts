@@ -4,8 +4,12 @@ export type AgentMailMode = 1 | 2 | 3 | 4;
 export type AgentMailStatus = {
   mode: AgentMailMode; senderEmail: string; approvalRecipient: string;
   smtp: { host: string; port: number | null; user: string; checkedAt: string | null } | null;
+  /** Modus 3: letzte „Senden als“-Prüfung je Adresse (nur Status und SMTP-Code). */
+  senderChecks: SenderCheck[];
 };
-export type AgentMailSet = { action: "set"; mode?: 1 | 2 | 4; approvalRecipient?: string; senderEmail?: string;
+export type SenderCheck = { memberId: number; address: string; status: "accepted" | "rejected"; detail: string; checkedAt: string | null };
+export type SenderRow = { memberId: number; name: string; email: string; check: SenderCheck | null };
+export type AgentMailSet = { action: "set"; mode?: AgentMailMode; approvalRecipient?: string; senderEmail?: string;
   smtp?: { host: string; port: number; user: string; password: string } };
 
 const MAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
@@ -26,16 +30,32 @@ export function parseAgentMailStatus(v: unknown): AgentMailStatus | null {
         !(s.checkedAt === null || s.checkedAt === undefined || str(s.checkedAt, 40) !== null)) return null;
     smtp = { host: s.host as string, port: s.port as number | null, user: s.user as string, checkedAt: (s.checkedAt as string | null) ?? null };
   }
-  return { mode: v.mode as AgentMailMode, senderEmail, approvalRecipient, smtp };
+  const senderChecks: SenderCheck[] = [];
+  if (v.senderChecks !== undefined) {
+    if (!Array.isArray(v.senderChecks) || v.senderChecks.length > 500) return null;
+    for (const c of v.senderChecks) {
+      if (!isRecord(c) || !Number.isSafeInteger(c.memberId) || str(c.address) === null || !["accepted", "rejected"].includes(c.status as string) ||
+          str(c.detail, 40) === null || !(c.checkedAt === null || str(c.checkedAt, 40) !== null)) return null;
+      senderChecks.push({ memberId: c.memberId as number, address: c.address as string, status: c.status as SenderCheck["status"], detail: c.detail as string, checkedAt: c.checkedAt as string | null });
+    }
+  }
+  return { mode: v.mode as AgentMailMode, senderEmail, approvalRecipient, smtp, senderChecks };
 }
 
-/** Nur Modus 1/2/4 und der Freigabeempfänger sind aus der Oberfläche änderbar; das SMTP-Konto kommt über das Systemkonto. */
-export function parseAgentMailRequest(v: unknown): { action: "list" } | { action: "test" } | AgentMailSet | null {
+export type AgentMailTest = { action: "test"; memberId?: number };
+
+/** Modus und Freigabeempfänger sind aus der Oberfläche änderbar; das SMTP-Konto kommt über das Systemkonto.
+ *  `test` ohne `memberId` prüft das Systemkonto, mit `memberId` „Senden als“ (Modus 3). */
+export function parseAgentMailRequest(v: unknown): { action: "list" } | AgentMailTest | AgentMailSet | null {
   if (!isRecord(v)) return null;
-  if (v.action === "list" || v.action === "test") return Object.keys(v).length === 1 ? { action: v.action } : null;
+  if (v.action === "list") return Object.keys(v).length === 1 ? { action: "list" } : null;
+  if (v.action === "test") {
+    if (Object.keys(v).length === 1) return { action: "test" };
+    return Object.keys(v).length === 2 && Number.isSafeInteger(v.memberId) && (v.memberId as number) > 0 ? { action: "test", memberId: v.memberId as number } : null;
+  }
   if (v.action !== "set" || Object.keys(v).some(k => !["action", "mode", "approvalRecipient"].includes(k))) return null;
   const out: AgentMailSet = { action: "set" };
-  if (v.mode !== undefined) { if (v.mode !== 1 && v.mode !== 2 && v.mode !== 4) return null; out.mode = v.mode; }
+  if (v.mode !== undefined) { if (![1, 2, 3, 4].includes(v.mode as number)) return null; out.mode = v.mode as AgentMailMode; }
   if (v.approvalRecipient !== undefined) {
     const r = typeof v.approvalRecipient === "string" ? v.approvalRecipient.trim() : "";
     if (!validAddress(r)) return null;
@@ -84,15 +104,26 @@ export function parseAccountRequest(v: unknown): AccountRequest | null {
   return { action: "set", memberId: v.memberId as number, smtp, imap };
 }
 /** Personalakten-Zeilen (Fassade `personnel`) auf KI-Mitarbeiter mit Name und Adresse reduzieren. */
-export function mailboxRows(personnelRows: unknown[], accounts: MailAccount[]): MailboxRow[] {
-  const rows: MailboxRow[] = [];
+export function aiPeople(personnelRows: unknown[]): { memberId: number; name: string; email: string }[] {
+  const rows: { memberId: number; name: string; email: string }[] = [];
   for (const row of personnelRows) {
     try {
       const r: unknown = !isRecord(row) ? null : typeof row.profile === "string" ? JSON.parse(row.profile) : row;
       if (!isRecord(r) || !Number.isSafeInteger(r.memberId) || !isRecord(r.profile) || r.profile.employeeType !== "AI") continue;
       const name = String(r.profile.name ?? "").trim(); if (!name) continue;
-      rows.push({ memberId: r.memberId as number, name, email: String(r.profile.email ?? ""), account: accounts.find(a => a.memberId === r.memberId) ?? null });
+      rows.push({ memberId: r.memberId as number, name, email: String(r.profile.email ?? "") });
     } catch { /* ungültige Zeile auslassen */ }
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+export const mailboxRows = (personnelRows: unknown[], accounts: MailAccount[]): MailboxRow[] =>
+  aiPeople(personnelRows).map(p => ({ ...p, account: accounts.find(a => a.memberId === p.memberId) ?? null }));
+/** Modus 3: eine Prüfung gilt nur für die Adresse, mit der sie gemacht wurde. */
+export const senderRows = (personnelRows: unknown[], checks: SenderCheck[]): SenderRow[] =>
+  aiPeople(personnelRows).map(p => ({ ...p, check: checks.find(c => c.memberId === p.memberId && c.address === p.email) ?? null }));
+export function parseSenderRows(v: unknown): SenderRow[] | null {
+  if (!Array.isArray(v)) return null;
+  const ok = v.every(r => isRecord(r) && Number.isSafeInteger(r.memberId) && typeof r.name === "string" && typeof r.email === "string" &&
+    (r.check === null || (isRecord(r.check) && ["accepted", "rejected"].includes(r.check.status as string))));
+  return ok ? v as SenderRow[] : null;
 }

@@ -437,6 +437,33 @@
         }
       ],
       "rows": []
+    },
+    {
+      "key": "Email Sender Checks",
+      "name": "Email Sender Checks",
+      "columns": [
+        {
+          "name": "memberId",
+          "type": "number"
+        },
+        {
+          "name": "address",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "detail",
+          "type": "string"
+        },
+        {
+          "name": "checkedAt",
+          "type": "string"
+        }
+      ],
+      "rows": []
     }
   ]
 }
