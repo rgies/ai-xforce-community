@@ -4,6 +4,8 @@ import type { DashboardAgent } from "@/lib/dashboard-portraits";
 import { pageOf, AGENTS_PER_PAGE, orbitSpread, teamTooltip, agentChatHref, teamActivitySnapshot } from "@/lib/dashboard-galaxy-policy";
 import { useActivity } from "@/components/activity-provider";
 import { avatarSrc } from "@/lib/avatar-policy";
+// Bis zum internen Chat zwischen Menschen öffnet ein Mensch im Dashboard seine Personalakte unter Teams.
+const personFileHref=(personId:string)=>"/dashboard/teams?"+new URLSearchParams({view:"people",person:personId});
 import "./dashboard-live-network.css";
 
 const initials=(name:string)=>name.trim().split(/\s+/).slice(0,2).map(s=>s[0]||"").join("").toUpperCase();
@@ -17,9 +19,9 @@ export function AgentAvatar({agent,color}:{agent:DashboardAgent;color:string}) {
 }
 const CX=175,CY=140,R=104;
 type Node={id:string;name:string;image?:string;jobTitle?:string;personId?:string};
-export function DashboardLiveNetwork({agents:agentList,people=[],teamName,teamId,teamMission,active=true,morph=false,teamChatEnabled=false,onMemberSelect,onPersonSelect,onTeamEdit}:{agents:DashboardAgent[];people?:{id:string;name:string;image:string|null}[];teamName?:string;teamId?:string;teamMission?:string;active?:boolean;morph?:boolean;teamChatEnabled?:boolean;onMemberSelect?:(agentId:string,teamId?:string)=>void;onPersonSelect?:(personId:string)=>void;onTeamEdit?:(teamId:string)=>void}) {
+export function DashboardLiveNetwork({agents:agentList,people,teamName,teamId,teamMission,active=true,morph=false,teamChatEnabled=false,onMemberSelect,onPersonSelect,onTeamEdit}:{agents:DashboardAgent[];people?:{id:string;name:string;image:string|null}[];teamName?:string;teamId?:string;teamMission?:string;active?:boolean;morph?:boolean;teamChatEnabled?:boolean;onMemberSelect?:(agentId:string,teamId?:string)=>void;onPersonSelect?:(personId:string)=>void;onTeamEdit?:(teamId:string)=>void}) {
   // Teams-Ansicht: Menschen des Teams im selben Orbit, alphabetisch mit den KI-Mitarbeitern; KI-Abzeichen wie auf der Teamkarte.
-  const humans=onPersonSelect?people:[];
+  const humans=people??[],showKind=people!==undefined;
   const agents:Node[]=humans.length?[...agentList,...humans.map(p=>({id:"person:"+p.id,name:p.name,image:avatarSrc(p.id,p.image)??undefined,personId:p.id}))].sort((a,b)=>a.name.localeCompare(b.name,"de",{sensitivity:"base"})):agentList;
   const memberLabel=humans.length?agents.length+" Mitglieder":agents.length+" KI-Mitarbeiter";
   const canEditTeam=!!(onMemberSelect&&onTeamEdit&&teamId&&teamName);
@@ -106,15 +108,15 @@ export function DashboardLiveNetwork({agents:agentList,people=[],teamName,teamId
     </svg>
     {!onMemberSelect&&teamChatEnabled&&teamId&&teamName&&<a className="mc-galaxy-team-link" style={{left:CX/350*100+"%",top:CY/graphHeight*100+"%"}} href={"/dashboard/chat?team="+encodeURIComponent(teamId)} aria-label={"Team-Chat mit "+teamName+" öffnen"} title={teamTooltip(teamName,teamMission,memberLabel,"Team-Chat öffnen")} onMouseEnter={()=>setHover("team")} onMouseLeave={()=>setHover(null)} onFocus={()=>setFocus("team")} onBlur={()=>setFocus(null)}><strong>{teamName}</strong><small>Team-Chat ↗</small></a>}
     {canEditTeam&&teamId&&teamName&&onTeamEdit&&<button type="button" className="mc-galaxy-team-link mc-galaxy-team-edit" style={{left:CX/350*100+"%",top:CY/graphHeight*100+"%"}} aria-label={"Team bearbeiten: "+teamName} title={teamTooltip(teamName,teamMission,"Team bearbeiten")} onMouseEnter={()=>setHover("team")} onMouseLeave={()=>setHover(null)} onFocus={()=>setFocus("team")} onBlur={()=>setFocus(null)} onClick={()=>onTeamEdit(teamId)}><strong>{teamName}</strong><small>Bearbeiten ↗</small></button>}
-    {shown.map((a,i)=>{const angle=-Math.PI/2+2*Math.PI*i/shown.length,x=CX+R*Math.cos(angle),y=CY+R*Math.sin(angle);const Tag=onMemberSelect?"button":"a";const person=a.personId;return <Tag key={a.id} data-mc-portrait="" className={"mc-live-avatar "+visualStatus(a)+highlightClass(a.id)+(person?" mc-live-person":"")} style={{left:x/350*100+"%",top:y/graphHeight*100+"%"}} {...(onMemberSelect?{type:"button" as const,onClick:()=>person&&onPersonSelect?onPersonSelect(person):onMemberSelect(a.id,teamId)}:{href:agentChatHref(a.id,teamId)})} onMouseEnter={()=>setHover(a.id)} onMouseLeave={()=>setHover(null)} onFocus={()=>setFocus(a.id)} onBlur={()=>setFocus(null)} aria-label={[(onMemberSelect?"Profil öffnen: ":"Chat mit ")+a.name,person?"Mensch":humans.length?"KI-Mitarbeiter":undefined,a.jobTitle,...(onMemberSelect?[]:[statusText(a)])].filter(Boolean).join(" · ")} title={[a.name,a.jobTitle,...(onMemberSelect?[]:[statusText(a)])].filter(Boolean).join(" · ")}>
+    {shown.map((a,i)=>{const angle=-Math.PI/2+2*Math.PI*i/shown.length,x=CX+R*Math.cos(angle),y=CY+R*Math.sin(angle);const Tag=onMemberSelect?"button":"a";const person=a.personId;return <Tag key={a.id} data-mc-portrait="" className={"mc-live-avatar "+visualStatus(a)+highlightClass(a.id)+(person?" mc-live-person":"")} style={{left:x/350*100+"%",top:y/graphHeight*100+"%"}} {...(onMemberSelect?{type:"button" as const,onClick:()=>person&&onPersonSelect?onPersonSelect(person):onMemberSelect(a.id,teamId)}:{href:person?personFileHref(person):agentChatHref(a.id,teamId)})} onMouseEnter={()=>setHover(a.id)} onMouseLeave={()=>setHover(null)} onFocus={()=>setFocus(a.id)} onBlur={()=>setFocus(null)} aria-label={[(onMemberSelect||person?"Profil öffnen: ":"Chat mit ")+a.name,person?"Mensch":humans.length?"KI-Mitarbeiter":undefined,a.jobTitle,...(onMemberSelect||person?[]:[statusText(a)])].filter(Boolean).join(" · ")} title={[a.name,a.jobTitle,...(onMemberSelect||person?[]:[statusText(a)])].filter(Boolean).join(" · ")}>
       {a.image&&!failed[a.id]&&<img src={a.image} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(v=>({...v,[a.id]:true}))}/>}
-      {!person&&<span className="mc-live-dot"/>}{!person&&onPersonSelect&&<span className="mc-live-ai-badge">KI</span>}
+      {!person&&<span className="mc-live-dot"/>}{!person&&showKind&&<span className="mc-live-ai-badge">KI</span>}
     </Tag>;})}
     </div>
     {pageCount>1&&<div className="mc-galaxy-pager"><button type="button" disabled={index===0} onClick={()=>{setHover(null);setFocus(null);setPage(index-1)}} aria-label="Vorherige Mitglieder">‹</button><span>{humans.length?"Mitglieder":"Agenten"} {index*AGENTS_PER_PAGE+1}–{index*AGENTS_PER_PAGE+shown.length} von {agents.length}</span><button type="button" disabled={index+1>=pageCount} onClick={()=>{setHover(null);setFocus(null);setPage(index+1)}} aria-label="Weitere Agenten">›</button></div>}
     {teamName&&!agents.length&&<div className="mc-live-legend">{onPersonSelect?"Keine Mitglieder in diesem Team":"Keine Agenten in diesem Team"}</div>}
     {!onMemberSelect&&!!agents.length&&<div className="mc-live-legend" aria-live="polite">
-      {snapshot.scope==="workforce"?<><span className="mc-live-working">{working} arbeiten</span><span>{teamId?`${pending} eigene Anfragen offen · ${agents.length-working-pending} ohne aktiven Team-Schritt`:`${waiting} warten · ${agents.length-working-waiting} ohne laufende Ausführung`}</span></>:snapshot.scope==="personal"?<><span className={pending?"mc-live-pending":""}>{pending} eigene Chat-Anfragen offen</span><span>{teamId?"Team-Ausführungsstatus nicht verfügbar":"Gesamtaktivität nicht verfügbar"}</span></>:<span>Aktivitätsstatus nicht verfügbar</span>}
+      {snapshot.scope==="workforce"?<><span className="mc-live-working">{working} arbeiten</span><span>{teamId?`${pending} eigene Anfragen offen · ${agentList.length-working-pending} ohne aktiven Team-Schritt`:`${waiting} warten · ${agentList.length-working-waiting} ohne laufende Ausführung`}</span></>:snapshot.scope==="personal"?<><span className={pending?"mc-live-pending":""}>{pending} eigene Chat-Anfragen offen</span><span>{teamId?"Team-Ausführungsstatus nicht verfügbar":"Gesamtaktivität nicht verfügbar"}</span></>:<span>Aktivitätsstatus nicht verfügbar</span>}
     </div>}
   </div>;
 }

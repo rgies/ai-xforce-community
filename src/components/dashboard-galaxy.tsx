@@ -8,8 +8,8 @@ import {GalaxyIgnition} from "@/components/galaxy-ignition";
 import {galaxyTeams,galaxySelection,galaxyCounts,galaxyPosition,pageOf,TEAMS_PER_PAGE,teamTooltip,galaxySummary,teamActivitySnapshot,galaxyCoreActivity} from "@/lib/dashboard-galaxy-policy";
 
 const points=[[0,-13],[12,-4],[8,11],[-8,11],[-12,-4],[0,0]];
-export function DashboardGalaxy({agents,teams,people=[],status="ready",globalChat=false,teamChatEnabled=false,onMemberSelect,onPersonSelect,onTeamEdit}:{agents:DashboardAgent[];teams:PortalTeam[];people?:{id:string;name:string;image:string|null;teamIds:string[]}[];status?:string;globalChat?:boolean;teamChatEnabled?:boolean;onMemberSelect?:(agentId:string,teamId?:string)=>void;onPersonSelect?:(personId:string)=>void;onTeamEdit?:(teamId:string)=>void}) {
-  const humansOf=(teamId?:string)=>teamId&&onPersonSelect?people.filter(p=>p.teamIds.includes(teamId)):[];
+export function DashboardGalaxy({agents,teams,people,status="ready",globalChat=false,teamChatEnabled=false,onMemberSelect,onPersonSelect,onTeamEdit}:{agents:DashboardAgent[];teams:PortalTeam[];people?:{id:string;name:string;image:string|null;teamIds:string[]}[];status?:string;globalChat?:boolean;teamChatEnabled?:boolean;onMemberSelect?:(agentId:string,teamId?:string)=>void;onPersonSelect?:(personId:string)=>void;onTeamEdit?:(teamId:string)=>void}) {
+  const humansOf=(teamId?:string)=>people&&teamId?people.filter(p=>p.teamIds.includes(teamId)):undefined;
   const {snapshot:liveSnapshot}=useActivity();
   const snapshot=onMemberSelect?{scope:"unavailable" as const,entries:[]}:liveSnapshot;
   const canGlobalChat=globalChat&&!onMemberSelect;
@@ -96,7 +96,7 @@ export function DashboardGalaxy({agents,teams,people=[],status="ready",globalCha
               {points.slice(0,5).map(([dx,dy],j)=><line key={j} x1={0} y1={0} x2={dx} y2={dy} stroke="currentColor" opacity=".55"/>)}
               <path d="M0 -13L12 -4L8 11L-8 11L-12 -4Z" fill="none" stroke="currentColor" opacity=".45"/>
               {points.map(([dx,dy],j)=><circle key={j} cx={dx} cy={dy} r={j===5?3.7:2.2} fill="currentColor"/>)}</svg>
-              <strong>{team.name}</strong><small>{team.agents.length} Agenten{humansOf(team.id).length?" · "+humansOf(team.id).length+(humansOf(team.id).length===1?" Mensch":" Menschen"):""}{c.working?" · "+c.working+" aktiv":c.pending?" · "+c.pending+" offen":c.waiting?" · "+c.waiting+" warten":""}</small>
+              <strong>{team.name}</strong><small>{team.agents.length} Agenten{humansOf(team.id)?.length?" · "+humansOf(team.id)!.length+(humansOf(team.id)!.length===1?" Mensch":" Menschen"):""}{c.working?" · "+c.working+" aktiv":c.pending?" · "+c.pending+" offen":c.waiting?" · "+c.waiting+" warten":""}</small>
             </button>;
           })}
         </div>

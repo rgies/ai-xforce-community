@@ -3,6 +3,8 @@ import Link from "next/link";
 import { dashboardDirectory, dashboardActivity, dashboardPrompt } from "@/lib/dashboard-data";
 import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 import { dashboardVisualDirectory, type DashboardAgent } from "@/lib/dashboard-portraits";
+import { readVisibleTeamPeople } from "@/lib/team-people-server";
+import type { TeamPerson } from "@/lib/team-people-policy";
 import { DashboardGalaxy } from "@/components/dashboard-galaxy";
 import type { PortalTeam } from "@/lib/team-access-policy";
 import { DashboardTeamGrid } from "@/components/dashboard-team-grid";
@@ -11,17 +13,17 @@ import { ActivityBlock, DashboardCostMetric } from "@/components/activity-monito
 import { LocalTime } from "@/components/local-time";
 
 type Identity = {userId:string;name:string;role:string|null|undefined};
-function HeroFrame({name,agents,status,teams=[],globalChat=false,teamChatEnabled=false}:{name:string;agents:DashboardAgent[];status:string;teams?:PortalTeam[];globalChat?:boolean;teamChatEnabled?:boolean}){
+function HeroFrame({name,agents,status,teams=[],people,globalChat=false,teamChatEnabled=false}:{name:string;agents:DashboardAgent[];status:string;teams?:PortalTeam[];people?:TeamPerson[];globalChat?:boolean;teamChatEnabled?:boolean}){
   return <section className="mc-hero">
     <div><div className="mc-eyebrow"><span className={status==="ready"?"mc-dot ready":"mc-dot"}/> YOUR INTELLIGENT WORKFORCE</div>
       <h1>Dein Team.<br/>Mehr Möglichkeiten.</h1>
       <p className="mc-greeting">Willkommen, {name}.</p>
       <p>{status==="loading"?"Dein persönliches Team wird geladen …":status==="ready"?(agents.length?agents.length+" "+(agents.length===1?"KI-Mitarbeiter steht":"KI-Mitarbeiter stehen")+" dir zur Verfügung. Entdecke ihre Möglichkeiten und bringe deine nächste Idee ins Rollen.":"Dir sind aktuell keine Agenten freigegeben."):"Dein persönlicher Zugang zur AI-Workforce. Das Teamverzeichnis ist aktuell nicht verfügbar."}</p>
       <div className="mc-actions">{agents.length>0&&<><Link className="mc-primary" href="/dashboard/chat">＋ Chat starten</Link><a className="mc-secondary" href="#my-team">Team entdecken ↗</a></>}<Link className="mc-secondary" href="/dashboard/profile">Mein Profil</Link></div>
-    </div><DashboardGalaxy agents={agents} teams={teams} status={status} globalChat={globalChat} teamChatEnabled={teamChatEnabled}/>
+    </div><DashboardGalaxy agents={agents} teams={teams} people={people} status={status} globalChat={globalChat} teamChatEnabled={teamChatEnabled}/>
   </section>;
 }
-async function Hero({userId,role,name}:Identity){const d=await dashboardVisualDirectory(userId,role);return <HeroFrame name={name} agents={d.agents} status={d.status} teams={d.teams} globalChat={isAdministrator(role)&&d.status==="ready"&&d.agents.length>0} teamChatEnabled={d.teamChatEnabled===true}/>;}
+async function Hero({userId,role,name}:Identity){const d=await dashboardVisualDirectory(userId,role);const people=d.status==="ready"?await readVisibleTeamPeople({id:userId,admin:isAdministrator(role)},(d.teams??[]).map(t=>t.id)):null;return <HeroFrame name={name} agents={d.agents} status={d.status} teams={d.teams} people={people?.length?people:undefined} globalChat={isAdministrator(role)&&d.status==="ready"&&d.agents.length>0} teamChatEnabled={d.teamChatEnabled===true}/>;}
 function Metric({label,value,detail,href}:{label:string;value:string|number;detail:string;href?:string}){
   const body=<><span className="mc-muted">{label}</span><strong className="mc-number">{value}</strong><span className="mc-muted">{detail}</span></>;
   return href?<Link href={href} className="mc-card mc-metric">{body}</Link>:<div className="mc-card mc-metric">{body}</div>;
