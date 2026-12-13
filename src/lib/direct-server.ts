@@ -7,7 +7,7 @@ import type { PortalPersonRole } from "@/lib/team-people-policy";
 export type DirectPerson = { id: string; name: string; image: string | null; role: PortalPersonRole; admin: boolean; teamIds: string[]; teams: string[] };
 
 /**
- * Wer ist für Direktnachrichten bekannt: alle aktiven Portal-Benutzer mit ihren Teams (nur bestehende Teams).
+ * Wen man im Chat erreichen kann: alle aktiven Portal-Benutzer mit ihren Teams (nur bestehende Teams).
  * Ohne Teamverzeichnis gelten keine Teams; Administratoren erreichen dann weiterhin alle.
  */
 export async function directDirectory(viewer: { id: string; role?: string | null }): Promise<{ self: DirectPerson | null; people: Map<string, DirectPerson> }> {

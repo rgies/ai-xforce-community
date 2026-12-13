@@ -27,7 +27,7 @@ test("migration is additive and replacement is ownership-bound, completed and by
   const store=read("src/lib/chat-store.ts"),route=read("src/app/api/workforce/chat/route.ts"),download=read("src/app/api/chat/attachments/[id]/route.ts");
   assert.match(store,/ADD COLUMN IF NOT EXISTS smart_asset_id UUID/);
   assert.match(store,/a\.data=\$5 AND a\.smart_asset_id IS NULL/);
-  assert.match(store,/c\.user_id=\$2 AND c\.id=\$3 AND m\.id=\$4/);
+  assert.match(store,/\"\+ACCESS\+\" AND c\.id=\$3 AND m\.id=\$4/);
   assert.match(store,/m\.status='completed'/);
   assert.ok(route.indexOf("await completeUserMessage(")<route.indexOf("await verifySmartOriginal("));
   assert.ok(route.indexOf("await verifySmartOriginal(")<route.indexOf("await adoptSmartChatAttachment("));

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { chatError, chatUser, validChatUuid } from "@/lib/chat-auth";
-import { CONVERSATION_TITLE_MAX, deleteConversation, readConversation, renameConversation, setConversationPinned, validConversationTitle } from "@/lib/chat-store";
+import { CONVERSATION_TITLE_MAX, deleteConversation, leaveConversation, markConversationRead, readConversation, renameConversation, setConversationPinned, setMemberPinned, validConversationTitle } from "@/lib/chat-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +15,8 @@ export async function GET(request: NextRequest, context: Context) {
   try {
     const result = await readConversation(userId, id);
     if (!result) return NextResponse.json({ error: "Chat nicht gefunden." }, { status: 404 });
+    // Wer den Verlauf liest, hat ihn gelesen (Zähler und Nachrichtenzentrale gemeinsamer Gespräche).
+    await markConversationRead(userId, id).catch(() => undefined);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch { return chatError(); }
 }
@@ -25,14 +27,14 @@ export async function DELETE(request: NextRequest, context: Context) {
   const { id } = await context.params;
   if (!validChatUuid(id)) return NextResponse.json({ error: "Chat nicht gefunden." }, { status: 404 });
   try {
-    if (!await deleteConversation(userId, id)) {
-      return NextResponse.json({ error: "Chat nicht gefunden." }, { status: 404 });
-    }
-    return NextResponse.json({ deleted: true }, { headers: { "Cache-Control": "no-store" } });
+    // Besitzer löschen das Gespräch für alle; Mitglieder verlassen es nur.
+    if (await deleteConversation(userId, id)) return NextResponse.json({ deleted: true }, { headers: { "Cache-Control": "no-store" } });
+    if (await leaveConversation(userId, id)) return NextResponse.json({ deleted: true, left: true }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ error: "Chat nicht gefunden." }, { status: 404 });
   } catch { return chatError(); }
 }
 
-/** Owner-only changes of portal metadata: `{ title }` renames, `{ pinned }` pins or unpins. */
+/** Portal-Metadaten: `{ title }` benennt um (nur Besitzer), `{ pinned }` heftet für sich an (Besitzer und Mitglieder). */
 export async function PATCH(request: NextRequest, context: Context) {
   const userId = await chatUser(request, true);
   if (userId instanceof NextResponse) return userId;
@@ -47,7 +49,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   try {
     const conversation = title
       ? await renameConversation(userId, id, title)
-      : await setConversationPinned(userId, id, body?.pinned === true);
+      : await setConversationPinned(userId, id, body?.pinned === true) ?? await setMemberPinned(userId, id, body?.pinned === true);
     if (!conversation) return NextResponse.json({ error: "Chat nicht gefunden." }, { status: 404 });
     return NextResponse.json({ conversation }, { headers: { "Cache-Control": "no-store" } });
   } catch { return chatError(); }

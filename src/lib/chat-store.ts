@@ -10,6 +10,10 @@ export type ChatConversation = {
   createdAt: string;
   updatedAt: string;
   pinnedAt: string | null;
+  /** Gemeinsames Gespräch: Besitzer und weitere Menschen. Fehlt bei Einzelgesprächen. */
+  ownerId?: string;
+  members?: { id: string; name: string; image: string | null }[];
+  unread?: number;
 };
 
 export type ChatMessage = {
@@ -22,6 +26,9 @@ export type ChatMessage = {
   status: "pending" | "completed" | "uncertain";
   createdAt: string;
   attachments: ChatAttachmentMeta[];
+  /** Absender einer Nachricht von Menschen (null bei älteren Nachrichten des Besitzers); leere agentId = an Menschen. */
+  senderId?: string | null;
+  senderName?: string | null;
 };
 
 let pool: Pool | null = null;
@@ -97,6 +104,38 @@ async function initializeSchema() {
       await client.query(`
         CREATE INDEX IF NOT EXISTS chat_messages_conversation_created_idx
         ON ai_portal.messages (conversation_id, created_at ASC)`);
+      // Gemeinsame Gespräche (Menschen im Chat): Absender je Nachricht, weitere Mitglieder je Gespräch.
+      await client.query("ALTER TABLE ai_portal.messages ADD COLUMN IF NOT EXISTS sender_id TEXT");
+      await client.query("ALTER TABLE ai_portal.messages ADD COLUMN IF NOT EXISTS sender_name TEXT");
+      await client.query("ALTER TABLE ai_portal.conversations ADD COLUMN IF NOT EXISTS owner_read_at TIMESTAMPTZ");
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS ai_portal.conversation_members (
+          conversation_id UUID NOT NULL REFERENCES ai_portal.conversations(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL REFERENCES ai_portal."user"(id) ON DELETE CASCADE,
+          added_by TEXT, added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          read_at TIMESTAMPTZ, pinned_at TIMESTAMPTZ,
+          PRIMARY KEY (conversation_id, user_id))`);
+      await client.query("CREATE INDEX IF NOT EXISTS chat_members_user_idx ON ai_portal.conversation_members (user_id)");
+      // Einmalig und wiederholbar: Direktnachrichten (Community #145) werden normale gemeinsame Gespräche (gleiche IDs).
+      await client.query(`DO $$ BEGIN
+        IF to_regclass('ai_portal.direct_threads') IS NOT NULL AND to_regclass('ai_portal.direct_messages') IS NOT NULL THEN
+          INSERT INTO ai_portal.conversations (id, user_id, title, created_at, updated_at, owner_read_at)
+            SELECT t.id, f.sender_id, left(regexp_replace(f.content, '\\s+', ' ', 'g'), 120), t.created_at, t.updated_at,
+              CASE WHEN f.sender_id = t.user_a THEN t.read_a ELSE t.read_b END
+            FROM ai_portal.direct_threads t
+            JOIN LATERAL (SELECT sender_id, content FROM ai_portal.direct_messages d WHERE d.thread_id = t.id ORDER BY d.created_at LIMIT 1) f ON TRUE
+          ON CONFLICT (id) DO NOTHING;
+          INSERT INTO ai_portal.conversation_members (conversation_id, user_id, added_by, added_at, read_at)
+            SELECT t.id, CASE WHEN c.user_id = t.user_a THEN t.user_b ELSE t.user_a END, c.user_id, t.created_at,
+              CASE WHEN c.user_id = t.user_a THEN t.read_b ELSE t.read_a END
+            FROM ai_portal.direct_threads t JOIN ai_portal.conversations c ON c.id = t.id
+          ON CONFLICT DO NOTHING;
+          INSERT INTO ai_portal.messages (id, conversation_id, role, agent_id, agent_name, content, status, team_id, sender_id, sender_name, created_at)
+            SELECT d.id, d.thread_id, 'user', '', '', d.content, 'completed', 'global', d.sender_id, u.name, d.created_at
+            FROM ai_portal.direct_messages d JOIN ai_portal."user" u ON u.id = d.sender_id
+          ON CONFLICT (id) DO NOTHING;
+        END IF;
+      END $$`);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -106,6 +145,9 @@ async function initializeSchema() {
     client.release();
   }
 }
+
+/** Zugriff auf ein Gespräch: Besitzer oder Mitglied (Platzhalter $2 = Benutzer, Alias c). */
+const ACCESS = `(c.user_id = $2 OR EXISTS (SELECT 1 FROM ai_portal.conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id = $2))`;
 
 export async function ensureChatSchema() {
   if (!schemaReady) {
@@ -141,6 +183,7 @@ function restoreConversationTitle(row: ChatConversation & { legacyTitleSource?: 
 }
 const messageFields = `m.id, m.role, m.agent_id AS "agentId",
     m.agent_name AS "agentName", m.team_id AS "teamId", m.content, m.status, m.created_at AS "createdAt",
+    m.sender_id AS "senderId", m.sender_name AS "senderName",
     COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'mimeType',a.mime_type,'size',a.size) || CASE WHEN a.data IS NULL THEN jsonb_build_object('storage','smart','smartExpiresAt',a.smart_expires_at) ELSE '{}'::jsonb END ORDER BY a.name,a.id)
       FROM ai_portal.chat_attachments a WHERE a.message_id = m.id), '[]'::jsonb) AS attachments,
     ARRAY(SELECT a.smart_asset_id::text FROM ai_portal.chat_attachments a WHERE a.message_id=m.id AND a.smart_asset_id IS NOT NULL AND a.data IS NULL) AS "verifiedAssetIds"`;
@@ -148,10 +191,26 @@ const messageFields = `m.id, m.role, m.agent_id AS "agentId",
 export async function listConversations(userId: string): Promise<ChatConversation[]> {
   await ensureChatSchema();
   const result = await portalDataPool().query(`
-    SELECT ${conversationReadFields} FROM ai_portal.conversations
-    WHERE user_id = $1
-    ORDER BY (pinned_at IS NULL), updated_at DESC, id DESC`, [userId]);
-  return result.rows.map(restoreConversationTitle);
+    SELECT conversations.id, conversations.title, conversations.created_at AS "createdAt", conversations.updated_at AS "updatedAt",
+      CASE WHEN conversations.user_id = $1 THEN conversations.pinned_at ELSE me.pinned_at END AS "pinnedAt",
+      CASE WHEN char_length(conversations.title) BETWEEN 40 AND 80 THEN (
+        SELECT m.content FROM ai_portal.messages m WHERE m.conversation_id = conversations.id AND m.role = 'user'
+        ORDER BY m.created_at ASC, m.id ASC LIMIT 1) END AS "legacyTitleSource",
+      conversations.user_id AS "ownerId",
+      (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name, 'image', u.image) ORDER BY u.name)
+         FROM ai_portal."user" u WHERE u.id <> $1 AND (u.id = conversations.user_id OR u.id IN (
+           SELECT x.user_id FROM ai_portal.conversation_members x WHERE x.conversation_id = conversations.id))) AS members,
+      (SELECT count(*)::INT FROM ai_portal.messages m WHERE m.conversation_id = conversations.id
+         AND m.created_at > COALESCE(CASE WHEN conversations.user_id = $1 THEN conversations.owner_read_at ELSE me.read_at END, '-infinity')
+         AND COALESCE(m.sender_id, CASE WHEN m.role = 'user' THEN conversations.user_id END, '') <> $1) AS unread,
+      EXISTS (SELECT 1 FROM ai_portal.conversation_members x WHERE x.conversation_id = conversations.id) AS shared
+    FROM ai_portal.conversations
+    LEFT JOIN ai_portal.conversation_members me ON me.conversation_id = conversations.id AND me.user_id = $1
+    WHERE conversations.user_id = $1 OR me.user_id IS NOT NULL
+    ORDER BY (CASE WHEN conversations.user_id = $1 THEN conversations.pinned_at ELSE me.pinned_at END IS NULL), conversations.updated_at DESC, conversations.id DESC`, [userId]);
+  return result.rows.map(({ shared, ownerId, members, unread, ...row }) => shared
+    ? { ...restoreConversationTitle(row), ownerId, members: members ?? [], unread }
+    : restoreConversationTitle(row));
 }
 
 export async function createConversation(userId: string): Promise<ChatConversation> {
@@ -167,14 +226,14 @@ export async function readConversation(
 ): Promise<{ conversation: ChatConversation; messages: ChatMessage[] } | null> {
   await ensureChatSchema();
   const result = await portalDataPool().query(`
-    SELECT ${conversationReadFields} FROM ai_portal.conversations
-    WHERE id = $1 AND user_id = $2`, [conversationId, userId]);
+    SELECT ${conversationReadFields} FROM ai_portal.conversations c
+    WHERE c.id = $1 AND ${ACCESS}`.replace(/\bconversations\.id\b/g, "c.id"), [conversationId, userId]);
   if (!result.rows.length) return null;
   const messages = await portalDataPool().query(`
     SELECT ${messageFields}
     FROM ai_portal.messages m
     JOIN ai_portal.conversations c ON c.id = m.conversation_id
-    WHERE c.id = $1 AND c.user_id = $2
+    WHERE c.id = $1 AND ${ACCESS}
     ORDER BY m.created_at ASC, m.id ASC`, [conversationId, userId]);
   return {
     conversation: restoreConversationTitle(result.rows[0]),
@@ -225,6 +284,85 @@ export async function setConversationPinned(
   return (result.rows[0] as ChatConversation | undefined) ?? null;
 }
 
+/** Mitglieder-Anheften: wie beim Besitzer ohne Umsortieren nach Aktivität. */
+export async function setMemberPinned(userId: string, conversationId: string, pinned: boolean): Promise<ChatConversation | null> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query(`
+    UPDATE ai_portal.conversation_members SET pinned_at = CASE WHEN $3::boolean THEN COALESCE(pinned_at, NOW()) END
+    WHERE conversation_id = $1 AND user_id = $2 RETURNING pinned_at AS "pinnedAt"`, [conversationId, userId, pinned]);
+  if (!result.rows.length) return null;
+  const c = await portalDataPool().query(`SELECT ${conversationFields} FROM ai_portal.conversations WHERE id = $1`, [conversationId]);
+  return c.rows[0] ? { ...(c.rows[0] as ChatConversation), pinnedAt: result.rows[0].pinnedAt } : null;
+}
+
+/** Besitzer und Mitglieder eines Gesprächs; null ohne Zugriff. */
+export async function conversationAccess(userId: string, conversationId: string): Promise<{ ownerId: string; memberIds: string[] } | null> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query(`
+    SELECT c.user_id AS "ownerId", ARRAY(SELECT x.user_id FROM ai_portal.conversation_members x WHERE x.conversation_id = c.id) AS "memberIds"
+    FROM ai_portal.conversations c WHERE c.id = $1 AND ${ACCESS}`, [conversationId, userId]);
+  return result.rows[0] ?? null;
+}
+
+/** Menschen ins Gespräch holen (Besitzer bleibt Besitzer); bereits enthaltene werden übersprungen. */
+export async function addConversationMembers(conversationId: string, actorId: string, userIds: readonly string[]): Promise<void> {
+  if (!userIds.length) return;
+  await ensureChatSchema();
+  await portalDataPool().query(`
+    INSERT INTO ai_portal.conversation_members (conversation_id, user_id, added_by)
+    SELECT $1, u.id, $2 FROM ai_portal."user" u JOIN ai_portal.conversations c ON c.id = $1
+    WHERE u.id = ANY($3::TEXT[]) AND u.id <> c.user_id AND u.banned IS NOT TRUE
+    ON CONFLICT DO NOTHING`, [conversationId, actorId, userIds]);
+}
+
+/** Mitglied verlässt ein gemeinsames Gespräch (der Besitzer löscht stattdessen). */
+export async function leaveConversation(userId: string, conversationId: string): Promise<boolean> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query("DELETE FROM ai_portal.conversation_members WHERE conversation_id = $1 AND user_id = $2", [conversationId, userId]);
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** Gelesen bis jetzt, für Besitzer oder Mitglied. */
+export async function markConversationRead(userId: string, conversationId: string): Promise<void> {
+  await ensureChatSchema();
+  await portalDataPool().query("UPDATE ai_portal.conversations SET owner_read_at = NOW() WHERE id = $1 AND user_id = $2", [conversationId, userId]);
+  await portalDataPool().query("UPDATE ai_portal.conversation_members SET read_at = NOW() WHERE conversation_id = $1 AND user_id = $2", [conversationId, userId]);
+}
+
+/**
+ * Kontext für einen KI-Mitarbeiter in einem gemeinsamen Gespräch: Nachrichten der Menschen seit der letzten KI-Antwort
+ * (höchstens 30, ohne die aktuelle Anfrage). Leer bei Einzelgesprächen.
+ */
+export async function humanContextSinceAgent(conversationId: string, excludeId: string): Promise<{ name: string; text: string }[]> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query(`
+    SELECT COALESCE(m.sender_name, u.name, 'Benutzer') AS name, m.content AS text FROM ai_portal.messages m
+    JOIN ai_portal.conversations c ON c.id = m.conversation_id
+    LEFT JOIN ai_portal."user" u ON u.id = COALESCE(m.sender_id, c.user_id)
+    WHERE m.conversation_id = $1 AND m.id <> $2 AND m.role = 'user'
+      AND EXISTS (SELECT 1 FROM ai_portal.conversation_members x WHERE x.conversation_id = c.id)
+      AND m.created_at > COALESCE((SELECT max(a.created_at) FROM ai_portal.messages a WHERE a.conversation_id = $1 AND a.role = 'agent'), '-infinity')
+    ORDER BY m.created_at DESC LIMIT 30`, [conversationId, excludeId]);
+  return result.rows.reverse();
+}
+
+/** Nachrichtenzentrale: gemeinsame Gespräche mit ungelesenen Nachrichten anderer (Absender, Anzahl, nie Text). */
+export async function unreadSharedConversations(userId: string): Promise<{ conversationId: string; title: string; fromName: string; unread: number; firstUnreadAt: string; lastAt: string }[]> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query(`
+    WITH mine AS (
+      SELECT c.id, c.title, c.user_id, CASE WHEN c.user_id = $1 THEN c.owner_read_at ELSE x.read_at END AS read_at
+      FROM ai_portal.conversations c LEFT JOIN ai_portal.conversation_members x ON x.conversation_id = c.id AND x.user_id = $1
+      WHERE (c.user_id = $1 OR x.user_id IS NOT NULL) AND EXISTS (SELECT 1 FROM ai_portal.conversation_members y WHERE y.conversation_id = c.id))
+    SELECT mine.id, mine.title, count(*)::INT AS unread, min(m.created_at) AS first_at, max(m.created_at) AS last_at,
+      (array_agg(CASE WHEN m.role = 'agent' THEN m.agent_name ELSE COALESCE(m.sender_name, u.name) END ORDER BY m.created_at DESC))[1] AS from_name
+    FROM mine JOIN ai_portal.messages m ON m.conversation_id = mine.id
+    LEFT JOIN ai_portal."user" u ON u.id = COALESCE(m.sender_id, mine.user_id)
+    WHERE m.created_at > COALESCE(mine.read_at, '-infinity') AND COALESCE(m.sender_id, CASE WHEN m.role = 'user' THEN mine.user_id END, '') <> $1
+    GROUP BY mine.id, mine.title`, [userId]);
+  return result.rows.map(r => ({ conversationId: String(r.id), title: String(r.title), fromName: String(r.from_name ?? ""), unread: Number(r.unread), firstUnreadAt: new Date(r.first_at).toISOString(), lastAt: new Date(r.last_at).toISOString() }));
+}
+
 export type BeginMessageResult = "created" | "not-found" | "duplicate";
 
 /**
@@ -235,25 +373,27 @@ export async function beginUserMessage(input: {
   userId: string; conversationId: string; requestId: string;
   agentId: string; agentName: string; text: string; teamId?:string;
   attachments?: readonly ChatAttachmentInput[];
+  /** Anzeigename des Absenders (gemeinsame Gespräche). Leere agentId = Nachricht nur an Menschen, sofort abgeschlossen. */
+  senderName?: string;
 }): Promise<BeginMessageResult> {
   await ensureChatSchema();
   const client = await portalDataPool().connect();
   try {
     await client.query("BEGIN");
     const ownership = await client.query(`
-      SELECT id FROM ai_portal.conversations
-      WHERE id = $1 AND user_id = $2 FOR UPDATE`, [input.conversationId, input.userId]);
+      SELECT c.id FROM ai_portal.conversations c
+      WHERE c.id = $1 AND ${ACCESS} FOR UPDATE OF c`, [input.conversationId, input.userId]);
     if (!ownership.rows.length) {
       await client.query("ROLLBACK");
       return "not-found";
     }
     const inserted = await client.query(`
       INSERT INTO ai_portal.messages (
-        id, conversation_id, role, agent_id, agent_name, content, status, team_id
-      ) VALUES ($1, $2, 'user', $3, $4, $5, 'pending', $6)
+        id, conversation_id, role, agent_id, agent_name, content, status, team_id, sender_id, sender_name
+      ) VALUES ($1, $2, 'user', $3, $4, $5, $8, $6, $7, $9)
       ON CONFLICT (id) DO NOTHING
       RETURNING id`,
-      [input.requestId, input.conversationId, input.agentId, input.agentName, input.text,input.teamId??"global"]);
+      [input.requestId, input.conversationId, input.agentId, input.agentName, input.text,input.teamId??"global",input.userId,input.agentId?"pending":"completed",input.senderName??null]);
     if (!inserted.rows.length) {
       await client.query("ROLLBACK");
       return "duplicate";
@@ -266,9 +406,11 @@ export async function beginUserMessage(input: {
     await client.query(`
       UPDATE ai_portal.conversations SET
         title = CASE WHEN title = 'Neuer Chat' THEN $3 ELSE title END,
-        updated_at = NOW()
-      WHERE id = $1 AND user_id = $2`,
+        updated_at = NOW(),
+        owner_read_at = CASE WHEN user_id = $2 THEN NOW() ELSE owner_read_at END
+      WHERE id = $1`,
       [input.conversationId, input.userId, title]);
+    await client.query("UPDATE ai_portal.conversation_members SET read_at = NOW() WHERE conversation_id = $1 AND user_id = $2", [input.conversationId, input.userId]);
     await client.query("COMMIT");
     return "created";
   } catch (error) {
@@ -327,7 +469,7 @@ export async function ownsConversation(userId:string,conversationId:string):Prom
   return (result.rowCount??0)>0;
 }
 
-/** Only the owner of the enclosing conversation can download its original file. */
+/** Besitzer und Mitglieder des Gesprächs können die Originaldatei laden. */
 export async function readChatAttachment(userId:string,id:string):Promise<(ChatAttachmentMeta & {data:Buffer|null;smartAssetId:string|null;smartSha256:string|null;conversationId:string;agentId:string;teamId:string}) | null>{
   await ensureChatSchema();
   const result=await portalDataPool().query(`
@@ -336,7 +478,7 @@ export async function readChatAttachment(userId:string,id:string):Promise<(ChatA
     FROM ai_portal.chat_attachments a
     JOIN ai_portal.messages m ON m.id=a.message_id
     JOIN ai_portal.conversations c ON c.id=m.conversation_id
-    WHERE a.id=$1 AND c.user_id=$2`,[id,userId]);
+    WHERE a.id=$1 AND ${ACCESS}`,[id,userId]);
   return result.rows[0]??null;
 }
 
@@ -346,7 +488,7 @@ export async function adoptSmartChatAttachment(userId:string,conversationId:stri
   const result=await portalDataPool().query(
     "UPDATE ai_portal.chat_attachments a SET smart_asset_id=$6,smart_sha256=$7,smart_expires_at=$8,data=NULL "+
     "FROM ai_portal.messages m JOIN ai_portal.conversations c ON c.id=m.conversation_id "+
-    "WHERE a.id=$1 AND c.user_id=$2 AND c.id=$3 AND m.id=$4 AND a.message_id=m.id AND m.role='user' AND m.status='completed' AND a.data=$5 AND a.smart_asset_id IS NULL RETURNING a.id",
+    "WHERE a.id=$1 AND "+ACCESS+" AND c.id=$3 AND m.id=$4 AND a.message_id=m.id AND m.role='user' AND m.status='completed' AND a.data=$5 AND a.smart_asset_id IS NULL RETURNING a.id",
     [file.id,userId,conversationId,requestId,file.data,ref.assetId,ref.sha256,ref.expiresAt]);
   return (result.rowCount??0)===1;
 }
@@ -357,7 +499,7 @@ export async function attachSmartImageResult(userId:string,conversationId:string
   const result=await portalDataPool().query(
     "INSERT INTO ai_portal.chat_attachments (id,message_id,name,mime_type,size,data,smart_asset_id,smart_sha256,smart_expires_at) "+
     "SELECT $1,m.id,$5,$6,$7,NULL,$8,$9,$10 FROM ai_portal.messages m JOIN ai_portal.conversations c ON c.id=m.conversation_id "+
-    "WHERE c.user_id=$2 AND c.id=$3 AND m.id=$4 AND m.role='agent' AND m.status='completed' "+
+    "WHERE "+ACCESS+" AND c.id=$3 AND m.id=$4 AND m.role='agent' AND m.status='completed' "+
     "AND NOT EXISTS (SELECT 1 FROM ai_portal.chat_attachments a WHERE a.message_id=m.id AND a.smart_asset_id=$8) RETURNING id",
     [randomUUID(),userId,conversationId,replyId,file.name,file.mimeType,file.size,file.assetId,file.sha256,file.expiresAt]);
   return (result.rowCount??0)===1;

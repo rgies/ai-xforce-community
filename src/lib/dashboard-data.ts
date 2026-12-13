@@ -46,7 +46,7 @@ export const dashboardActivity = cache(async (userId: string): Promise<Dashboard
         WITH bounds AS (SELECT (NOW() AT TIME ZONE 'UTC')::date AS today),
         counts AS (
           SELECT (m.created_at AT TIME ZONE 'UTC')::date AS day,
-            count(*) FILTER (WHERE m.role = 'user')::int AS requests,
+            count(*) FILTER (WHERE m.role = 'user' AND m.agent_id <> '' AND COALESCE(m.sender_id, c.user_id) = $1)::int AS requests,
             count(*) FILTER (WHERE m.role = 'agent' AND m.status = 'completed')::int AS replies
           FROM ai_portal.messages m
           JOIN ai_portal.conversations c ON c.id = m.conversation_id
@@ -58,9 +58,9 @@ export const dashboardActivity = cache(async (userId: string): Promise<Dashboard
           COALESCE(counts.requests, 0)::int AS requests, COALESCE(counts.replies, 0)::int AS replies
         FROM bounds CROSS JOIN LATERAL generate_series(today - 29, today, interval '1 day') d(day)
         LEFT JOIN counts ON counts.day = d.day::date ORDER BY d.day`, [userId]),
-      db.query("SELECT count(*)::int AS total FROM ai_portal.conversations WHERE user_id = $1", [userId]),
-      db.query(`SELECT id, title, updated_at AS "updatedAt" FROM ai_portal.conversations
-        WHERE user_id = $1 ORDER BY updated_at DESC, id DESC LIMIT 5`, [userId]),
+      db.query(`SELECT count(*)::int AS total FROM ai_portal.conversations c WHERE (c.user_id = $1 OR EXISTS (SELECT 1 FROM ai_portal.conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id = $1))`, [userId]),
+      db.query(`SELECT c.id, c.title, c.updated_at AS "updatedAt" FROM ai_portal.conversations c
+        WHERE (c.user_id = $1 OR EXISTS (SELECT 1 FROM ai_portal.conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id = $1)) ORDER BY c.updated_at DESC, c.id DESC LIMIT 5`, [userId]),
     ]);
     return { days: daily.rows as DashboardDay[], conversations: Number(total.rows[0].total),
       recent: recent.rows.map(r => ({ id: String(r.id), title: String(r.title), updatedAt: new Date(r.updatedAt).toISOString() })) };

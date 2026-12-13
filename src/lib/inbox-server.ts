@@ -12,8 +12,8 @@ import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/l
 import { isAdministrator } from "@/lib/agent-access-policy";
 import { postTaskRequest, TaskGatewayError } from "@/lib/task-gateway";
 import { parseTaskList, type Task } from "@/lib/task-contract";
-import { listDirectThreads } from "@/lib/direct-store";
-import { directInboxMessages } from "@/lib/direct-policy";
+import { unreadSharedConversations } from "@/lib/chat-store";
+import { sharedInboxMessages } from "@/lib/direct-policy";
 import { validTaskProjection, type TaskAccessActor } from "@/lib/task-access-policy";
 
 type User = { id: string; name: string; role?: string | null };
@@ -32,8 +32,8 @@ export function approvalContext(user: User): ApprovalContext | null {
  * fehlt sie in der Installation, liefert sie nichts; ist sie gestört, meldet `partial`, dass die Liste unvollständig sein kann.
  */
 export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; partial: boolean }> {
-  // Direktnachrichten sind reine Portaldaten und brauchen keine AI-Workforce.
-  const direct = await listDirectThreads(user.id).then(directInboxMessages).catch(() => null);
+  // Gemeinsame Gespräche mit Menschen sind Portaldaten und brauchen keine AI-Workforce.
+  const direct = await unreadSharedConversations(user.id).then(sharedInboxMessages).catch(() => null);
   const ctx = approvalContext(user);
   if (!ctx) return { messages: sortInbox(direct ?? []), partial: direct === null };
   const [approvals, sprints, tasks] = await Promise.allSettled([
