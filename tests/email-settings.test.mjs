@@ -328,3 +328,38 @@ test("portal contract mode 3: sender checks only count for the address they were
   assert.match(route, /status\.mode === 3/);
   assert.match(text("src/components/mail-settings-panel.tsx"), /mode:3,[^}]*ready:true/);
 });
+
+test("Email Allowlist API: exact patterns, internal kind, check without subdomains or plus addresses", () => {
+  const wf = JSON.parse(text("n8n/workflows/email-allowlist-api.json"));
+  const n = (name) => wf.nodes.find((x) => x.name === name);
+  assert.equal(n("POST Email Allowlist").parameters.path, "ai-xforce/email-allowlist");
+  assert.equal(wf.settings.saveDataSuccessExecution, "none");
+  const rows = [
+    { id: 1, pattern: "*@kunde.de", kind: "external", use: "both", note: "" },
+    { id: 2, pattern: "anna@lieferant.com", kind: "external", use: "recipient", note: "" },
+    { id: 3, pattern: "*@beispiel-gmbh.de", kind: "internal", use: "both", note: "" },
+  ];
+  const plan = (body) => {
+    const data = { "POST Email Allowlist": [{ body }], "Read Allowlist": rows, "Read Settings": [{ mode: 3, approvalRecipient: "Admin@Example.com" }] };
+    const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
+    return new Function("$", n("Plan Request").parameters.jsCode)($)[0].json;
+  };
+  const check = (address) => plan({ action: "check", address }).body;
+  assert.deepEqual(check("Max@Kunde.de"), { version: 1, address: "max@kunde.de", internal: false, sender: true, recipient: true, matches: ["*@kunde.de"] });
+  assert.equal(check("max@service.kunde.de").sender, false, "no subdomains");
+  assert.equal(check("anna+x@lieferant.com").recipient, false, "plus address is no hit");
+  assert.deepEqual([check("anna@lieferant.com").sender, check("anna@lieferant.com").recipient], [false, true]);
+  assert.equal(check("admin@example.com").internal, true, "approval recipient is always internal");
+  assert.equal(check("eva@beispiel-gmbh.de").internal, true);
+  assert.equal(plan({ action: "check", address: "kein-mail" }).status, 400);
+  assert.equal(plan({ action: "list" }).body.entries.length, 3);
+  const set = plan({ action: "set", pattern: " *@Partner.org ", kind: "external", use: "sender", note: "Partner" });
+  assert.deepEqual(set, { route: "insert", rowId: null, values: { pattern: "*@partner.org", kind: "external", use: "sender", note: "Partner" } });
+  for (const pattern of ["*@*.kunde.de", "*", "*@de", "a@b", "x@kunde.de,y@kunde.de"]) assert.equal(plan({ action: "set", pattern, kind: "external", use: "both" }).status, 400, pattern);
+  assert.equal(plan({ action: "set", pattern: "*@kunde.de", kind: "external", use: "both" }).status, 409, "duplicate pattern");
+  assert.equal(plan({ action: "set", id: 1, pattern: "*@kunde.de", kind: "internal", use: "both" }).route, "update");
+  assert.equal(plan({ action: "set", pattern: "x@y.de", kind: "public", use: "both" }).status, 400);
+  assert.equal(plan({ action: "remove", id: 2 }).route, "delete");
+  assert.equal(plan({ action: "remove", id: 99 }).status, 404);
+  assert.ok(seed.tables.some((t) => t.key === "Email Allowlist" && t.columns.map((c) => c.name).join() === "pattern,kind,use,note"));
+});
