@@ -1,7 +1,192 @@
 {
   "name": "💲 Model Pricing - Resolve",
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
   "description": "Ermittelt und aktualisiert verifizierte OpenAI- und Anthropic-Modellpreise für die Kostenberechnung. Nutzt einen lokalen Preis-Cache und offizielle Preisquellen.",
-  "active": false,
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Price Cache": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Ensure Price Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Price Table": {
+      "main": [
+        [
+          {
+            "node": "Read Cached Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Cached Prices": {
+      "main": [
+        [
+          {
+            "node": "Inspect Price Cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect Price Cache": {
+      "main": [
+        [
+          {
+            "node": "If Price Refresh Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Price Refresh Required": {
+      "main": [
+        [
+          {
+            "node": "Fetch Official Prices",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Model Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Official Prices": {
+      "main": [
+        [
+          {
+            "node": "If Verified Prices Available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Verified Prices Available": {
+      "main": [
+        [
+          {
+            "node": "Prepare Price Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Model Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Price Rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert Model Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Model Prices": {
+      "main": [
+        [
+          {
+            "node": "Return Model Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Biweekly Price Refresh": {
+      "main": [
+        [
+          {
+            "node": "Force Scheduled Refresh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Force Scheduled Refresh": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Official Prices": {
+      "main": [
+        [
+          {
+            "node": "Fetch Anthropic Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Anthropic Prices": {
+      "main": [
+        [
+          {
+            "node": "Parse Official Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
   "nodes": [
     {
       "parameters": {
@@ -70,6 +255,18 @@
               "name": "fxAsOf",
               "type": "string",
               "value": "2026-11-20"
+            },
+            {
+              "id": "web-search-usd-per-request",
+              "name": "webSearchUsdPerRequest",
+              "value": 0.01,
+              "type": "number"
+            },
+            {
+              "id": "web-search-pricing-as-of",
+              "name": "webSearchPricingAsOf",
+              "value": "2026-12-14",
+              "type": "string"
             }
           ]
         },
@@ -366,7 +563,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Kein unscharfes Prefix-Matching: unbekannte Modellvarianten bleiben unbekannt.\nfunction canonicalModel(model, available) {\n  const m = String(model ?? '').trim().toLowerCase();\n  if (Object.prototype.hasOwnProperty.call(available, m)) return m;\n  const base = m.replace(/-(?:\\d{4}-\\d{2}-\\d{2}|\\d{8})$/, '');\n  return base !== m && Object.prototype.hasOwnProperty.call(available, base) ? base : m;\n}\nfunction usableRows(rows, config, now, tier='standard') {\n  const byModel = Object.create(null);\n  const warnings = [];\n  const stale = new Set();\n  const blocked = new Set();\n  const requiredPrice = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;\n  const optionalPrice = v => v === null || requiredPrice(v);\n  for (const r of rows) {\n    if (!r.model) continue;\n    const age = now - Date.parse(r.checked_at);\n    if (!['openai','anthropic'].includes(r.provider) || r.service_tier !== tier || r.currency !== 'USD' || r.unit_tokens !== 1000000) continue;\n    if (!/^[a-z0-9][a-z0-9.:-]*$/.test(r.model) || !['llm','embedding'].includes(r.kind)) continue;\n    if (!Number.isFinite(age) || age < -300000 || age > config.cacheMaxAgeHours * 3600000) { stale.add(r.model); continue; }\n    if (!requiredPrice(r.input_usd) || !optionalPrice(r.cached_usd) || !optionalPrice(r.cache_write_usd)) continue;\n    if (r.kind === 'llm' && !requiredPrice(r.output_usd)) continue;\n    if (r.cached_usd !== null && r.cached_usd > r.input_usd) continue;\n    if (r.context_threshold !== null && (!requiredPrice(r.context_threshold) || r.context_threshold === 0 || !requiredPrice(r.long_input_usd) || !requiredPrice(r.long_output_usd) || !optionalPrice(r.long_cached_usd) || !optionalPrice(r.long_cache_write_usd))) continue;\n    const existing = byModel[r.model];\n    if (existing) {\n      const fields = ['kind','input_usd','cached_usd','cache_write_usd','output_usd','long_input_usd','long_cached_usd','long_cache_write_usd','long_output_usd','context_threshold'];\n      if (fields.some(k => existing[k] !== r[k])) { blocked.add(r.model); warnings.push('Widersprüchliche Tabellenzeilen: ' + r.model); }\n    }\n    if (!existing || Date.parse(r.checked_at) > Date.parse(existing.checked_at)) byModel[r.model] = r;\n  }\n  for (const model of blocked) delete byModel[model];\n  return { byModel, warnings, stale:[...stale] };\n}\n\n// Dokumentierte TTL-Tarifregel, geprüft am 21.10.2026. Keine festen Modellpreise.\n// Nur bekannte Generationen und ein passender 30m-Quelltarif erlauben die Ableitung.\n// Bevorzuge explizite OpenAI-Quellpreise. Keine 12h-Tarife erfinden.\nfunction addCacheLifetimePrices(rate, model, row, useLong) {\n  const c=String(row.source_excerpt??'').trim().replace(/^\\|/,'').replace(/\\|$/,'').split('|').map(s=>s.trim());\n  let value=null;\n  if (c.length===11 && c[0].replace(/\\s*\\(<272K context length\\)$/,'').trim()===model) {\n    const index=useLong?10:5;\n    if (/^\\$\\d+(?:\\.\\d+)?$/.test(c[index])) value=Number(c[index].slice(1));\n  } else {\n    // Legacy 9-Spalten-Tarife: bislang dokumentierte Herleitung beibehalten.\n    const knownGeneration=/^gpt-(?:5\\.6|6(?:\\.1)?)(?:$|-)/.test(model);\n    if (knownGeneration && typeof rate.input==='number' && typeof rate.cacheWrite==='number' &&\n        Math.abs(rate.cacheWrite-rate.input*1.25)<1e-9) value=rate.input*2.5;\n  }\n  return {...rate,cacheWrite30m:rate.cacheWrite,cacheWrite12h:value};\n}\n\n\nconst config = $('Configuration').first().json;\nconst inspection = $('Inspect Price Cache').first().json;\nconst parse = $('Parse Official Prices').isExecuted ? $('Parse Official Prices').first().json : {rows:[],parseWarnings:[]};\nconst writeFailed = $('Upsert Model Prices').isExecuted && $('Upsert Model Prices').all().some(i => i.json.error);\nconst warnings = [...inspection.cacheWarnings, ...parse.parseWarnings];\nif (writeFailed) warnings.push('Tabellenaktualisierung fehlgeschlagen; validierte Quellpreise gelten nur für diesen Aufruf.');\n// Neue, validierte Preise ersetzen im Aufrufer alte Tabellenstände; keine Fantasiepreise.\nconst refreshed = new Set(parse.rows.map(r => r.price_key));\nconst combined = [...inspection.cachedRows.filter(r => !refreshed.has(r.price_key)), ...parse.rows];\nconst cache = usableRows(combined, config, Date.now());\nwarnings.push(...cache.warnings);\nconst modelPricing = {}, fastModelPricing = {}, embeddingPricing = {}, modelResolution = {}, provenance = {};\nconst fastCache=usableRows(combined,config,Date.now(),'fast');\nwarnings.push(...fastCache.warnings);\nconst requested = inspection.models.length ? inspection.models : Object.keys(cache.byModel);\nconst missingModels = [];\nfor (const raw of requested) {\n  const name = canonicalModel(raw, cache.byModel);\n  const r = cache.byModel[name];\n  modelResolution[raw] = name;\n  if (!r) { missingModels.push(raw); continue; }\n  if (r.kind === 'embedding') embeddingPricing[name] = r.input_usd;\n  else modelPricing[name] = {\n    short:{input:r.input_usd,cached:r.cached_usd,cacheWrite:r.cache_write_usd,output:r.output_usd},\n    long:r.context_threshold === null ? null : {input:r.long_input_usd,cached:r.long_cached_usd,cacheWrite:r.long_cache_write_usd,output:r.long_output_usd},\n    threshold:r.context_threshold\n  };\n  if (r.kind === 'llm') {\n    modelPricing[name].short = addCacheLifetimePrices(modelPricing[name].short, name, r, false);\n    if (modelPricing[name].long) modelPricing[name].long = addCacheLifetimePrices(modelPricing[name].long, name, r, true);\n  }\n  provenance[name] = {sourceUrl:r.source_url,checkedAt:r.checked_at,serviceTier:r.service_tier,currency:r.currency, cacheLifetimeRuleSource:r.provider==='anthropic'?r.source_url:'https://developers.openai.com/api/docs/guides/prompt-caching', cacheLifetimeRuleVerifiedAt:r.provider==='anthropic'?r.checked_at:'2026-10-21', provider:r.provider};\n}\nfor(const raw of inspection.fastModels??[]){\n const name=canonicalModel(raw,fastCache.byModel),r=fastCache.byModel[name];\n if(!r||r.kind!=='llm'){warnings.push('Kein gültiger Fast-Tarif: '+raw);continue;}\n fastModelPricing[name]={short:addCacheLifetimePrices({input:r.input_usd,cached:r.cached_usd,cacheWrite:r.cache_write_usd,output:r.output_usd},name,r,false),long:r.context_threshold===null?null:addCacheLifetimePrices({input:r.long_input_usd,cached:r.long_cached_usd,cacheWrite:r.long_cache_write_usd,output:r.long_output_usd},name,r,true),threshold:r.context_threshold};\n}\nif (missingModels.length) warnings.push('Keine gültigen Preise für: ' + missingModels.join(', '));\n// EUR ist ein Referenz-Schätzkurs, nicht der historische Abrechnungskurs.\nconst fxMs = Date.parse(String(config.fxAsOf ?? ''));\nif (!Number.isFinite(fxMs) || Date.now() - fxMs > 14 * 86400000) {\n  warnings.push('USD/EUR-Referenzkurs älter als 14 Tage: Configuration (usdToEurRate, fxAsOf) anhand EZB aktualisieren.');\n}\nreturn [{json:{ modelPricing, fastModelPricing, embeddingPricing, modelResolution, pricingMeta:{\n  type:'estimated', tableName:config.tableName, provider:'openai', providers:['openai','anthropic'], anthropicSourceUrl:config.anthropicPricingSourceUrl, serviceTier:'standard', currency:'USD', unitTokens:1000000,\n  pricingAsOf:null, priceProvenance:provenance, sourceUrl:config.pricingSourceUrl,\n  usdToEurRate:config.usdToEurRate, fxAsOf:config.fxAsOf,\n  fxSourceUrl:'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',\n  cacheMaxAgeHours:config.cacheMaxAgeHours, refreshed:parse.rows.length>0, cachePersisted:!writeFailed,\n  missingModels, warnings:[...new Set(warnings)],\n  historicalPricing:false, basis:'Aktuell verifizierte Standardtarife; keine historische Rechnungsrekonstruktion.'\n} }}];\n"
+        "jsCode": "// Kein unscharfes Prefix-Matching: unbekannte Modellvarianten bleiben unbekannt.\nfunction canonicalModel(model, available) {\n  const m = String(model ?? '').trim().toLowerCase();\n  if (Object.prototype.hasOwnProperty.call(available, m)) return m;\n  const base = m.replace(/-(?:\\d{4}-\\d{2}-\\d{2}|\\d{8})$/, '');\n  return base !== m && Object.prototype.hasOwnProperty.call(available, base) ? base : m;\n}\nfunction usableRows(rows, config, now, tier='standard') {\n  const byModel = Object.create(null);\n  const warnings = [];\n  const stale = new Set();\n  const blocked = new Set();\n  const requiredPrice = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;\n  const optionalPrice = v => v === null || requiredPrice(v);\n  for (const r of rows) {\n    if (!r.model) continue;\n    const age = now - Date.parse(r.checked_at);\n    if (!['openai','anthropic'].includes(r.provider) || r.service_tier !== tier || r.currency !== 'USD' || r.unit_tokens !== 1000000) continue;\n    if (!/^[a-z0-9][a-z0-9.:-]*$/.test(r.model) || !['llm','embedding'].includes(r.kind)) continue;\n    if (!Number.isFinite(age) || age < -300000 || age > config.cacheMaxAgeHours * 3600000) { stale.add(r.model); continue; }\n    if (!requiredPrice(r.input_usd) || !optionalPrice(r.cached_usd) || !optionalPrice(r.cache_write_usd)) continue;\n    if (r.kind === 'llm' && !requiredPrice(r.output_usd)) continue;\n    if (r.cached_usd !== null && r.cached_usd > r.input_usd) continue;\n    if (r.context_threshold !== null && (!requiredPrice(r.context_threshold) || r.context_threshold === 0 || !requiredPrice(r.long_input_usd) || !requiredPrice(r.long_output_usd) || !optionalPrice(r.long_cached_usd) || !optionalPrice(r.long_cache_write_usd))) continue;\n    const existing = byModel[r.model];\n    if (existing) {\n      const fields = ['kind','input_usd','cached_usd','cache_write_usd','output_usd','long_input_usd','long_cached_usd','long_cache_write_usd','long_output_usd','context_threshold'];\n      if (fields.some(k => existing[k] !== r[k])) { blocked.add(r.model); warnings.push('Widersprüchliche Tabellenzeilen: ' + r.model); }\n    }\n    if (!existing || Date.parse(r.checked_at) > Date.parse(existing.checked_at)) byModel[r.model] = r;\n  }\n  for (const model of blocked) delete byModel[model];\n  return { byModel, warnings, stale:[...stale] };\n}\n\n// Dokumentierte TTL-Tarifregel, geprüft am 21.10.2026. Keine festen Modellpreise.\n// Nur bekannte Generationen und ein passender 30m-Quelltarif erlauben die Ableitung.\n// Bevorzuge explizite OpenAI-Quellpreise. Keine 12h-Tarife erfinden.\nfunction addCacheLifetimePrices(rate, model, row, useLong) {\n  const c=String(row.source_excerpt??'').trim().replace(/^\\|/,'').replace(/\\|$/,'').split('|').map(s=>s.trim());\n  let value=null;\n  if (c.length===11 && c[0].replace(/\\s*\\(<272K context length\\)$/,'').trim()===model) {\n    const index=useLong?10:5;\n    if (/^\\$\\d+(?:\\.\\d+)?$/.test(c[index])) value=Number(c[index].slice(1));\n  } else {\n    // Legacy 9-Spalten-Tarife: bislang dokumentierte Herleitung beibehalten.\n    const knownGeneration=/^gpt-(?:5\\.6|6(?:\\.1)?)(?:$|-)/.test(model);\n    if (knownGeneration && typeof rate.input==='number' && typeof rate.cacheWrite==='number' &&\n        Math.abs(rate.cacheWrite-rate.input*1.25)<1e-9) value=rate.input*2.5;\n  }\n  return {...rate,cacheWrite30m:rate.cacheWrite,cacheWrite12h:value};\n}\n\n\nconst config = $('Configuration').first().json;\nconst inspection = $('Inspect Price Cache').first().json;\nconst parse = $('Parse Official Prices').isExecuted ? $('Parse Official Prices').first().json : {rows:[],parseWarnings:[]};\nconst writeFailed = $('Upsert Model Prices').isExecuted && $('Upsert Model Prices').all().some(i => i.json.error);\nconst warnings = [...inspection.cacheWarnings, ...parse.parseWarnings];\nif (writeFailed) warnings.push('Tabellenaktualisierung fehlgeschlagen; validierte Quellpreise gelten nur für diesen Aufruf.');\n// Neue, validierte Preise ersetzen im Aufrufer alte Tabellenstände; keine Fantasiepreise.\nconst refreshed = new Set(parse.rows.map(r => r.price_key));\nconst combined = [...inspection.cachedRows.filter(r => !refreshed.has(r.price_key)), ...parse.rows];\nconst cache = usableRows(combined, config, Date.now());\nwarnings.push(...cache.warnings);\nconst modelPricing = {}, fastModelPricing = {}, embeddingPricing = {}, modelResolution = {}, provenance = {};\nconst fastCache=usableRows(combined,config,Date.now(),'fast');\nwarnings.push(...fastCache.warnings);\nconst requested = inspection.models.length ? inspection.models : Object.keys(cache.byModel);\nconst missingModels = [];\nfor (const raw of requested) {\n  const name = canonicalModel(raw, cache.byModel);\n  const r = cache.byModel[name];\n  modelResolution[raw] = name;\n  if (!r) { missingModels.push(raw); continue; }\n  if (r.kind === 'embedding') embeddingPricing[name] = r.input_usd;\n  else modelPricing[name] = {\n    short:{input:r.input_usd,cached:r.cached_usd,cacheWrite:r.cache_write_usd,output:r.output_usd},\n    long:r.context_threshold === null ? null : {input:r.long_input_usd,cached:r.long_cached_usd,cacheWrite:r.long_cache_write_usd,output:r.long_output_usd},\n    threshold:r.context_threshold\n  };\n  if (r.kind === 'llm') {\n    modelPricing[name].short = addCacheLifetimePrices(modelPricing[name].short, name, r, false);\n    if (modelPricing[name].long) modelPricing[name].long = addCacheLifetimePrices(modelPricing[name].long, name, r, true);\n  }\n  provenance[name] = {sourceUrl:r.source_url,checkedAt:r.checked_at,serviceTier:r.service_tier,currency:r.currency, cacheLifetimeRuleSource:r.provider==='anthropic'?r.source_url:'https://developers.openai.com/api/docs/guides/prompt-caching', cacheLifetimeRuleVerifiedAt:r.provider==='anthropic'?r.checked_at:'2026-10-21', provider:r.provider};\n}\nfor(const raw of inspection.fastModels??[]){\n const name=canonicalModel(raw,fastCache.byModel),r=fastCache.byModel[name];\n if(!r||r.kind!=='llm'){warnings.push('Kein gültiger Fast-Tarif: '+raw);continue;}\n fastModelPricing[name]={short:addCacheLifetimePrices({input:r.input_usd,cached:r.cached_usd,cacheWrite:r.cache_write_usd,output:r.output_usd},name,r,false),long:r.context_threshold===null?null:addCacheLifetimePrices({input:r.long_input_usd,cached:r.long_cached_usd,cacheWrite:r.long_cache_write_usd,output:r.long_output_usd},name,r,true),threshold:r.context_threshold};\n}\nif (missingModels.length) warnings.push('Keine gültigen Preise für: ' + missingModels.join(', '));\n// EUR ist ein Referenz-Schätzkurs, nicht der historische Abrechnungskurs.\nconst fxMs = Date.parse(String(config.fxAsOf ?? ''));\nif (!Number.isFinite(fxMs) || Date.now() - fxMs > 14 * 86400000) {\n  warnings.push('USD/EUR-Referenzkurs älter als 14 Tage: Configuration (usdToEurRate, fxAsOf) anhand EZB aktualisieren.');\n}\nreturn [{json:{ modelPricing, fastModelPricing, embeddingPricing, modelResolution, pricingMeta:{\n  type:'estimated', tableName:config.tableName, provider:'openai', providers:['openai','anthropic'], anthropicSourceUrl:config.anthropicPricingSourceUrl, serviceTier:'standard', currency:'USD', unitTokens:1000000,\n  pricingAsOf:null, priceProvenance:provenance, sourceUrl:config.pricingSourceUrl,\n  usdToEurRate:config.usdToEurRate, fxAsOf:config.fxAsOf,\n  fxSourceUrl:'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',\n  webSearchUsdPerRequest:config.webSearchUsdPerRequest, webSearchPricingAsOf:config.webSearchPricingAsOf, webSearchPricingSourceUrl:config.pricingSourceUrl,\n  cacheMaxAgeHours:config.cacheMaxAgeHours, refreshed:parse.rows.length>0, cachePersisted:!writeFailed,\n  missingModels, warnings:[...new Set(warnings)],\n  historicalPricing:false, basis:'Aktuell verifizierte Standardtarife; keine historische Rechnungsrekonstruktion.'\n} }}];\n"
       },
       "name": "Return Model Prices",
       "type": "n8n-nodes-base.code",
@@ -378,7 +575,7 @@
     },
     {
       "parameters": {
-        "content": "## Funktion\nLiest und aktualisiert verifizierte OpenAI- und Anthropic-Modellpreise in ModelPricing. Cache zuerst, bei Bedarf offizieller Preisabruf beider Anbieter. Automatische Aktualisierung alle zwei Wochen dienstags 02:00 Uhr (Europe/Berlin).\n\n## Übergabeparameter\nmodels, fastModels, optional forceRefresh. Ausgabe: modelPricing, fastModelPricing, embeddingPricing, modelResolution, pricingMeta mit Warnungen und Herkunft.\n\n## Konfiguration\ntableName, cacheMaxAgeHours (Stunden), httpTimeoutMs (Millisekunden), pricingSourceUrl (OpenAI), anthropicPricingSourceUrl, usdToEurRate und fxAsOf (datierter EUR-Schätzkurs). Nach 14 Tagen FX-Warnung.\n\n## Besonderheiten\nData Table Create mit Reuse Existing Tables; Erstbefüllung manuell. Standard- und Fast-Tarife getrennt, USD je Mio. Tokens. OpenAI: Cache-Write 30m/12h getrennt. Anthropic: Standardtarif mit 5-Minuten-Cache-Write und Cache-Hits; 1h-Write nur im Quellauszug; Promptgrenze (Haiku) als Langtarif. Ein Fehler bei einer Quelle verwirft nie die Preise der anderen. Keine erfundenen Preise, keine historischen Rechnungspreise, keine LLM-Aufrufe und kein E-Mail-Versand.",
+        "content": "## Funktion\nLiest und aktualisiert verifizierte OpenAI- und Anthropic-Modellpreise in ModelPricing. Cache zuerst, bei Bedarf offizieller Preisabruf beider Anbieter. Automatische Aktualisierung alle zwei Wochen dienstags 02:00 Uhr (Europe/Berlin).\n\n## Übergabeparameter\nmodels, fastModels, optional forceRefresh. Ausgabe: modelPricing, fastModelPricing, embeddingPricing, modelResolution, pricingMeta mit Warnungen und Herkunft.\n\n## Konfiguration\ntableName, cacheMaxAgeHours (Stunden), httpTimeoutMs (Millisekunden), pricingSourceUrl (OpenAI), anthropicPricingSourceUrl, usdToEurRate und fxAsOf (datierter EUR-Schätzkurs). Nach 14 Tagen FX-Warnung.\n\n## Besonderheiten\nData Table Create mit Reuse Existing Tables; Erstbefüllung manuell. Standard- und Fast-Tarife getrennt, USD je Mio. Tokens. OpenAI: Cache-Write 30m/12h getrennt. Anthropic: Standardtarif mit 5-Minuten-Cache-Write und Cache-Hits; 1h-Write nur im Quellauszug; Promptgrenze (Haiku) als Langtarif. Ein Fehler bei einer Quelle verwirft nie die Preise der anderen. Keine erfundenen Preise, keine historischen Rechnungspreise, keine LLM-Aufrufe und kein E-Mail-Versand.\nWebsuche: webSearchUsdPerRequest und webSearchPricingAsOf sind der datierte offizielle Suchaufruf-Tarif; Suchinhalte werden über Modell-Tokens berechnet.",
         "height": 670,
         "width": 760,
         "color": 5
@@ -427,9 +624,14 @@
       ]
     },
     {
+      "name": "Fetch Anthropic Prices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3176,
+        1344
+      ],
       "parameters": {
-        "url": "={{ $('Configuration').first().json.anthropicPricingSourceUrl }}",
-        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
@@ -445,203 +647,13 @@
             }
           },
           "timeout": "={{ $('Configuration').first().json.httpTimeoutMs }}"
-        }
+        },
+        "sendHeaders": true,
+        "url": "={{ $('Configuration').first().json.anthropicPricingSourceUrl }}"
       },
-      "name": "Fetch Anthropic Prices",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        3176,
-        1344
-      ],
       "onError": "continueRegularOutput"
     }
   ],
-  "connections": {
-    "When Executed by Another Workflow": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Initialize Price Cache": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Configuration": {
-      "main": [
-        [
-          {
-            "node": "Ensure Price Table",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Ensure Price Table": {
-      "main": [
-        [
-          {
-            "node": "Read Cached Prices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read Cached Prices": {
-      "main": [
-        [
-          {
-            "node": "Inspect Price Cache",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Inspect Price Cache": {
-      "main": [
-        [
-          {
-            "node": "If Price Refresh Required",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "If Price Refresh Required": {
-      "main": [
-        [
-          {
-            "node": "Fetch Official Prices",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Return Model Prices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch Official Prices": {
-      "main": [
-        [
-          {
-            "node": "Fetch Anthropic Prices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Parse Official Prices": {
-      "main": [
-        [
-          {
-            "node": "If Verified Prices Available",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "If Verified Prices Available": {
-      "main": [
-        [
-          {
-            "node": "Prepare Price Rows",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Return Model Prices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Prepare Price Rows": {
-      "main": [
-        [
-          {
-            "node": "Upsert Model Prices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upsert Model Prices": {
-      "main": [
-        [
-          {
-            "node": "Return Model Prices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Biweekly Price Refresh": {
-      "main": [
-        [
-          {
-            "node": "Force Scheduled Refresh",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Force Scheduled Refresh": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch Anthropic Prices": {
-      "main": [
-        [
-          {
-            "node": "Parse Official Prices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    }
-  },
-  "settings": {
-    "executionOrder": "v1",
-    "binaryMode": "separate",
-    "availableInMCP": true
-  },
-  "nodeGroups": []
+  "nodeGroups": [],
+  "active": false
 }
