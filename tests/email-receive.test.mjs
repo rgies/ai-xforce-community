@@ -129,3 +129,50 @@ test("Email Receive: registered as a community core workflow, triggers in their 
   assert.ok(JSON.parse(text("n8n/core-manifest.json")).workflows?.includes?.("email-receive") ?? text("n8n/core-manifest.json").includes('"email-receive"'));
   assert.equal(node("Receive Mail").type, "n8n-nodes-base.executeWorkflowTrigger");
 });
+
+async function buildRequest(json, files = {}) {
+  const binary = Object.fromEntries(Object.entries(files).map(([k, f]) => [k, { mimeType: f.mime }]));
+  const item = { json: { status: "accepted", ingressId: 42, agent: { name: "Lena" }, sender: "chef@firma.de", subject: "Termin", date: "Mon, 14 Dec 2026", text: "Hallo", attachmentNames: [], skippedAttachments: 0, ...json }, binary };
+  const $input = { first: () => item };
+  const ctx = { helpers: { getBinaryDataBuffer: async (_i, k) => Buffer.from(files[k].text) } };
+  const run = new Function("$input", `return (async function(){${node("Build Agent Request").parameters.jsCode}}).call(this)`);
+  return (await run.call(ctx, $input))[0];
+}
+
+test("Email Receive: accepted mail starts the runtime in channel Email with the receipt", async () => {
+  assert.equal(wf.connections["Prepare Request"].main[0][0].node, "Accepted?");
+  assert.equal(wf.connections["Accepted?"].main[1][0].node, "Not Accepted");
+  const run = node("Run Agent");
+  assert.equal(run.parameters.workflowId.value, "{{WORKFLOW:Agent Master Runtime}}");
+  assert.equal(run.parameters.workflowInputs.value.ingressId, "={{ $json.ingressId }}");
+  assert.equal(run.parameters.workflowInputs.value.sourceChannel, "={{ $json.sourceChannel }}");
+  assert.equal(run.parameters.workflowInputs.value.userContext, undefined);
+  assert.equal(run.parameters.workflowInputs.value.sessionId, undefined);
+  assert.equal(run.onError, "continueErrorOutput");
+  const r = await buildRequest({});
+  assert.deepEqual({ ...r.json, chatInput: undefined }, { agentName: "Lena", chatInput: undefined, ingressId: 42, sourceChannel: "Email", teamId: "global" });
+  assert.match(r.json.chatInput, /^Eingegangene E-Mail\nVon: chef@firma\.de\nBetreff: Termin\nDatum: Mon, 14 Dec 2026\n\nHallo$/);
+});
+
+test("Email Receive: runtime gets readable attachments, text attachments inline, at most 8000 characters", async () => {
+  const files = { attachment_0: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", text: "PK" }, attachment_1: { mime: "application/pdf", text: "%PDF" }, attachment_2: { mime: "text/csv", text: "a;b" } };
+  const r = await buildRequest({ attachmentNames: ["c.docx", "a.pdf", "t.csv"], skippedAttachments: 2 }, files);
+  assert.deepEqual(Object.keys(r.binary), ["attachment_0"]);
+  assert.equal(r.binary.attachment_0.mimeType, "application/pdf");
+  assert.match(r.json.chatInput, /Anhänge: c\.docx \(nicht lesbar\), a\.pdf, t\.csv \(Text unten\), 2 weitere nicht übernommen/);
+  assert.match(r.json.chatInput, /--- Anhang t\.csv ---\na;b$/);
+  const long = await buildRequest({ text: "x".repeat(9000), subject: "a\u0007b" });
+  assert.ok(long.json.chatInput.length <= 8000);
+  assert.match(long.json.chatInput, /\[Text gekürzt\]$/);
+  assert.match(long.json.chatInput, /Betreff: ab\n/);
+  assert.equal((await buildRequest({ text: "" })).json.chatInput.endsWith("(kein Text)"), true);
+});
+
+test("Email Receive: runtime errors mark the receipt failed instead of failing the trigger", () => {
+  assert.deepEqual(wf.connections["Run Agent"].main.map((o) => o[0].node), ["Run Done", "Mark Failed"]);
+  const q = node("Mark Failed").parameters.query;
+  assert.match(q, /SET status='failed', reason='run_failed', done_at=now\(\)/);
+  assert.match(q, /status IN \('accepted','processing'\)/);
+  assert.match(node("Run Failed").parameters.jsCode, /status:'failed'/);
+  assert.match(node("Run Done").parameters.jsCode, /status:'done'/);
+});
