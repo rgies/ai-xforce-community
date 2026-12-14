@@ -22,7 +22,7 @@ export type ApprovalOrigin = { session: string | null; agentId: string; teamId: 
 export type DisplayField = { label: string; path: string; kind?: "member" | "date" | "html"; map?: Record<string, string> };
 export type ApprovalDisplay = { version: 1; action: string | { path: string; map: Record<string, string>; default: string }; fields: DisplayField[] };
 export type ApprovalDecision = { id: number; decision: "approve" | "reject"; note: string };
-export type InboxMessage = { id: string; kind: "approval" | "sprint" | "task" | "direct"; label: string; title: string; context: string; href: string; at: string | null };
+export type InboxMessage = { id: string; kind: "approval" | "sprint" | "task" | "direct" | "reminder"; label: string; title: string; context: string; href: string; at: string | null };
 
 const PERSON_ID = /^portal:[a-f0-9]{40}$/;
 const STATUSES: readonly ApprovalStatus[] = ["pending", "expired", "approved", "executing", "executed", "failed", "rejected", "changes_requested"];
