@@ -33,6 +33,15 @@
       "key": "Email Receive"
     },
     {
+      "slug": "email-trigger-template",
+      "key": "Email Trigger Template",
+      "activate": false
+    },
+    {
+      "slug": "triggers-api",
+      "key": "Triggers API"
+    },
+    {
       "slug": "agent-log-write",
       "key": "Agent Log Write"
     },
