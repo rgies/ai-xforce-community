@@ -86,3 +86,17 @@ test("Chat opens the same personnel drawer from an agent portrait, with server-s
  assert.match(page,/admin=\{isAdmin\}/);
  assert.doesNotMatch(read("src/components/teams-workspace.css"),/\.tw-drawer\{/);
 });
+
+test("Personnel directory keeps intrinsic row heights in a bounded scroll area",()=>{
+ const css=read("src/components/teams-workspace.css");
+ const rule=selector=>css.match(new RegExp(selector+"\\{([^}]*)\\}"))?.[1]??"";
+ const panel=rule("\\.tw-people"),list=rule("\\.tw-people-list"),row=rule("\\.tw-people \\.tw-person");
+ assert.match(panel,/display:flex;flex-direction:column/);
+ assert.match(list,/display:flex;flex-direction:column;flex:0 1 auto;min-height:0/);
+ assert.match(list,/overflow:auto;overscroll-behavior:contain/);
+ assert.match(row,/flex:none;min-width:0/);
+ assert.doesNotMatch(row,/min-height:0/);
+ assert.match(css,/\.tw-people>:not\(\.tw-people-list\)\{flex:none\}/);
+ assert.match(css,/\.tw-person>span:nth-child\(2\)\{flex:1;min-width:0;[^}]*overflow-wrap:anywhere/);
+ assert.match(css,/@media\(max-width:900px\)\{[^\n]*\.tw-people-list\{max-height:260px\}/);
+});
