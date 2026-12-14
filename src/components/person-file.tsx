@@ -155,7 +155,7 @@ export function PersonFile({personId,admin,agents,titleId,onClose,onOpenAgent}:{
         <Card icon="▤" title="Teambezogene Berechtigungen" sub="Wirksame Zugriffsrechte für jedes Team">
           {person.teams.length?<div className="table-wrap"><table className="person-file-table"><thead><tr><th scope="col">Team</th><th scope="col">Team-Chat</th><th scope="col">Teamwissen</th></tr></thead>
             <tbody>{person.teams.map(t=>{const b=teamBadge(t.name);return <tr key={t.id}><th scope="row">{b.emoji&&<span aria-hidden="true">{b.icon} </span>}{b.label}</th><td><span className="person-file-pill reader">Erlaubt</span></td><td><span className={"person-file-pill "+knowledgeClass(person.private!.knowledgeAccess)}>{KNOWLEDGE.find(([k])=>k===knowledgeClass(person.private!.knowledgeAccess))?.[1]}</span></td></tr>;})}</tbody></table></div>:<p className="muted">Keinem Team zugeordnet, daher keine teambezogenen Rechte.</p>}
-          <small className="muted">Team-Chat ergibt sich aus der Teammitgliedschaft. Das Recht am Teamwissen gilt für alle Teams und wird in der Benutzerverwaltung gepflegt.</small>
+          <small className="muted">Team-Chat ergibt sich aus der Teammitgliedschaft. {person.role==="user"?"Das Recht am Teamwissen gilt für alle Teams und wird in der Benutzerverwaltung gepflegt.":"Als "+role.label+" verwaltet "+my("du","die Person")+" das Teamwissen immer, unabhängig von der Einstellung in der Benutzerverwaltung."}</small>
           <div className="person-file-legend"><small className="muted">Stufen für Teamwissen</small><div>{KNOWLEDGE.map(([k,l])=><span key={k} className={"person-file-pill "+k}>{l}</span>)}</div></div>
         </Card>
         <Card icon="◇" title="Sichtbarkeit persönlicher Daten" sub="Bestehende Datenschutzregeln">
