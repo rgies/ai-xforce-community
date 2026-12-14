@@ -196,6 +196,10 @@ test("runtime agent logs attribute executions of the shared agent runtime to the
  assert.equal(ok.conflicts,0);assert.equal(ok.rows[0].kind,"agent");assert.equal(ok.rows[0].agentId,"runtime-1");assert.equal(ok.rows[0].agentName,"Alex");
  const unknown=classifyWorkRows([{...base,executionId:"9",workflowId:"masterRuntime01"}],[{...log,workflowId:"runtime-2"}],agents,[]);
  assert.equal(unknown.conflicts,1);assert.equal(unknown.rows[0].kind,"system");
+ // An agent whose personnel workflowId is the shared runtime workflow must not take over other agents' runs.
+ const shared=[{id:"masterRuntime01",name:"Ted"},...agents];
+ const own=classifyWorkRows([{...base,executionId:"9",workflowId:"masterRuntime01"},{...base,executionId:"10",workflowId:"masterRuntime01"}],[log,{...log,executionId:"10",workflowId:"masterRuntime01",agentName:"Ted"}],shared,[]);
+ assert.equal(own.rows.find(r=>r.executionId==="9").agentName,"Alex");assert.equal(own.rows.find(r=>r.executionId==="10").agentName,"Ted");
 });
 test("agent activity uses shared visible-tab scheduler, seven-day default and no raw system polling by default",()=>{
  const provider=readFileSync("src/components/activity-provider.tsx","utf8"),monitor=readFileSync("src/components/activity-monitor.tsx","utf8");
