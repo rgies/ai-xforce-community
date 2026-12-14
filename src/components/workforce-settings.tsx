@@ -152,9 +152,9 @@ export function WorkforceSettings() {
     </div>
     <ConfigStatusBar items={[
       { id: "verbindung", label: "Verbindung", status: connectionStatus },
+      { id: "email", label: "E-Mail", status: mailStatus },
       { id: "ki-anbieter", label: "KI-Anbieter", status: hasToken ? providerSectionStatus(providers) : afterConnection },
       { id: "ki-modelle", label: "KI-Modelle", status: hasToken ? modelStatus : afterConnection },
-      { id: "email", label: "E-Mail", status: mailStatus },
     ]} />
     <div className="config-grid">
       <section id="verbindung" className="config-card">
@@ -210,9 +210,9 @@ export function WorkforceSettings() {
         {message && <p role="status" className="success">{message}</p>}
         {!showForm && hasToken && connection.state !== "connected" && <p className="config-note">Nach erfolgreichem Test werden die Agenten und Experten automatisch unter „Team“ angezeigt. Eine manuelle Workflow-Auswahl ist nicht nötig.</p>}
       </section>
+      {loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus}/>}
       {loaded && hasToken && <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders}/>}
       {loaded && hasToken && <ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus}/>}
-      {loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus}/>}
     </div>
   </>;
 }
