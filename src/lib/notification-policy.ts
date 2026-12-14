@@ -6,7 +6,7 @@
 export type NotificationMode = "off" | "instant" | "daily";
 export type NotificationSettings = { mode: NotificationMode; dailyTime: string; timeZone: string };
 /** Ausschnitt aus `InboxMessage` (approval-policy), damit diese Datei ohne Imports testbar bleibt. */
-export type NotifiableMessage = { id: string; kind: "approval" | "sprint" | "task" | "direct"; label: string; title: string; context: string; href: string };
+export type NotifiableMessage = { id: string; kind: "approval" | "sprint" | "task" | "direct" | "reminder"; label: string; title: string; context: string; href: string };
 export type NotificationMail = { subject: string; text: string; html: string };
 
 export const NOTIFICATION_MODES: readonly NotificationMode[] = ["off", "instant", "daily"];

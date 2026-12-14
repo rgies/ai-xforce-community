@@ -15,6 +15,8 @@ import { parseTaskList, type Task } from "@/lib/task-contract";
 import { unreadSharedConversations } from "@/lib/chat-store";
 import { sharedInboxMessages } from "@/lib/direct-policy";
 import { validTaskProjection, type TaskAccessActor } from "@/lib/task-access-policy";
+import { postReminderRequest, ReminderGatewayError } from "@/lib/reminder-gateway";
+import { parseReminderList, reminderMessages } from "@/lib/reminder-policy";
 
 type User = { id: string; name: string; role?: string | null };
 export type ApprovalContext = { config: WorkforceConfig; viewer: { personId: string; role: ApprovalRole }; actor: { personId: string; displayName: string; role: ApprovalRole } };
@@ -36,7 +38,7 @@ export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; 
   const direct = await unreadSharedConversations(user.id).then(sharedInboxMessages).catch(() => null);
   const ctx = approvalContext(user);
   if (!ctx) return { messages: sortInbox(direct ?? []), partial: direct === null };
-  const [approvals, sprints, tasks] = await Promise.allSettled([
+  const [approvals, sprints, tasks, reminders] = await Promise.allSettled([
     postApprovalRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(async v => {
       const list = parseApprovalList(v);
       await deliverApprovalOutcomes(user, ctx.config, list).catch(() => { /* Zustellung ist optional; nächster Abruf versucht es erneut. */ });
@@ -51,11 +53,14 @@ export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; 
         context: r.pending ? (r.pending.packageId ? r.pending.packageId + " · " : "") + (r.pending.text || pendingTitle[r.pending.kind]) : "" })));
     }),
     taskInbox(user, ctx.config),
+    // Eigene fällige Erinnerungen (Werkzeug `Reminders`); fehlt die Reminders API, liefert die Quelle nichts.
+    postReminderRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(v => reminderMessages(parseReminderList(v)) as InboxMessage[])
+      .catch(error => { if (error instanceof ReminderGatewayError && error.unavailable) return [] as InboxMessage[]; throw error; }),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T[]>) => r.status === "fulfilled" ? r.value : [];
   return {
-    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : [])]),
-    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete),
+    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : []), ...ok(reminders)]),
+    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete) || reminders.status === "rejected",
   };
 }
 

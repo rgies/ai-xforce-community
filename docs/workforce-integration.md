@@ -33,6 +33,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 | `POST /files-v1` | Smart Files: Chat-Anhänge registrieren und abrufen | `smart-files-portal-api` | `src/lib/smart-file-gateway.ts` |
 | `GET`/`POST /manual` | Systemhandbuch: Fähigkeit melden (`{version:1,manualVersion:1}`) und Fragen zum System beantworten (`{question, audience:"portal", portalGuide}` → `{version:1,answer,sources}`; Leitfaden max. 30000 Zeichen) | `xforce-manual-api` | `src/lib/manual-gateway.ts` |
 | `POST /approvals` | Freigaben des Autonomy Gate: Liste, Detail, Entscheidung (Vertrag unten) | `approvals-api` | folgt (Nachrichtenzentrale) |
+| `POST /reminders` | Persönliche Erinnerungen für die Nachrichtenzentrale: `{action:"list",viewer:{personId,role}}` → `{version:1,reminders:[{id,text,dueAt,agentName,createdAt,due}],dueCount}` (nur eigene offene, `due` = Zeitpunkt erreicht); `{action:"done",id,viewer}` → `{version:1,id,status:"done"}`, sonst 404 mit `error`. Fehlt der Endpunkt, zeigt die Nachrichtenzentrale keine Erinnerungen | `reminders-api` | `src/lib/reminder-gateway.ts` |
 | `POST /knowledge` | Company Brain fragen | `knowledge-api` | `src/lib/knowledge-gateway.ts` |
 | `POST /knowledge-manage` | Company Brain pflegen (planen, erfassen, kuratieren, Historie) | `knowledge-assistant` | `src/app/api/workforce/knowledge/manage/route.ts` |
 | `GET /knowledge-graph` | Wissenslandkarte | `knowledge-graph-api` | `src/app/api/workforce/knowledge/graph/route.ts` |

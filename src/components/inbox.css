@@ -14,6 +14,9 @@
 .inbox-row:hover{border-color:var(--color-border-strong)}
 .inbox-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--color-sprint-wait-bg);color:var(--color-sprint-wait-ink);font-weight:800}
 .inbox-row[data-kind=approval] .inbox-icon{background:var(--color-danger-bg);color:var(--color-danger)}
+.inbox-row[data-kind=reminder] .inbox-icon{background:var(--color-success-bg);color:var(--color-success)}
+.inbox-row[data-kind=reminder]:hover{border-color:var(--color-border)}
+.inbox-row-side .inbox-done{min-height:36px;padding:0 var(--space-3);font-size:var(--text-md)}
 .inbox-row-main{display:grid;gap:.15rem;min-width:0;font-size:var(--text-md);color:var(--color-text-muted)}
 .inbox-row-main small{font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 .inbox-row-main strong{color:var(--color-text);font-size:var(--text-base)}

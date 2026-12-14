@@ -8,6 +8,7 @@ import {
   approvalReason, approvalTitle, argEntries, displayAction, displayFields, effectLabel, INBOX_EVENT, statusLabel, toolLabel,
   type Approval, type ApprovalStatus, type InboxMessage,
 } from "@/lib/approval-policy";
+import { reminderIdOf } from "@/lib/reminder-policy";
 import { useConfirmAction } from "./confirm-dialog";
 import "./inbox.css";
 
@@ -77,20 +78,35 @@ export function InboxIndicator() {
 
 export function InboxList() {
   const { data, error, load } = useInbox();
+  const [busy, setBusy] = useState<string | null>(null), [doneError, setDoneError] = useState("");
+  // Ein Aufruf je Klick; danach wird nur neu gelesen, nie automatisch wiederholt.
+  async function done(m: InboxMessage) {
+    const id = reminderIdOf(m.id);
+    if (!id || busy) return;
+    setBusy(m.id); setDoneError("");
+    try { await api("/api/workforce/reminders", { id }); }
+    catch (e) { setDoneError(e instanceof Error ? e.message : "Erinnerung konnte nicht erledigt werden."); }
+    setBusy(null); load(); window.dispatchEvent(new Event(INBOX_EVENT));
+  }
   return <section className="stack inbox-page">
     <header className="inbox-head">
       <div><span className="inbox-eyebrow">AI-XFORCE · NACHRICHTEN</span><h1>Nachrichten</h1></div>
       {data && <span className="inbox-open" data-empty={!data.count}>{data.count} offen</span>}
     </header>
     {error && <div className="error" role="alert">{error} <button className="secondary" onClick={load}>Erneut prüfen</button></div>}
+    {doneError && <div className="error" role="alert">{doneError}</div>}
     {data?.partial && <p className="inbox-note" role="status">Eine Quelle war gerade nicht erreichbar. Die Liste kann unvollständig sein.</p>}
     {data && !data.messages.length && <p className="inbox-empty">Keine offenen Nachrichten. Das Sprechblasensymbol in der Kopfzeile erscheint erst, wenn etwas auf dich wartet.</p>}
-    <div className="inbox-rows">{data?.messages.map(m => <Link key={m.id} href={m.href} className="inbox-row" data-kind={m.kind}>
+    <div className="inbox-rows">{data?.messages.map(m => m.kind === "reminder" ? <div key={m.id} className="inbox-row" data-kind={m.kind}>
+      <span className="inbox-icon" aria-hidden="true">⏰</span>
+      <span className="inbox-row-main"><small>{m.label}</small><strong className="inbox-clamp" title={m.title}>{m.title}</strong>{m.context && <span className="inbox-clamp" title={m.context}>{m.context}</span>}</span>
+      <span className="inbox-row-side"><button className="secondary inbox-done" disabled={busy !== null} onClick={() => void done(m)}>{busy === m.id ? "Wird erledigt …" : "Erledigt"}</button><small>{when(m.at)}</small></span>
+    </div> : <Link key={m.id} href={m.href} className="inbox-row" data-kind={m.kind}>
       <span className="inbox-icon" aria-hidden="true">{m.kind === "approval" ? "✓" : m.kind === "task" ? "☑" : m.kind === "direct" ? "✉" : "◷"}</span>
       <span className="inbox-row-main"><small>{m.label}</small><strong className="inbox-clamp" title={m.title}>{m.title}</strong>{m.context && <span className="inbox-clamp" title={m.context}>{m.context}</span>}</span>
       <span className="inbox-row-side"><b>{m.kind === "sprint" ? "Öffnen" : m.kind === "direct" ? "Antworten" : "Prüfen"} →</b><small>{when(m.at)}</small></span>
     </Link>)}</div>
-    {!!data?.messages.length && <p className="inbox-note">Eine Nachricht verschwindet, sobald du an der verlinkten Stelle gehandelt hast.</p>}
+    {!!data?.messages.length && <p className="inbox-note">Eine Nachricht verschwindet, sobald du an der verlinkten Stelle gehandelt hast; Erinnerungen mit <em>Erledigt</em>.</p>}
   </section>;
 }
 
