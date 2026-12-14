@@ -13,6 +13,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { keepPluginTools, pluginToolNames, registryRows, PLUGIN_CONFIG_KEYS } from "./n8n/plugin-tools.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -277,7 +278,10 @@ async function ensureWorkflowIds(ctx, templates) {
 const written = new Set();
 async function workflowBody(ctx, w) {
   let wf = render(w.tpl, ctx);
-  if (w.keepTools && !dryRun) wf = keepLiveTools(wf, await api("GET", `/workflows/${ctx.workflows[w.key]}`));
+  if (w.keepTools === "plugins") {
+    // Agent Tools: Werkzeuge kommen aus der Vorlage; erhalten bleiben nur Werkzeuge installierter Plugins.
+    if (!dryRun) wf = keepPluginTools(wf, await api("GET", `/workflows/${ctx.workflows[w.key]}`), pluginToolNames(await listAll(`/data-tables/${ctx.tables.Plugins}/rows?limit=250`)));
+  } else if (w.keepTools && !dryRun) wf = keepLiveTools(wf, await api("GET", `/workflows/${ctx.workflows[w.key]}`));
   const nodes = wf.nodes.map((n) => ({ id: randomUUID(), ...n, ...(needsWebhookId(n) ? { webhookId: randomUUID() } : {}) }));
   // Templates name the nodes of a canvas group; n8n stores their ids. A group without id (n8n requires one) gets a new id.
   const ids = new Map(nodes.map((n) => [n.name, n.id]));
@@ -493,6 +497,24 @@ async function syncTriggers() {
   } catch (e) { log(`Hinweis: Auslöser nicht abgeglichen (${e.message}); in n8n prüfen.`); }
 }
 
+// Core Registry: Schlüssel der Kernplatzhalter → n8n-ID (und drei Adressen), damit Plugins in n8n (ohne
+// Installer-Zustand) ihre erlaubten Kernbezüge auflösen können. Nur IDs und Adressen, keine Geheimnisse.
+async function writeRegistry(ctx) {
+  const id = ctx.tables["Core Registry"];
+  if (dryRun || !id) return;
+  const existing = new Map((await listAll(`/data-tables/${id}/rows?limit=250`)).map((r) => [r.key, r]));
+  let changed = 0;
+  const config = Object.fromEntries(PLUGIN_CONFIG_KEYS.map((k) => [k, ctx.config[k] === undefined ? undefined : renderString(String(ctx.config[k]), ctx)]));
+  for (const r of registryRows(ctx, config)) {
+    const have = existing.get(r.key);
+    if (have?.refId === r.refId && have?.kind === r.kind) continue;
+    if (have) await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "key", condition: "eq", value: r.key }] }, data: { kind: r.kind, refId: r.refId } });
+    else await api("POST", `/data-tables/${id}/rows`, { data: [r], returnType: "count" });
+    changed++;
+  }
+  log(`Core Registry: ${changed ? changed + " Eintrag/Einträge aktualisiert" : "aktuell"}`);
+}
+
 async function main() {
   const ctx = { tables: {}, workflows: {}, credentials: {}, config: buildConfig() };
   saveState();
@@ -505,6 +527,7 @@ async function main() {
   await putWorkflows(ctx, templates);
   await ensureTags(ctx, templates);
   await activateWorkflows(ctx, templates);
+  await writeRegistry(ctx);
   await dropRetiredColumns(ctx);
   await syncTriggers();
   await ensureStarterAgent(ctx);

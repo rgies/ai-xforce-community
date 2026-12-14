@@ -138,7 +138,8 @@
     },
     {
       "slug": "agent-tools",
-      "key": "Agent Tools"
+      "key": "Agent Tools",
+      "keepTools": "plugins"
     },
     {
       "slug": "agent-tools-context-access",
