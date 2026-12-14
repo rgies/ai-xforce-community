@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
     // Neuere Fassaden bekommen den bisherigen Verlauf getrennt (nur Kontext, nie unter dem Absender protokolliert):
     // Nachrichten anderer Menschen und Antworten anderer KI-Mitarbeiter seit der letzten Antwort dieses Agenten.
     const agentMessage = shared && !separateContext ? sharedConversationMessage(userContext.displayName, message, context) : message;
-    const sharedContext = separateContext && (shared || switchContext.length) ? sharedConversationContext(switchContext, shared) : undefined;
+    const sharedContext = separateContext && (shared || switchContext.length) ? sharedConversationContext(switchContext, shared, !isRoute) : undefined;
 
     try {
       const result = await createWorkforceGateway(config).sendMessage({

@@ -9,10 +9,12 @@ export function resolveTeamMention(text:string,selectedTeamId:string,teams:reado
   const clean=text.trim();
   const match=(name:string)=>clean.slice(0,name.length+1).toLocaleLowerCase("de")===("@"+name).toLocaleLowerCase("de")&&(clean.length===name.length+1||/\s/.test(clean[name.length+1]));
   const rest=(name:string)=>clean.slice(name.length+1).trim();
+  // Benannte Teams zuerst: „@Team Nord …“ oder „@Alle Projekte …“ meinen das Team, nicht @Team bzw. @alle.
+  const named=[...teams].sort((a,b)=>b.name.length-a.name.length).find(t=>match(t.name));
+  if(named)return {teamId:named.id,text:rest(named.name)};
   if(match("alle"))return {teamId:GLOBAL_TEAM_ID,text:rest("alle")};
   if(match("team"))return {teamId:selectedTeamId&&teams.some(t=>t.id===selectedTeamId)?selectedTeamId:null,text:rest("team")};
-  const named=[...teams].sort((a,b)=>b.name.length-a.name.length).find(t=>match(t.name));
-  return named?{teamId:named.id,text:rest(named.name)}:null;
+  return null;
 }
 export function canUseTeamChat(admin:boolean,teamIds:readonly string[],teamId:string):boolean {
   return admin || (teamId!==GLOBAL_TEAM_ID && teamIds.includes(teamId));

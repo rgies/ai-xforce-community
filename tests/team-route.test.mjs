@@ -50,7 +50,7 @@ test("Gemeinsames Gespräch: Team nur, wenn alle Menschen es nutzen dürfen; „
 test("Verlauf anderer Menschen geht getrennt an n8n, nie in die eigene Nachricht", () => {
   const route = read("src/app/api/workforce/chat/route.ts");
   assert.match(route, /shared && !separateContext \? sharedConversationMessage/);
-  assert.match(route, /separateContext && \(shared \|\| switchContext\.length\) \? sharedConversationContext\(switchContext, shared\)/);
+  assert.match(route, /separateContext && \(shared \|\| switchContext\.length\) \? sharedConversationContext\(switchContext, shared, !isRoute\)/);
   // Rechte und D1 werden vor dem Speichern geprüft.
   assert.ok(route.indexOf("teamRouteAllowedFor") < route.indexOf("beginUserMessage({"));
   assert.match(route, /directory\.teamRouteVersion!==1/);
@@ -73,6 +73,26 @@ test("Kontexttext: einzeln gekürzt, gesamt begrenzt, Kopf passt zum Gesprächst
     'if(!one.startsWith("Bisheriger Verlauf dieses Gesprächs")||!one.includes("Robert Gies → Arno: Top 5")||one.length>2400)throw Error(one.slice(0,200)+" "+one.length);',
     'const many=sharedConversationContext(Array.from({length:30},(_,i)=>({name:"A"+i,text:"y".repeat(1900)})),true);',
     'if(!many.startsWith("Gemeinsames Gespräch")||many.length>6500||!many.includes("A29:"))throw Error("cap "+many.length);',
+    'const team=sharedConversationContext([{name:"Robert",text:"Frage"}],false,false);',
+    'if(!team.includes("Letzte Nachrichten im Gespräch:")||team.includes("seit deiner letzten Antwort"))throw Error(team);',
     'console.log("PASS");',
   ]);
+});
+
+test("@Erwähnungen: Empfänger nicht in der Nachricht, benannte Teams vor @Team/@alle", () => {
+  const mentions = new URL("../src/lib/chat-mentions.ts", import.meta.url).href;
+  const teams = new URL("../src/lib/team-contract.ts", import.meta.url).href;
+  code([
+    'import {withoutLeadingMention} from ' + JSON.stringify(mentions) + ';',
+    'import {resolveTeamMention} from ' + JSON.stringify(teams) + ';',
+    'if(withoutLeadingMention("@Arno @Arno Suche Konferenzen","Arno")!=="Suche Konferenzen")throw Error("double");',
+    'if(withoutLeadingMention("@arno  Hallo @Bernd","Arno")!=="Hallo @Bernd"||withoutLeadingMention("@Arnold Hallo","Arno")!=="@Arnold Hallo"||withoutLeadingMention("@Arno","Arno")!=="")throw Error("strip");',
+    'const t=[{id:"a",name:"Team Nord"},{id:"b",name:"Alle Projekte"},{id:"c",name:"Marketing"}];',
+    'const n=resolveTeamMention("@Team Nord Hallo","c",t),p=resolveTeamMention("@Alle Projekte Hallo","c",t);',
+    'if(n.teamId!=="a"||n.text!=="Hallo"||p.teamId!=="b"||p.text!=="Hallo")throw Error("named first");',
+    'if(resolveTeamMention("@Team Hallo","c",t).teamId!=="c"||resolveTeamMention("@alle Hallo","c",t).teamId!=="global")throw Error("generic");',
+    'console.log("PASS");',
+  ]);
+  const panel = read("src/components/chat-panel.tsx");
+  assert.match(panel, /message:agentText,conversationId/);
 });
