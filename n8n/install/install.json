@@ -42,6 +42,10 @@
       "key": "Triggers API"
     },
     {
+      "slug": "trigger-error",
+      "key": "Trigger Error"
+    },
+    {
       "slug": "agent-log-write",
       "key": "Agent Log Write"
     },

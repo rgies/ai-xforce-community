@@ -70,6 +70,7 @@ test("Email Receive: authenticity only from the configured authserv-id with DMAR
 
 test("Email Receive: pause, resume and trigger binding", () => {
   assert.equal(verdict(mail("admin@example.com"), { trg: [{ ...trigger, status: "paused" }] }), "paused");
+  assert.equal(verdict(mail("admin@example.com"), { trg: [{ ...trigger, status: "error" }] }), "accepted", "status error (listener failure) keeps processing");
   const resumed = [{ ...trigger, resumedAt: "2026-12-14T12:00:00Z" }];
   assert.equal(verdict(mail("admin@example.com"), { trg: resumed }), "paused", "mail from before resuming is only logged");
   assert.equal(verdict(mail("admin@example.com", {}, { date: "Mon, 14 Dec 2026 14:00:00 +0100" }), { trg: resumed }), "accepted");

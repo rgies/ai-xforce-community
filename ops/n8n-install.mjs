@@ -466,6 +466,26 @@ async function grantStarterTools(memberId, tools) {
   } catch (e) { log(`Hinweis: Startagent-Tools nicht zugewiesen (${e.message}); im Portal unter Personal nachholen.`); }
 }
 
+// Trigger workflows are copies of a template made by the Triggers API; after writing the templates
+// they get the current template under the same id (the installer does not touch them otherwise).
+async function syncTriggers() {
+  if (dryRun) return;
+  const url = `${inst.n8nApiUrl.replace(/\/$/, "")}/webhook/ai-xforce/triggers`;
+  const headers = { "Content-Type": "application/json", Accept: "application/json", "X-Internal-Token": state.secrets.portalToken };
+  try {
+    let res;
+    for (let i = 1; ; i++) {   // the webhook may need a moment after publishing
+      res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ action: "sync" }) });
+      if (res.status !== 404 || i === 5) break;
+      await sleep(1500);
+    }
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`HTTP ${res.status}${out?.error ? ": " + out.error : ""}`);
+    if (out.synced) log(`Auslöser abgeglichen: ${out.synced}`);
+    for (const f of out.failed ?? []) log(`  ! Auslöser ${f.id ?? ""}: ${f.error}`);
+  } catch (e) { log(`Hinweis: Auslöser nicht abgeglichen (${e.message}); in n8n prüfen.`); }
+}
+
 async function main() {
   const ctx = { tables: {}, workflows: {}, credentials: {}, config: buildConfig() };
   saveState();
@@ -479,6 +499,7 @@ async function main() {
   await ensureTags(ctx, templates);
   await activateWorkflows(ctx, templates);
   await dropRetiredColumns(ctx);
+  await syncTriggers();
   await ensureStarterAgent(ctx);
   log("\nFertig. Portal-Verbindung (Einstellungen > Workforce):");
   log(`  Webhook-Adresse: ${ctx.config["Internal n8n URL"]}/webhook/ai-xforce/directory`);

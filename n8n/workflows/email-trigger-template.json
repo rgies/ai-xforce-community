@@ -72,7 +72,7 @@
     },
     {
       "parameters": {
-        "content": "## ✉️ Email Trigger - Template\n**Funktion:** Vorlage der Auslöser-Art E-Mail. *Mailbox* (IMAP, Format *simple* mit Anhängen, ungelesene Mails, danach gelesen) ruft je Mail *Email - Receive* mit der eigenen Workflow-ID auf; alle Prüfungen, Pause und Beleg liegen dort.\n**Übergabeparameter:** keine; das IMAP-Credential des Postfachs setzt `triggers-api` beim Anlegen.\n**Konfiguration:** keine. Die Vorlage selbst ist nie aktiv.\n**Besonderheiten:** `triggers-api` (`create`) kopiert die Vorlage je Auslöser als „✉️ Auslöser – <Agent> (E-Mail)“ und trägt ihn in *Agent Triggers* ein. Ohne Portal: Vorlage duplizieren, Credential wählen, aktivieren und eine Zeile in *Agent Triggers* anlegen (memberId, type `email`, workflowId, routeKey = Postfachadresse, status `active`, settings `{\"authservId\":\"…\"}`). Erfolgreiche Läufe werden nicht gespeichert.",
+        "content": "## ✉️ Email Trigger - Template\n**Funktion:** Vorlage der Auslöser-Art E-Mail. *Mailbox* (IMAP, Format *simple* mit Anhängen, ungelesene Mails, danach gelesen) ruft je Mail *Email - Receive* mit der eigenen Workflow-ID auf; alle Prüfungen, Pause und Beleg liegen dort.\n**Übergabeparameter:** keine; das IMAP-Credential des Postfachs setzt `triggers-api` beim Anlegen.\n**Konfiguration:** keine. Die Vorlage selbst ist nie aktiv.\n**Besonderheiten:** `triggers-api` (`create`) kopiert die Vorlage je Auslöser als „✉️ Auslöser – <Agent> (E-Mail)“ und trägt ihn in *Agent Triggers* ein. Ohne Portal: Vorlage duplizieren, Credential wählen, aktivieren und eine Zeile in *Agent Triggers* anlegen (memberId, type `email`, workflowId, routeKey = Postfachadresse, status `active`, settings `{\"authservId\":\"…\"}`). Erfolgreiche Läufe werden nicht gespeichert; Fehler des IMAP-Listeners meldet der Error-Workflow *Trigger Error* an *Agent Triggers*.",
         "width": 760,
         "height": 300
       },
@@ -103,6 +103,7 @@
     "saveManualExecutions": false,
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "all",
-    "callerPolicy": "none"
+    "callerPolicy": "none",
+    "errorWorkflow": "{{WORKFLOW:Trigger Error}}"
   }
 }

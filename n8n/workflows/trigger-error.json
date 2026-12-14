@@ -1,0 +1,206 @@
+{
+  "name": "⚠️ Trigger Error",
+  "description": "Error-Workflow der Auslöser-Workflows: trägt Fehler des Listeners (z. B. IMAP-Anmeldung) als Status error in Agent Triggers ein.",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Nur Fehler des Listeners (Trigger) ändern den Status; Fehler einzelner Läufe stehen in den Ausführungen bzw. am Beleg.\nconst j = $input.first().json, id = String(j.workflow?.id ?? '');\nif (!j.trigger || !/^[A-Za-z0-9]{1,64}$/.test(id)) return [];\nconst detail = String(j.trigger.error?.message ?? j.trigger.error?.description ?? 'Listener-Fehler').replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').trim().slice(0, 300);\nreturn [{ json: { workflowId: id, detail, now: new Date().toISOString() } }];"
+      },
+      "name": "Classify Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Triggers}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ $json.workflowId }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "name": "Read Trigger",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Pausierte Auslöser bleiben pausiert; sonst Status error mit Grund.\nconst e = $('Classify Error').first().json, rows = $input.all().map(i => i.json).filter(r => r && r.id !== undefined && r.workflowId === e.workflowId && r.status !== 'paused');\nreturn rows.map(r => ({ json: { id: r.id, detail: e.detail, now: e.now } }));"
+      },
+      "name": "Select Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Triggers}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "error",
+            "statusDetail": "={{ $json.detail }}",
+            "checkedAt": "={{ $json.now }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "statusDetail",
+              "displayName": "statusDetail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Mark Error",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Trigger Error\n**Funktion:** Error-Workflow aller Auslöser-Workflows (Einstellung *Error Workflow* in *Email Trigger - Template*). Fällt der Listener aus (z. B. IMAP-Anmeldung oder Verbindung), setzt er den Auslöser in *Agent Triggers* auf `error` mit Grund (`statusDetail`, höchstens 300 Zeichen) und Zeitpunkt.\n**Übergabeparameter:** keine (n8n ruft ihn mit Workflow und Fehler auf).\n**Konfiguration:** Tabelle Agent Triggers.\n**Besonderheiten:** Fehler einzelner Läufe ändern den Status nicht (Beleg bzw. Ausführung). Pausierte Auslöser bleiben pausiert. n8n prüft auch bei Error-Workflows die Aufruferregel: `workflowsFromSameOwner` (die Auslöser-Workflows legt *Triggers API* im selben Projekt an). Auch mit Status `error` werden eingehende Mails weiter bearbeitet, sobald der Listener wieder läuft; `resume` in *Triggers API* setzt den Status zurück.",
+        "width": 760,
+        "height": 280
+      },
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -340
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Classify Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Error": {
+      "main": [
+        [
+          {
+            "node": "Read Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Trigger": {
+      "main": [
+        [
+          {
+            "node": "Select Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Rows": {
+      "main": [
+        [
+          {
+            "node": "Mark Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}
