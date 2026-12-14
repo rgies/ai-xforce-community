@@ -32,6 +32,7 @@ test("Person file access: admin, self or shared team; unknown and foreign look i
  const ui=read("src/components/person-file.tsx");assert.match(ui,/\["Übersicht","Profil","Zusammenarbeit",\.\.\.\(person\?\.self\?\["Erinnerungen" as const\]:\[\]\),\.\.\.\(person\?\.private\?\["Zugriff" as const\]:\[\]\)\]/);
  assert.match(ui,/tab==="Erinnerungen"&&own&&/);assert.match(ui,/tab==="Zugriff"&&person\.private&&/);assert.match(ui,/\{admin&&<Link className="person-file-admin" href="\/dashboard\/users">Verwaltung<\/Link>\}/);
  assert.match(route,/mission: profile\?\.mission \?\? ""/);
+ assert.match(route,/knowledgeAccess: isAdministrator\(person\.role\) \? "manager" : access\?\.knowledgeAccess \?\? "none"/);
 });
 
 test("Contact person lookup only returns visible agents",()=>{

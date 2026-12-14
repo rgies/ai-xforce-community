@@ -38,7 +38,8 @@ export async function GET(request: NextRequest) {
     const file: PersonFile = {
       id, name: person.name, firstName: profile?.firstName ?? "", lastName: profile?.lastName ?? "", image: person.image, role: person.role, profession: profile?.profession ?? "", mission: profile?.mission ?? "",
       self, teams, contactFor: contactAgentIds(rows, portalPersonId(id), permitted),
-      ...(admin || self ? { private: { email: person.email, bio: profile?.bio ?? "", teamChatEnabled: access?.teamChatEnabled === true, knowledgeAccess: access?.knowledgeAccess ?? "none" } } : {}),
+      ...(admin || self ? { private: { email: person.email, bio: profile?.bio ?? "", teamChatEnabled: access?.teamChatEnabled === true, // Wirksames Recht wie getKnowledgeAccess: Admins und Systembetreuer verwalten das Wissen immer.
+      knowledgeAccess: isAdministrator(person.role) ? "manager" : access?.knowledgeAccess ?? "none" } } : {}),
     };
     return json({ version: 1, person: file });
   } catch {
