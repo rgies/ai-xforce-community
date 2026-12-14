@@ -1,6 +1,6 @@
 {
   "name": "✉️ Email - Receive",
-  "description": "Zentraler E-Mail-Eingang der KI-Mitarbeiter: prüft Postfach, Absender, Echtheit und Schleifen, legt einen Eingangsbeleg an und bereitet angenommene Mails als Auftrag vor.",
+  "description": "Zentraler E-Mail-Eingang der KI-Mitarbeiter: prüft Postfach, Absender, Echtheit und Schleifen, legt einen Eingangsbeleg an und startet bei angenommenen Mails den KI-Mitarbeiter.",
   "nodes": [
     {
       "parameters": {
@@ -304,7 +304,7 @@
     },
     {
       "parameters": {
-        "content": "## ✉️ Email - Receive\n**Funktion:** Adapter der Auslöser-Art E-Mail. Jeder E-Mail-Auslöser-Workflow (IMAP-Trigger, Format *simple* mit Anhängen, je Mail ein Aufruf) ruft ihn mit seiner Workflow-ID und der Mail auf. Findet den Auslöser in *Agent Triggers* (workflowId, bei geteilten Workflows zusätzlich routeKey = Empfängeradresse), prüft Postfach, Schleifen, Absender, Echtheit und Pause, legt einen Eingangsbeleg an und bereitet angenommene Mails als Auftrag vor.\n\n**Übergabeparameter:** `triggerWorkflowId`, `mail` (IMAP-Ergebnis mit `metadata`-Kopfzeilen) und Binärdaten. Rückgabe `{status: accepted|ignored|duplicate, reason, ingressId}`; bei `accepted` zusätzlich triggerId, Agent, Absender, Betreff, Text und Anhänge.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender` (je Absender und Stunde), `maxAttachments`, `maxAttachmentBytes`, `maxTextChars`. Tabellen Agent Triggers (status, resumedAt, settings.authservId), Email Accounts, Personnel, Email Allowlist, Email Settings; Postgres `ai_xforce_ingress`.\n\n**Besonderheiten:** Absender intern (Freigabeempfänger, Whitelist-Art intern) immer, Whitelist extern nur bei Public. Echtheit nur über das oberste `Authentication-Results` der authserv-id des Auslösers (DMARC pass, passende Domain); ohne Angabe nur protokollieren. Automatische Mails, Listen und eigene Agentenadressen nie. Eindeutig je (Auslöser, Message-ID); ohne Message-ID kein Beleg. Keine Ausführungsdaten bei Erfolg.",
+        "content": "## ✉️ Email - Receive\n**Funktion:** Adapter der Auslöser-Art E-Mail. Jeder E-Mail-Auslöser-Workflow (IMAP-Trigger, Format *simple* mit Anhängen, je Mail ein Aufruf) ruft ihn mit seiner Workflow-ID und der Mail auf. Findet den Auslöser in *Agent Triggers* (workflowId, bei geteilten Workflows zusätzlich routeKey = Empfängeradresse), prüft Postfach, Schleifen, Absender, Echtheit und Pause, legt einen Eingangsbeleg an und startet bei angenommenen Mails den KI-Mitarbeiter (Runtime, Kanal Email, mit `ingressId`).\n\n**Übergabeparameter:** `triggerWorkflowId`, `mail` (IMAP-Ergebnis mit `metadata`-Kopfzeilen) und Binärdaten. Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId}`. Der Auftrag an die Runtime enthält Absender, Betreff, Datum, Anhangsliste Text und Textanhänge (TXT, MD, CSV; zusammen höchstens 8000 Zeichen) sowie bis zu drei lesbare Anhänge (PNG, JPEG, PDF); andere Anhänge stehen nur in der Liste.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender` (je Absender und Stunde), `maxAttachments`, `maxAttachmentBytes`, `maxTextChars`. Tabellen Agent Triggers (status, resumedAt, settings.authservId), Email Accounts, Personnel, Email Allowlist, Email Settings; Postgres `ai_xforce_ingress`.\n\n**Besonderheiten:** Absender intern (Freigabeempfänger, Whitelist-Art intern) immer, Whitelist extern nur bei Public. Echtheit nur über das oberste `Authentication-Results` der authserv-id des Auslösers (DMARC pass, passende Domain); ohne Angabe nur protokollieren. Automatische Mails, Listen und eigene Agentenadressen nie. Eindeutig je (Auslöser, Message-ID); ohne Message-ID kein Beleg. Fehler der Runtime markieren den Beleg als `failed` (Grund `run_failed`) und sind kein Fehler des Auslösers; den Beleg auf `done` setzt die Runtime. Keine Ausführungsdaten bei Erfolg.",
         "width": 980,
         "height": 380
       },
@@ -315,6 +315,215 @@
       "position": [
         0,
         -480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7e1f0c2a-0001-4b1d-9a3e-000000000001",
+              "leftValue": "={{ $json.status === 'accepted' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7e1f0c2a-0002-4b1d-9a3e-000000000002",
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Auftrag an die Runtime: Kopfzeilen, Text und Textanhänge (zusammen höchstens 8000 Zeichen) sowie Anhänge, die die Runtime lesen kann (PNG, JPEG, PDF).\nconst p=$input.first(),j=p.json,limit=8000,read=['image/png','image/jpeg','application/pdf'],inline=['text/plain','text/markdown','text/csv'];\nconst clean=s=>String(s??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'');\nconst binary={},list=[],texts=[];let n=0;\nfor(const [i,name] of (j.attachmentNames??[]).entries()){const key='attachment_'+i,b=p.binary?.[key];\n if(b&&read.includes(b.mimeType)&&n<3){binary['attachment_'+n++]=b;list.push(name);}\n else if(b&&inline.includes(b.mimeType)){texts.push('\\n\\n--- Anhang '+name+' ---\\n'+clean((await this.helpers.getBinaryDataBuffer(0,key)).toString('utf8')).trim());list.push(name+' (Text unten)');}\n else list.push(name+' (nicht lesbar)');}\nif(j.skippedAttachments>0)list.push(j.skippedAttachments+' weitere nicht übernommen');\nconst head='Eingegangene E-Mail\\nVon: '+j.sender+'\\nBetreff: '+clean(j.subject).slice(0,300)+(j.date?'\\nDatum: '+clean(j.date).slice(0,100):'')+(list.length?'\\nAnhänge: '+list.join(', '):'')+'\\n\\n';\nlet body=(clean(j.text).trim()||'(kein Text)')+texts.join('');\nif(head.length+body.length>limit)body=body.slice(0,limit-head.length-20)+'\\n[Text gekürzt]';\nreturn [{json:{agentName:j.agent.name,chatInput:head+body,ingressId:j.ingressId,sourceChannel:'Email',teamId:'global'},...(n?{binary}:{})}];"
+      },
+      "id": "7e1f0c2a-0003-4b1d-9a3e-000000000003",
+      "name": "Build Agent Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Agent Master Runtime}}"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ $json.agentName }}",
+            "chatInput": "={{ $json.chatInput }}",
+            "dataInput": "={{ $json.chatInput }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "teamId": "={{ $json.teamId }}",
+            "ingressId": "={{ $json.ingressId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "ingressId",
+              "displayName": "ingressId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7e1f0c2a-0004-4b1d-9a3e-000000000004",
+      "name": "Run Agent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2860,
+        -160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j=$('Build Agent Request').first().json,r=$input.first().json;\nreturn [{json:{status:'done',reason:'',ingressId:j.ingressId,agent:j.agentName,executionId:r.executionId??null}}];"
+      },
+      "id": "7e1f0c2a-0005-4b1d-9a3e-000000000005",
+      "name": "Run Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_ingress SET status='failed', reason='run_failed', done_at=now() WHERE id=$1::bigint AND status IN ('accepted','processing') RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Agent Request').first().json.ingressId ] }}"
+        }
+      },
+      "id": "7e1f0c2a-0006-4b1d-9a3e-000000000006",
+      "name": "Mark Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3080,
+        -60
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all();"
+      },
+      "id": "7e1f0c2a-0008-4b1d-9a3e-000000000008",
+      "name": "Not Accepted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Laufzeitfehler stehen am Beleg (failed), nicht als Fehler des Auslösers.\nconst j=$('Build Agent Request').first().json,marked=$input.first().json.id!==undefined;\nreturn [{json:{status:'failed',reason:'run_failed',ingressId:j.ingressId,agent:j.agentName,receiptMarked:marked}}];"
+      },
+      "id": "7e1f0c2a-0007-4b1d-9a3e-000000000007",
+      "name": "Run Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -60
       ]
     }
   ],
@@ -441,6 +650,75 @@
         [
           {
             "node": "Prepare Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Request": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Build Agent Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Agent Request": {
+      "main": [
+        [
+          {
+            "node": "Run Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Agent": {
+      "main": [
+        [
+          {
+            "node": "Run Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Failed": {
+      "main": [
+        [
+          {
+            "node": "Run Failed",
             "type": "main",
             "index": 0
           }
