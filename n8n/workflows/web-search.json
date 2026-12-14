@@ -128,7 +128,7 @@
             {
               "id": "cfg-3",
               "name": "maxOutputTokens",
-              "value": 3000,
+              "value": 4500,
               "type": "number"
             },
             {
