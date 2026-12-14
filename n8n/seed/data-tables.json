@@ -585,7 +585,8 @@
           "name": "doneAt",
           "type": "date"
         }
-      ]
+      ],
+      "rows": []
     }
   ]
 }

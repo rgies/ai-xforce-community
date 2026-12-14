@@ -19,6 +19,8 @@ test("reminders core: tool only via the gate, person from context, table seeded"
   assert.equal(api.nodes.find(n => n.type === "n8n-nodes-base.webhook").parameters.path, "ai-xforce/reminders");
   const seed = json("n8n/seed/data-tables.json").tables.find(t => t.key === "Reminders");
   assert.deepEqual(seed.columns.map(c => c.name), ["personId", "personName", "text", "dueAt", "status", "agentName", "agentWorkflowId", "sourceRef", "doneAt"]);
+  // Der Installer liest `rows` jeder Seed-Tabelle; fehlt es, bricht `update` ab (2026-12-14 auf steffi).
+  for (const t of json("n8n/seed/data-tables.json").tables) assert.ok(Array.isArray(t.rows), t.name + ": rows fehlt");
   const slugs = json("n8n/install/install.json").workflows.map(w => w.slug);
   assert.ok(slugs.includes("reminders-manage") && slugs.includes("reminders-api"));
 });
