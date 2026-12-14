@@ -17,13 +17,11 @@
 .person-file-hero-text h2{margin:0;font-size:var(--text-lg);font-weight:600;color:var(--color-sprint-hero-ink);overflow-wrap:anywhere}
 .person-file-role{display:inline-flex;align-items:center;gap:var(--space-1);margin-top:var(--space-1);padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);border:1px solid var(--color-sprint-hero-line);background:var(--color-sprint-hero-glass);font-size:var(--text-sm);font-weight:600}
 .person-file-role span{color:var(--color-autonomy-2-light);font-size:var(--text-xs)}
-.person-file-network{flex:none;width:200px;max-width:32%;margin-left:auto;opacity:.9}
-.person-file-network .ring{fill:none;stroke:var(--color-bot-rim);stroke-opacity:.22;stroke-dasharray:2 4}
-.person-file-network .line{fill:none;stroke:var(--color-autonomy-2-light);stroke-opacity:.5}
-.person-file-network .node{fill:var(--color-autonomy-2-light)}
-.person-file-network .node.accent{fill:var(--color-accent-soft)}
-.person-file-network .core{fill:var(--color-sprint-hero);stroke:var(--color-autonomy-2-light);stroke-width:1.5}
-.person-file-network .core-dot{fill:var(--color-autonomy-2-light)}
+.person-file-network{flex:none;width:180px;max-width:30%;margin-left:auto;opacity:.8}
+.person-file-network .lines{fill:none;stroke:var(--color-network-line);stroke-opacity:.45}
+.person-file-network .node{fill:var(--color-network-node)}
+.person-file-network .core{fill:var(--color-sprint-hero);stroke:var(--color-network-node);stroke-width:1.5}
+.person-file-network .core-dot{fill:var(--color-network-node)}
 .person-file-mission{position:relative;padding-top:var(--space-3);border-top:1px solid var(--color-sprint-hero-line)}
 .person-file-mission .eyebrow{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2)}
 .person-file-mission p{margin:var(--space-1) 0 0;font-size:var(--text-base);color:var(--color-on-primary);white-space:pre-wrap;overflow-wrap:anywhere}
