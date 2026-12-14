@@ -375,3 +375,22 @@ test("Personnel API carries reachability (internal/public) like the contact pers
   assert.match(n("Write Personnel").parameters.columns.value.reachability, /np\.reachability/);
   assert.ok(seed.tables.find((t) => t.name === "Personnel").columns.some((c) => c.name === "reachability"));
 });
+
+test("Autonomy Gate: Public agents never act externally without approval", () => {
+  const wf = JSON.parse(text("n8n/workflows/autonomy-gate.json"));
+  const code = wf.nodes.find((n) => n.name === "Decide").parameters.jsCode;
+  const run = (effect, level, reachability) => {
+    const data = {
+      "Validate Call": [{ tool: "T", target: "wf1", effect, args: {}, canonical: "c", token: "t", display: null, approvalTtlDays: 7, defaultAgentLevel: 2 }],
+      "Resolve Context": [{ context: { version: 1, callerWorkflowId: "w", agentName: "A", userContext: null } }],
+      "Read Agent Personnel": [{ id: 1, workflowId: "w", name: "A", tools: '["T"]', profile: '{"employeeType":"AI"}', autonomy: level, contactPersonId: null, reachability }],
+    };
+    const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
+    return new Function("$", "$input", code)($, { all: () => [] })[0].json.route;
+  };
+  assert.equal(run("external", 5, null), "allow");
+  assert.equal(run("external", 5, "public"), "approval");
+  assert.equal(run("external", 1, "public"), "blocked");
+  assert.equal(run("internal", 5, "public"), "allow", "internal work stays free");
+  assert.equal(run("read", 1, "public"), "allow");
+});
