@@ -5,7 +5,7 @@ const read = (file) => JSON.parse(readFileSync(new URL("../" + file, import.meta
 const wf = read("n8n/workflows/web-search.json");
 const reg = read("n8n/workflows/agent-tools.json");
 const config = Object.fromEntries(wf.nodes.find(n=>n.name==="Configuration").parameters.assignments.assignments.map(x=>[x.name,x.value]));
-const run = (name, json) => new Function("$input",wf.nodes.find(n=>n.name===name).parameters.jsCode)({first:()=>({json})})[0].json;
+const run = (name, json) => new Function("$input","$",wf.nodes.find(n=>n.name===name).parameters.jsCode)({first:()=>({json})},()=>({first:()=>({json:config})}))[0].json;
 test("Web_Search uses existing OpenAI credential and only the Autonomy Gate can call the workflow",()=>{
  const http=wf.nodes.find(n=>n.name==="OpenAI Responses API");
  assert.equal(http.credentials.openAiApi.id,"{{CREDENTIAL:OpenAI}}");
@@ -31,12 +31,15 @@ test("request has bounded search, date guidance, domain filtering and no stored 
    assert.throws(()=>run("Prepare Request",{...config,...args}));
 });
 test("source attribution is deduplicated and incomplete search does not masquerade as success",()=>{
- const result={status:"completed",model:"gpt-6.2-sol",output:[{type:"web_search_call",status:"completed",action:{sources:[{url:"https://example.com/a"},{url:"https://example.com/a"}]}},{type:"message",content:[{type:"output_text",text:"Fact",annotations:[{type:"url_citation",url:"https://example.com/a",title:"Source"}]}]}]};
+ const result={id:"resp_fixture",status:"completed",model:"gpt-6-luna",service_tier:"default",tool_usage:{web_search:{num_requests:1}},output:[{type:"web_search_call",status:"completed",action:{sources:[{url:"https://example.com/a"},{url:"https://example.com/a"}]}},{type:"message",content:[{type:"output_text",text:"Fact",annotations:[{type:"url_citation",url:"https://example.com/a",title:"Source"}]}]}]};
  const f=run("Format Search Results",result);
  assert.equal(f.status,"ok");
- assert.equal(f.sources.length,1);
+ assert.equal(f.sources.length,0);
+ assert.equal(f.consulted_source_count,1);
  assert.equal(f.citations.length,1);
  assert.equal(f.search_calls,1);
+ assert.equal(f.billing_receipt.response_id,"resp_fixture");
+ assert.equal(run("Format Search Results",{...result,tool_usage:null}).search_calls,null);
  assert.equal(run("Format Search Results",{...result,status:"incomplete"}).status,"partial");
  assert.equal(run("Format Search Results",{status:"completed",output:[]}).status,"unverified");
 });
