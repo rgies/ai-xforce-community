@@ -17,7 +17,7 @@ async function call(body:object){
   return value;
 }
 
-export function MemoryPanel({agentId,agentName,admin}:{agentId:string;agentName:string;admin:boolean}){
+export function MemoryPanel({agentId,agentName,admin,embedded=false}:{agentId:string;agentName:string;admin:boolean;embedded?:boolean}){
   const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
   const [stats,setStats]=useState<MemoryStats|null>(null),[memories,setMemories]=useState<Memory[]>([]),[personName,setPersonName]=useState("");
   const [query,setQuery]=useState(""),[activeQuery,setActiveQuery]=useState("");
@@ -58,10 +58,10 @@ export function MemoryPanel({agentId,agentName,admin}:{agentId:string;agentName:
   const shown=memories.filter(m=>(!typeFilter||m.type===typeFilter)&&(!pinnedOnly||m.pinned)&&(!expiringOnly||!!m.expiresAt&&new Date(m.expiresAt).getTime()<=soon));
   const linkAction=(label:string,onClick:()=>void,danger=false)=><button type="button" className={"memory-action"+(danger?" danger":"")} disabled={disabled||!!edit} onClick={onClick}>{label}</button>;
   return <div className="memory-panel stack">
-    <div className="personnel-section-heading"><div><h2>Was {agentName} für dich gespeichert hat</h2><p className="muted">Persönlicher Kontext wächst aus der Zusammenarbeit. Nur für dich sichtbar und nie eine Regel für {agentName}.</p></div></div>
+    {!embedded&&<div className="personnel-section-heading"><div><h2>Was {agentName} für dich gespeichert hat</h2><p className="muted">Persönlicher Kontext wächst aus der Zusammenarbeit. Nur für dich sichtbar und nie eine Regel für {agentName}.</p></div></div>}
     {error&&<p className="error" role="alert">{error} <button type="button" className="personnel-link" onClick={()=>void load()}>Erneut versuchen</button></p>}
     {notice&&<p className="success" role="status">{notice}</p>}
-    {own&&<article className="panel dna-card"><div className="dna-card-head"><span className="dna-card-icon" aria-hidden="true">◎</span><div><h3>Persönliches Gedächtnis</h3><small>Nur deine eigenen Erinnerungen</small></div></div>
+    {own&&<article className="panel dna-card"><div className="dna-card-head"><span className="dna-card-icon" aria-hidden="true">◎</span><div><h3>Persönliches Gedächtnis</h3><small>{embedded?"Was "+agentName+" über dich gespeichert hat":"Nur deine eigenen Erinnerungen"}</small></div></div>
       <section className="memory-metrics" aria-label="Kennzahlen">
         <article><strong>{own.total}</strong><span>Erinnerungen</span></article>
         <article className="accent"><strong>+{own.newLast7Days}</strong><span>Neu · 7 Tage</span></article>
@@ -70,7 +70,7 @@ export function MemoryPanel({agentId,agentName,admin}:{agentId:string;agentName:
       </section>
     </article>}
 
-    <article className="panel dna-card"><div className="dna-card-head"><span className="dna-card-icon" aria-hidden="true">≡</span><div><h3>Meine Erinnerungen</h3><small>Suchen, bearbeiten, anheften und löschen</small></div></div>
+    <article className="panel dna-card"><div className="dna-card-head"><span className="dna-card-icon" aria-hidden="true">≡</span><div><h3>{embedded?"Meine Erinnerungen bei "+agentName:"Meine Erinnerungen"}</h3><small>Suchen, bearbeiten, anheften und löschen</small></div></div>
       <form className="memory-search" onSubmit={e=>{e.preventDefault();void load(query.trim());}}>
         <input type="search" value={query} maxLength={MEMORY_QUERY_MAX} placeholder={"Was weiß "+agentName+" über …"} aria-label="Gedächtnis semantisch durchsuchen" onChange={e=>{setQuery(e.target.value);if(!e.target.value&&activeQuery)void load("");}}/>
         <button type="submit" className="secondary" disabled={disabled}>Suchen</button>
