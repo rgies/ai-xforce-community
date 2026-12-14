@@ -28,12 +28,11 @@ export function teamBadge(name:string):{icon:string;label:string;emoji:boolean}{
 }
 
 const Pencil=()=><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>;
-const NODES=[[20,52],[78,20],[150,12],[196,44],[188,100],[132,136],[60,124],[30,92],[110,70]] as const;
-const Network=()=><svg viewBox="0 0 216 150" className="person-file-network" aria-hidden="true">
-  <circle className="ring" cx="110" cy="70" r="62"/><circle className="ring" cx="110" cy="70" r="40"/>
-  <path className="line" d="M20 52L78 20L150 12L196 44L188 100L132 136L60 124L30 92L20 52M78 20L110 70L150 12M30 92L110 70L196 44M60 124L110 70L132 136M188 100L110 70"/>
-  {NODES.map(([x,y],i)=>i===8?null:<circle key={i} className={i%3===2?"node accent":"node"} cx={x} cy={y} r={i%2?3:4}/>)}
-  <circle className="core" cx="110" cy="70" r="10"/><circle className="core-dot" cx="110" cy="67" r="2.6"/><path className="core-dot" d="M104.5 75.5a5.5 4 0 0 1 11 0z"/>
+const NODES=[[20,40],[64,20],[137,18],[164,59],[131,100],[85,130],[22,115],[49,82]] as const;
+const Network=()=><svg viewBox="0 0 180 150" className="person-file-network" aria-hidden="true">
+  <g className="lines"><circle cx="94" cy="72" r="65"/><circle cx="94" cy="72" r="49"/><path d="M20 40L64 20L137 18L164 59L131 100L85 130L22 115L49 82L20 40M64 20L94 72L137 18M49 82L94 72L164 59M22 115L94 72L85 130M131 100L94 72"/></g>
+  {NODES.map(([x,y],i)=><circle key={i} className="node" cx={x} cy={y} r="2.8"/>)}
+  <circle className="core" cx="94" cy="72" r="10"/><circle className="core-dot" cx="94" cy="69" r="2.6"/><path className="core-dot" d="M88.5 77.5a5.5 4 0 0 1 11 0z"/>
 </svg>;
 
 function Card({icon,title,sub,action,children}:{icon:string;title:string;sub?:string;action?:ReactNode;children?:ReactNode}){
