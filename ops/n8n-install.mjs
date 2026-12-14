@@ -274,20 +274,42 @@ async function ensureWorkflowIds(ctx, templates) {
   }
 }
 
+const written = new Set();
+async function workflowBody(ctx, w) {
+  let wf = render(w.tpl, ctx);
+  if (w.keepTools && !dryRun) wf = keepLiveTools(wf, await api("GET", `/workflows/${ctx.workflows[w.key]}`));
+  const nodes = wf.nodes.map((n) => ({ id: randomUUID(), ...n, ...(needsWebhookId(n) ? { webhookId: randomUUID() } : {}) }));
+  // Templates name the nodes of a canvas group; n8n stores their ids. A group without id (n8n requires one) gets a new id.
+  const ids = new Map(nodes.map((n) => [n.name, n.id]));
+  const nodeGroups = (wf.nodeGroups ?? []).map(({ nodeNames = [], id, ...g }) => ({ id: id || randomUUID(), ...g, nodeIds: nodeNames.map((n) => ids.get(n)).filter(Boolean) }))
+    .filter((g) => g.nodeIds.length);
+  return { name: wf.name, ...(wf.description ? { description: wf.description } : {}), nodes, connections: wf.connections, nodeGroups, settings: cleanSettings(wf.settings) };
+}
 async function putWorkflows(ctx, templates) {
   log("Workflows schreiben");
   for (const w of templates) {
-    let wf = render(w.tpl, ctx);
-    if (w.keepTools && !dryRun) wf = keepLiveTools(wf, await api("GET", `/workflows/${ctx.workflows[w.key]}`));
-    const nodes = wf.nodes.map((n) => ({ id: randomUUID(), ...n, ...(needsWebhookId(n) ? { webhookId: randomUUID() } : {}) }));
-    // Templates name the nodes of a canvas group; n8n stores their ids. A group without id (n8n requires one) gets a new id.
-    const ids = new Map(nodes.map((n) => [n.name, n.id]));
-    const nodeGroups = (wf.nodeGroups ?? []).map(({ nodeNames = [], id, ...g }) => ({ id: id || randomUUID(), ...g, nodeIds: nodeNames.map((n) => ids.get(n)).filter(Boolean) }))
-      .filter((g) => g.nodeIds.length);
-    const body = { name: wf.name, ...(wf.description ? { description: wf.description } : {}), nodes, connections: wf.connections, nodeGroups, settings: cleanSettings(wf.settings) };
-    await api("PUT", `/workflows/${ctx.workflows[w.key]}`, body);
-    log(`  = ${wf.name}`);
+    if (!written.has(w.key)) await putWorkflow(ctx, templates, w);
+    log(`  = ${w.tpl.name}`);
   }
+}
+// n8n republishes an active workflow on PUT and refuses while a referenced sub-workflow is not
+// published yet (e.g. a core workflow that is new in this update). Then write and publish that
+// sub-workflow first and retry; at most a few levels deep.
+async function putWorkflow(ctx, templates, w, depth = 0) {
+  const body = await workflowBody(ctx, w);
+  for (;;) {
+    try { await api("PUT", `/workflows/${ctx.workflows[w.key]}`, body); break; }
+    catch (e) {
+      const id = /references workflow ([A-Za-z0-9]+)\b[\s\S]*?is not published/.exec(e.message)?.[1];
+      const dep = id && templates.find((t) => ctx.workflows[t.key] === id && t !== w);
+      if (!dep || dep.activate === false || depth >= 5) throw e;
+      if (!written.has(dep.key)) await putWorkflow(ctx, templates, dep, depth + 1);
+      await api("POST", `/workflows/${id}/activate`);
+      log(`  ✓ ${dep.tpl.name} vorab veröffentlicht (verwendet von ${w.tpl.name})`);
+      depth++;
+    }
+  }
+  written.add(w.key);
 }
 // Register workflows (skills, experts, stakeholders) are maintained through the portal:
 // their tools are data. On update keep the live tools of the MCP trigger (with their
@@ -386,7 +408,14 @@ async function runSqlFile(ctx, file) {
     await api("POST", `/workflows/${id}/activate`);
     await sleep(1000);
     const res = await fetch(`${inst.n8nApiUrl.replace(/\/$/, "")}/webhook/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    if (!res.ok) throw new Error(`Schema ${file}: ${res.status} ${(await res.text()).slice(0, 400)}`);
+    if (!res.ok) {
+      // The webhook only answers "Error in workflow"; the database message is in the execution.
+      const body = (await res.text()).slice(0, 400);
+      await sleep(500);
+      const ex = (await api("GET", `/executions?workflowId=${id}&limit=1&includeData=true`).catch(() => null))?.data?.[0];
+      const err = ex?.data?.resultData?.error;
+      throw new Error(`Schema ${file}: ${res.status} ${err?.message ? err.message + (err.description ? " – " + err.description : "") : body}`.slice(0, 800));
+    }
     log(`  ✓ ${file}`);
   } finally {
     await api("POST", `/workflows/${id}/deactivate`).catch(() => {});

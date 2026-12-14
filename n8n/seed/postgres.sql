@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS public.ai_xforce_ingress (
 CREATE INDEX IF NOT EXISTS ai_xforce_ingress_rate_idx ON public.ai_xforce_ingress (trigger_id, received_at) WHERE status<>'ignored';
 CREATE INDEX IF NOT EXISTS ai_xforce_ingress_execution_idx ON public.ai_xforce_ingress (execution_id) WHERE execution_id IS NOT NULL;
 -- Vorgänger vom 2026-12-13, nie genutzt: nur leer entfernen.
-DO $$BEGIN IF to_regclass('public.ai_xforce_email_ingress') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.ai_xforce_email_ingress) THEN DROP TABLE public.ai_xforce_email_ingress; END IF; END$$;
+-- Dynamisch (EXECUTE), weil PL/pgSQL statische Abfragen auf eine fehlende Tabelle schon beim Planen ablehnt.
+DO $$DECLARE n bigint; BEGIN IF to_regclass('public.ai_xforce_email_ingress') IS NOT NULL THEN EXECUTE 'SELECT count(*) FROM public.ai_xforce_email_ingress' INTO n; IF n = 0 THEN EXECUTE 'DROP TABLE public.ai_xforce_email_ingress'; END IF; END IF; END$$;
 
 -- Team plans and runs (portal team chat).
 CREATE TABLE IF NOT EXISTS public.ai_xforce_team_runs (

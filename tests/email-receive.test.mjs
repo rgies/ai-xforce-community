@@ -95,7 +95,7 @@ test("Email Receive: receipt is unique per trigger and Message-ID, limits count 
   const sql = text("n8n/seed/postgres.sql");
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.ai_xforce_ingress/);
   assert.match(sql, /UNIQUE \(trigger_id, external_id\)/);
-  assert.match(sql, /NOT EXISTS \(SELECT 1 FROM public\.ai_xforce_email_ingress\) THEN DROP TABLE/, "the unused predecessor is only dropped when empty");
+  assert.match(sql, /EXECUTE 'SELECT count\(\*\) FROM public\.ai_xforce_email_ingress' INTO n; IF n = 0 THEN EXECUTE 'DROP TABLE/, "the unused predecessor is only dropped when empty, without referencing a missing table statically");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
 });
 
