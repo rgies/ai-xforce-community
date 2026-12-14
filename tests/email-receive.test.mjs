@@ -176,3 +176,10 @@ test("Email Receive: runtime errors mark the receipt failed instead of failing t
   assert.match(node("Run Failed").parameters.jsCode, /status:'failed'/);
   assert.match(node("Run Done").parameters.jsCode, /status:'done'/);
 });
+
+test("Nightly Learn: runs from triggers with a non-internal sender never feed the Company Brain", () => {
+  const nl = JSON.parse(text("n8n/workflows/company-brain-nightly-learn.json"));
+  const q = nl.nodes.find((n) => n.name === "Load Unprocessed Logs").parameters.query;
+  assert.match(q, /AND NOT EXISTS \(SELECT 1 FROM public\.ai_xforce_ingress i WHERE i\.execution_id = agent_logs\.workflow_execution_id AND i\.sender_class <> 'internal'\)/);
+  assert.match(q, /<> 'PortalChatRestricted'/);
+});
