@@ -24,7 +24,7 @@ const bundle = (over = {}) => ({ format: 1, id: "demo", name: "Demo", version: "
       { name: "Respond", type: "n8n-nodes-base.respondToWebhook", parameters: {} }], connections: {} } }],
   tools: [tool("Demo_Read")], api: "API", ...over });
 const hash = (b) => createHash("sha256").update(JSON.stringify(b)).digest("hex");
-const registry = [{ id: 1, key: "WORKFLOW:Autonomy Gate", refId: "G1" }, { id: 2, key: "CREDENTIAL:Portal Header Auth", refId: "C1" }];
+const registry = [{ id: 1, key: "WORKFLOW:Autonomy Gate", refId: "G1" }, { id: 2, key: "CREDENTIAL:Portal Header Auth", refId: "C1" }, { id: 3, key: "CONFIG:n8n API Base URL", refId: "http://n8n:5678/api/v1" }];
 const agentTools = { statusCode: 200, body: { name: "Agent Tools", nodes: [{ name: "Agent Tools", type: "@n8n/n8n-nodes-langchain.mcpTrigger", position: [0, 0] }, { name: "Web_Search", type: "x.toolWorkflow" }], connections: {} } };
 function plan(b, { sha = hash(b), action = "install", installed = [], rows = [] } = {}) {
   const entry = { id: "demo", name: "Demo", version: b.version, pluginApi: 1, sha256: sha };
@@ -88,4 +88,16 @@ test("Phase B: Platzhalter aufgelöst, Werkzeug am MCP-Trigger, Schritte in fest
   assert.equal(at.connections.Demo_Read.ai_tool[0][0].node, "Agent Tools");
   assert.equal(ops.find((o) => o.ref === "put:API").body.nodes[0].credentials.httpHeaderAuth.id, "C1");
   assert.equal(JSON.parse(ops.find((o) => o.ref === "row").body.data[0].state).tools[0], "Demo_Read");
+});
+
+test("CONFIG: nur die n8n-Adressen, nur über requires; werden in Phase B eingesetzt", () => {
+  const b = bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "CONFIG:n8n API Base URL"] });
+  b.workflows[0].workflow.nodes[0].parameters.url = "{{CONFIG:n8n API Base URL}}/credentials";
+  const p = plan(b);
+  assert.equal(p.route, "apply", JSON.stringify(p.body));
+  const ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } };
+  const ops = run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools] });
+  assert.equal(ops.find((o) => o.ref === "put:Main").body.nodes[0].parameters.url, "http://n8n:5678/api/v1/credentials");
+  const secret = bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "CONFIG:Owner Email Aliases"] });
+  assert.match(plan(secret).body.error, /n8n-Adressen/);
 });
