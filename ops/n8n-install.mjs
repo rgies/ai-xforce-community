@@ -292,15 +292,22 @@ async function putWorkflows(ctx, templates) {
     log(`  = ${w.tpl.name}`);
   }
 }
-// n8n republishes an active workflow on PUT and refuses while a referenced sub-workflow is not
-// published yet (e.g. a core workflow that is new in this update). Then write and publish that
-// sub-workflow first and retry; at most a few levels deep.
+// n8n republishes an active workflow on PUT and refuses while a referenced sub-workflow or the
+// error workflow in its settings is not published yet (e.g. a core workflow that is new in this
+// update). Then write and publish that workflow first and retry; at most a few levels deep.
 async function putWorkflow(ctx, templates, w, depth = 0) {
   const body = await workflowBody(ctx, w);
   for (;;) {
     try { await api("PUT", `/workflows/${ctx.workflows[w.key]}`, body); break; }
     catch (e) {
-      const id = /references workflow ([A-Za-z0-9]+)\b[\s\S]*?is not published/.exec(e.message)?.[1];
+      // Node groups are only canvas layout; n8n rejects groups it considers not connected. Keep the workflow, drop the groups.
+      if (/Node group .* must form/.test(e.message) && body.nodeGroups?.length) {
+        log(`  ! ${w.tpl.name}: Knotengruppen von n8n abgelehnt, ohne Gruppen geschrieben`);
+        body.nodeGroups = [];
+        continue;
+      }
+      const id = /references workflow ([A-Za-z0-9]+)\b[\s\S]*?is not published/.exec(e.message)?.[1]
+        ?? (/error workflow has no published version/.test(e.message) ? body.settings?.errorWorkflow : undefined);
       const dep = id && templates.find((t) => ctx.workflows[t.key] === id && t !== w);
       if (!dep || dep.activate === false || depth >= 5) throw e;
       if (!written.has(dep.key)) await putWorkflow(ctx, templates, dep, depth + 1);
