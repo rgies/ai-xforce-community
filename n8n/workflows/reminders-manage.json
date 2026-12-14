@@ -1,0 +1,575 @@
+{
+  "name": "⏰ Reminders - Manage",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Autonomy Gate}}"
+  },
+  "description": "Werkzeug für KI-Mitarbeiter: legt persönliche Erinnerungen der auftraggebenden Person an, listet und löscht sie. Zustellung über die Nachrichtenzentrale des Portals.",
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Resolve MCP Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve MCP Context": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Action": {
+      "main": [
+        [
+          {
+            "node": "Insert Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Open Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cancel Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Reminder": {
+      "main": [
+        [
+          {
+            "node": "Created Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Open Reminders": {
+      "main": [
+        [
+          {
+            "node": "List Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel Reminder": {
+      "main": [
+        [
+          {
+            "node": "Cancel Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action"
+            },
+            {
+              "name": "text"
+            },
+            {
+              "name": "dueAt"
+            },
+            {
+              "name": "id"
+            },
+            {
+              "name": "mcpContextHeader"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-text",
+              "name": "maxTextLength",
+              "value": 500,
+              "type": "number"
+            },
+            {
+              "id": "cfg-days",
+              "name": "maxDaysAhead",
+              "value": 400,
+              "type": "number"
+            },
+            {
+              "id": "cfg-grace",
+              "name": "graceMinutes",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "cfg-limit",
+              "name": "listLimit",
+              "value": 20,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Resolve MCP Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT context FROM public.ai_xforce_mcp_context WHERE $1::text ~ '^v1[.][0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' AND token_hash=encode(sha256(convert_to($1::text,'UTF8')),'hex') AND expires_at>now() AND context->>'purpose'='agent-task' AND context->>'version'='1') AS context;",
+        "options": {
+          "queryReplacement": "={{ [ String($json.mcpContextHeader ?? '') ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const i=$('When Executed by Another Workflow').first().json,c=$('Configuration').first().json,ctx=$input.first().json.context;\nconst fail=m=>{throw new Error('Reminders: '+m)};\nif(!ctx||ctx.version!==1||ctx.purpose!=='agent-task'||typeof ctx.agentName!=='string'||!ctx.agentName.trim()||typeof ctx.callerWorkflowId!=='string')fail('kein gültiger Laufkontext.');\nconst u=ctx.userContext;\nif(!u||u.type!=='human'||typeof u.personId!=='string'||!/^portal:[a-f0-9]{40}$/.test(u.personId))fail('Erinnerungen gibt es nur für eine bestätigte Portal-Person; in diesem Kanal nicht möglich. Nicht erneut versuchen.');\nconst action=String(i.action??'').trim();\nconst base={action,personId:u.personId,personName:String(u.displayName??'').slice(0,120),agentName:ctx.agentName,agentWorkflowId:ctx.callerWorkflowId,sourceRef:String(ctx.sessionId??'').slice(0,200)};\nif(action==='create'){\n const text=String(i.text??'').trim();\n if(!text||text.length>c.maxTextLength)fail('text fehlt oder ist länger als '+c.maxTextLength+' Zeichen.');\n const s=String(i.dueAt??'').trim();\n if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$/.test(s))fail('dueAt muss ISO-8601 mit Zeitzone sein, z. B. 2026-12-15T09:00:00+01:00.');\n const t=Date.parse(s),now=Date.now();\n if(!Number.isFinite(t)||t<now-c.graceMinutes*60000||t>now+c.maxDaysAhead*86400000)fail('dueAt muss in der Zukunft liegen, höchstens '+c.maxDaysAhead+' Tage entfernt.');\n return [{json:{...base,text,dueAt:new Date(t).toISOString()}}];\n}\nif(action==='list')return [{json:{...base,limit:c.listLimit}}];\nif(action==='cancel'){const id=Number(i.id);if(!Number.isSafeInteger(id)||id<1)fail('id fehlt; vorher mit action=list ermitteln.');return [{json:{...base,id}}];}\nfail('action muss create, list oder cancel sein.');"
+      }
+    },
+    {
+      "name": "Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "create",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "create"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "list",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "list"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "cancel",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "cancel"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Insert Reminder",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Reminders}}",
+          "cachedResultName": "Reminders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "personId": "={{ $json.personId }}",
+            "personName": "={{ $json.personName }}",
+            "text": "={{ $json.text }}",
+            "dueAt": "={{ $json.dueAt }}",
+            "status": "open",
+            "agentName": "={{ $json.agentName }}",
+            "agentWorkflowId": "={{ $json.agentWorkflowId }}",
+            "sourceRef": "={{ $json.sourceRef }}"
+          },
+          "schema": [
+            {
+              "id": "personId",
+              "displayName": "personId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "personName",
+              "displayName": "personName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dueAt",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agentWorkflowId",
+              "displayName": "agentWorkflowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sourceRef",
+              "displayName": "sourceRef",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Created Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v=$('Validate Request').first().json,r=$input.first().json;\nif(!Number.isSafeInteger(Number(r.id)))throw new Error('Reminders: Erinnerung konnte nicht gespeichert werden.');\nreturn [{json:{status:'ok',id:Number(r.id),text:v.text,dueAt:v.dueAt,dueLocal:DateTime.fromISO(v.dueAt).toFormat('yyyy-MM-dd HH:mm ZZZZ'),message:'Erinnerung gespeichert. Sie erscheint zum Zeitpunkt in der Nachrichtenzentrale des Portals.'}}];"
+      }
+    },
+    {
+      "name": "Read Open Reminders",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Reminders}}",
+          "cachedResultName": "Reminders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "personId",
+              "condition": "eq",
+              "keyValue": "={{ $json.personId }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "open"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": "={{ $json.limit }}",
+        "orderBy": true,
+        "orderByColumn": "dueAt",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "List Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows=$input.all().map(x=>x.json).filter(r=>r.id!==undefined&&r.id!==null);\nconst iso=d=>d instanceof Date?d.toISOString():String(d);\nconst reminders=rows.map(r=>({id:Number(r.id),text:r.text,dueAt:iso(r.dueAt),dueLocal:DateTime.fromISO(iso(r.dueAt)).toFormat('yyyy-MM-dd HH:mm ZZZZ')}));\nreturn [{json:{status:'ok',count:reminders.length,reminders,message:reminders.length?'Offene Erinnerungen der auftraggebenden Person.':'Keine offenen Erinnerungen.'}}];"
+      }
+    },
+    {
+      "name": "Cancel Reminder",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Reminders}}",
+          "cachedResultName": "Reminders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "personId",
+              "condition": "eq",
+              "keyValue": "={{ $json.personId }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "open"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "cancelled",
+            "doneAt": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "doneAt",
+              "displayName": "doneAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Cancel Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const id=$('Validate Request').first().json.id;\nconst hit=$input.all().some(x=>Number(x.json.id)===id);\nreturn [{json:hit?{status:'ok',id,message:'Erinnerung gelöscht.'}:{status:'not_found',id,message:'Keine offene Erinnerung mit dieser id für die auftraggebende Person. Mit action=list prüfen.'}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -560
+      ],
+      "parameters": {
+        "content": "## ⏰ Reminders - Manage\n**Funktion:** Werkzeug `Reminders` für KI-Mitarbeiter: persönliche Erinnerungen der auftraggebenden Person anlegen (`create`), offene auflisten (`list`) und löschen (`cancel`). Keine LLM-Aufrufe.\n\n**Übergabeparameter:** `action`, `text`, `dueAt` (ISO-8601 mit Zeitzone), `id`, `mcpContextHeader`. Aufruf ausschließlich über das Autonomy Gate; Wirkung im MCP-Server `read`, weil das Werkzeug nur die auftraggebende Person selbst betrifft (keine Freigabe nötig).\n\n**Identität:** Die Person kommt nur aus dem verifizierten MCP-Laufkontext (`userContext.personId`), nie vom LLM. Ohne bestätigte Portal-Person (z. B. fremde E-Mail, Agent-zu-Agent) wird nichts gespeichert.\n\n**Konfiguration:** `maxTextLength` (Zeichen), `maxDaysAhead` (Tage in die Zukunft), `graceMinutes` (Toleranz für Zeitpunkte knapp in der Vergangenheit), `listLimit` (maximale Einträge bei list).\n\n**Daten:** Data Table `Reminders` (status `open`, `done`, `cancelled`). Zustellung: Das Portal liest fällige Einträge über `🔌 AI-XForce - Reminders API` und zeigt sie in der Nachrichtenzentrale.",
+        "color": 5,
+        "width": 760,
+        "height": 380
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}

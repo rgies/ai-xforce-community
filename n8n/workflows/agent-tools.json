@@ -83,6 +83,17 @@
           }
         ]
       ]
+    },
+    "Reminders": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "nodes": [
@@ -720,8 +731,102 @@
       }
     },
     {
+      "name": "Reminders",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15400,
+        10384
+      ],
       "parameters": {
-        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Web_Search` recherchiert öffentliche Quellen mit `query` und optionalen Recherche- sowie Domainvorgaben über OpenAI; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“; `Office_File_Create` erwartet `format` (docx/xlsx/pdf), `title` und `content` und legt die Datei über „📄 Office File - Create“ in Smart Files ab.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Jeder Werkzeug-Node zeigt auf „🛡️ Autonomy - Gate“ und erklärt dort Ziel-Workflow (`target`), Wirkung (`effect`: `read`, `internal`, `external` oder Zuordnung je Parameterwert) und Parameter (`args`). Das Gate prüft Laufkontext, Zuordnung und Autonomiestufe und ruft erst dann das Werkzeug auf. Task_Create, Task_Search und Task_Update laufen danach über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers; Office_File_Create läuft über „🔐 Agent Tools - Context Access“, das den verifizierten Smart-Files-Kontext ergänzt. Eigene Werkzeuge werden genauso angebunden und per Personalakte freigegeben.",
+        "description": "Verwaltet persönliche Erinnerungen der Person, mit der du gerade arbeitest: anlegen (create), offene anzeigen (list), löschen (cancel). Nutzen bei Bitten wie „erinnere mich morgen an …“. Die Erinnerung erscheint zum Zeitpunkt in der Nachrichtenzentrale des Portals. Kein Kalendertermin: Termine mit Dauer, Ort oder Teilnehmern gehören ins Kalender-Werkzeug. Nur für die auftraggebende Person, nicht für Dritte. Zum Zeitpunkt läuft kein KI-Mitarbeiter; soll dann gearbeitet werden, stattdessen einen zeitgesteuerten Auftrag anlegen. Fehlt die Uhrzeit, kurz nachfragen.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "tool",
+              "id": "tool",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "target",
+              "id": "target",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "effect",
+              "id": "effect",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "args",
+              "id": "args",
+              "removed": false,
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mcpContextHeader",
+              "id": "mcpContextHeader",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "display",
+              "id": "display",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "args": "={{ { action: $fromAI('action', `create, list oder cancel.`, 'string'), text: $fromAI('text', `Nur bei create: kurzer Erinnerungstext, höchstens 500 Zeichen. Sonst leer.`, 'string', ''), dueAt: $fromAI('dueAt', `Nur bei create: Zeitpunkt als ISO-8601 mit Zeitzone, z. B. 2026-12-15T09:00:00+01:00. Sonst leer.`, 'string', ''), id: $fromAI('id', `Nur bei cancel: id aus list. Sonst 0.`, 'number', 0) } }}",
+            "display": "{\"version\":1,\"action\":\"eine Erinnerung verwalten\",\"fields\":[{\"label\":\"Aktion\",\"path\":\"action\",\"map\":{\"create\":\"Erinnerung anlegen\",\"cancel\":\"Erinnerung löschen\",\"list\":\"Erinnerungen anzeigen\"}},{\"label\":\"Erinnerung\",\"path\":\"text\"},{\"label\":\"Zeitpunkt\",\"path\":\"dueAt\",\"kind\":\"date\"},{\"label\":\"Nr.\",\"path\":\"id\"}]}",
+            "effect": "read",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "target": "{{WORKFLOW:Reminders Manage}}",
+            "tool": "Reminders"
+          }
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Web_Search` recherchiert öffentliche Quellen mit `query` und optionalen Recherche- sowie Domainvorgaben über OpenAI; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“; `Office_File_Create` erwartet `format` (docx/xlsx/pdf), `title` und `content` und legt die Datei über „📄 Office File - Create“ in Smart Files ab; `Reminders` erwartet `action` (create/list/cancel), bei create `text` und `dueAt`, bei cancel `id` und verwaltet persönliche Erinnerungen der auftraggebenden Person über „⏰ Reminders - Manage“ (Wirkung `read`).\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Jeder Werkzeug-Node zeigt auf „🛡️ Autonomy - Gate“ und erklärt dort Ziel-Workflow (`target`), Wirkung (`effect`: `read`, `internal`, `external` oder Zuordnung je Parameterwert) und Parameter (`args`). Das Gate prüft Laufkontext, Zuordnung und Autonomiestufe und ruft erst dann das Werkzeug auf. Task_Create, Task_Search und Task_Update laufen danach über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers; Office_File_Create läuft über „🔐 Agent Tools - Context Access“, das den verifizierten Smart-Files-Kontext ergänzt. Eigene Werkzeuge werden genauso angebunden und per Personalakte freigegeben.",
         "height": 520,
         "width": 560,
         "color": 7
