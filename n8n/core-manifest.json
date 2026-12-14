@@ -50,6 +50,7 @@
     "personnel-avatar",
     "personnel-draft",
     "personnel-suggest",
+    "plugins-api",
     "portal-api",
     "processes-api",
     "prompt-api",
