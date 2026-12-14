@@ -11,7 +11,7 @@ import { canUseAgent, isAdministrator } from "@/lib/agent-access-policy";
 import { validChatUuid, chatError } from "@/lib/chat-auth";
 import {
   beginUserMessage, completeUserMessage, markMessageUncertain, adoptSmartChatAttachment, attachSmartImageResult,
-  conversationAccess, humanContextSinceAgent,
+  conversationAccess, humanContextSinceAgent, conversationContextSince,
 } from "@/lib/chat-store";
 import { sharedConversationMessage, sharedConversationContext } from "@/lib/shared-chat-policy";
 import { TEAM_ROUTE_ID, teamRouteAllowedFor } from "@/lib/team-route-policy";
@@ -87,10 +87,14 @@ export async function POST(request: NextRequest) {
     try { access = await conversationAccess(userId, conversationId); }
     catch { return chatError(); }
     const shared = !!access?.memberIds.length;
+    // Agentenwechsel: Verlauf seit der letzten Antwort dieses KI-Mitarbeiters (bei @Team: die letzten Nachrichten).
+    let switchContext: { name: string; text: string }[] = [];
+    try { if (access) switchContext = await conversationContextSince(conversationId, requestId, isRoute ? null : agentId); }
+    catch { /* Kontext ist optional. */ }
 
     let stableFileRequests=false,extendedFileFormats=false,separateContext=false;
     try {
-      if(teamId!=="global"||userContext.role==="user"||attachments.length||isRoute||shared){
+      if(teamId!=="global"||userContext.role==="user"||attachments.length||isRoute||shared||switchContext.length){
         const directory=await createWorkforceGateway(config).getDirectory();
         separateContext=directory.sharedContextVersion===1;
         if(isRoute&&directory.teamRouteVersion!==1)return NextResponse.json({error:"Ein Team als Empfänger wird von dieser Workforce noch nicht unterstützt."},{status:409});
@@ -151,9 +155,10 @@ export async function POST(request: NextRequest) {
       .update((access?.ownerId ?? userId) + "\0" + conversationId)
       .digest("hex")
       .slice(0, 40);
-    // Neuere Fassaden bekommen den Verlauf anderer Menschen getrennt (nur Kontext, nie unter dem Absender protokolliert).
+    // Neuere Fassaden bekommen den bisherigen Verlauf getrennt (nur Kontext, nie unter dem Absender protokolliert):
+    // Nachrichten anderer Menschen und Antworten anderer KI-Mitarbeiter seit der letzten Antwort dieses Agenten.
     const agentMessage = shared && !separateContext ? sharedConversationMessage(userContext.displayName, message, context) : message;
-    const sharedContext = shared && separateContext ? sharedConversationContext(context) : undefined;
+    const sharedContext = separateContext && (shared || switchContext.length) ? sharedConversationContext(switchContext, shared) : undefined;
 
     try {
       const result = await createWorkforceGateway(config).sendMessage({
