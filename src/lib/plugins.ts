@@ -1,0 +1,146 @@
+/** Vertrag mit der n8n-Fassade `plugins-api` und den Plugin-Webhooks `plugin/<id>` (nur Systemadministratoren).
+ *  Das Portal speichert nichts davon; es zeigt nur, was n8n und das Plugin liefern. Unbekannte Felder werden verworfen. */
+export type PluginTier="official"|"community";
+export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];hasPage:boolean};
+export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;tools:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
+export type PluginRequest={action:"install"|"update";pluginId:string}|{action:"remove";pluginId:string;purge:boolean};
+
+const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const str=(v:unknown,max:number)=>typeof v==="string"&&v.length<=max?v:null;
+const strs=(v:unknown,max:number,len=200)=>Array.isArray(v)&&v.length<=max&&v.every(x=>typeof x==="string"&&x.length<=len)?v as string[]:null;
+export const PLUGIN_ID=/^[a-z][a-z0-9-]{1,39}$/;
+const VERSION=/^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+const TOOL=/^[A-Za-z0-9_-]{1,128}$/;
+const date=(v:unknown)=>v===null||v===undefined?null:typeof v==="string"&&v.length<=40&&Number.isFinite(Date.parse(v))?v:undefined;
+
+export function parsePluginRequest(v:unknown):PluginRequest|null{
+  if(!isRecord(v)||typeof v.pluginId!=="string"||!PLUGIN_ID.test(v.pluginId))return null;
+  if(v.action==="install"||v.action==="update")return {action:v.action,pluginId:v.pluginId};
+  if(v.action==="remove")return {action:"remove",pluginId:v.pluginId,purge:v.purge===true};
+  return null;
+}
+
+export function parseInstalledPlugins(v:unknown):InstalledPlugin[]|null{
+  if(!isRecord(v)||v.version!==1||!Array.isArray(v.plugins)||v.plugins.length>200)return null;
+  const out:InstalledPlugin[]=[];
+  for(const p of v.plugins){
+    if(!isRecord(p)||typeof p.pluginId!=="string"||!PLUGIN_ID.test(p.pluginId))return null;
+    const name=str(p.name,80),version=typeof p.version==="string"&&VERSION.test(p.version)?p.version:null,tools=strs(p.tools,50,128),installedAt=date(p.installedAt);
+    if(!name||!version||!tools||!tools.every(t=>TOOL.test(t))||installedAt===undefined)return null;
+    out.push({pluginId:p.pluginId,name,version,status:str(p.status,30)||"ready",installedAt,installedBy:str(p.installedBy,120)??"",tools,hasPage:isRecord(p.api)});
+  }
+  return new Set(out.map(p=>p.pluginId)).size===out.length?out:null;
+}
+
+export function parsePluginCatalog(v:unknown):CatalogPlugin[]|null{
+  if(!isRecord(v)||v.version!==1||!Array.isArray(v.plugins)||v.plugins.length>500)return null;
+  const out:CatalogPlugin[]=[];
+  for(const p of v.plugins){
+    if(!isRecord(p)||typeof p.id!=="string"||!PLUGIN_ID.test(p.id))return null;
+    const name=str(p.name,80),description=str(p.description,600),author=str(p.author,120),license=str(p.license,60),tools=strs(p.tools??[],50,128);
+    if(!name||!description||!author||!license||!tools||typeof p.version!=="string"||!VERSION.test(p.version)||!["official","community"].includes(p.tier as string)||typeof p.sha256!=="string"||!/^[0-9a-f]{64}$/.test(p.sha256))return null;
+    const installedVersion=p.installedVersion===null||p.installedVersion===undefined?null:typeof p.installedVersion==="string"&&VERSION.test(p.installedVersion)?p.installedVersion:undefined;
+    if(installedVersion===undefined)return null;
+    const a=isRecord(p.access)?p.access:{};
+    out.push({id:p.id,name,version:p.version,description,author,license,tier:p.tier as PluginTier,supported:p.supported!==false,installedVersion,tools,sha256:p.sha256,
+      access:{internet:strs(a.internet,20,253)??[],coreData:strs(a.coreData,20,120)??[],notes:strs(a.notes,20,200)??[]}});
+  }
+  return new Set(out.map(p=>p.id)).size===out.length?out:null;
+}
+
+/** Vergleich zweier Versionen x.y.z; > 0, wenn a neuer ist. */
+export function compareVersions(a:string,b:string){
+  const x=a.split(".").map(Number),y=b.split(".").map(Number);
+  for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]-y[i];
+  return 0;
+}
+
+// ---------- Plugin-Seite: drei generische Bausteine, Inhalt und Aktionen liefert das Plugin ----------
+export type Tone="ok"|"warn"|"error"|"neutral";
+export type StatusItem={label:string;value:string;tone?:Tone;copy?:boolean};
+export type FieldType="text"|"email"|"select"|"file";
+export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number};
+export type PluginSection=
+  |{type:"status";id:string;title:string;text?:string;items:StatusItem[]}
+  |{type:"form";id:string;title:string;text?:string;fields:FormField[];submit:{label:string;action:string}}
+  |{type:"rows";id:string;title:string;text?:string;columns:{key:string;label:string}[];rows:{id:string;cells:Record<string,string>;tone?:Tone;status?:string}[];actions:{label:string;action:string;danger?:boolean}[]};
+export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sections:PluginSection[]};
+
+const KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
+const tone=(v:unknown):Tone|undefined=>["ok","warn","error","neutral"].includes(v as string)?v as Tone:undefined;
+const text=(v:unknown,max:number)=>v===undefined?undefined:str(v,max)??undefined;
+
+function parseSection(s:unknown):PluginSection|null{
+  if(!isRecord(s)||typeof s.id!=="string"||!KEY.test(s.id))return null;
+  const title=str(s.title,120);if(!title)return null;
+  const base={id:s.id,title,text:text(s.text,1200)};
+  if(s.type==="status"){
+    if(!Array.isArray(s.items)||s.items.length>30)return null;
+    const items:StatusItem[]=[];
+    for(const i of s.items){const label=isRecord(i)?str(i.label,80):null,value=isRecord(i)?str(i.value,500):null;if(!label||value===null)return null;items.push({label,value,tone:tone((i as Record<string,unknown>).tone),copy:(i as Record<string,unknown>).copy===true});}
+    return {type:"status",...base,items};
+  }
+  if(s.type==="form"){
+    if(!Array.isArray(s.fields)||!s.fields.length||s.fields.length>12||!isRecord(s.submit))return null;
+    const fields:FormField[]=[];
+    for(const f of s.fields){
+      if(!isRecord(f)||typeof f.name!=="string"||!KEY.test(f.name)||!["text","email","select","file"].includes(f.type as string))return null;
+      const label=str(f.label,80);if(!label)return null;
+      let options:FormField["options"];
+      if(f.type==="select"){if(!Array.isArray(f.options)||f.options.length>200)return null;options=[];for(const o of f.options){if(!isRecord(o)||!str(o.value,200)||!str(o.label,120))return null;options.push({value:o.value as string,label:o.label as string});}}
+      const maxBytes=f.type==="file"?(Number.isSafeInteger(f.maxBytes)&&(f.maxBytes as number)>0&&(f.maxBytes as number)<=65536?f.maxBytes as number:16384):undefined;
+      fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes});
+    }
+    const sl=str(s.submit.label,40),sa=typeof s.submit.action==="string"&&ACTION.test(s.submit.action)?s.submit.action:null;
+    if(!sl||!sa||new Set(fields.map(f=>f.name)).size!==fields.length)return null;
+    return {type:"form",...base,fields,submit:{label:sl,action:sa}};
+  }
+  if(s.type==="rows"){
+    if(!Array.isArray(s.columns)||!s.columns.length||s.columns.length>8||!Array.isArray(s.rows)||s.rows.length>500||!Array.isArray(s.actions??[])||((s.actions as unknown[])??[]).length>4)return null;
+    const columns:{key:string;label:string}[]=[];
+    for(const c of s.columns){if(!isRecord(c)||typeof c.key!=="string"||!KEY.test(c.key)||!str(c.label,60))return null;columns.push({key:c.key,label:c.label as string});}
+    const rows:{id:string;cells:Record<string,string>;tone?:Tone;status?:string}[]=[];
+    for(const r of s.rows){
+      if(!isRecord(r)||!str(r.id,80)||!isRecord(r.cells))return null;
+      const cells:Record<string,string>={};for(const c of columns){const v=r.cells[c.key];cells[c.key]=typeof v==="string"?v.slice(0,300):typeof v==="number"?String(v):"";}
+      rows.push({id:r.id as string,cells,tone:tone(r.tone),status:text(r.status,60)});
+    }
+    const actions:{label:string;action:string;danger?:boolean}[]=[];
+    for(const a of (s.actions as unknown[])??[]){if(!isRecord(a)||!str(a.label,30)||typeof a.action!=="string"||!ACTION.test(a.action))return null;actions.push({label:a.label as string,action:a.action,danger:a.danger===true});}
+    return {type:"rows",...base,columns,rows,actions};
+  }
+  return null;
+}
+
+/** Antwort von `describe` und von Aktionen (`page`). Ungültige Seiten werden nicht teilweise angezeigt. */
+export function parsePluginPage(v:unknown):PluginPage|null{
+  if(!isRecord(v))return null;
+  const title=str(v.title,80);if(!title||!Array.isArray(v.sections)||v.sections.length>12)return null;
+  const status=isRecord(v.status)&&str(v.status.label,60)&&tone(v.status.tone)?{label:v.status.label as string,tone:tone(v.status.tone)!}:null;
+  const sections:PluginSection[]=[];
+  for(const s of v.sections){const p=parseSection(s);if(!p)return null;sections.push(p);}
+  return new Set(sections.map(s=>s.id)).size===sections.length?{title,status,sections}:null;
+}
+
+/** Aktion an das Plugin: nur Aktionen, die die Seite selbst anbietet; Werte nur als Zeichenketten. */
+export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string;values?:Record<string,string>;rowId?:string}|null{
+  if(!isRecord(v)||typeof v.action!=="string"||!ACTION.test(v.action))return null;
+  if(v.action==="describe")return {action:"describe"};
+  if(!page)return null;
+  const form=page.sections.find(s=>s.type==="form"&&s.submit.action===v.action) as Extract<PluginSection,{type:"form"}>|undefined;
+  if(form){
+    if(!isRecord(v.values))return null;
+    const values:Record<string,string>={};
+    for(const f of form.fields){
+      const x=v.values[f.name];
+      if(x===undefined||x===""){if(f.required)return null;continue;}
+      if(typeof x!=="string"||x.length>(f.type==="file"?(f.maxBytes??16384):1000))return null;
+      if(f.type==="select"&&!f.options?.some(o=>o.value===x))return null;
+      values[f.name]=x;
+    }
+    return {action:v.action,values};
+  }
+  const rows=page.sections.find(s=>s.type==="rows"&&s.actions.some(a=>a.action===v.action)) as Extract<PluginSection,{type:"rows"}>|undefined;
+  if(rows&&typeof v.rowId==="string"&&rows.rows.some(r=>r.id===v.rowId))return {action:v.action,rowId:v.rowId};
+  return null;
+}
