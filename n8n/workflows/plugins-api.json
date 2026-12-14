@@ -1,1370 +1,15 @@
 {
   "name": "🧩 AI-XForce - Plugins API",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 300,
+    "callerPolicy": "none"
+  },
   "description": "Installiert, aktualisiert und entfernt Plugins aus dem geprüften AI-XForce-Katalog (Prüfsumme, Rücknahme bei Fehlern, Werkzeuge in Agent Tools).",
-  "nodes": [
-    {
-      "parameters": {
-        "httpMethod": "POST",
-        "path": "ai-xforce/plugins",
-        "authentication": "headerAuth",
-        "responseMode": "responseNode",
-        "options": {}
-      },
-      "name": "POST Plugins",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2.1,
-      "position": [
-        0,
-        0
-      ],
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "{{CREDENTIAL:Portal Header Auth}}",
-          "name": "AI-XForce Portal Auth account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "base",
-              "name": "n8nApiBaseUrl",
-              "value": "{{CONFIG:n8n API Base URL}}",
-              "type": "string"
-            },
-            {
-              "id": "cat",
-              "name": "catalogUrl",
-              "value": "{{CONFIG:Plugin Catalog URL}}",
-              "type": "string"
-            },
-            {
-              "id": "pers",
-              "name": "personnelUrl",
-              "value": "{{CONFIG:Internal n8n URL}}/webhook/ai-xforce/personnel",
-              "type": "string"
-            },
-            {
-              "id": "at",
-              "name": "agentToolsId",
-              "value": "{{WORKFLOW:Agent Tools}}",
-              "type": "string"
-            },
-            {
-              "id": "pt",
-              "name": "pluginsTableId",
-              "value": "{{TABLE:Plugins}}",
-              "type": "string"
-            },
-            {
-              "id": "api",
-              "name": "pluginApi",
-              "value": 1,
-              "type": "number"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "name": "Configuration",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        220,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "operation": "get",
-        "dataTableId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "{{TABLE:Plugins}}"
-        },
-        "returnAll": true
-      },
-      "name": "Read Plugins",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1.1,
-      "position": [
-        440,
-        0
-      ],
-      "alwaysOutputData": true,
-      "executeOnce": true
-    },
-    {
-      "parameters": {
-        "operation": "get",
-        "dataTableId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "{{TABLE:Core Registry}}"
-        },
-        "returnAll": true
-      },
-      "name": "Read Registry",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1.1,
-      "position": [
-        660,
-        0
-      ],
-      "alwaysOutputData": true,
-      "executeOnce": true
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Plugins verwalten: list, catalog, install, update, remove. Nur Plugins aus dem geprüften Katalog.\nconst b = $('POST Plugins').first().json.body ?? {};\nconst ACTIONS = ['list', 'catalog', 'install', 'update', 'remove'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !ACTIONS.includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action !== 'list' && b.action !== 'catalog' && !ID.test(String(b.pluginId ?? ''))) return fail(400, 'Ungültige Plugin-ID.');\nconst actor = typeof b.actor === 'string' ? b.actor.slice(0, 120) : '';\nconst installed = installedRows();\nconst row = installed.find(r => r.pluginId === b.pluginId);\nconst summary = r => ({ pluginId: r.pluginId, name: r.name, version: r.version, status: r.status || 'ready', installedAt: r.installedAt ?? null, installedBy: r.installedBy || '',\n  tools: Array.isArray(r.state.tools) ? r.state.tools : [], api: r.state.api ? { path: 'ai-xforce/plugin/' + r.pluginId } : null });\nif (b.action === 'list') return [{ json: { route: 'respond', status: 200, body: { version: 1, plugins: installed.map(summary).sort((x, y) => x.name.localeCompare(y.name)) } } }];\nif (b.action === 'install' && row) return fail(409, 'Plugin ist bereits installiert.');\nif ((b.action === 'update' || b.action === 'remove') && !row) return fail(404, 'Plugin ist nicht installiert.');\nif (b.action === 'remove') return [{ json: { route: 'remove', action: 'remove', pluginId: b.pluginId, purge: b.purge === true, actor, rowId: row.id, state: row.state, name: row.name } }];\nreturn [{ json: { route: 'fetch', action: b.action, pluginId: b.pluginId ?? null, actor, installed: installed.map(summary) } }];"
-      },
-      "name": "Plan Request",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        880,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "rules": {
-          "values": [
-            {
-              "outputKey": "respond",
-              "renameOutput": true,
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.route }}",
-                    "rightValue": "respond",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              }
-            },
-            {
-              "outputKey": "fetch",
-              "renameOutput": true,
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.route }}",
-                    "rightValue": "fetch",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              }
-            },
-            {
-              "outputKey": "remove",
-              "renameOutput": true,
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.route }}",
-                    "rightValue": "remove",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              }
-            },
-            {
-              "outputKey": "error",
-              "renameOutput": true,
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.route }}",
-                    "rightValue": "error",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              }
-            }
-          ]
-        },
-        "options": {}
-      },
-      "name": "Route Request",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3.2,
-      "position": [
-        1100,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{ $('Configuration').first().json.catalogUrl }}",
-        "options": {
-          "timeout": 15000,
-          "redirect": {
-            "redirect": {
-              "maxRedirects": 3
-            }
-          },
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true,
-              "responseFormat": "text"
-            }
-          }
-        }
-      },
-      "name": "Get Catalog",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        1320,
-        -300
-      ],
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Katalog prüfen. Einträge: id, name, version, description, author, license, tier, pluginApi, bundleUrl, sha256, access, tools.\nconst req = $('Plan Request').first().json, res = $input.first().json;\nconst raw = res.data ?? res.body, cat = typeof raw === 'string' ? parse(raw) : raw;\nif (res.statusCode !== 200 || !cat || cat.format !== 1 || !Array.isArray(cat.plugins) || cat.plugins.length > 500) return fail(502, 'Plugin-Katalog nicht erreichbar oder ungültig.');\nconst originOf = u => (String(u).match(/^(https?:\\/\\/[^/?#\\s]+)\\//i) ?? [])[1]?.toLowerCase() ?? null;\nconst origin = originOf(cfg.catalogUrl);\nconst str = (v, n) => typeof v === 'string' && v.trim() && v.length <= n;\nconst okUrl = u => typeof u === 'string' && u.length <= 500 && !/\\s/.test(u) && (/^https:\\/\\/[^/?#]+\\//i.test(u) || (origin && originOf(u) === origin));\nconst entries = cat.plugins.filter(p => p && ID.test(p.id) && str(p.name, 80) && VER.test(p.version) && str(p.description, 600) && str(p.author, 120) && str(p.license, 60)\n  && ['official', 'community'].includes(p.tier) && Number.isInteger(p.pluginApi) && okUrl(p.bundleUrl) && /^[0-9a-f]{64}$/.test(p.sha256)\n  && (!p.tools || (Array.isArray(p.tools) && p.tools.every(t => TOOL.test(t)))));\nconst ids = new Set(); const unique = entries.filter(p => !ids.has(p.id) && ids.add(p.id));\nconst supported = p => p.pluginApi <= cfg.pluginApi;\nconst inst = new Map(req.installed.map(r => [r.pluginId, r]));\nif (req.action === 'catalog') return [{ json: { route: 'respond', status: 200, body: { version: 1, pluginApi: cfg.pluginApi, plugins: unique.map(p => ({\n  id: p.id, name: p.name, version: p.version, description: p.description, author: p.author, license: p.license, tier: p.tier, pluginApi: p.pluginApi,\n  supported: supported(p), access: p.access && typeof p.access === 'object' ? p.access : {}, tools: p.tools ?? [], sha256: p.sha256,\n  installedVersion: inst.get(p.id)?.version ?? null })) } } }];\nconst entry = unique.find(p => p.id === req.pluginId);\nif (!entry) return fail(404, 'Plugin ist nicht im geprüften Katalog.');\nif (!supported(entry)) return fail(409, 'Plugin benötigt eine neuere AI-XForce-Version.');\nif (req.action === 'update' && inst.get(entry.id)?.version === entry.version) return fail(409, 'Plugin ist bereits aktuell.');\nreturn [{ json: { route: 'bundle', entry } }];"
-      },
-      "name": "Check Catalog",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1540,
-        -300
-      ]
-    },
-    {
-      "parameters": {
-        "rules": {
-          "values": [
-            {
-              "outputKey": "respond",
-              "renameOutput": true,
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.route }}",
-                    "rightValue": "respond",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              }
-            },
-            {
-              "outputKey": "bundle",
-              "renameOutput": true,
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.route }}",
-                    "rightValue": "bundle",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              }
-            },
-            {
-              "outputKey": "error",
-              "renameOutput": true,
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.route }}",
-                    "rightValue": "error",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              }
-            }
-          ]
-        },
-        "options": {}
-      },
-      "name": "Route Catalog",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3.2,
-      "position": [
-        1760,
-        -300
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{ $json.entry.bundleUrl }}",
-        "options": {
-          "timeout": 30000,
-          "redirect": {
-            "redirect": {
-              "maxRedirects": 3
-            }
-          },
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true,
-              "responseFormat": "text"
-            }
-          }
-        }
-      },
-      "name": "Get Bundle",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        1980,
-        -500
-      ],
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Prüfsumme gilt für die kanonische Form JSON.stringify(JSON.parse(Paket)), unabhängig von Formatierung und Content-Type.\nconst r = $input.first().json, raw = r.data ?? r.body;\nlet canon = null;\ntry { canon = JSON.stringify(typeof raw === 'string' ? JSON.parse(raw) : raw); } catch {}\nreturn [{ json: { statusCode: r.statusCode, canon: typeof canon === 'string' && canon.length <= 2000000 ? canon : '' } }];"
-      },
-      "name": "Canonical Bundle",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2090,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "type": "SHA256",
-        "value": "={{ $json.canon }}",
-        "dataPropertyName": "bundleHash",
-        "encoding": "hex"
-      },
-      "name": "Hash Bundle",
-      "type": "n8n-nodes-base.crypto",
-      "typeVersion": 1,
-      "position": [
-        2200,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "method": "GET",
-        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + $('Configuration').first().json.agentToolsId }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "name": "Get Agent Tools",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        2420,
-        -500
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Bundle prüfen und Phase A planen: fehlende Tabellen, Zugänge und Workflow-IDs anlegen.\nconst req = $('Plan Request').first().json, entry = $('Check Catalog').first().json.entry;\nconst got = $('Canonical Bundle').first().json, hash = $('Hash Bundle').first().json.bundleHash;\nconst at = $('Get Agent Tools').first().json;\nif (got.statusCode !== 200 || !got.canon) return fail(502, 'Plugin-Paket nicht abrufbar oder kein gültiges JSON.');\nif (hash !== entry.sha256) return fail(409, 'Prüfsumme des Plugin-Pakets stimmt nicht mit dem Katalog überein.');\nif (at.statusCode !== 200 || !Array.isArray(at.body?.nodes) || !at.body.nodes.some(n => /mcpTrigger/.test(n.type))) return fail(502, 'Agent Tools nicht lesbar.');\nconst p = parse(got.canon);\nconst bad = m => fail(422, 'Ungültiges Plugin-Paket: ' + m);\nif (!p || p.format !== 1) return bad('Format.');\nif (p.id !== entry.id || p.version !== entry.version || p.pluginApi !== entry.pluginApi) return bad('ID, Version oder Plugin-API weicht vom Katalog ab.');\nconst list = (v, n) => Array.isArray(v) && v.length <= n ? v : null;\nconst tables = list(p.tables ?? [], 10), creds = list(p.credentials ?? [], 10), wfs = list(p.workflows, 20), tools = list(p.tools ?? [], 20), requires = list(p.requires ?? [], 50);\nif (!tables || !creds || !wfs || !wfs.length || !tools || !requires) return bad('Bestandteile.');\nconst KEY = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/;\nconst keysOk = (arr, more) => arr.every(x => x && KEY.test(x.key) && more(x)) && new Set(arr.map(x => x.key)).size === arr.length;\nif (!keysOk(tables, t => typeof t.name === 'string' && t.name.length <= 100 && Array.isArray(t.columns) && t.columns.length <= 40 && t.columns.every(c => /^[A-Za-z][A-Za-z0-9_]{0,59}$/.test(c?.name) && ['string', 'number', 'boolean', 'date'].includes(c.type)))) return bad('Tabellen.');\nif (!keysOk(creds, c => typeof c.name === 'string' && c.name.length <= 100 && /^[A-Za-z0-9]{2,80}$/.test(c.type) && c.data && typeof c.data === 'object')) return bad('Zugänge.');\nif (!keysOk(wfs, w => w.workflow && typeof w.workflow.name === 'string' && Array.isArray(w.workflow.nodes) && w.workflow.nodes.length <= 200)) return bad('Workflows.');\nif (!tools.every(t => TOOL.test(t?.name) && t.node && t.node.name === t.name && /toolWorkflow$/.test(t.node.type)) || new Set(tools.map(t => t.name)).size !== tools.length) return bad('Werkzeuge.');\nif (p.api !== undefined && !wfs.some(w => w.key === p.api)) return bad('API-Workflow.');\n// Kernbezüge nur aus requires und nur, wenn die Registry sie kennt.\nconst reg = new Map(rowsOf('Read Registry').map(r => [r.key, r.refId]));\nconst text = JSON.stringify({ wfs, tools });\nconst used = [...new Set([...text.matchAll(/\\{\\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\\}\\}/g)].map(m => m[1] + ':' + m[2]))];\nconst notDeclared = used.filter(k => !requires.includes(k));\nif (notDeclared.length) return bad('Kernbezug nicht in requires: ' + notDeclared.join(', '));\nif (requires.some(k => k.startsWith('CONFIG:') && !['CONFIG:n8n API Base URL', 'CONFIG:Internal n8n URL', 'CONFIG:Public n8n URL'].includes(k))) return bad('Nur die n8n-Adressen sind als CONFIG erlaubt.');\nconst missing = requires.filter(k => !reg.has(k));\nif (missing.length) return fail(409, 'Diese Installation kennt benötigte Kernbausteine nicht: ' + missing.join(', '));\nif (/\\{\\{PLUGIN_CONFIG:/.test(text)) return bad('PLUGIN_CONFIG gibt es nicht.');\nconst own = [...text.matchAll(/\\{\\{PLUGIN_(TABLE|WORKFLOW|CREDENTIAL):([^{}]+)\\}\\}/g)];\nconst has = { TABLE: tables, WORKFLOW: wfs, CREDENTIAL: creds };\nconst unknownOwn = own.filter(m => !has[m[1]].some(x => x.key === m[2])).map(m => m[0]);\nif (unknownOwn.length) return bad('Unbekannter Plugin-Bezug: ' + [...new Set(unknownOwn)].join(', '));\n// Webhooks nur unter ai-xforce/plugin/<id>, damit kein Plugin Kernpfade belegt.\nconst hooks = wfs.flatMap(w => w.workflow.nodes.filter(n => /\\.(webhook|mcpTrigger|formTrigger|chatTrigger)$/i.test(n.type)).map(n => String(n.parameters?.path ?? '')));\nif (hooks.some(h => h !== 'ai-xforce/plugin/' + p.id && !h.startsWith('ai-xforce/plugin/' + p.id + '/'))) return bad('Webhook-Pfade müssen mit ai-xforce/plugin/' + p.id + ' beginnen.');\n// Werkzeugnamen dürfen nur mit eigenen Werkzeugen kollidieren.\nconst prev = req.action === 'update' ? (req.installed.find(r => r.pluginId === p.id) ? installedRows().find(r => r.pluginId === p.id).state : {}) : {};\nconst ownTools = new Set(Array.isArray(prev.tools) ? prev.tools : []);\nconst clash = tools.filter(t => at.body.nodes.some(n => n.name === t.name) && !ownTools.has(t.name)).map(t => t.name);\nif (clash.length) return fail(409, 'Werkzeugname bereits vergeben: ' + clash.join(', '));\nconst ids = { TABLE: { ...(prev.tables ?? {}) }, CREDENTIAL: { ...(prev.credentials ?? {}) }, WORKFLOW: { ...(prev.workflows ?? {}) } };\nconst ops = [];\nfor (const t of tables) if (!ids.TABLE[t.key]) ops.push({ ref: 'TABLE:' + t.key, method: 'POST', url: apiUrl('/data-tables'), body: { name: t.name, columns: t.columns } });\nfor (const c of creds) if (!ids.CREDENTIAL[c.key]) ops.push({ ref: 'CREDENTIAL:' + c.key, method: 'POST', url: apiUrl('/credentials'), body: { name: c.name, type: c.type, data: c.data } });\nfor (const w of wfs) if (!ids.WORKFLOW[w.key]) ops.push({ ref: 'WORKFLOW:' + w.key, method: 'POST', url: apiUrl('/workflows'), body: { name: w.workflow.name, nodes: [], connections: {}, settings: { executionOrder: 'v1' } } });\nif (!ops.length) ops.push({ ref: 'noop', method: 'GET', url: apiUrl('/workflows/' + cfg.agentToolsId) });\nconst bundle = { id: p.id, name: entry.name, version: p.version, tables, creds, wfs, tools, api: p.api ?? null };\nreturn [{ json: { route: 'apply', plan: { action: req.action, actor: req.actor, bundle, ids, prev, registry: Object.fromEntries(requires.map(k => [k, reg.get(k)])) }, ops } }];"
-      },
-      "name": "Plan Apply",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2640,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.route === 'apply' }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "name": "Apply Planned?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        2860,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "return $('Plan Apply').first().json.ops.map(o => ({ json: o }));"
-      },
-      "name": "Ops A",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3080,
-        -600
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run A",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        3300,
-        -600
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Angelegte IDs einsammeln; bei einem Fehler alles neu Angelegte zurücknehmen.\nconst ops = $('Ops A').all().map(i => i.json), res = $input.all().map(i => i.json);\nconst plan = JSON.parse(JSON.stringify($('Plan Apply').first().json.plan));\nconst created = [], errors = [];\nops.forEach((o, i) => {\n  const r = res[i] ?? {}, ok = r.statusCode >= 200 && r.statusCode < 300 && r.body?.id;\n  if (o.ref === 'noop') return;\n  const [kind, ...rest] = o.ref.split(':'), key = rest.join(':');\n  if (ok) { plan.ids[kind][key] = String(r.body.id); created.push({ kind, id: String(r.body.id) }); }\n  else errors.push(o.ref + ' (HTTP ' + (r.statusCode ?? '?') + ')');\n});\nreturn [{ json: { ok: errors.length === 0, plan, created, errors } }];"
-      },
-      "name": "Check A",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3520,
-        -600
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.ok }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "name": "A OK?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        3740,
-        -600
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Phase B: Workflows schreiben und veröffentlichen, Werkzeuge in Agent Tools eintragen, Plugins-Zeile schreiben.\nconst cfg = $('Configuration').first().json, { plan, created } = $('Check A').first().json;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst { bundle, ids, registry } = plan;\nconst render = v => JSON.parse(JSON.stringify(v).replace(/\\{\\{(PLUGIN_)?(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\\}\\}/g, (m, own, kind, key) => {\n  const id = own ? ids[kind][key] : registry[kind + ':' + key];\n  if (!id) throw Error('Unaufgelöster Bezug ' + m);\n  return id;\n}));\nconst uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 3 | 8)).toString(16); });\nconst SETTINGS = ['saveExecutionProgress', 'saveManualExecutions', 'saveDataErrorExecution', 'saveDataSuccessExecution', 'executionTimeout', 'errorWorkflow', 'timezone', 'executionOrder', 'callerPolicy', 'callerIds'];\nconst ops = [];\nfor (const w of bundle.wfs) {\n  const wf = render(w.workflow);\n  const nodes = wf.nodes.map(n => ({ ...n, id: uuid(), ...(/\\.(webhook|mcpTrigger|formTrigger|chatTrigger)$/i.test(n.type) ? { webhookId: uuid() } : {}) }));\n  const settings = Object.fromEntries(Object.entries(wf.settings ?? {}).filter(([k]) => SETTINGS.includes(k)));\n  ops.push({ phase: 1, ref: 'put:' + w.key, method: 'PUT', url: apiUrl('/workflows/' + ids.WORKFLOW[w.key]), body: { name: wf.name, nodes, connections: wf.connections ?? {}, settings: { executionOrder: 'v1', ...settings } } });\n}\nfor (const w of bundle.wfs) ops.push({ phase: 2, ref: 'activate:' + w.key, method: 'POST', url: apiUrl('/workflows/' + ids.WORKFLOW[w.key] + '/activate') });\n// Agent Tools: alte Werkzeuge dieses Plugins entfernen, neue eintragen und an den MCP-Trigger hängen.\nconst at = $('Get Agent Tools').first().json.body;\nconst trigger = at.nodes.find(n => /mcpTrigger/.test(n.type));\nif (!trigger) throw Error('Agent Tools ohne MCP-Trigger.');\nconst old = new Set(Array.isArray(plan.prev.tools) ? plan.prev.tools : []);\nconst keep = at.nodes.filter(n => !old.has(n.name));\nconst connections = Object.fromEntries(Object.entries(at.connections ?? {}).filter(([k]) => !old.has(k)));\nconst toolNodes = bundle.tools.map((t, i) => ({ ...render(t.node), id: uuid(), position: [trigger.position[0] - 400 + 220 * (i % 4), trigger.position[1] + 600 + 160 * Math.floor(i / 4)] }));\nfor (const n of toolNodes) connections[n.name] = { ai_tool: [[{ node: trigger.name, type: 'ai_tool', index: 0 }]] };\nconst atSettings = Object.fromEntries(Object.entries(at.settings ?? {}).filter(([k]) => SETTINGS.includes(k)));\nops.push({ phase: 3, ref: 'agentTools', method: 'PUT', url: apiUrl('/workflows/' + cfg.agentToolsId), body: { name: at.name, nodes: [...keep, ...toolNodes], connections, settings: atSettings } });\nconst state = { tables: ids.TABLE, credentials: ids.CREDENTIAL, workflows: ids.WORKFLOW, tools: bundle.tools.map(t => t.name), api: bundle.api };\nconst row = { pluginId: bundle.id, name: bundle.name, version: bundle.version, status: 'ready', state: JSON.stringify(state), installedAt: new Date().toISOString(), installedBy: plan.actor };\nconst table = '/data-tables/' + cfg.pluginsTableId + '/rows';\nif (plan.action === 'update') ops.push({ phase: 3, ref: 'row', method: 'PATCH', url: apiUrl(table + '/update'), body: { filter: { type: 'and', filters: [{ columnName: 'pluginId', condition: 'eq', value: bundle.id }] }, data: { name: row.name, version: row.version, status: 'ready', state: row.state } } });\nelse ops.push({ phase: 3, ref: 'row', method: 'POST', url: apiUrl(table), body: { data: [row], returnType: 'count' } });\nreturn ops.map(o => ({ json: o }));"
-      },
-      "name": "Ops B",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3960,
-        -700
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "return $('Ops B').all().filter(i => i.json.phase === 1).map(i => ({ json: i.json }));"
-      },
-      "name": "Pick B1",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4180,
-        -800
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run B1",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        4400,
-        -800
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "return $('Ops B').all().filter(i => i.json.phase === 2).map(i => ({ json: i.json }));"
-      },
-      "name": "Pick B2",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4620,
-        -800
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run B2",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        4840,
-        -800
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "return $('Ops B').all().filter(i => i.json.phase === 3).map(i => ({ json: i.json }));"
-      },
-      "name": "Pick B3",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5060,
-        -800
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run B3",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        5280,
-        -800
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Ergebnisse der drei Schritte in Reihenfolge der Ops zusammenführen.\nconst ops = [1, 2, 3].flatMap(k => $('Ops B').all().map(i => i.json).filter(o => o.phase === k));\nconst res = ['Run B1', 'Run B2', 'Run B3'].flatMap(n => $(n).all().map(i => i.json));\nconst errors = ops.map((o, i) => [o, res[i] ?? {}]).filter(([, r]) => !(r.statusCode >= 200 && r.statusCode < 300)).map(([o, r]) => o.ref + ' (HTTP ' + (r.statusCode ?? '?') + (r.body?.message ? ': ' + String(r.body.message).slice(0, 160) : '') + ')');\nconst done = ref => ops.some((o, i) => o.ref === ref && res[i]?.statusCode >= 200 && res[i]?.statusCode < 300);\nreturn [{ json: { ok: errors.length === 0, errors, atWritten: done('agentTools'), rowWritten: done('row') } }];"
-      },
-      "name": "Check B",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5400,
-        -700
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.ok }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "name": "B OK?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        5620,
-        -700
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const { plan } = $('Check A').first().json;\nreturn [{ json: { status: 200, body: { version: 1, ok: true, plugin: { pluginId: plan.bundle.id, name: plan.bundle.name, version: plan.bundle.version, tools: plan.bundle.tools.map(t => t.name) } } } }];"
-      },
-      "name": "Apply Result",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5840,
-        -800
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Rücknahme Teil 1: Agent Tools wiederherstellen (falls geschrieben), neu angelegte Workflows abschalten.\nconst cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst a = $('Check A').first().json, b = $('Check B').isExecuted ? $('Check B').first().json : { atWritten: false, errors: [] };\nconst ops = [];\nif (b.atWritten) { const at = $('Get Agent Tools').first().json.body; ops.push({ method: 'PUT', url: apiUrl('/workflows/' + cfg.agentToolsId), body: { name: at.name, nodes: at.nodes, connections: at.connections, settings: Object.fromEntries(Object.entries(at.settings ?? {}).filter(([k]) => ['executionOrder', 'callerPolicy', 'callerIds', 'saveDataSuccessExecution', 'saveDataErrorExecution', 'saveManualExecutions', 'saveExecutionProgress', 'executionTimeout', 'errorWorkflow', 'timezone'].includes(k))) } }); }\nfor (const c of a.created.filter(c => c.kind === 'WORKFLOW')) ops.push({ method: 'POST', url: apiUrl('/workflows/' + c.id + '/deactivate') });\nif (!ops.length) ops.push({ method: 'GET', url: apiUrl('/workflows/' + cfg.agentToolsId) });\nreturn ops.map(o => ({ json: o }));"
-      },
-      "name": "Ops Rollback 1",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5840,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run Rollback 1",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        6060,
-        -500
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "amount": 1
-      },
-      "name": "Settle Rollback",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        6280,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst a = $('Check A').first().json;\nconst path = { WORKFLOW: '/workflows/', CREDENTIAL: '/credentials/', TABLE: '/data-tables/' };\nconst ops = a.created.map(c => ({ method: 'DELETE', url: apiUrl(path[c.kind] + c.id) }));\nconst b = $('Check B').isExecuted ? $('Check B').first().json : {};\nif (b.rowWritten && a.plan.action === 'install') ops.push({ method: 'DELETE', url: apiUrl('/data-tables/' + cfg.pluginsTableId + '/rows/delete?filter=' + encodeURIComponent(JSON.stringify({ type: 'and', filters: [{ columnName: 'pluginId', condition: 'eq', value: a.plan.bundle.id }] }))) });\nif (!ops.length) ops.push({ method: 'GET', url: apiUrl('/workflows/' + cfg.agentToolsId) });\nreturn ops.map(o => ({ json: o }));"
-      },
-      "name": "Ops Rollback 2",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        6500,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run Rollback 2",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        6720,
-        -500
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const a = $('Check A').first().json, b = $('Check B').isExecuted ? $('Check B').first().json : { errors: [] };\nconst failed = $input.all().map(i => i.json).filter(r => !(r.statusCode >= 200 && r.statusCode < 300) && r.statusCode !== 404).length;\nreturn [{ json: { status: 502, body: { version: 1, error: 'Installation fehlgeschlagen und zurückgenommen.' + (failed ? ' Rücknahme unvollständig, bitte n8n prüfen.' : ''), details: [...a.errors, ...b.errors].slice(0, 10) } } }];"
-      },
-      "name": "Rollback Result",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        6940,
-        -500
-      ]
-    },
-    {
-      "parameters": {
-        "operation": "get",
-        "dataTableId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "{{TABLE:Personnel}}"
-        },
-        "returnAll": true
-      },
-      "name": "Read Personnel",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1.1,
-      "position": [
-        1320,
-        300
-      ],
-      "alwaysOutputData": true,
-      "executeOnce": true
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Entfernen, Schritt 1: Werkzeuge aus allen Freigabelisten nehmen (über die Personnel API mit Versionsprüfung).\nconst req = $('Plan Request').first().json;\nconst tools = Array.isArray(req.state.tools) ? req.state.tools : [];\nconst list = v => { const x = parse(v); return Array.isArray(x) ? x : []; };\nconst members = rowsOf('Read Personnel').filter(p => list(p.tools).some(t => tools.includes(t))).map(p => Number(p.memberId)).filter(Number.isSafeInteger);\nreturn members.length ? members.map(memberId => ({ json: { memberId, url: cfg.personnelUrl + '?view=capabilities&memberId=' + memberId } })) : [{ json: { memberId: null } }];"
-      },
-      "name": "Plan Remove",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1540,
-        300
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.memberId !== null }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "name": "Members Affected?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        1760,
-        300
-      ]
-    },
-    {
-      "parameters": {
-        "method": "GET",
-        "url": "={{ $json.url }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "name": "Get Capabilities",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        1980,
-        200
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "{{CREDENTIAL:Portal Header Auth}}",
-          "name": "AI-XForce Portal Auth account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const req = $('Plan Request').first().json, tools = req.state.tools ?? [];\nconst out = [], errors = [];\nfor (const it of $input.all()) {\n  const r = it.json, live = r.body;\n  const memberId = live?.memberId;\n  if (r.statusCode !== 200 || live?.policyEditable !== true || !Array.isArray(live.capabilities)) { errors.push('Personalakte ' + (memberId ?? '?') + ' nicht bearbeitbar'); continue; }\n  const groups = Object.fromEntries(live.capabilities.map(c => [c.name, c.selected]));\n  const changes = { version: 1, groups: { ...groups, Tools: (groups.Tools ?? []).filter(t => !tools.includes(t)) } };\n  out.push({ json: { body: { action: 'publishCapabilities', memberId, expectedVersion: live.personnelVersion, expectedWorkflowVersion: live.workflowVersion, expected: { version: 1, groups }, changes } } });\n}\nif (errors.length) return [{ json: { abort: true, errors } }];\nreturn out;"
-      },
-      "name": "Plan Publish",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2200,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.abort !== true }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "name": "Publish Possible?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        2420,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $('Configuration').first().json.personnelUrl }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body) }}"
-      },
-      "name": "Publish Capabilities",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        2640,
-        100
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "{{CREDENTIAL:Portal Header Auth}}",
-          "name": "AI-XForce Portal Auth account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const res = $input.all().map(i => i.json);\nconst pre = $('Plan Publish').all().map(i => i.json);\nif (pre[0]?.abort) return [{ json: { ok: false, errors: pre[0].errors } }];\nconst errors = res.filter(r => !(r.statusCode === 200 && r.body?.ok === true)).map(r => 'Freigabeliste nicht geändert (HTTP ' + (r.statusCode ?? '?') + ')');\nreturn [{ json: { ok: errors.length === 0, errors } }];"
-      },
-      "name": "Check Publish",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2860,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.ok }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "name": "Tools Revoked?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        3080,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const c = $('Check Publish').first().json;\nreturn [{ json: { status: 409, body: { version: 1, error: 'Werkzeuge konnten nicht aus allen Personalakten genommen werden; Plugin bleibt installiert.', details: c.errors.slice(0, 10) } } }];"
-      },
-      "name": "Remove Blocked",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3300,
-        400
-      ]
-    },
-    {
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "UPDATE public.ai_xforce_approvals SET status = 'rejected', decision_note = 'Plugin entfernt', decided_at = now() WHERE status IN ('pending', 'changes_requested') AND tool = ANY($1::text[]) RETURNING id;",
-        "options": {
-          "queryReplacement": "={{ [JSON.stringify($('Plan Request').first().json.state.tools ?? []).replace(/^\\[/, '{').replace(/\\]$/, '}')] }}"
-        }
-      },
-      "name": "Reject Approvals",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        3300,
-        200
-      ],
-      "alwaysOutputData": true,
-      "executeOnce": true,
-      "credentials": {
-        "postgres": {
-          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
-          "name": "Postgres account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "method": "GET",
-        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + $('Configuration').first().json.agentToolsId }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "name": "Get Agent Tools R",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        3520,
-        200
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      },
-      "executeOnce": true
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Entfernen, Schritt 3: Werkzeuge aus Agent Tools nehmen, Plugin-Workflows abschalten.\nconst cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst req = $('Plan Request').first().json, tools = new Set(req.state.tools ?? []);\nconst r = $('Get Agent Tools R').first().json;\nif (r.statusCode !== 200) return [{ json: { abort: true } }];\nconst at = r.body;\nconst SETTINGS = ['executionOrder', 'callerPolicy', 'callerIds', 'saveDataSuccessExecution', 'saveDataErrorExecution', 'saveManualExecutions', 'saveExecutionProgress', 'executionTimeout', 'errorWorkflow', 'timezone'];\nconst ops = [{ ref: 'agentTools', method: 'PUT', url: apiUrl('/workflows/' + cfg.agentToolsId), body: { name: at.name, nodes: at.nodes.filter(n => !tools.has(n.name)),\n  connections: Object.fromEntries(Object.entries(at.connections ?? {}).filter(([k]) => !tools.has(k))), settings: Object.fromEntries(Object.entries(at.settings ?? {}).filter(([k]) => SETTINGS.includes(k))) } }];\nfor (const id of Object.values(req.state.workflows ?? {})) ops.push({ ref: 'deactivate', method: 'POST', url: apiUrl('/workflows/' + id + '/deactivate') });\nreturn ops.map(o => ({ json: o }));"
-      },
-      "name": "Ops Remove 1",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3740,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run Remove 1",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        3960,
-        200
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "amount": 1
-      },
-      "name": "Settle Remove",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        4180,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst req = $('Plan Request').first().json;\nconst first = $('Ops Remove 1').all().map(i => i.json), res = $('Run Remove 1').all().map(i => i.json);\nif (!(res[0]?.statusCode >= 200 && res[0]?.statusCode < 300)) return [{ json: { abort: true } }];\nconst ops = Object.values(req.state.workflows ?? {}).map(id => ({ ref: 'workflow', method: 'DELETE', url: apiUrl('/workflows/' + id) }));\nif (req.purge) {\n  for (const id of Object.values(req.state.credentials ?? {})) ops.push({ ref: 'credential', method: 'DELETE', url: apiUrl('/credentials/' + id) });\n  for (const id of Object.values(req.state.tables ?? {})) ops.push({ ref: 'table', method: 'DELETE', url: apiUrl('/data-tables/' + id) });\n}\nops.push({ ref: 'row', method: 'DELETE', url: apiUrl('/data-tables/' + cfg.pluginsTableId + '/rows/delete?filter=' + encodeURIComponent(JSON.stringify({ type: 'and', filters: [{ columnName: 'pluginId', condition: 'eq', value: req.pluginId }] }))) });\nreturn ops.map(o => ({ json: o }));"
-      },
-      "name": "Ops Remove 2",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4400,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "method": "={{ $json.method }}",
-        "url": "={{ $json.url }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "n8nApi",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}"
-      },
-      "name": "Run Remove 2",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "position": [
-        4620,
-        200
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "n8nApi": {
-          "id": "{{CREDENTIAL:n8n API}}",
-          "name": "n8n API - AI Workforce"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const req = $('Plan Request').first().json;\nconst rejected = $('Reject Approvals').all().map(i => i.json).filter(r => r.id !== undefined).length;\nconst ops = $('Ops Remove 2').all().map(i => i.json);\nif (ops[0]?.abort) return [{ json: { status: 502, body: { version: 1, error: 'Agent Tools konnte nicht geändert werden; Plugin bleibt installiert.' } } }];\nconst res = $input.all().map(i => i.json);\nconst failed = ops.map((o, i) => [o, res[i] ?? {}]).filter(([o, r]) => !(r.statusCode >= 200 && r.statusCode < 300) && r.statusCode !== 404).map(([o, r]) => o.ref + ' (HTTP ' + (r.statusCode ?? '?') + ')');\nreturn [{ json: { status: failed.length ? 207 : 200, body: { version: 1, ok: failed.length === 0, pluginId: req.pluginId, purged: req.purge, rejectedApprovals: rejected, ...(failed.length ? { error: 'Plugin entfernt, aber nicht alles gelöscht. Bitte in n8n prüfen.', details: failed } : {}) } } }];"
-      },
-      "name": "Remove Result",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4840,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ $json.body }}",
-        "options": {
-          "responseCode": "={{ $json.status }}",
-          "responseHeaders": {
-            "entries": [
-              {
-                "name": "Cache-Control",
-                "value": "no-store"
-              }
-            ]
-          }
-        }
-      },
-      "name": "Respond JSON",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.5,
-      "position": [
-        7200,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "content": "## 🧩 AI-XForce - Plugins API\n**Funktion:** Installiert, aktualisiert und entfernt Plugins aus dem geprüften Katalog (`POST /webhook/ai-xforce/plugins`, Header-Auth des Portals). Aktionen: `list`, `catalog`, `install`, `update`, `remove` (`purge` löscht auch Zugänge und Tabellen des Plugins).\n\n**Installieren:** Katalog lesen → Bundle laden → SHA-256 der kanonischen Form `JSON.stringify(JSON.parse(Paket))` muss dem Katalog entsprechen → Bundle prüfen (Kernbezüge nur aus `requires` und der Core Registry (CONFIG nur die drei n8n-Adressen), Webhooks nur unter `ai-xforce/plugin/<id>`, keine Werkzeug-Kollision) → Phase A: Tabellen, Zugänge, Workflow-IDs anlegen → Phase B: Workflows schreiben und veröffentlichen, Werkzeuge in Agent Tools eintragen, Zeile in `Plugins`. Jeder Fehler nimmt alles neu Angelegte zurück und stellt Agent Tools wieder her.\n\n**Entfernen:** Werkzeuge über die Personnel API aus allen Freigabelisten nehmen (Versionsprüfung) → offene Freigaben ablehnen → Werkzeuge aus Agent Tools → Workflows abschalten und löschen → Zeile löschen. Daten des Plugins nur mit `purge`.\n\n**Sicherheit:** Plugins laufen mit vollem Vertrauen; Schutz sind Katalogprüfung, Prüfsumme und die Bestätigung im Portal. Läufe werden nicht gespeichert, weil sie Zugangsdaten-Hüllen und Workflow-Inhalte tragen.",
-        "width": 900,
-        "height": 420
-      },
-      "name": "Documentation",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        0,
-        -700
-      ]
-    }
-  ],
   "connections": {
     "POST Plugins": {
       "main": [
@@ -2027,12 +672,1370 @@
       ]
     }
   },
-  "settings": {
-    "executionOrder": "v1",
-    "saveManualExecutions": false,
-    "saveDataErrorExecution": "none",
-    "saveDataSuccessExecution": "none",
-    "executionTimeout": 300,
-    "callerPolicy": "none"
-  }
+  "nodes": [
+    {
+      "name": "POST Plugins",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "authentication": "headerAuth",
+        "httpMethod": "POST",
+        "options": {},
+        "path": "ai-xforce/plugins",
+        "responseMode": "responseNode"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base",
+              "name": "n8nApiBaseUrl",
+              "type": "string",
+              "value": "{{CONFIG:n8n API Base URL}}"
+            },
+            {
+              "id": "cat",
+              "name": "catalogUrl",
+              "type": "string",
+              "value": "{{CONFIG:Plugin Catalog URL}}"
+            },
+            {
+              "id": "pers",
+              "name": "personnelUrl",
+              "type": "string",
+              "value": "{{CONFIG:Internal n8n URL}}/webhook/ai-xforce/personnel"
+            },
+            {
+              "id": "at",
+              "name": "agentToolsId",
+              "type": "string",
+              "value": "{{WORKFLOW:Agent Tools}}"
+            },
+            {
+              "id": "pt",
+              "name": "pluginsTableId",
+              "type": "string",
+              "value": "{{TABLE:Plugins}}"
+            },
+            {
+              "id": "api",
+              "name": "pluginApi",
+              "type": "number",
+              "value": 1
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Plugins",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Plugins}}"
+        },
+        "operation": "get",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Read Registry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Core Registry}}"
+        },
+        "operation": "get",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Plan Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Plugins verwalten: list, catalog, install, update, remove. Nur Plugins aus dem geprüften Katalog.\nconst b = $('POST Plugins').first().json.body ?? {};\nconst ACTIONS = ['list', 'catalog', 'install', 'update', 'remove'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !ACTIONS.includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action !== 'list' && b.action !== 'catalog' && !ID.test(String(b.pluginId ?? ''))) return fail(400, 'Ungültige Plugin-ID.');\nconst actor = typeof b.actor === 'string' ? b.actor.slice(0, 120) : '';\nconst installed = installedRows();\nconst row = installed.find(r => r.pluginId === b.pluginId);\nconst summary = r => ({ pluginId: r.pluginId, name: r.name, version: r.version, status: r.status || 'ready', installedAt: r.installedAt ?? null, installedBy: r.installedBy || '',\n  tools: Array.isArray(r.state.tools) ? r.state.tools : [], api: r.state.api ? { path: 'ai-xforce/plugin/' + r.pluginId } : null });\nif (b.action === 'list') return [{ json: { route: 'respond', status: 200, body: { version: 1, plugins: installed.map(summary).sort((x, y) => x.name.localeCompare(y.name)) } } }];\nif (b.action === 'install' && row) return fail(409, 'Plugin ist bereits installiert.');\nif ((b.action === 'update' || b.action === 'remove') && !row) return fail(404, 'Plugin ist nicht installiert.');\nif (b.action === 'remove') return [{ json: { route: 'remove', action: 'remove', pluginId: b.pluginId, purge: b.purge === true, actor, rowId: row.id, state: row.state, name: row.name } }];\nreturn [{ json: { route: 'fetch', action: b.action, pluginId: b.pluginId ?? null, actor, installed: installed.map(summary) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "options": {},
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "respond"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "respond",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "fetch"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "fetch",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "remove"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "remove",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "error"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "error",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Catalog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        -300
+      ],
+      "parameters": {
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 3
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        },
+        "url": "={{ $('Configuration').first().json.catalogUrl }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Check Catalog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Katalog prüfen. Einträge: id, name, version, description, author, license, tier, pluginApi, bundleUrl, sha256, access, tools.\nconst req = $('Plan Request').first().json, res = $input.first().json;\nconst raw = res.data ?? res.body, cat = typeof raw === 'string' ? parse(raw) : raw;\nif (res.statusCode !== 200 || !cat || cat.format !== 1 || !Array.isArray(cat.plugins) || cat.plugins.length > 500) return fail(502, 'Plugin-Katalog nicht erreichbar oder ungültig.');\nconst originOf = u => (String(u).match(/^(https?:\\/\\/[^/?#\\s]+)\\//i) ?? [])[1]?.toLowerCase() ?? null;\nconst origin = originOf(cfg.catalogUrl);\nconst str = (v, n) => typeof v === 'string' && v.trim() && v.length <= n;\nconst okUrl = u => typeof u === 'string' && u.length <= 500 && !/\\s/.test(u) && (/^https:\\/\\/[^/?#]+\\//i.test(u) || (origin && originOf(u) === origin));\nconst entries = cat.plugins.filter(p => p && ID.test(p.id) && str(p.name, 80) && VER.test(p.version) && str(p.description, 600) && str(p.author, 120) && str(p.license, 60)\n  && ['official', 'community'].includes(p.tier) && Number.isInteger(p.pluginApi) && okUrl(p.bundleUrl) && /^[0-9a-f]{64}$/.test(p.sha256)\n  && (!p.tools || (Array.isArray(p.tools) && p.tools.every(t => TOOL.test(t)))));\nconst ids = new Set(); const unique = entries.filter(p => !ids.has(p.id) && ids.add(p.id));\nconst supported = p => p.pluginApi <= cfg.pluginApi;\nconst inst = new Map(req.installed.map(r => [r.pluginId, r]));\nif (req.action === 'catalog') return [{ json: { route: 'respond', status: 200, body: { version: 1, pluginApi: cfg.pluginApi, plugins: unique.map(p => ({\n  id: p.id, name: p.name, version: p.version, description: p.description, author: p.author, license: p.license, tier: p.tier, pluginApi: p.pluginApi,\n  supported: supported(p), access: p.access && typeof p.access === 'object' ? p.access : {}, tools: p.tools ?? [], sha256: p.sha256,\n  installedVersion: inst.get(p.id)?.version ?? null })) } } }];\nconst entry = unique.find(p => p.id === req.pluginId);\nif (!entry) return fail(404, 'Plugin ist nicht im geprüften Katalog.');\nif (!supported(entry)) return fail(409, 'Plugin benötigt eine neuere AI-XForce-Version.');\nif (req.action === 'update' && inst.get(entry.id)?.version === entry.version) return fail(409, 'Plugin ist bereits aktuell.');\nreturn [{ json: { route: 'bundle', entry } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Route Catalog",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1760,
+        -300
+      ],
+      "parameters": {
+        "options": {},
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "respond"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "respond",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "bundle"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "bundle",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "error"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "error",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Bundle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1980,
+        -500
+      ],
+      "parameters": {
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 3
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        },
+        "url": "={{ $json.entry.bundleUrl }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Canonical Bundle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2090,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "// Prüfsumme gilt für die kanonische Form JSON.stringify(JSON.parse(Paket)), unabhängig von Formatierung und Content-Type.\nconst r = $input.first().json, raw = r.data ?? r.body;\nlet canon = null;\ntry { canon = JSON.stringify(typeof raw === 'string' ? JSON.parse(raw) : raw); } catch {}\nreturn [{ json: { statusCode: r.statusCode, canon: typeof canon === 'string' && canon.length <= 2000000 ? canon : '' } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Hash Bundle",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -500
+      ],
+      "parameters": {
+        "dataPropertyName": "bundleHash",
+        "encoding": "hex",
+        "type": "SHA256",
+        "value": "={{ $json.canon }}"
+      }
+    },
+    {
+      "name": "Get Agent Tools",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2420,
+        -500
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + $('Configuration').first().json.agentToolsId }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Plan Apply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Bundle prüfen und Phase A planen: fehlende Tabellen, Zugänge und Workflow-IDs anlegen.\nconst req = $('Plan Request').first().json, entry = $('Check Catalog').first().json.entry;\nconst got = $('Canonical Bundle').first().json, hash = $('Hash Bundle').first().json.bundleHash;\nconst at = $('Get Agent Tools').first().json;\nif (got.statusCode !== 200 || !got.canon) return fail(502, 'Plugin-Paket nicht abrufbar oder kein gültiges JSON.');\nif (hash !== entry.sha256) return fail(409, 'Prüfsumme des Plugin-Pakets stimmt nicht mit dem Katalog überein.');\nif (at.statusCode !== 200 || !Array.isArray(at.body?.nodes) || !at.body.nodes.some(n => /mcpTrigger/.test(n.type))) return fail(502, 'Agent Tools nicht lesbar.');\nconst p = parse(got.canon);\nconst bad = m => fail(422, 'Ungültiges Plugin-Paket: ' + m);\nif (!p || p.format !== 1) return bad('Format.');\nif (p.id !== entry.id || p.version !== entry.version || p.pluginApi !== entry.pluginApi) return bad('ID, Version oder Plugin-API weicht vom Katalog ab.');\nconst list = (v, n) => Array.isArray(v) && v.length <= n ? v : null;\nconst tables = list(p.tables ?? [], 10), creds = list(p.credentials ?? [], 10), wfs = list(p.workflows, 20), tools = list(p.tools ?? [], 20), requires = list(p.requires ?? [], 50);\nif (!tables || !creds || !wfs || !wfs.length || !tools || !requires) return bad('Bestandteile.');\nconst KEY = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/;\nconst keysOk = (arr, more) => arr.every(x => x && KEY.test(x.key) && more(x)) && new Set(arr.map(x => x.key)).size === arr.length;\nif (!keysOk(tables, t => typeof t.name === 'string' && t.name.length <= 100 && Array.isArray(t.columns) && t.columns.length <= 40 && t.columns.every(c => /^[A-Za-z][A-Za-z0-9_]{0,59}$/.test(c?.name) && ['string', 'number', 'boolean', 'date'].includes(c.type)))) return bad('Tabellen.');\nif (!keysOk(creds, c => typeof c.name === 'string' && c.name.length <= 100 && /^[A-Za-z0-9]{2,80}$/.test(c.type) && c.data && typeof c.data === 'object')) return bad('Zugänge.');\nif (!keysOk(wfs, w => w.workflow && typeof w.workflow.name === 'string' && Array.isArray(w.workflow.nodes) && w.workflow.nodes.length <= 200)) return bad('Workflows.');\nif (!tools.every(t => TOOL.test(t?.name) && t.node && t.node.name === t.name && /toolWorkflow$/.test(t.node.type)) || new Set(tools.map(t => t.name)).size !== tools.length) return bad('Werkzeuge.');\nif (p.api !== undefined && !wfs.some(w => w.key === p.api)) return bad('API-Workflow.');\n// Kernbezüge nur aus requires und nur, wenn die Registry sie kennt.\nconst reg = new Map(rowsOf('Read Registry').map(r => [r.key, r.refId]));\nconst text = JSON.stringify({ wfs, tools });\nconst used = [...new Set([...text.matchAll(/\\{\\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\\}\\}/g)].map(m => m[1] + ':' + m[2]))];\nconst notDeclared = used.filter(k => !requires.includes(k));\nif (notDeclared.length) return bad('Kernbezug nicht in requires: ' + notDeclared.join(', '));\nif (requires.some(k => k.startsWith('CONFIG:') && !['CONFIG:n8n API Base URL', 'CONFIG:Internal n8n URL', 'CONFIG:Public n8n URL'].includes(k))) return bad('Nur die n8n-Adressen sind als CONFIG erlaubt.');\nconst missing = requires.filter(k => !reg.has(k));\nif (missing.length) return fail(409, 'Diese Installation kennt benötigte Kernbausteine nicht: ' + missing.join(', '));\nif (/\\{\\{PLUGIN_CONFIG:/.test(text)) return bad('PLUGIN_CONFIG gibt es nicht.');\nconst own = [...text.matchAll(/\\{\\{PLUGIN_(TABLE|WORKFLOW|CREDENTIAL):([^{}]+)\\}\\}/g)];\nconst has = { TABLE: tables, WORKFLOW: wfs, CREDENTIAL: creds };\nconst unknownOwn = own.filter(m => !has[m[1]].some(x => x.key === m[2])).map(m => m[0]);\nif (unknownOwn.length) return bad('Unbekannter Plugin-Bezug: ' + [...new Set(unknownOwn)].join(', '));\n// Webhooks nur unter ai-xforce/plugin/<id>, damit kein Plugin Kernpfade belegt.\nconst hooks = wfs.flatMap(w => w.workflow.nodes.filter(n => /\\.(webhook|mcpTrigger|formTrigger|chatTrigger)$/i.test(n.type)).map(n => String(n.parameters?.path ?? '')));\nif (hooks.some(h => h !== 'ai-xforce/plugin/' + p.id && !h.startsWith('ai-xforce/plugin/' + p.id + '/'))) return bad('Webhook-Pfade müssen mit ai-xforce/plugin/' + p.id + ' beginnen.');\n// Werkzeugnamen dürfen nur mit eigenen Werkzeugen kollidieren.\nconst prev = req.action === 'update' ? (req.installed.find(r => r.pluginId === p.id) ? installedRows().find(r => r.pluginId === p.id).state : {}) : {};\nconst ownTools = new Set(Array.isArray(prev.tools) ? prev.tools : []);\nconst clash = tools.filter(t => at.body.nodes.some(n => n.name === t.name) && !ownTools.has(t.name)).map(t => t.name);\nif (clash.length) return fail(409, 'Werkzeugname bereits vergeben: ' + clash.join(', '));\nconst ids = { TABLE: { ...(prev.tables ?? {}) }, CREDENTIAL: { ...(prev.credentials ?? {}) }, WORKFLOW: { ...(prev.workflows ?? {}) } };\nconst ops = [];\nfor (const t of tables) if (!ids.TABLE[t.key]) ops.push({ ref: 'TABLE:' + t.key, method: 'POST', url: apiUrl('/data-tables'), body: { name: t.name, columns: t.columns } });\nfor (const c of creds) if (!ids.CREDENTIAL[c.key]) ops.push({ ref: 'CREDENTIAL:' + c.key, method: 'POST', url: apiUrl('/credentials'), body: { name: c.name, type: c.type, data: c.data } });\nfor (const w of wfs) if (!ids.WORKFLOW[w.key]) ops.push({ ref: 'WORKFLOW:' + w.key, method: 'POST', url: apiUrl('/workflows'), body: { name: w.workflow.name, nodes: [], connections: {}, settings: { executionOrder: 'v1' } } });\nif (!ops.length) ops.push({ ref: 'noop', method: 'GET', url: apiUrl('/workflows/' + cfg.agentToolsId) });\nconst bundle = { id: p.id, name: entry.name, version: p.version, tables, creds, wfs, tools, api: p.api ?? null };\nreturn [{ json: { route: 'apply', plan: { action: req.action, actor: req.actor, bundle, ids, prev, registry: Object.fromEntries(requires.map(k => [k, reg.get(k)])) }, ops } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Apply Planned?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        -500
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.route === 'apply' }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Ops A",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "return $('Plan Apply').first().json.ops.map(o => ({ json: o }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run A",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3300,
+        -600
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Check A",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "// Angelegte IDs einsammeln; bei einem Fehler alles neu Angelegte zurücknehmen.\nconst ops = $('Ops A').all().map(i => i.json), res = $input.all().map(i => i.json);\nconst plan = JSON.parse(JSON.stringify($('Plan Apply').first().json.plan));\nconst created = [], errors = [];\nops.forEach((o, i) => {\n  const r = res[i] ?? {}, ok = r.statusCode >= 200 && r.statusCode < 300 && r.body?.id;\n  if (o.ref === 'noop') return;\n  const [kind, ...rest] = o.ref.split(':'), key = rest.join(':');\n  if (ok) { plan.ids[kind][key] = String(r.body.id); created.push({ kind, id: String(r.body.id) }); }\n  else errors.push(o.ref + ' (HTTP ' + (r.statusCode ?? '?') + ')');\n});\nreturn [{ json: { ok: errors.length === 0, plan, created, errors } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "A OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3740,
+        -600
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Ops B",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        -700
+      ],
+      "parameters": {
+        "jsCode": "// Phase B: Workflows schreiben und veröffentlichen, Werkzeuge in Agent Tools eintragen, Plugins-Zeile schreiben.\nconst cfg = $('Configuration').first().json, { plan, created } = $('Check A').first().json;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst { bundle, ids, registry } = plan;\nconst render = v => JSON.parse(JSON.stringify(v).replace(/\\{\\{(PLUGIN_)?(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\\}\\}/g, (m, own, kind, key) => {\n  const id = own ? ids[kind][key] : registry[kind + ':' + key];\n  if (!id) throw Error('Unaufgelöster Bezug ' + m);\n  return id;\n}));\nconst uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 3 | 8)).toString(16); });\nconst SETTINGS = ['saveExecutionProgress', 'saveManualExecutions', 'saveDataErrorExecution', 'saveDataSuccessExecution', 'executionTimeout', 'errorWorkflow', 'timezone', 'executionOrder', 'callerPolicy', 'callerIds'];\nconst ops = [];\nfor (const w of bundle.wfs) {\n  const wf = render(w.workflow);\n  const nodes = wf.nodes.map(n => ({ ...n, id: uuid(), ...(/\\.(webhook|mcpTrigger|formTrigger|chatTrigger)$/i.test(n.type) ? { webhookId: uuid() } : {}) }));\n  const settings = Object.fromEntries(Object.entries(wf.settings ?? {}).filter(([k]) => SETTINGS.includes(k)));\n  ops.push({ phase: 1, ref: 'put:' + w.key, method: 'PUT', url: apiUrl('/workflows/' + ids.WORKFLOW[w.key]), body: { name: wf.name, nodes, connections: wf.connections ?? {}, settings: { executionOrder: 'v1', ...settings } } });\n}\nfor (const w of bundle.wfs) ops.push({ phase: 2, ref: 'activate:' + w.key, method: 'POST', url: apiUrl('/workflows/' + ids.WORKFLOW[w.key] + '/activate') });\n// Agent Tools: alte Werkzeuge dieses Plugins entfernen, neue eintragen und an den MCP-Trigger hängen.\nconst at = $('Get Agent Tools').first().json.body;\nconst trigger = at.nodes.find(n => /mcpTrigger/.test(n.type));\nif (!trigger) throw Error('Agent Tools ohne MCP-Trigger.');\nconst old = new Set(Array.isArray(plan.prev.tools) ? plan.prev.tools : []);\nconst keep = at.nodes.filter(n => !old.has(n.name));\nconst connections = Object.fromEntries(Object.entries(at.connections ?? {}).filter(([k]) => !old.has(k)));\nconst toolNodes = bundle.tools.map((t, i) => ({ ...render(t.node), id: uuid(), position: [trigger.position[0] - 400 + 220 * (i % 4), trigger.position[1] + 600 + 160 * Math.floor(i / 4)] }));\nfor (const n of toolNodes) connections[n.name] = { ai_tool: [[{ node: trigger.name, type: 'ai_tool', index: 0 }]] };\nconst atSettings = Object.fromEntries(Object.entries(at.settings ?? {}).filter(([k]) => SETTINGS.includes(k)));\nops.push({ phase: 3, ref: 'agentTools', method: 'PUT', url: apiUrl('/workflows/' + cfg.agentToolsId), body: { name: at.name, nodes: [...keep, ...toolNodes], connections, settings: atSettings } });\nconst state = { tables: ids.TABLE, credentials: ids.CREDENTIAL, workflows: ids.WORKFLOW, tools: bundle.tools.map(t => t.name), api: bundle.api };\nconst row = { pluginId: bundle.id, name: bundle.name, version: bundle.version, status: 'ready', state: JSON.stringify(state), installedAt: new Date().toISOString(), installedBy: plan.actor };\nconst table = '/data-tables/' + cfg.pluginsTableId + '/rows';\nif (plan.action === 'update') ops.push({ phase: 3, ref: 'row', method: 'PATCH', url: apiUrl(table + '/update'), body: { filter: { type: 'and', filters: [{ columnName: 'pluginId', condition: 'eq', value: bundle.id }] }, data: { name: row.name, version: row.version, status: 'ready', state: row.state } } });\nelse ops.push({ phase: 3, ref: 'row', method: 'POST', url: apiUrl(table), body: { data: [row], returnType: 'count' } });\nreturn ops.map(o => ({ json: o }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Pick B1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        -800
+      ],
+      "parameters": {
+        "jsCode": "return $('Ops B').all().filter(i => i.json.phase === 1).map(i => ({ json: i.json }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run B1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4400,
+        -800
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Pick B2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        -800
+      ],
+      "parameters": {
+        "jsCode": "return $('Ops B').all().filter(i => i.json.phase === 2).map(i => ({ json: i.json }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run B2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4840,
+        -800
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Pick B3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5060,
+        -800
+      ],
+      "parameters": {
+        "jsCode": "return $('Ops B').all().filter(i => i.json.phase === 3).map(i => ({ json: i.json }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run B3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        5280,
+        -800
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Check B",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5400,
+        -700
+      ],
+      "parameters": {
+        "jsCode": "// Ergebnisse der drei Schritte in Reihenfolge der Ops zusammenführen.\nconst ops = [1, 2, 3].flatMap(k => $('Ops B').all().map(i => i.json).filter(o => o.phase === k));\nconst res = ['Run B1', 'Run B2', 'Run B3'].flatMap(n => $(n).all().map(i => i.json));\nconst errors = ops.map((o, i) => [o, res[i] ?? {}]).filter(([, r]) => !(r.statusCode >= 200 && r.statusCode < 300)).map(([o, r]) => o.ref + ' (HTTP ' + (r.statusCode ?? '?') + (r.body?.message ? ': ' + String(r.body.message).slice(0, 160) : '') + ')');\nconst done = ref => ops.some((o, i) => o.ref === ref && res[i]?.statusCode >= 200 && res[i]?.statusCode < 300);\nreturn [{ json: { ok: errors.length === 0, errors, atWritten: done('agentTools'), rowWritten: done('row') } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "B OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5620,
+        -700
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Apply Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5840,
+        -800
+      ],
+      "parameters": {
+        "jsCode": "const { plan } = $('Check A').first().json;\nreturn [{ json: { status: 200, body: { version: 1, ok: true, plugin: { pluginId: plan.bundle.id, name: plan.bundle.name, version: plan.bundle.version, tools: plan.bundle.tools.map(t => t.name) } } } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Ops Rollback 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5840,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "// Rücknahme Teil 1: Agent Tools wiederherstellen (falls geschrieben), neu angelegte Workflows abschalten.\nconst cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst a = $('Check A').first().json, b = $('Check B').isExecuted ? $('Check B').first().json : { atWritten: false, errors: [] };\nconst ops = [];\nif (b.atWritten) { const at = $('Get Agent Tools').first().json.body; ops.push({ method: 'PUT', url: apiUrl('/workflows/' + cfg.agentToolsId), body: { name: at.name, nodes: at.nodes, connections: at.connections, settings: Object.fromEntries(Object.entries(at.settings ?? {}).filter(([k]) => ['executionOrder', 'callerPolicy', 'callerIds', 'saveDataSuccessExecution', 'saveDataErrorExecution', 'saveManualExecutions', 'saveExecutionProgress', 'executionTimeout', 'errorWorkflow', 'timezone'].includes(k))) } }); }\nfor (const c of a.created.filter(c => c.kind === 'WORKFLOW')) ops.push({ method: 'POST', url: apiUrl('/workflows/' + c.id + '/deactivate') });\nif (!ops.length) ops.push({ method: 'GET', url: apiUrl('/workflows/' + cfg.agentToolsId) });\nreturn ops.map(o => ({ json: o }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run Rollback 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        6060,
+        -500
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Settle Rollback",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        6280,
+        -500
+      ],
+      "parameters": {
+        "amount": 1
+      }
+    },
+    {
+      "name": "Ops Rollback 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6500,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst a = $('Check A').first().json;\nconst path = { WORKFLOW: '/workflows/', CREDENTIAL: '/credentials/', TABLE: '/data-tables/' };\nconst ops = a.created.map(c => ({ method: 'DELETE', url: apiUrl(path[c.kind] + c.id) }));\nconst b = $('Check B').isExecuted ? $('Check B').first().json : {};\nif (b.rowWritten && a.plan.action === 'install') ops.push({ method: 'DELETE', url: apiUrl('/data-tables/' + cfg.pluginsTableId + '/rows/delete?filter=' + encodeURIComponent(JSON.stringify({ type: 'and', filters: [{ columnName: 'pluginId', condition: 'eq', value: a.plan.bundle.id }] }))) });\nif (!ops.length) ops.push({ method: 'GET', url: apiUrl('/workflows/' + cfg.agentToolsId) });\nreturn ops.map(o => ({ json: o }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run Rollback 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        6720,
+        -500
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Rollback Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6940,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "const a = $('Check A').first().json, b = $('Check B').isExecuted ? $('Check B').first().json : { errors: [] };\nconst failed = $input.all().map(i => i.json).filter(r => !(r.statusCode >= 200 && r.statusCode < 300) && r.statusCode !== 404).length;\nreturn [{ json: { status: 502, body: { version: 1, error: 'Installation fehlgeschlagen und zurückgenommen.' + (failed ? ' Rücknahme unvollständig, bitte n8n prüfen.' : ''), details: [...a.errors, ...b.errors].slice(0, 10) } } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "operation": "get",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Plan Remove",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json;\nconst rowsOf = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst parse = v => { if (v && typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };\nconst fail = (status, error, extra = {}) => [{ json: { route: 'error', ok: false, status, body: { version: 1, error, ...extra } } }];\nconst ID = /^[a-z][a-z0-9-]{1,39}$/, TOOL = /^[A-Za-z0-9_-]{1,128}$/, VER = /^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$/;\nconst apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst installedRows = () => rowsOf('Read Plugins').map(r => ({ ...r, state: parse(r.state) ?? {} }));\n\n// Entfernen, Schritt 1: Werkzeuge aus allen Freigabelisten nehmen (über die Personnel API mit Versionsprüfung).\nconst req = $('Plan Request').first().json;\nconst tools = Array.isArray(req.state.tools) ? req.state.tools : [];\nconst list = v => { const x = parse(v); return Array.isArray(x) ? x : []; };\nconst members = rowsOf('Read Personnel').filter(p => list(p.tools).some(t => tools.includes(t))).map(p => Number(p.memberId)).filter(Number.isSafeInteger);\nreturn members.length ? members.map(memberId => ({ json: { memberId, url: cfg.personnelUrl + '?view=capabilities&memberId=' + memberId } })) : [{ json: { memberId: null } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Members Affected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.memberId !== null }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Get Capabilities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Plan Publish",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const req = $('Plan Request').first().json, tools = req.state.tools ?? [];\nconst out = [], errors = [];\nfor (const it of $input.all()) {\n  const r = it.json, live = r.body;\n  const memberId = live?.memberId;\n  if (r.statusCode !== 200 || live?.policyEditable !== true || !Array.isArray(live.capabilities)) { errors.push('Personalakte ' + (memberId ?? '?') + ' nicht bearbeitbar'); continue; }\n  const groups = Object.fromEntries(live.capabilities.map(c => [c.name, c.selected]));\n  const changes = { version: 1, groups: { ...groups, Tools: (groups.Tools ?? []).filter(t => !tools.includes(t)) } };\n  out.push({ json: { body: { action: 'publishCapabilities', memberId, expectedVersion: live.personnelVersion, expectedWorkflowVersion: live.workflowVersion, expected: { version: 1, groups }, changes } } });\n}\nif (errors.length) return [{ json: { abort: true, errors } }];\nreturn out;",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Publish Possible?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.abort !== true }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Publish Capabilities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2640,
+        100
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "method": "POST",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $('Configuration').first().json.personnelUrl }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Check Publish",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const res = $input.all().map(i => i.json);\nconst pre = $('Plan Publish').all().map(i => i.json);\nif (pre[0]?.abort) return [{ json: { ok: false, errors: pre[0].errors } }];\nconst errors = res.filter(r => !(r.statusCode === 200 && r.body?.ok === true)).map(r => 'Freigabeliste nicht geändert (HTTP ' + (r.statusCode ?? '?') + ')');\nreturn [{ json: { ok: errors.length === 0, errors } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Tools Revoked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Remove Blocked",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Check Publish').first().json;\nreturn [{ json: { status: 409, body: { version: 1, error: 'Werkzeuge konnten nicht aus allen Personalakten genommen werden; Plugin bleibt installiert.', details: c.errors.slice(0, 10) } } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Reject Approvals",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3300,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($('Plan Request').first().json.state.tools ?? []).replace(/^\\[/, '{').replace(/\\]$/, '}')] }}"
+        },
+        "query": "UPDATE public.ai_xforce_approvals SET status = 'rejected', decision_note = 'Plugin entfernt', decided_at = now() WHERE status IN ('pending', 'changes_requested') AND tool = ANY($1::text[]) RETURNING id;"
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Get Agent Tools R",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3520,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + $('Configuration').first().json.agentToolsId }}"
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Ops Remove 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Entfernen, Schritt 3: Werkzeuge aus Agent Tools nehmen, Plugin-Workflows abschalten.\nconst cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst req = $('Plan Request').first().json, tools = new Set(req.state.tools ?? []);\nconst r = $('Get Agent Tools R').first().json;\nif (r.statusCode !== 200) return [{ json: { abort: true } }];\nconst at = r.body;\nconst SETTINGS = ['executionOrder', 'callerPolicy', 'callerIds', 'saveDataSuccessExecution', 'saveDataErrorExecution', 'saveManualExecutions', 'saveExecutionProgress', 'executionTimeout', 'errorWorkflow', 'timezone'];\nconst ops = [{ ref: 'agentTools', method: 'PUT', url: apiUrl('/workflows/' + cfg.agentToolsId), body: { name: at.name, nodes: at.nodes.filter(n => !tools.has(n.name)),\n  connections: Object.fromEntries(Object.entries(at.connections ?? {}).filter(([k]) => !tools.has(k))), settings: Object.fromEntries(Object.entries(at.settings ?? {}).filter(([k]) => SETTINGS.includes(k))) } }];\nfor (const id of Object.values(req.state.workflows ?? {})) ops.push({ ref: 'deactivate', method: 'POST', url: apiUrl('/workflows/' + id + '/deactivate') });\nreturn ops.map(o => ({ json: o }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run Remove 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3960,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Settle Remove",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4180,
+        200
+      ],
+      "parameters": {
+        "amount": 1
+      }
+    },
+    {
+      "name": "Ops Remove 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json, apiUrl = p => cfg.n8nApiBaseUrl.replace(/\\/$/, '') + p;\nconst req = $('Plan Request').first().json;\nconst first = $('Ops Remove 1').all().map(i => i.json), res = $('Run Remove 1').all().map(i => i.json);\nif (!(res[0]?.statusCode >= 200 && res[0]?.statusCode < 300)) return [{ json: { abort: true } }];\nconst ops = Object.values(req.state.workflows ?? {}).map(id => ({ ref: 'workflow', method: 'DELETE', url: apiUrl('/workflows/' + id) }));\nif (req.purge) {\n  for (const id of Object.values(req.state.credentials ?? {})) ops.push({ ref: 'credential', method: 'DELETE', url: apiUrl('/credentials/' + id) });\n  for (const id of Object.values(req.state.tables ?? {})) ops.push({ ref: 'table', method: 'DELETE', url: apiUrl('/data-tables/' + id) });\n}\nops.push({ ref: 'row', method: 'DELETE', url: apiUrl('/data-tables/' + cfg.pluginsTableId + '/rows/delete?filter=' + encodeURIComponent(JSON.stringify({ type: 'and', filters: [{ columnName: 'pluginId', condition: 'eq', value: req.pluginId }] }))) });\nreturn ops.map(o => ({ json: o }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Run Remove 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4620,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.body ?? {}) }}",
+        "method": "={{ $json.method }}",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ $json.url }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Remove Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const req = $('Plan Request').first().json;\nconst rejected = $('Reject Approvals').all().map(i => i.json).filter(r => r.id !== undefined).length;\nconst ops = $('Ops Remove 2').all().map(i => i.json);\nif (ops[0]?.abort) return [{ json: { status: 502, body: { version: 1, error: 'Agent Tools konnte nicht geändert werden; Plugin bleibt installiert.' } } }];\nconst res = $input.all().map(i => i.json);\nconst failed = ops.map((o, i) => [o, res[i] ?? {}]).filter(([o, r]) => !(r.statusCode >= 200 && r.statusCode < 300) && r.statusCode !== 404).map(([o, r]) => o.ref + ' (HTTP ' + (r.statusCode ?? '?') + ')');\nreturn [{ json: { status: failed.length ? 207 : 200, body: { version: 1, ok: failed.length === 0, pluginId: req.pluginId, purged: req.purge, rejectedApprovals: rejected, ...(failed.length ? { error: 'Plugin entfernt, aber nicht alles gelöscht. Bitte in n8n prüfen.', details: failed } : {}) } } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        7200,
+        0
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        },
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -700
+      ],
+      "parameters": {
+        "content": "## 🧩 AI-XForce - Plugins API\n**Funktion:** Installiert, aktualisiert und entfernt Plugins aus dem geprüften Katalog (`POST /webhook/ai-xforce/plugins`, Header-Auth des Portals). Aktionen: `list`, `catalog`, `install`, `update`, `remove` (`purge` löscht auch Zugänge und Tabellen des Plugins).\n\n**Installieren:** Katalog lesen → Bundle laden → SHA-256 der kanonischen Form `JSON.stringify(JSON.parse(Paket))` muss dem Katalog entsprechen → Bundle prüfen (Kernbezüge nur aus `requires` und der Core Registry (CONFIG nur die drei n8n-Adressen), Webhooks nur unter `ai-xforce/plugin/<id>`, keine Werkzeug-Kollision) → Phase A: Tabellen, Zugänge, Workflow-IDs anlegen → Phase B: Workflows schreiben und veröffentlichen, Werkzeuge in Agent Tools eintragen, Zeile in `Plugins`. Jeder Fehler nimmt alles neu Angelegte zurück und stellt Agent Tools wieder her.\n\n**Entfernen:** Werkzeuge über die Personnel API aus allen Freigabelisten nehmen (Versionsprüfung) → offene Freigaben ablehnen → Werkzeuge aus Agent Tools → Workflows abschalten und löschen → Zeile löschen. Daten des Plugins nur mit `purge`.\n\n**Sicherheit:** Plugins laufen mit vollem Vertrauen; Schutz sind Katalogprüfung, Prüfsumme und die Bestätigung im Portal. Läufe werden nicht gespeichert, weil sie Zugangsdaten-Hüllen und Workflow-Inhalte tragen.",
+        "height": 420,
+        "width": 900
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
 }
