@@ -47,7 +47,7 @@ export function canOpenPersonFile(viewer: { id: string; admin: boolean }, target
 }
 
 export type PersonFile = {
-  id: string; name: string; image: string | null; role: PortalPersonRole; profession: string;
+  id: string; name: string; firstName: string; lastName: string; image: string | null; role: PortalPersonRole; profession: string; mission: string;
   self: boolean; teams: { id: string; name: string }[]; contactFor: string[];
   /** Nur für die Person selbst und Administratoren. */
   private?: { email: string; bio: string; teamChatEnabled: boolean; knowledgeAccess: string };

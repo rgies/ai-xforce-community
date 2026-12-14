@@ -11,7 +11,10 @@ test("personal context is compact, deterministic and bounded",()=>{
   for(const [key,n] of Object.entries(PROFILE_LIMITS))assert.equal(parsePersonalProfile({...p,[key]:"x".repeat(n+1)}),null);
   assert.equal(parsePersonalProfile({...p,firstName:""}),null);
   assert.equal(parsePersonalProfile({...p,bio:"\\u0000"}),null);
-  assert.deepEqual(toPersonalContext(p),toPersonalContext(p));`;
+  assert.deepEqual(toPersonalContext(p),toPersonalContext(p));
+  const {mission,...older}=p;assert.equal(mission,"");assert.equal(parsePersonalProfile(older).mission,"");
+  assert.equal(parsePersonalProfile({...p,mission:"Wirkung\\nentfalten"}).mission,"Wirkung\\nentfalten");
+  assert.equal("mission" in toPersonalContext({...p,mission:"x"}),false);`;
   const run=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","-e",code],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
 });
 test("profile writes are scoped to session and guarded",()=>{

@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     const [profile, rows] = await Promise.all([readPersonalProfile(id, person.name).catch(() => null), readPersonnelRows(config).catch(() => [])]);
     const permitted = admin ? live : access2?.grants ?? [];
     const file: PersonFile = {
-      id, name: person.name, image: person.image, role: person.role, profession: profile?.profession ?? "",
+      id, name: person.name, firstName: profile?.firstName ?? "", lastName: profile?.lastName ?? "", image: person.image, role: person.role, profession: profile?.profession ?? "", mission: profile?.mission ?? "",
       self, teams, contactFor: contactAgentIds(rows, portalPersonId(id), permitted),
       ...(admin || self ? { private: { email: person.email, bio: profile?.bio ?? "", teamChatEnabled: access?.teamChatEnabled === true, knowledgeAccess: access?.knowledgeAccess ?? "none" } } : {}),
     };

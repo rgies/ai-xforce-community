@@ -20,12 +20,13 @@ export function ProfileForm({profile,email}:{profile:PersonalProfile;email:strin
     }catch{setMessage("Verbindungsfehler.");}finally{setBusy(false);}
   }
   const input=(key:keyof PersonalProfile,label:string,placeholder?:string,required=false,autoComplete?:string)=><label>{label}<input value={value[key]} onChange={e=>set(key,e.target.value)} maxLength={PROFILE_LIMITS[key]} placeholder={placeholder} required={required} autoComplete={autoComplete} disabled={busy}/><small className="muted">{value[key].length} / {PROFILE_LIMITS[key]} Zeichen</small></label>;
-  const area=(key:"bio"|"preferences",label:string,placeholder:string)=><label>{label}<textarea rows={4} value={value[key]} onChange={e=>set(key,e.target.value)} maxLength={PROFILE_LIMITS[key]} placeholder={placeholder} disabled={busy}/><small className="muted">{value[key].length} / {PROFILE_LIMITS[key]} Zeichen</small></label>;
+  const area=(key:"bio"|"preferences"|"mission",label:string,placeholder:string)=><label>{label}<textarea rows={4} value={value[key]} onChange={e=>set(key,e.target.value)} maxLength={PROFILE_LIMITS[key]} placeholder={placeholder} disabled={busy}/><small className="muted">{value[key].length} / {PROFILE_LIMITS[key]} Zeichen</small></label>;
   return <form className="stack" onSubmit={submit}>
     {input("firstName","Vorname",undefined,true,"given-name")}
     {input("lastName","Nachname",undefined,true,"family-name")}
     <label>E-Mail-Adresse<input type="email" value={email} readOnly autoComplete="email"/></label>
     <p className="muted">Die E-Mail-Adresse dient der Anmeldung und ist hier nicht änderbar.</p>
+    {area("mission","Meine Mission","Wofür stehst du in deiner Arbeit? Erscheint im Kopf deiner Personalakte.")}
     <hr/>
     <h2>Persönlicher KI-Kontext</h2>
     <p className="muted">Optional: Deine Agenten kennen deinen Hintergrund und sprechen dich per Du an.</p>
