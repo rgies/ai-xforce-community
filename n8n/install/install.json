@@ -1,6 +1,10 @@
 {
   "workflows": [
     {
+      "slug": "web-search",
+      "key": "Web Search"
+    },
+    {
       "slug": "webpage-read",
       "key": "Webpage Read"
     },
