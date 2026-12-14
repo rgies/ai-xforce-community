@@ -213,13 +213,15 @@ export function classifyWorkRows(rows:ExecutionRow[],logs:WorkLog[],agents:reado
  for(const l of logs){const prev=logMap.get(l.executionId);if(prev&&(prev.workflowId!==l.workflowId||prev.agentName!==l.agentName||prev.personId!==l.personId||prev.sourceChannel!==l.sourceChannel))conflicts.add(l.executionId);else if(!prev)logMap.set(l.executionId,l);}
  const map=new Map(mergeExecutionRows(rows).map(r=>[r.executionId,r]));
  // Runtime agents (personnel workflowId "runtime-N") run inside the shared agent runtime workflow;
- // their log names the agent, not the executing workflow.
+ // their log names the agent, not the executing workflow. The log wins even if an agent's personnel
+ // workflowId is the shared runtime workflow itself (older test agents), otherwise every runtime run
+ // would be shown as that agent.
  const runtimeAgent=(l:WorkLog)=>/^runtime-[0-9]+$/.test(l.workflowId)&&ids.has(l.workflowId);
  for(const [id,l] of logMap){const r=map.get(id);if(conflicts.has(id)||r&&r.workflowId!==l.workflowId&&!runtimeAgent(l)){conflicts.add(id);continue;}if(!r)map.set(id,{executionId:id,workflowId:l.workflowId,status:"unknown",mode:"",startedAt:null,stoppedAt:null,waitTill:null,diagnostic:false});}
  const result=[...map.values()].map(r=>{
   const l=conflicts.has(r.executionId)?undefined:logMap.get(r.executionId),label=labels.get(r.workflowId);
   const names=l?.agentName?byName.get(l.agentName.trim().toLowerCase()):undefined;
-  const agentId=ids.has(r.workflowId)?r.workflowId:l&&runtimeAgent(l)?l.workflowId:label?.agentId&&ids.has(label.agentId)?label.agentId:names?.length===1?names[0]:undefined;
+  const agentId=l&&runtimeAgent(l)?l.workflowId:ids.has(r.workflowId)?r.workflowId:label?.agentId&&ids.has(label.agentId)?label.agentId:names?.length===1?names[0]:undefined;
   const kind:ActivityKind=agentId||l?"agent":!r.diagnostic&&!label?.system&&label?.automation?"workflow":"system";
   const userName=l?.sourceChannel==="PortalChat"&&l.personId?portalUsers.get(l.personId):undefined;
   const avatar=userName&&l?.personId?portalAvatars.get(l.personId):undefined;
