@@ -56,7 +56,7 @@
       "main": [
         [
           {
-            "node": "Prepare Authorized Tool Input",
+            "node": "Read Email Receipt",
             "type": "main",
             "index": 0
           }
@@ -68,6 +68,17 @@
         [
           {
             "node": "Execute Authorized Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Email Receipt": {
+      "main": [
+        [
+          {
+            "node": "Prepare Authorized Tool Input",
             "type": "main",
             "index": 0
           }
@@ -109,7 +120,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const i=$input.first().json;const defs={\"Office_File_Create\":{\"workflowId\":\"{{WORKFLOW:Office File Create}}\",\"fields\":[\"format\",\"title\",\"content\"],\"fixed\":{}}};const d=defs[i.tool];if(!Object.hasOwn(defs,i.tool)||!d||typeof i.mcpContextHeader!=='string'||!/^v1\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(i.mcpContextHeader)||typeof i.payload!=='string'||i.payload.length>250000)throw Error('Agent Tool: ungültiger oder fehlender Laufzeitkontext.');let p;try{p=JSON.parse(i.payload)}catch{throw Error('Agent Tool: ungültige Parameter.')}if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!d.fields.includes(k)))throw Error('Agent Tool: unzulässige Parameter.');return [{json:{tool:i.tool,payload:p,workflowId:d.workflowId,fixed:d.fixed,mcpContextHeader:i.mcpContextHeader}}];"
+        "jsCode": "const i=$input.first().json;const defs={\"Office_File_Create\":{\"workflowId\":\"{{WORKFLOW:Office File Create}}\",\"fields\":[\"format\",\"title\",\"content\"],\"fixed\":{}},\"Email_Reply\":{\"workflowId\":\"{{WORKFLOW:Email Send}}\",\"fields\":[\"recipientType\",\"toEmail\",\"subject\",\"html\"],\"fixed\":{\"attachmentIds\":\"\",\"fileContext\":\"null\"}}};const d=defs[i.tool];if(!Object.hasOwn(defs,i.tool)||!d||typeof i.mcpContextHeader!=='string'||!/^v1\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(i.mcpContextHeader)||typeof i.payload!=='string'||i.payload.length>250000)throw Error('Agent Tool: ungültiger oder fehlender Laufzeitkontext.');let p;try{p=JSON.parse(i.payload)}catch{throw Error('Agent Tool: ungültige Parameter.')}if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!d.fields.includes(k)))throw Error('Agent Tool: unzulässige Parameter.');return [{json:{tool:i.tool,payload:p,workflowId:d.workflowId,fixed:d.fixed,mcpContextHeader:i.mcpContextHeader}}];"
       }
     },
     {
@@ -182,6 +193,30 @@
       "alwaysOutputData": true
     },
     {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, sender FROM public.ai_xforce_ingress WHERE $1::text = 'Email_Reply' AND channel = 'Email' AND status = 'processing' AND member_id = $2::int AND sender = $3::text ORDER BY claimed_at DESC, id DESC LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Configuration').first().json.tool, Number($json.memberId ?? 0), (String($('Resolve MCP Context').first().json.context?.sessionId ?? '').match(/_dialog_email_(.+)$/) ?? [])[1] ?? '' ] }}"
+        }
+      },
+      "name": "Read Email Receipt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1116,
+        200
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
       "name": "Prepare Authorized Tool Input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -190,7 +225,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const c=$('Configuration').first().json,ctx=$('Resolve MCP Context').first().json.context,rows=$input.all().map(x=>x.json).filter(x=>x.id!==undefined);const fail=()=>{throw Error('Agent Tool: Berechtigung oder Kontext fehlt.');};if(rows.length!==1)fail();const r=rows[0];let g,profile;try{g=JSON.parse(r.tools);profile=JSON.parse(r.profile)}catch{fail()}if(r.workflowId!==ctx.callerWorkflowId||r.name!==ctx.agentName||profile?.employeeType!=='AI'||!Array.isArray(g)||!g.includes(c.tool))fail();const p={...c.fixed,...c.payload};const s=ctx.smartFiles;switch(c.tool){case 'Office_File_Create':if(s?.available!==true||(s.scopeAccess==='team-plan'&&s.teamStepAgentId!==ctx.callerWorkflowId))fail();p.fileContext=JSON.stringify(s);break;default:fail();}return [{json:p}];"
+        "jsCode": "const c=$('Configuration').first().json,ctx=$('Resolve MCP Context').first().json.context,rows=$('Read Caller Personnel').all().map(x=>x.json).filter(x=>x.id!==undefined);const fail=()=>{throw Error('Agent Tool: Berechtigung oder Kontext fehlt.');};if(rows.length!==1)fail();const r=rows[0];let g,profile;try{g=JSON.parse(r.tools);profile=JSON.parse(r.profile)}catch{fail()}if(r.workflowId!==ctx.callerWorkflowId||r.name!==ctx.agentName||profile?.employeeType!=='AI'||!Array.isArray(g)||!g.includes(c.tool))fail();const p={...c.fixed,...c.payload};const s=ctx.smartFiles;switch(c.tool){case 'Office_File_Create':if(s?.available!==true||(s.scopeAccess==='team-plan'&&s.teamStepAgentId!==ctx.callerWorkflowId))fail();p.fileContext=JSON.stringify(s);break;case 'Email_Reply':{// Nur im Lauf aus einem E-Mail-Auslöser: Absender und Beleg aus dem beanspruchten Eingang, Identität aus Personalakte und Kontext.\nconst m=/^runtime-([0-9]+)$/.exec(ctx.callerWorkflowId),e=$input.all().map(x=>x.json).filter(x=>x&&x.id!==undefined);if(ctx.sourceChannel!=='Email'||!m||Number(m[1])!==r.memberId||e.length!==1||!['reply','internal','whitelist'].includes(p.recipientType))fail();p.callerWorkflowId=ctx.callerWorkflowId;p.replyTo=String(e[0].sender);p.toEmail=p.recipientType==='whitelist'?String(p.toEmail??''):'';p.runtimeMailContext=JSON.stringify({sourceChannel:'Email',teamId:'global',ingressId:Number(e[0].id),memberId:r.memberId,agentName:r.name,email:r.email,workflowId:r.workflowId});break;}default:fail();}return [{json:p}];"
       }
     },
     {
@@ -231,7 +266,7 @@
         -260
       ],
       "parameters": {
-        "content": "## Kontextgebundene Agent Tools\nNur der kurzlebige technische MCP-Kontext identifiziert den Agenten und seine Dateifreigaben. Aktuelle Personalakte und feste Tool-Zuordnung prüfen; keine vom LLM gelieferten Identitäts- oder Kontextfelder akzeptieren.",
+        "content": "## Kontextgebundene Agent Tools\nNur der kurzlebige technische MCP-Kontext identifiziert den Agenten und seine Dateifreigaben. Aktuelle Personalakte und feste Tool-Zuordnung prüfen; keine vom LLM gelieferten Identitäts- oder Kontextfelder akzeptieren.\n`Email_Reply` nur im Kanal Email der Runtime: Absender und Eingangsbeleg aus dem beanspruchten Beleg (`ai_xforce_ingress`, processing, gleicher KI-Mitarbeiter, Absender aus der Sitzung), Absenderidentität aus Personalakte; Empfänger setzt *Email Send* (reply/internal/whitelist).",
         "color": 5,
         "width": 600,
         "height": 180
