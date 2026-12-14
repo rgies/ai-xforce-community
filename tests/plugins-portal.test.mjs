@@ -54,3 +54,16 @@ test("Menüpunkt und Routen nur für Systemadministratoren, Aufträge mit Urspru
   for(const f of ["src/app/dashboard/plugins/page.tsx","src/app/dashboard/plugins/[id]/page.tsx"])assert.match(read(f),/isSystemAdministrator\(session\.user\.role\)/);
   assert.doesNotMatch(read("src/components/plugins-panel.tsx")+read("src/components/plugin-page.tsx"),/window\.confirm|alert\(/);
 });
+
+test("Plugin-Seite: Links nur https, Vorbelegung nur für gültige Werte",()=>run(`
+ import {parsePluginPage as page} from ${lib};
+ import assert from "node:assert/strict";
+ const form=(over={})=>({type:"form",id:"f",title:"T",fields:[{name:"m",label:"M",type:"select",options:[{value:"3",label:"Eva"}],default:"3"},{name:"c",label:"C",type:"text",default:"a@b.de"}],submit:{label:"OK",action:"link-set"},...over});
+ const p=page({title:"X",sections:[form({links:[{label:"Anleitung",url:"https://github.com/rgies/ai-xforce-plugins"}]})]});
+ assert.deepEqual(p.sections[0].links,[{label:"Anleitung",url:"https://github.com/rgies/ai-xforce-plugins"}]);
+ assert.deepEqual(p.sections[0].fields.map(f=>f.default),["3","a@b.de"]);
+ assert.deepEqual(page({title:"X",sections:[form()]}).sections[0].links,[]);
+ for(const url of ["http://example.org","javascript:alert(1)","https://","https://a b.de"])assert.equal(page({title:"X",sections:[form({links:[{label:"L",url}]})]}),null,url);
+ assert.equal(page({title:"X",sections:[form({links:[1,2,3,4,5].map(i=>({label:"L"+i,url:"https://a.de/"+i}))})]}),null);
+ assert.equal(page({title:"X",sections:[form({fields:[{name:"m",label:"M",type:"select",options:[{value:"3",label:"Eva"}],default:"9"}]})]}),null);
+`));

@@ -59,11 +59,12 @@ export function compareVersions(a:string,b:string){
 export type Tone="ok"|"warn"|"error"|"neutral";
 export type StatusItem={label:string;value:string;tone?:Tone;copy?:boolean};
 export type FieldType="text"|"email"|"select"|"file";
-export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number};
+export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number;default?:string};
+export type SectionLink={label:string;url:string};
 export type PluginSection=
-  |{type:"status";id:string;title:string;text?:string;items:StatusItem[]}
-  |{type:"form";id:string;title:string;text?:string;fields:FormField[];submit:{label:string;action:string}}
-  |{type:"rows";id:string;title:string;text?:string;columns:{key:string;label:string}[];rows:{id:string;cells:Record<string,string>;tone?:Tone;status?:string}[];actions:{label:string;action:string;danger?:boolean}[]};
+  |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[]}
+  |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string}}
+  |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:{key:string;label:string}[];rows:{id:string;cells:Record<string,string>;tone?:Tone;status?:string}[];actions:{label:string;action:string;danger?:boolean}[]};
 export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sections:PluginSection[]};
 
 const KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
@@ -73,7 +74,11 @@ const text=(v:unknown,max:number)=>v===undefined?undefined:str(v,max)??undefined
 function parseSection(s:unknown):PluginSection|null{
   if(!isRecord(s)||typeof s.id!=="string"||!KEY.test(s.id))return null;
   const title=str(s.title,120);if(!title)return null;
-  const base={id:s.id,title,text:text(s.text,1200)};
+  // Links nur https, höchstens vier je Abschnitt; das Portal öffnet sie in einem neuen Tab ohne Verweis auf die Herkunft.
+  if(s.links!==undefined&&(!Array.isArray(s.links)||s.links.length>4))return null;
+  const links:SectionLink[]=[];
+  for(const l of (s.links as unknown[])??[]){const label=isRecord(l)?str(l.label,60):null,url=isRecord(l)&&typeof l.url==="string"&&l.url.length<=500&&/^https:\/\/[^\s/?#]+[^\s]*$/.test(l.url)?l.url:null;if(!label||!url)return null;links.push({label,url});}
+  const base={id:s.id,title,text:text(s.text,1200),links};
   if(s.type==="status"){
     if(!Array.isArray(s.items)||s.items.length>30)return null;
     const items:StatusItem[]=[];
@@ -89,7 +94,9 @@ function parseSection(s:unknown):PluginSection|null{
       let options:FormField["options"];
       if(f.type==="select"){if(!Array.isArray(f.options)||f.options.length>200)return null;options=[];for(const o of f.options){if(!isRecord(o)||!str(o.value,200)||!str(o.label,120))return null;options.push({value:o.value as string,label:o.label as string});}}
       const maxBytes=f.type==="file"?(Number.isSafeInteger(f.maxBytes)&&(f.maxBytes as number)>0&&(f.maxBytes as number)<=65536?f.maxBytes as number:16384):undefined;
-      fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes});
+      const def=f.type==="file"?undefined:text(f.default,1000);
+      if(def!==undefined&&f.type==="select"&&!options?.some(o=>o.value===def))return null;
+      fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes,default:def});
     }
     const sl=str(s.submit.label,40),sa=typeof s.submit.action==="string"&&ACTION.test(s.submit.action)?s.submit.action:null;
     if(!sl||!sa||new Set(fields.map(f=>f.name)).size!==fields.length)return null;

@@ -19,23 +19,27 @@ function Field({field,value,onChange}:{field:FormField;value:string;onChange:(v:
   return <label>{field.label}<input type={field.type} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
 }
 
+function Links({links}:{links:{label:string;url:string}[]}){
+  return links.length?<p className="plugin-links">{links.map(l=><a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}</p>:null;
+}
+
 function Section({section,busy,send}:{section:PluginSection;busy:boolean;send:(body:object,confirm?:{title:string;label:string;danger:boolean})=>void}){
-  const [values,setValues]=useState<Record<string,string>>({});
+  const [values,setValues]=useState<Record<string,string>>(()=>section.type==="form"?Object.fromEntries(section.fields.filter(f=>f.default!==undefined).map(f=>[f.name,f.default!])):{});
   const [copied,setCopied]=useState("");
   if(section.type==="status")return <section className="plugin-section">
-    <span className="plugin-block">Status</span><h2>{section.title}</h2>{section.text&&<p className="muted">{section.text}</p>}
+    <span className="plugin-block">Status</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     <dl className="plugin-status">{section.items.map(i=><div key={i.label}><dt>{i.label}</dt><dd>
       {i.tone?<span className={chip(i.tone)}>{i.value}</span>:i.copy?<code>{i.value}</code>:i.value}
       {i.copy&&<button type="button" className="secondary small" onClick={()=>{void navigator.clipboard?.writeText(i.value);setCopied(i.label);}}>{copied===i.label?"Kopiert":"Kopieren"}</button>}
     </dd></div>)}</dl>
   </section>;
   if(section.type==="form")return <form className="plugin-section" onSubmit={e=>{e.preventDefault();send({action:section.submit.action,values});}}>
-    <span className="plugin-block">Formular</span><h2>{section.title}</h2>{section.text&&<p className="muted">{section.text}</p>}
+    <span className="plugin-block">Formular</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     <div className="plugin-fields">{section.fields.map(f=><Field key={f.name} field={f} value={values[f.name]??""} onChange={v=>setValues(x=>({...x,[f.name]:v}))}/>)}</div>
     <div className="actions"><button type="submit" disabled={busy}>{busy?"Läuft…":section.submit.label}</button></div>
   </form>;
   return <section className="plugin-section">
-    <span className="plugin-block">Liste</span><h2>{section.title}</h2>{section.text&&<p className="muted">{section.text}</p>}
+    <span className="plugin-block">Liste</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     {section.rows.length?<div className="plugin-table-wrap"><table className="plugin-table">
       <thead><tr>{section.columns.map(c=><th key={c.key} scope="col">{c.label}</th>)}{section.rows.some(r=>r.status)&&<th scope="col">Status</th>}{section.actions.length>0&&<th scope="col"><span className="sr-only">Aktionen</span></th>}</tr></thead>
       <tbody>{section.rows.map(r=><tr key={r.id}>{section.columns.map((c,i)=>i===0?<th key={c.key} scope="row">{r.cells[c.key]}</th>:<td key={c.key}>{r.cells[c.key]}</td>)}
