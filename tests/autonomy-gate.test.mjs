@@ -21,8 +21,8 @@ const ME = "portal:" + "1".repeat(40), CONTACT = "portal:" + "2".repeat(40);
 const ctx = (extra = {}) => ({ version: 1, callerWorkflowId: "runtime-1", agentName: "Alex", sessionId: "s", ...extra });
 const person = (extra = {}) => ({ id: 1, workflowId: "runtime-1", name: "Alex", profile: JSON.stringify({ employeeType: "AI" }), tools: JSON.stringify(["Tool_A"]), autonomy: 4, contactPersonId: null, ...extra });
 const call = (effect) => ({ tool: "Tool_A", target: "wfTarget1", effect, args: { title: "x" }, canonical: "{}", token: "t", approvalTtlDays: 7, defaultAgentLevel: 2 });
-const decide = ({ effect = "external", context = ctx(), people = [person()], tasks = [{}] } = {}) =>
-  run(code(gate, "Decide"), tasks, { "Validate Call": [call(effect)], "Resolve Context": [{ context }], "Read Agent Personnel": people })[0];
+const decide = ({ effect = "external", context = ctx(), people = [person()], tasks = [{}], senderClass = null } = {}) =>
+  run(code(gate, "Decide"), tasks, { "Validate Call": [call(effect)], "Resolve Context": [{ context, triggerSenderClass: senderClass }], "Read Agent Personnel": people })[0];
 
 test("level table: read is free, internal and external follow the five levels", () => {
   const want = { read: ["allow", "allow", "allow", "allow", "allow"], internal: ["blocked", "approval", "approval", "allow", "allow"], external: ["blocked", "blocked", "approval", "approval", "allow"] };
@@ -191,4 +191,22 @@ test("origin: only the requesting person learns the originating portal session",
   assert.match(project, /origin:r\.initiator\?\.personId===q\.personId\?\{session:/);
   assert.match(project, /portal_chat_\(\[0-9a-f\]\{40\}\)\$/);
   assert.doesNotMatch(project, /context:/);
+});
+
+test("runs from triggers: senders that are not internal cap the level at 3, internal senders keep the agent level", () => {
+  const email = ctx({ sourceChannel: "Email", sessionId: "Alex_dialog_email_anna@kunde.de", userContext: null });
+  const lvl = (autonomy, senderClass, effect = "internal") => decide({ effect, context: email, people: [person({ autonomy })], senderClass }).json?.route ?? decide({ effect, context: email, people: [person({ autonomy })], senderClass }).route;
+  assert.equal(lvl(5, "allowlist", "internal"), "approval", "level 5 acts like 3 for external senders");
+  assert.equal(lvl(5, "allowlist", "external"), "approval");
+  assert.equal(lvl(5, null, "internal"), "approval", "missing receipt counts as external");
+  assert.equal(lvl(5, "internal", "external"), "allow", "internal senders keep level 5");
+  assert.equal(lvl(4, "internal", "internal"), "allow");
+  assert.equal(lvl(2, "allowlist", "external"), "blocked", "a lower level stays lower");
+  const r = decide({ effect: "external", context: email, people: [person({ autonomy: 5, contactPersonId: CONTACT })], senderClass: "allowlist" });
+  assert.equal(r.route, "approval"); assert.equal(r.params[10], CONTACT, "approval goes to the contact person");
+  // Custom agents in channel Email and portal chats are not affected.
+  assert.equal(decide({ effect: "external", context: ctx({ sourceChannel: "Email", callerWorkflowId: "wfCustomPia", sessionId: "Pia_dialog_email_x@y.de" }), people: [person({ autonomy: 5, workflowId: "wfCustomPia" })] }).route, "allow");
+  assert.equal(decide({ effect: "external", context: ctx({ sourceChannel: "PortalChat" }), people: [person({ autonomy: 5 })] }).route, "allow");
+  const q = gate.nodes.find((n) => n.name === "Resolve Context").parameters.query;
+  assert.match(q, /i\.status='processing'/); assert.match(q, /\^runtime-\[0-9\]\+\$/); assert.match(q, /_dialog_email_\(\.\+\)\$/);
 });
