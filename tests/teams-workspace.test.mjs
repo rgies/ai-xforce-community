@@ -30,7 +30,7 @@ test("Team Studio is unified into the shared workspace with server-protected man
  const ui=read("src/components/teams-workspace.tsx"),page=read("src/app/dashboard/teams/page.tsx"),studio=read("src/app/dashboard/teams/studio/page.tsx"),api=read("src/app/api/workforce/teams/route.ts");
  assert.match(studio,/redirect\("\/dashboard\/teams"\)/);assert.doesNotMatch(ui,/href="\/dashboard\/teams\/studio"/);
  assert.match(ui,/if\(admin\)void refresh\("initial"\)/);assert.match(ui,/if\(!admin\|\|denied\|\|!data\|\|lock.current\|\|needsReload\)return/);
- assert.match(ui,/hireMember}>＋ Neues Teammitglied<\/button>/);assert.match(ui,/canManage&&<div className="tw-team-actions">[^\n]*Neues Team<\/button><\/div>/);assert.match(ui,/canManage&&<div className="ts-card-foot"/);assert.match(ui,/canManage&&data&&draft&&<form/);
+ assert.match(ui,/hireMember}>＋ Neues Teammitglied<\/button>/);assert.match(ui,/canManage&&<div className="tw-team-actions"><button[^\n]*Neues Team<\/button>\{data\?\.createEnabled===true&&<button[^\n]*Neues Teammitglied<\/button>\}<\/div>/);assert.match(ui,/canManage&&<div className="ts-card-foot"/);assert.match(ui,/canManage&&data&&draft&&<form/);
  assert.match(ui,/const agents=admin\?\(data\?\.agents\?\?\[\]\):initialAgents/);assert.match(page,/if\(admin\)return <TeamsWorkspace admin=\{true\}/);
  assert.match(api,/guardWorkforceRequest\(request, \{admin:true\}\)/);assert.match(api,/guardWorkforceRequest\(request, \{admin:true,write:true\}\)/);
  assert.match(ui,/response.status===401\|\|response.status===403/);assert.match(ui,/setDenied\(true\)/);
