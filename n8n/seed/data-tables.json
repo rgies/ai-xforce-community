@@ -438,6 +438,22 @@
         {
           "name": "checkedAt",
           "type": "string"
+        },
+        {
+          "name": "receiveWorkflowId",
+          "type": "string"
+        },
+        {
+          "name": "receiveStatus",
+          "type": "string"
+        },
+        {
+          "name": "receiveResumedAt",
+          "type": "string"
+        },
+        {
+          "name": "imapAuthservId",
+          "type": "string"
         }
       ],
       "rows": []

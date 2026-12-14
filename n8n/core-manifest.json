@@ -24,6 +24,7 @@
     "company-brain-raw-search",
     "email-accounts-api",
     "email-allowlist-api",
+    "email-receive",
     "email-send",
     "email-settings-api",
     "example-weather-report",

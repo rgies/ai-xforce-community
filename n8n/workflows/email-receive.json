@@ -1,0 +1,422 @@
+{
+  "name": "✉️ Email - Receive",
+  "description": "Zentraler E-Mail-Eingang der KI-Mitarbeiter: prüft Postfach, Absender, Echtheit und Schleifen, legt einen Eingangsbeleg an und bereitet angenommene Mails als Auftrag vor.",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "memberId",
+              "type": "number"
+            },
+            {
+              "name": "triggerWorkflowId"
+            },
+            {
+              "name": "mail",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "8453b8c9-92db-4a00-bd01-3f00d20c7f7b",
+      "name": "Receive Mail",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0c68ee1a-a189-45be-909a-cbaeec8d3a9a",
+              "name": "maxRunsPerHour",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "9f1baa75-4414-42bd-ace9-15bf86816bcc",
+              "name": "maxAttachments",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "3ede5ecc-68c6-41ac-bdce-2ee88a025f27",
+              "name": "maxAttachmentBytes",
+              "value": 20971520,
+              "type": "number"
+            },
+            {
+              "id": "49f8f99e-7357-4f1e-bcba-bcb8252623d4",
+              "name": "maxTextChars",
+              "value": 20000,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "89851da7-ec28-44bc-ab3d-2d8579c1ec9a",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Accounts}}"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ Number($('Receive Mail').first().json.memberId) }}"
+            }
+          ]
+        }
+      },
+      "id": "903074c5-37cf-49f6-beb7-86d86f383050",
+      "name": "Read Account",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "returnAll": true
+      },
+      "id": "0ef3e5ea-2ce0-4dfc-911a-7e510b9e820c",
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Allowlist}}"
+        },
+        "returnAll": true
+      },
+      "id": "2eba5c28-21d8-415a-9ba0-e37fcb8d6b9a",
+      "name": "Read Allowlist",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Settings}}"
+        },
+        "returnAll": true
+      },
+      "id": "9b49a953-08c5-4f72-bc7a-5695258a2c7e",
+      "name": "Read Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ordnet die Mail dem Postfach zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\nconst c=$('Configuration').first().json,inp=$('Receive Mail').first().json,m=inp.mail&&typeof inp.mail==='object'?inp.mail:{};\nconst memberId=Number(inp.memberId),rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst acc=rows('Read Account').filter(r=>r.memberId===memberId);\nif(!Number.isSafeInteger(memberId)||acc.length!==1||!acc[0].receiveWorkflowId||acc[0].receiveWorkflowId!==inp.triggerWorkflowId)throw Error('E-Mail-Eingang: Auslöser ist keinem Postfach eindeutig zugeordnet (Email Accounts.receiveWorkflowId prüfen).');\nconst a=acc[0],people=rows('Read Personnel'),me=people.filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nconst norm=x=>String(x??'').trim().toLowerCase(),MAIL=/^[a-z0-9._%+-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/;\nif(me.length!==1||profile?.employeeType!=='AI'||norm(me[0].email)!==norm(a.address)||!MAIL.test(norm(a.address)))throw Error('E-Mail-Eingang: Personalakte passt nicht zum Postfach.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId),address:norm(a.address),reachability:me[0].reachability==='public'?'public':'internal'};\nconst meta=m.metadata&&typeof m.metadata==='object'?m.metadata:{},h=k=>String(meta[k]??'');\nconst addr=v=>{const s=String(v??''),x=/<([^<>\\s]+@[^<>\\s]+)>/.exec(s)||/([^\\s<>\"',;]+@[^\\s<>\"',;]+)/.exec(s);return x?x[1].toLowerCase():'';};\nconst messageId=String(meta['message-id']??m.messageId??'').trim(),sender=addr(m.from),subject=String(m.subject??'').replace(/[\\r\\n]+/g,' ').trim().slice(0,200);\nlet status='accepted',reason='',senderClass='unknown',auth='none';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\n// Schleifenschutz: automatische Mails, Listen, Unzustellbarkeitsmeldungen und eigene Agentenadressen nie bearbeiten.\nconst auto=norm(h('auto-submitted')),prec=norm(h('precedence'));\nif((auto&&auto!=='no')||['bulk','list','junk','auto_reply'].includes(prec)||h('list-id')||/<\\s*>/.test(h('return-path'))||/^(mailer-daemon|postmaster)@/.test(sender)){senderClass='automated';ignore('automated');}\nconst own=new Set();for(const p of people){own.add(norm(p.email));try{for(const x of JSON.parse(p.emailAliases??'[]'))own.add(norm(x));}catch{}}own.delete('');\nif(status==='accepted'&&own.has(sender)){senderClass='own';ignore('own_agent');}\nif(status==='accepted'&&!MAIL.test(sender))ignore('no_sender');\nif(status==='accepted'){\n const s=rows('Read Settings').filter(r=>Object.hasOwn(r,'mode')),recipient=s.length===1?norm(s[0].approvalRecipient):'';\n const hit=(p,x)=>{const [l,d]=String(p).split('@'),at=x.lastIndexOf('@');return at>0&&x.slice(at+1)===d&&(l==='*'||l===x.slice(0,at));};\n const m2=rows('Read Allowlist').filter(r=>['sender','both'].includes(r.use)&&hit(norm(r.pattern),sender));\n senderClass=sender===recipient||m2.some(r=>r.kind==='internal')?'internal':m2.length?'allowlist':'unknown';\n if(senderClass==='unknown')ignore('not_allowed');\n else if(senderClass==='allowlist'&&agent.reachability!=='public')ignore('not_public');\n}\n// Echtheit: nur das oberste Authentication-Results des eigenen Servers (authserv-id je Postfach), DMARC pass mit passender Absenderdomain.\nconst authserv=norm(a.imapAuthservId);\nif(!authserv)auth='unconfigured';else{\n const v=h('authentication-results').replace(/^authentication-results:\\s*/i,'').replace(/\\s+/g,' ').trim(),parts=v.split(';').map(x=>x.trim());\n if(norm(parts[0]).split(' ')[0]!==authserv)auth='none';else{const d=parts.find(x=>/^dmarc=/i.test(x))??'',from=norm((/header\\.from=([^\\s;]+)/i.exec(d)??[])[1]);auth=/^dmarc=pass\\b/i.test(d)&&from&&from===sender.split('@')[1]?'pass':'fail';}\n}\nif(auth!=='pass')ignore(auth==='unconfigured'?'auth_unconfigured':'auth_failed');\n// Pause: Mails, die vor dem Fortsetzen eingingen, nur protokollieren.\nif(a.receiveStatus!=='active')ignore('paused');\nelse{const resumed=Date.parse(a.receiveResumedAt??''),date=Date.parse(String(m.date??''));if(Number.isFinite(resumed)&&(!Number.isFinite(date)||date<resumed))ignore('paused');}\nconst ok=messageId.length>=3&&messageId.length<=998&&!/[\\r\\n]/.test(messageId);\nreturn [{json:{hasMessageId:ok,params:[memberId,messageId,sender.slice(0,254),senderClass,auth,subject,status,reason,c.maxRunsPerHour],agent,sender,subject,status,reason}}];"
+      },
+      "id": "dbc8a960-96ee-4df9-85d2-a7c03c1c2dec",
+      "name": "Classify Mail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2e59ffea-166d-43ac-81fd-76a4cfdb0cb8",
+              "leftValue": "={{ $json.hasMessageId }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c7c01dc6-6000-43f5-a03a-7010e83b58f7",
+      "name": "Has Message Id?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH recent AS (SELECT count(*) AS n FROM public.ai_xforce_email_ingress WHERE member_id=$1::int AND status<>'ignored' AND received_at>now()-interval '1 hour'),\nd AS (SELECT CASE WHEN $7='accepted' AND (SELECT n FROM recent)>=$9::int THEN 'ignored' ELSE $7 END AS status,\n             CASE WHEN $7='accepted' AND (SELECT n FROM recent)>=$9::int THEN 'rate_limit' ELSE $8 END AS reason),\nins AS (INSERT INTO public.ai_xforce_email_ingress (member_id,message_id,sender,sender_class,auth,subject,status,reason)\n  SELECT $1::int,$2,$3,$4,$5,left($6,200),d.status,d.reason FROM d ON CONFLICT (member_id,message_id) DO NOTHING RETURNING id,status,reason)\nSELECT (SELECT id FROM ins) AS id,(SELECT status FROM ins) AS status,(SELECT reason FROM ins) AS reason,NOT EXISTS (SELECT 1 FROM ins) AS duplicate;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "id": "c69c0421-4702-46e1-9a34-2282c8f5d7dc",
+      "name": "Record Receipt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1760,
+        -80
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r=$input.first().json??{},k=$('Classify Mail').first().json;\nif(r.duplicate===true)return [{json:{status:'duplicate',reason:'already_received',ingressId:null}}];\nif(!Number(r.id))throw Error('E-Mail-Eingang: Beleg konnte nicht gespeichert werden.');\nreturn [{json:{status:r.status,reason:r.reason??'',ingressId:Number(r.id)}}];"
+      },
+      "id": "8f2c7a95-b788-4389-a278-ac933cfeb054",
+      "name": "Evaluate Receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nicht angenommene Mails sind mit dem Beleg erledigt (nur Protokoll).\nif($input.first().json.status!=='accepted')return [{json:$input.first().json}];\n// Auftrag für den KI-Mitarbeiter: Text und erlaubte Anhänge (höchstens maxAttachments, zusammen maxAttachmentBytes).\nconst c=$('Configuration').first().json,src=$('Receive Mail').first(),m=src.json.mail??{},k=$('Classify Mail').first().json,r=$input.first().json;\nconst types=['image/png','image/jpeg','application/pdf','text/plain','text/markdown','text/csv','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];\nconst binary={},names=[];let skipped=0,total=0;\nfor(const [key,b] of Object.entries(src.binary??{}).sort(([x],[y])=>x.localeCompare(y,undefined,{numeric:true}))){\n const size=Number(b.fileSize?String(b.fileSize).replace(/[^0-9.]/g,'')*(/mb/i.test(b.fileSize)?1048576:/kb/i.test(b.fileSize)?1024:1):0);\n if(!types.includes(b.mimeType)||names.length>=c.maxAttachments||total+size>c.maxAttachmentBytes){skipped++;continue;}\n total+=size;binary['attachment_'+names.length]=b;names.push(String(b.fileName??'Anhang').slice(0,200));}\nconst html=String(m.textHtml??'').replace(/<style[\\s\\S]*?<\\/style>|<script[\\s\\S]*?<\\/script>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\\s+/g,' ').trim();\nconst text=(String(m.textPlain??'').trim()||html).slice(0,c.maxTextChars);\nreturn [{json:{status:'accepted',reason:'',ingressId:r.ingressId,agent:k.agent,sender:k.sender,subject:k.subject,date:String(m.date??''),text,attachmentNames:names,skippedAttachments:skipped},...(names.length?{binary}:{})}];"
+      },
+      "id": "52565273-b7c2-419e-87fb-81decad038d8",
+      "name": "Prepare Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{status:'ignored',reason:'no_message_id',ingressId:null}}];"
+      },
+      "id": "be0d0acd-6c0f-483c-8c8a-9377562f635d",
+      "name": "No Message Id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ✉️ Email - Receive\n**Funktion:** Zentraler E-Mail-Eingang der KI-Mitarbeiter. Jeder Auslöser-Workflow (IMAP-Trigger je Postfach, Format *simple* mit Anhängen) ruft ihn mit `memberId`, eigener Workflow-ID und der Mail auf. Prüft Zuordnung, Schleifen, Absender, Echtheit und Pause, legt je Mail einen Eingangsbeleg an und bereitet angenommene Mails als Auftrag vor.\n\n**Übergabeparameter:** `memberId`, `triggerWorkflowId`, `mail` (IMAP-Ergebnis mit `metadata`-Kopfzeilen) und Binärdaten. Rückgabe `{status: accepted|ignored|duplicate, reason, ingressId}`; bei `accepted` zusätzlich Agent, Absender, Betreff, Text und Anhänge.\n\n**Konfiguration:** `maxRunsPerHour` (Mengenbremse je Postfach), `maxAttachments`, `maxAttachmentBytes`, `maxTextChars`. Tabellen Email Accounts (receiveWorkflowId, receiveStatus, receiveResumedAt, imapAuthservId), Personnel, Email Allowlist, Email Settings; Postgres `ai_xforce_email_ingress`.\n\n**Besonderheiten:** Absender: intern (Freigabeempfänger, Whitelist-Art intern) immer, Whitelist extern nur bei Public. Echtheit nur über das oberste `Authentication-Results` der konfigurierten authserv-id (DMARC pass, passende Domain); ohne Konfiguration nur protokollieren. Automatische Mails, Listen und eigene Agentenadressen werden nie bearbeitet. Eindeutig je (memberId, Message-ID); ohne Message-ID nichts. Keine Ausführungsdaten bei Erfolg gespeichert.",
+        "width": 980,
+        "height": 380
+      },
+      "id": "066a23c0-863a-46eb-b83c-33ed781e250e",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -480
+      ]
+    }
+  ],
+  "connections": {
+    "Receive Mail": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Account": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Allowlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Allowlist": {
+      "main": [
+        [
+          {
+            "node": "Read Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Settings": {
+      "main": [
+        [
+          {
+            "node": "Classify Mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Mail": {
+      "main": [
+        [
+          {
+            "node": "Has Message Id?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Message Id?": {
+      "main": [
+        [
+          {
+            "node": "Record Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Message Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Receipt": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Receipt": {
+      "main": [
+        [
+          {
+            "node": "Prepare Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

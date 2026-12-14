@@ -34,6 +34,19 @@ CREATE TABLE IF NOT EXISTS public.ai_xforce_approvals (
 ALTER TABLE public.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;
 CREATE INDEX IF NOT EXISTS ai_xforce_approvals_open_idx ON public.ai_xforce_approvals (status, expires_at);
 
+-- E-Mail-Eingang: ein Beleg je Mail und Postfach (Duplikatschutz, Protokoll, Mengenbremse, einmalige Übergabe an die Runtime).
+CREATE TABLE IF NOT EXISTS public.ai_xforce_email_ingress (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  member_id integer NOT NULL, message_id text NOT NULL CHECK (length(message_id) BETWEEN 3 AND 998),
+  sender text NOT NULL, sender_class text NOT NULL CHECK (sender_class IN ('internal','allowlist','unknown','own','automated')),
+  auth text NOT NULL CHECK (auth IN ('pass','fail','none','unconfigured')),
+  subject text NOT NULL DEFAULT '',
+  status text NOT NULL CHECK (status IN ('accepted','ignored','processing','done','failed')),
+  reason text NOT NULL DEFAULT '',
+  received_at timestamptz NOT NULL DEFAULT now(), claimed_at timestamptz, done_at timestamptz,
+  UNIQUE (member_id, message_id));
+CREATE INDEX IF NOT EXISTS ai_xforce_email_ingress_rate_idx ON public.ai_xforce_email_ingress (member_id, received_at) WHERE status<>'ignored';
+
 -- Team plans and runs (portal team chat).
 CREATE TABLE IF NOT EXISTS public.ai_xforce_team_runs (
   plan_id text PRIMARY KEY, owner text NOT NULL, conversation text NOT NULL,

@@ -21,6 +21,10 @@
       "key": "Email Allowlist API"
     },
     {
+      "slug": "email-receive",
+      "key": "Email Receive"
+    },
+    {
       "slug": "agent-log-write",
       "key": "Agent Log Write"
     },
