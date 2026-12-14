@@ -114,11 +114,11 @@ Ein Plugin ist eine JSON-Datei `<id>-<version>.xforce-plugin.json`. Der Katalog 
 | Feld | Inhalt |
 |---|---|
 | `format`, `id`, `name`, `version`, `pluginApi` | `1`; ID `^[a-z][a-z0-9-]{1,39}$`; Version `x.y.z`; Plugin-API dieser Installation ist 1 |
-| `requires` | erlaubte Kernbezüge, z. B. `WORKFLOW:Autonomy Gate`, `TABLE:Personnel`, `CREDENTIAL:Portal Header Auth`; aufgelöst über die Tabelle `Core Registry` |
+| `requires` | erlaubte Kernbezüge, z. B. `WORKFLOW:Autonomy Gate`, `TABLE:Personnel`, `CREDENTIAL:Portal Header Auth`, `CONFIG:n8n API Base URL`; aufgelöst über die Tabelle `Core Registry` |
 | `tables[]` | `key`, `name`, `columns[]` (`string`, `number`, `boolean`, `date`) |
 | `credentials[]` | `key`, `name`, `type`, `data` (Hülle ohne echtes Geheimnis; das Plugin setzt es später selbst) |
 | `workflows[]` | `key`, `workflow` (n8n-Workflow mit Platzhaltern) |
 | `tools[]` | `name` (`<Objekt>_<Aktion>`) und `node` (toolWorkflow zum Autonomy Gate, Ziel `{{PLUGIN_WORKFLOW:<key>}}`) |
 | `api` | optional: Schlüssel des Workflows mit Webhook `ai-xforce/plugin/<id>` |
 
-Platzhalter: `{{PLUGIN_TABLE:key}}`, `{{PLUGIN_WORKFLOW:key}}`, `{{PLUGIN_CREDENTIAL:key}}` für eigene Bestandteile, `{{TABLE:}}`, `{{WORKFLOW:}}`, `{{CREDENTIAL:}}` nur für Einträge aus `requires`; `{{CONFIG:}}` ist nicht erlaubt. Webhooks nur unter `ai-xforce/plugin/<id>`.
+Platzhalter: `{{PLUGIN_TABLE:key}}`, `{{PLUGIN_WORKFLOW:key}}`, `{{PLUGIN_CREDENTIAL:key}}` für eigene Bestandteile, `{{TABLE:}}`, `{{WORKFLOW:}}`, `{{CREDENTIAL:}}` nur für Einträge aus `requires`; `{{CONFIG:}}` nur für die Adressen `n8n API Base URL`, `Internal n8n URL` und `Public n8n URL` (ebenfalls in `requires`). Webhooks nur unter `ai-xforce/plugin/<id>`.

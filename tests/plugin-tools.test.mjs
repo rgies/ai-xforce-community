@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { keepPluginTools, pluginToolNames, registryRows } from "../ops/n8n/plugin-tools.mjs";
+import { keepPluginTools, pluginToolNames, registryRows, PLUGIN_CONFIG_KEYS } from "../ops/n8n/plugin-tools.mjs";
 
 const read = (p) => JSON.parse(readFileSync(new URL("../" + p, import.meta.url), "utf8"));
 const tpl = read("n8n/workflows/agent-tools.json");
@@ -42,4 +42,10 @@ test("registryRows: nur IDs je Platzhalter, sortiert", () => {
     { key: "TABLE:Personnel", kind: "TABLE", refId: "t1" },
     { key: "WORKFLOW:Autonomy Gate", kind: "WORKFLOW", refId: "w1" },
   ]);
+});
+
+test("registryRows: nur freigegebene Adressen als CONFIG, nie andere Werte", () => {
+  const rows = registryRows({ tables: {}, workflows: {}, credentials: {} }, { "n8n API Base URL": "http://n8n:5678/api/v1", "Owner Email Aliases": "a@b.de" });
+  assert.deepEqual(rows, [{ key: "CONFIG:n8n API Base URL", kind: "CONFIG", refId: "http://n8n:5678/api/v1" }]);
+  assert.deepEqual(PLUGIN_CONFIG_KEYS, ["n8n API Base URL", "Internal n8n URL", "Public n8n URL"]);
 });
