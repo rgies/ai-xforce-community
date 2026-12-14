@@ -587,6 +587,60 @@
         }
       ],
       "rows": []
+    },
+    {
+      "key": "Core Registry",
+      "name": "Core Registry",
+      "columns": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "refId",
+          "type": "string"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "key": "Plugins",
+      "name": "Plugins",
+      "columns": [
+        {
+          "name": "pluginId",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "installedAt",
+          "type": "date"
+        },
+        {
+          "name": "installedBy",
+          "type": "string"
+        }
+      ],
+      "rows": []
     }
   ]
 }
