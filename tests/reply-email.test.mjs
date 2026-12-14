@@ -1,10 +1,11 @@
-// Reply_email: Antwort in E-Mail-Läufen über das Autonomy Gate, Empfänger nur aus Beleg, Freigabeempfänger oder Whitelist.
+// Email_Reply: Katalog-Werkzeug für Antworten in E-Mail-Läufen (Agent Tools → Gate → Context Access → Email Send); Empfänger nur aus Beleg, Freigabeempfänger oder Whitelist.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (f) => JSON.parse(readFileSync(new URL("../n8n/workflows/" + f + ".json", import.meta.url), "utf8"));
-const send = read("email-send"), rt = read("agent-master-runtime"), gate = read("autonomy-gate"), sgc = read("set-global-context");
+const send = read("email-send"), rt = read("agent-master-runtime"), gate = read("autonomy-gate"), sgc = read("set-global-context"), tools = read("agent-tools"), access = read("agent-tools-context-access");
+const install = JSON.parse(readFileSync(new URL("../n8n/install/install.json", import.meta.url), "utf8"));
 const node = (wf, name) => wf.nodes.find((n) => n.name === name);
 const ctx = (extra = {}) => JSON.stringify({ sourceChannel: "Email", teamId: "global", ingressId: 7, memberId: 21, agentName: "Eva", email: "eva@example.com", workflowId: "runtime-21", ...extra });
 function validate(input = {}, { ingress = [{ id: 7, member_id: 21, sender: "Anna@Kunde.de", status: "processing", fresh: true }], allow = [], mode = 2 } = {}) {
@@ -36,32 +37,53 @@ test("Email Send: internal and whitelist recipients in e-mail runs", () => {
   assert.equal(validate({}, { mode: 1 }).valid, false, "mode 1 never sends");
 });
 
-test("Email Send: portal chat unchanged and callable by runtime and gate", () => {
+test("Email Send: portal chat unchanged and callable by runtime, gate and Context Access", () => {
   const portal = validate({ recipientType: "", runtimeMailContext: JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-21", agentName: "Eva" }) });
   assert.equal(portal.valid, true); assert.equal(portal.toEmail, "admin@example.com");
-  assert.equal(send.settings.callerIds, "{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Autonomy Gate}}");
+  assert.equal(send.settings.callerIds, "{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Autonomy Gate}},{{WORKFLOW:Agent Tools - Context Access}}");
   assert.match(node(send, "Read Ingress").parameters.query, /channel = 'Email'/);
 });
 
-test("Runtime: Reply email goes through the gate with a fixed recipient context and an effect from the receipt", () => {
-  const n = node(rt, "Reply email"), v = n.parameters.workflowInputs.value;
-  assert.equal(n.parameters.workflowId.value, "{{WORKFLOW:Autonomy Gate}}");
-  assert.equal(v.tool, "Reply_email");
-  assert.match(v.args, /runtimeMailContext: JSON\.stringify\(\{ sourceChannel: 'Email'/);
-  assert.match(v.args, /replyTo: \$\('Resolve Agent Identity'\)\.first\(\)\.json\.emailSender/);
-  const effect = (t, cls) => new Function("$", "$fromAI", "return " + v.effect.slice(3, -2))(() => ({ first: () => ({ json: { emailSenderClass: cls } }) }), () => t);
-  assert.equal(effect("reply", "internal"), "internal"); assert.equal(effect("reply", "allowlist"), "external");
-  assert.equal(effect("internal", "allowlist"), "internal"); assert.equal(effect("whitelist", "internal"), "external");
-  assert.equal(JSON.parse(v.display).fields[0].path, "recipientType");
+test("Agent Tools: Email_Reply is a catalog tool through gate and Context Access, effect from recipientType", () => {
+  const v = node(tools, "Email_Reply").parameters.workflowInputs.value;
+  assert.equal(node(tools, "Email_Reply").parameters.workflowId.value, "{{WORKFLOW:Autonomy Gate}}");
+  assert.equal(v.tool, "Email_Reply");
+  assert.equal(v.target, "{{WORKFLOW:Agent Tools - Context Access}}");
+  assert.deepEqual(JSON.parse(v.effect), { field: "recipientType", map: { internal: "internal" }, default: "external" });
+  const call = (vals) => new Function("$fromAI", "return " + v.args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
+  const r = call({ subject: "Re: Termin", html: "<p>Gern</p>" });
+  assert.deepEqual({ ...r, payload: JSON.parse(r.payload) }, { tool: "Email_Reply", recipientType: "reply", payload: { recipientType: "reply", toEmail: "", subject: "Re: Termin", html: "<p>Gern</p>" } });
+  assert.doesNotMatch(v.args, /replyTo|runtimeMailContext|ingressId/, "no identity or receipt fields from the model");
+  assert.deepEqual(tools.connections.Email_Reply.ai_tool[0].map((c) => c.node), ["Agent Tools"]);
+  assert.ok(JSON.parse(install.config["MCP Context Tools"]).includes("Email_Reply"));
+  assert.equal(node(rt, "Reply email"), undefined, "no fixed runtime tool");
   assert.match(node(rt, "Send email").parameters.description, /emailRun !== true/, "Send email is unavailable in e-mail runs");
-  assert.deepEqual(rt.connections["Reply email"].ai_tool[0].map((c) => c.node), ["AI Agent"]);
 });
 
-test("Gate and context: Reply_email is a core tool only for runtime e-mail runs; e-mail runs always get a run context", () => {
-  const d = node(gate, "Decide").parameters.jsCode;
-  assert.match(d, /const core=call\.tool==='Reply_email'&&ctx\.sourceChannel==='Email'&&\/\^runtime-\[0-9\]\+\$\/\.test\(ctx\.callerWorkflowId\)/);
-  const cond = node(sgc, "Email Run Context?").parameters.conditions.conditions[0].leftValue;
-  assert.match(cond, /\$json\.sourceChannel === 'Email' && \/\^runtime-\[0-9\]\+\$\/\.test/);
-  assert.deepEqual(sgc.connections["Finalize Agent Context"].main[0].map((c) => c.node), ["Email Run Context?"]);
-  assert.deepEqual(sgc.connections["Email Run Context?"].main.map((b) => b[0].node), ["Issue MCP Context", "MCP Context Required?"]);
+test("Context Access: Email_Reply only in runtime e-mail runs, recipient context from the claimed receipt and the personnel file", () => {
+  const cfg = (tool, payload) => new Function("$input", node(access, "Configuration").parameters.jsCode)({ first: () => ({ json: { tool, payload: JSON.stringify(payload), mcpContextHeader: "v1.12345678-1234-1234-1234-123456789abc" } }) })[0].json;
+  const c = cfg("Email_Reply", { recipientType: "reply", toEmail: "", subject: "Re: x", html: "<p>x</p>" });
+  assert.equal(c.workflowId, "{{WORKFLOW:Email Send}}");
+  assert.throws(() => cfg("Email_Reply", { recipientType: "reply", replyTo: "evil@x.de", subject: "s", html: "h" }), /unzulässige Parameter/);
+  const row = { id: 1, memberId: 21, workflowId: "runtime-21", name: "Eva", email: "eva@example.com", profile: '{"employeeType":"AI"}', tools: '["Email_Reply"]' };
+  const ctx = { callerWorkflowId: "runtime-21", agentName: "Eva", sourceChannel: "Email", sessionId: "Eva_dialog_email_anna@kunde.de" };
+  const prep = (context = ctx, receipts = [{ id: 7, sender: "anna@kunde.de" }], conf = c, rows = [row]) => new Function("$", "$input", node(access, "Prepare Authorized Tool Input").parameters.jsCode)(
+    (n) => ({ first: () => ({ json: { Configuration: conf, "Resolve MCP Context": { context } }[n] }), all: () => (n === "Read Caller Personnel" ? rows : []).map((json) => ({ json })) }),
+    { all: () => receipts.map((json) => ({ json })) })[0].json;
+  const p = prep();
+  assert.deepEqual({ ...p, runtimeMailContext: JSON.parse(p.runtimeMailContext) }, { attachmentIds: "", fileContext: "null", recipientType: "reply", toEmail: "", subject: "Re: x", html: "<p>x</p>", callerWorkflowId: "runtime-21", replyTo: "anna@kunde.de",
+    runtimeMailContext: { sourceChannel: "Email", teamId: "global", ingressId: 7, memberId: 21, agentName: "Eva", email: "eva@example.com", workflowId: "runtime-21" } });
+  assert.throws(() => prep({ ...ctx, sourceChannel: "PortalChat" }), /Berechtigung oder Kontext/, "only e-mail runs");
+  assert.throws(() => prep(ctx, []), /Berechtigung oder Kontext/, "claimed receipt required");
+  assert.throws(() => prep({ ...ctx, callerWorkflowId: "runtime-22" }, undefined, c, [{ ...row, workflowId: "runtime-22" }]), /Berechtigung oder Kontext/, "receipt of another agent");
+  assert.throws(() => prep(ctx, undefined, c, [{ ...row, tools: '["Office_File_Create"]' }]), /Berechtigung oder Kontext/, "not granted");
+  assert.equal(prep(ctx, undefined, cfg("Email_Reply", { recipientType: "internal", toEmail: "x@y.de", subject: "s", html: "h" })).toEmail, "", "only whitelist takes an address");
+  const q = node(access, "Read Email Receipt").parameters.query;
+  assert.match(q, /\$1::text = 'Email_Reply' AND channel = 'Email' AND status = 'processing' AND member_id = \$2::int AND sender = \$3::text/);
+});
+
+test("Gate and context: no special case for e-mail replies", () => {
+  assert.doesNotMatch(node(gate, "Decide").parameters.jsCode, /Reply_email|Email_Reply|core/);
+  assert.equal(node(sgc, "Email Run Context?"), undefined);
+  assert.deepEqual(sgc.connections["Finalize Agent Context"].main[0].map((c) => c.node), ["MCP Context Required?"]);
 });

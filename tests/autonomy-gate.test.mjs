@@ -100,7 +100,7 @@ test("every tool node of the MCP server goes through the gate and declares targe
     const v = n.parameters.workflowInputs.value;
     assert.equal(v.tool, n.name.replace(/ /g, "_"), n.name);
     assert.match(v.target, /^\{\{WORKFLOW:[^{}]+\}\}$/, n.name);
-    assert.ok(["read", "internal", "external"].includes(v.effect) || n.name === "Task_Create", n.name);
+    assert.ok(["read", "internal", "external"].includes(v.effect) || ["Task_Create", "Email_Reply"].includes(n.name), n.name);
     assert.match(v.args, /^=\{\{ .*\$fromAI\(.*\}\}$/s, n.name);
     assert.equal((v.args.match(/\$fromAI\(/g) ?? []).length > 0, true, n.name);
     assert.equal(v.mcpContextHeader, "={{ $json.headers?.['x-xforce-context'] ?? '' }}", n.name);
@@ -109,7 +109,8 @@ test("every tool node of the MCP server goes through the gate and declares targe
   // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (assignments=true) liest nur, Anlegen ändert.
   const create = JSON.parse(effect.Task_Create);
   assert.deepEqual(create, { field: "mode", map: { directory: "read" }, default: "internal" });
-  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminders: "read" });
+  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminders: "read", Email_Reply: effect.Email_Reply });
+  assert.deepEqual(JSON.parse(effect.Email_Reply), { field: "recipientType", map: { internal: "internal" }, default: "external" });
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
   const call = (vals) => new Function("$fromAI", "return " + args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
   assert.deepEqual(call({ assignments: true, task: "{}" }), { tool: "Task_Create", payload: '{"assignments":true}', mode: "directory" });
@@ -129,10 +130,10 @@ test("every tool node of the MCP server goes through the gate and declares targe
   for (const a of [false, "true", 1, undefined]) assert.equal(call({ assignments: a, task: '{"title":"x"}' }).mode, "write", String(a));
 });
 
-test("only the MCP server, the approvals API and the runtime (Reply_email) may call the gate; agents cannot set a task level", () => {
+test("only the MCP server and the approvals API may call the gate; agents cannot set a task level", () => {
   assert.equal(gate.settings.callerPolicy, "workflowsFromAList");
   assert.equal(gate.settings.callerIds, "{{CONFIG:Autonomy Gate Caller IDs}}");
-  assert.equal(install.config["Autonomy Gate Caller IDs"], "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Approvals API}},{{WORKFLOW:Agent Master Runtime}}", "the runtime calls the gate for Reply_email");
+  assert.equal(install.config["Autonomy Gate Caller IDs"], "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Approvals API}}");
   assert.ok(install.config["Task Agent Access Caller IDs"].split(",").includes("{{WORKFLOW:Autonomy Gate}}"));
   const access = JSON.stringify(read("n8n/workflows/tasks-agent-access.json"));
   assert.match(access, /const fields=\[[^\]]*'completionMode'[^\]]*\]/);
@@ -211,12 +212,11 @@ test("runs from triggers: senders that are not internal cap the level at 3, inte
   assert.match(q, /i\.status='processing'/); assert.match(q, /\^runtime-\[0-9\]\+\$/); assert.match(q, /_dialog_email_\(\.\+\)\$/);
 });
 
-test("core tool Reply_email: no personnel grant needed in runtime e-mail runs, nowhere else", () => {
+test("Email_Reply needs a personnel grant like every catalog tool; external senders cap the level at 3", () => {
   const email = ctx({ sourceChannel: "Email", sessionId: "Alex_dialog_email_chef@firma.de" });
-  const run2 = (context, tool = "Reply_email", senderClass = "internal") => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call("internal"), tool }], "Resolve Context": [{ context, triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy: 4 })] })[0];
-  assert.equal(run2(email).route, "allow");
-  assert.equal(run2(email, "Reply_email", "allowlist").route, "approval", "external senders: level 3");
-  assert.equal(run2(ctx({ sourceChannel: "PortalChat" })).route, "blocked");
-  assert.equal(run2(ctx({ sourceChannel: "Email", callerWorkflowId: "wfCustomPia" })).route, "blocked");
-  assert.equal(run2(email, "Other_Tool").route, "blocked");
+  const run2 = (tools, senderClass = "internal") => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call("external"), tool: "Email_Reply" }], "Resolve Context": [{ context: email, triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy: 5, tools: JSON.stringify(tools) })] })[0];
+  assert.equal(run2(["Office_File_Create"]).route, "blocked", "no special case: not granted, not run");
+  assert.equal(run2(["Email_Reply"]).route, "allow");
+  assert.equal(run2(["Email_Reply"], "allowlist").route, "approval");
+  assert.doesNotMatch(code(gate, "Decide"), /Reply_email|core/);
 });
