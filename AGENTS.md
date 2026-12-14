@@ -3,7 +3,7 @@
 ## Einstieg (bei jedem neuen Auftrag)
 1. Dieses Dokument und die zum Auftrag passenden Quellen lesen: [Architektur](docs/architecture.md), [Workforce-Integration](docs/workforce-integration.md), [Installation/Betrieb](docs/customer-installation.md), [README](README.md).
 2. Aktuellen GitHub-Stand (main, offene PRs, betroffene Dateien, CI/Build) live lesen. Nicht auf alten Chatständen aufsetzen; keine bereits implementierte Funktion neu bauen. Bei paralleler Arbeit offene PRs berücksichtigen.
-3. Wenn n8n betroffen ist, den vollständigen aktuellen Workflow und seine aktive/gespeicherte Version über die native n8n-Schnittstelle prüfen. Keine n8n-Änderungen ohne expliziten Auftrag.
+3. Wenn n8n betroffen ist, den vollständigen aktuellen Workflow und seine aktive/gespeicherte Version über die native n8n-Schnittstelle prüfen. Keine n8n-Änderungen ohne expliziten Auftrag. Wer die MCP-Werkzeugfilter der Runtime ändert, passt im selben PR „Format Capabilities Detail“ der Personnel API an; `tests/personnel-capabilities.test.mjs` prüft das.
 
 ## Produkt und Grenzen
 AI-XForce ist ein eigenständig vermarktbares, installationsneutrales Portal für eine AI-Workforce auf n8n-Basis. Eine Referenzinstallation ist nicht der Produktstandard. Ein Image für unterschiedliche Kunden; keine festen Kundendomains, Workflow-IDs, Container-Namen, Zugangsdaten oder Kundendaten im Produktcode. KISS: vorhandene Funktionen erweitern, keine Infrastruktur, APIs oder Berechtigungsmodelle auf Vorrat. Portal und AI-Workforce fachlich trennen; n8n bleibt führend für Agenten und Experten. Keine direkte technische n8n-API oder internen n8n-Tabellen aus dem Portal. Details und verworfene Alternativen stehen in der Architekturdokumentation.
