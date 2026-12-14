@@ -50,7 +50,7 @@ assert.throws(() => prep({ ...ctx, personId: "portal:" + "a".repeat(40) + ":admi
 
 // Return Result: restricted enabled tools
 const rres = run("Return Result", { "Prepare Agent": [{ json: { ...p, configuredCapabilities: ctx.capabilityPolicy.groups } }], "Resolve Agent Identity": [{ json: r }], "Write Agent Log": [{ json: { id: 5, agent_name: "Eva", workflow_id: "runtime-21", workflow_execution_id: "4711", team_id: "global" } }], "AI Agent": [{ json: { output: "ok" } }], "Smart Chat Memory": [{ json: { smartChatMemory: {} } }] }, [{ json: { id: 1 } }]);
-assert.deepEqual(rres[0].json.enabledTools, ["Company_Brain_Ask", "Send_email", "Calendar_Read"]);
+assert.deepEqual(rres[0].json.enabledTools, ["Company_Brain_Ask", "Reply_email", "Calendar_Read"]);
 
 // tool descriptions and MCP filters
 for (const t of ["Agent History Search", "Internal Message Send", "Company Brain Knowledge Push"]) {

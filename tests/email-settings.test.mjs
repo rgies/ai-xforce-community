@@ -37,7 +37,8 @@ test("Email - Send reads sender, recipient and mode from the table at send time"
   assert.equal(read.alwaysOutputData, true);
   assert.deepEqual(send.connections.Configuration.main[0].map((c) => c.node), ["Read Email Settings"]);
   assert.deepEqual(send.connections["Read Email Settings"].main[0].map((c) => c.node), ["Read Email Accounts"]);
-  assert.deepEqual(send.connections["Read Email Accounts"].main[0].map((c) => c.node), ["Validate Request"]);
+  assert.deepEqual(send.connections["Read Email Accounts"].main[0].map((c) => c.node), ["Read Allowlist"]);
+  assert.deepEqual(send.connections["Read Ingress"].main[0].map((c) => c.node), ["Validate Request"]);
 });
 
 test("mode 2 sends with the system address and needs no agent address", () => {

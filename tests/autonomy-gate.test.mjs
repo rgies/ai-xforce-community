@@ -129,10 +129,10 @@ test("every tool node of the MCP server goes through the gate and declares targe
   for (const a of [false, "true", 1, undefined]) assert.equal(call({ assignments: a, task: '{"title":"x"}' }).mode, "write", String(a));
 });
 
-test("only the MCP server and the approvals API may call the gate; agents cannot set a task level", () => {
+test("only the MCP server, the approvals API and the runtime (Reply_email) may call the gate; agents cannot set a task level", () => {
   assert.equal(gate.settings.callerPolicy, "workflowsFromAList");
   assert.equal(gate.settings.callerIds, "{{CONFIG:Autonomy Gate Caller IDs}}");
-  assert.equal(install.config["Autonomy Gate Caller IDs"], "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Approvals API}}");
+  assert.equal(install.config["Autonomy Gate Caller IDs"], "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Approvals API}},{{WORKFLOW:Agent Master Runtime}}", "the runtime calls the gate for Reply_email");
   assert.ok(install.config["Task Agent Access Caller IDs"].split(",").includes("{{WORKFLOW:Autonomy Gate}}"));
   const access = JSON.stringify(read("n8n/workflows/tasks-agent-access.json"));
   assert.match(access, /const fields=\[[^\]]*'completionMode'[^\]]*\]/);
@@ -209,4 +209,14 @@ test("runs from triggers: senders that are not internal cap the level at 3, inte
   assert.equal(decide({ effect: "external", context: ctx({ sourceChannel: "PortalChat" }), people: [person({ autonomy: 5 })] }).route, "allow");
   const q = gate.nodes.find((n) => n.name === "Resolve Context").parameters.query;
   assert.match(q, /i\.status='processing'/); assert.match(q, /\^runtime-\[0-9\]\+\$/); assert.match(q, /_dialog_email_\(\.\+\)\$/);
+});
+
+test("core tool Reply_email: no personnel grant needed in runtime e-mail runs, nowhere else", () => {
+  const email = ctx({ sourceChannel: "Email", sessionId: "Alex_dialog_email_chef@firma.de" });
+  const run2 = (context, tool = "Reply_email", senderClass = "internal") => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call("internal"), tool }], "Resolve Context": [{ context, triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy: 4 })] })[0];
+  assert.equal(run2(email).route, "allow");
+  assert.equal(run2(email, "Reply_email", "allowlist").route, "approval", "external senders: level 3");
+  assert.equal(run2(ctx({ sourceChannel: "PortalChat" })).route, "blocked");
+  assert.equal(run2(ctx({ sourceChannel: "Email", callerWorkflowId: "wfCustomPia" })).route, "blocked");
+  assert.equal(run2(email, "Other_Tool").route, "blocked");
 });

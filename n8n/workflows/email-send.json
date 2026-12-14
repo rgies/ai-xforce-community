@@ -33,6 +33,14 @@
             {
               "name": "runtimeMailContext",
               "type": "string"
+            },
+            {
+              "name": "recipientType",
+              "type": "string"
+            },
+            {
+              "name": "replyTo",
+              "type": "string"
             }
           ]
         }
@@ -109,7 +117,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Configuration').first().json;\nconst fail=e=>[{json:{valid:false,error:e}}];\nconst rows=$('Read Email Settings').all().map(i=>i.json).filter(r=>r&&Object.hasOwn(r,'mode'));\nif(rows.length!==1)return fail('E-Mail-Einstellungen fehlen oder sind nicht eindeutig (Datentabelle „Email Settings“, genau eine Zeile).');\nconst s=rows[0],mode=Number(s.mode);\nif(mode===1)return fail('E-Mail-Versand für KI-Mitarbeiter ist in dieser Installation ausgeschaltet.');\nif(![2,3,4].includes(mode))return fail('Unbekannter E-Mail-Betriebsmodus in „Email Settings“.');\nconst sender=String(s.senderEmail||'').trim(),recipient=String(s.approvalRecipient||'').trim();\nconst mail=/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/;\nif((mode===2&&!mail.test(sender))||!mail.test(recipient))return fail('E-Mail-Versand ist in dieser Installation nicht eingerichtet.');\nlet ctx;try{ctx=JSON.parse(c.runtimeMailContext||'null');}catch{ctx=null;}\nif(!ctx||typeof ctx!=='object'||ctx.role!=='admin'||ctx.sourceChannel!=='PortalChat'||typeof ctx.workflowId!=='string'||ctx.workflowId!==c.callerWorkflowId)return fail('Versand nur aus einem bestätigten Admin-Chat möglich.');\nif(String(c.toEmail||'').trim())return fail('Der Empfänger wird vom System gesetzt und ist nicht wählbar.');\n// Anhänge nur aus dem Smart-Files-Kontext der aktuellen Portal-Sitzung; Smart Files prüft Besitzer und Scope erneut.\nconst ids=String(c.attachmentIds||'').trim().split(/[\\s,;]+/).filter(Boolean).map(s=>s.replace(/^asset:/i,'').toLowerCase());\nif(ids.length>Number(c.maxAttachments)||new Set(ids).size!==ids.length||ids.some(s=>!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s)))return fail('Ungültige Dateiauswahl: höchstens '+c.maxAttachments+' verschiedene Dateien aus dem aktuellen Chat.');\nlet files=null;\nif(ids.length){\n let f;try{f=JSON.parse(c.fileContext||'null');}catch{f=null;}\n const s=/(?:^|_)portal_chat_([a-f0-9]{40})$/.exec(String(ctx.sessionId||'')),team=String(ctx.teamId||'global');\n const scope=s?'portal:'+team+':'+ctx.workflowId+':'+s[1]:'';\n if(!f||f.available!==true||!s||!/^portal:[a-f0-9]{40}$/.test(String(ctx.personId||''))||f.ownerId!==ctx.personId||f.scopeId!==scope||!Array.isArray(f.assets)||![undefined,'direct'].includes(f.scopeAccess))return fail('Anhänge sind nur mit Dateien aus dem aktuellen Chat möglich.');\n if(f.scopeAccess!=='direct'&&ids.some(id=>!f.assets.some(x=>x&&x.assetId===id&&x.status==='ready')))return fail('Datei nicht verfügbar oder nicht im aktuellen Chat.');\n files={ownerId:f.ownerId,scopeId:f.scopeId};\n}\nconst subject=String(c.subject||'').trim(),html=String(c.html||'').trim();\nif(!subject||subject.length>Number(c.maxSubjectChars)||/[\\r\\n]/.test(subject))return fail('Ungültiger Betreff.');\nif(!html||html.length>Number(c.maxHtmlChars))return fail('Ungültiger E-Mail-Text.');\nconst name=String(ctx.agentName||'KI-Mitarbeiter').replace(/[\"<>\\\\\\r\\n]/g,'').trim().slice(0,80)||'KI-Mitarbeiter';\nconst own=String(ctx.email||'');\nconst ownOk=mail.test(own)&&own===own.trim().toLowerCase()&&Number.isSafeInteger(ctx.memberId);\nconst base={valid:true,workflowId:ctx.workflowId,toEmail:recipient,subject,html,attachmentIds:ids,files};\nif(mode===3){\nif(!ownOk)return fail('Für diesen KI-Mitarbeiter ist keine gültige eigene E-Mail-Adresse hinterlegt (Personalakte).');\nreturn [{json:{...base,fromEmail:'\"'+name+'\" <'+own+'>'}}];\n}\nif(mode===4){\n// Feste Versand-Vorlage; eingesetzt wird nur die geprüfte Credential-ID aus „Email Accounts“.\nconst template={\"name\":\"Email Send Mailbox\",\"nodes\":[{\"id\":\"in\",\"name\":\"Mail\",\"type\":\"n8n-nodes-base.executeWorkflowTrigger\",\"typeVersion\":1.1,\"position\":[0,0],\"parameters\":{\"inputSource\":\"passthrough\"}},{\"id\":\"send\",\"name\":\"Send Mailbox Email\",\"type\":\"n8n-nodes-base.emailSend\",\"typeVersion\":2.1,\"position\":[220,0],\"parameters\":{\"fromEmail\":\"={{ $json.fromEmail }}\",\"toEmail\":\"={{ $json.toEmail }}\",\"subject\":\"={{ $json.subject }}\",\"emailFormat\":\"html\",\"html\":\"={{ $json.html }}\",\"options\":{\"appendAttribution\":false,\"fileAttachments\":\"={{ $json.attachmentFields || '' }}\"}},\"onError\":\"continueRegularOutput\",\"credentials\":{\"smtp\":{\"id\":\"CREDENTIAL_ID\",\"name\":\"AI-XForce Mailbox\"}}}],\"connections\":{\"Mail\":{\"main\":[[{\"node\":\"Send Mailbox Email\",\"type\":\"main\",\"index\":0}]]}},\"settings\":{\"executionOrder\":\"v1\",\"saveDataSuccessExecution\":\"none\",\"saveDataErrorExecution\":\"none\",\"saveManualExecutions\":false}};\n\nif(!ownOk)return fail('Für diesen KI-Mitarbeiter ist keine gültige eigene E-Mail-Adresse hinterlegt.');\nconst boxes=$('Read Email Accounts').all().map(i=>i.json).filter(r=>r&&r.memberId===ctx.memberId);\nif(boxes.length!==1||boxes[0].address!==own||!/^[A-Za-z0-9]{1,64}$/.test(String(boxes[0].smtpCredentialId||'')))return fail('Für diesen KI-Mitarbeiter ist kein eigenes Postfach eingerichtet (n8n Setup → E-Mail).');\ntemplate.nodes[1].credentials.smtp.id=boxes[0].smtpCredentialId;\nreturn [{json:{...base,mailbox:true,mailboxWorkflow:JSON.stringify(template),fromEmail:'\"'+name+'\" <'+own+'>'}}];\n}\nreturn [{json:{...base,fromEmail:'\"'+name+'\" <'+sender+'>'}}];"
+        "jsCode": "const c=$('Configuration').first().json;\nconst fail=e=>[{json:{valid:false,error:e}}];\nconst rows=$('Read Email Settings').all().map(i=>i.json).filter(r=>r&&Object.hasOwn(r,'mode'));\nif(rows.length!==1)return fail('E-Mail-Einstellungen fehlen oder sind nicht eindeutig (Datentabelle „Email Settings“, genau eine Zeile).');\nconst s=rows[0],mode=Number(s.mode);\nif(mode===1)return fail('E-Mail-Versand für KI-Mitarbeiter ist in dieser Installation ausgeschaltet.');\nif(![2,3,4].includes(mode))return fail('Unbekannter E-Mail-Betriebsmodus in „Email Settings“.');\nconst sender=String(s.senderEmail||'').trim(),recipient=String(s.approvalRecipient||'').trim();\nconst mail=/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/;\nif((mode===2&&!mail.test(sender))||!mail.test(recipient))return fail('E-Mail-Versand ist in dieser Installation nicht eingerichtet.');\nlet ctx;try{ctx=JSON.parse(c.runtimeMailContext||'null');}catch{ctx=null;}\nconst emailRun=ctx&&typeof ctx==='object'&&ctx.sourceChannel==='Email';\nlet to=recipient;\nif(emailRun){\n// Lauf aus einem Auslöser (Reply_email über das Autonomy Gate): Empfänger nur Absender des Belegs, Freigabeempfänger oder Whitelist-Empfänger.\nif(typeof ctx.workflowId!=='string'||ctx.workflowId!==c.callerWorkflowId||!/^runtime-[0-9]+$/.test(ctx.workflowId)||!Number.isSafeInteger(ctx.memberId)||!Number.isSafeInteger(Number(ctx.ingressId))||Number(ctx.ingressId)<1)return fail('Versand nur aus einem bestätigten E-Mail-Lauf möglich.');\nconst type=String(c.recipientType||''),wanted=String(c.toEmail||'').trim().toLowerCase();\nif(type==='internal'){if(wanted)return fail('Der interne Empfänger wird vom System gesetzt.');}\nelse if(type==='reply'){\n const r=$('Read Ingress').all().map(i=>i.json).filter(x=>x&&x.id!==undefined);\n const s=String(r[0]?.sender||'').toLowerCase();\n if(r.length!==1||Number(r[0].id)!==Number(ctx.ingressId)||Number(r[0].member_id)!==ctx.memberId||!['processing','done'].includes(r[0].status)||r[0].fresh!==true||!mail.test(s))return fail('Antwort nicht möglich: Eingangsbeleg fehlt, gehört nicht zu diesem KI-Mitarbeiter oder ist älter als 7 Tage.');\n if(wanted&&wanted!==s)return fail('Eine Antwort geht nur an den Absender der eingegangenen E-Mail.');\n to=s;\n}\nelse if(type==='whitelist'){\n const at=wanted.lastIndexOf('@'),hit=p=>{const [l,d]=String(p||'').trim().toLowerCase().split('@');return at>0&&wanted.slice(at+1)===d&&(l==='*'||l===wanted.slice(0,at));};\n if(!mail.test(wanted)||!$('Read Allowlist').all().map(i=>i.json).some(e=>e&&['recipient','both'].includes(e.use)&&hit(e.pattern)))return fail('Empfänger steht nicht als Empfänger in der Whitelist.');\n to=wanted;\n}\nelse return fail('Unbekannter Empfängertyp (reply, internal oder whitelist).');\nif(String(c.attachmentIds||'').trim())return fail('Anhänge sind in Antworten auf E-Mails noch nicht möglich.');\n}else{\nif(!ctx||typeof ctx!=='object'||ctx.role!=='admin'||ctx.sourceChannel!=='PortalChat'||typeof ctx.workflowId!=='string'||ctx.workflowId!==c.callerWorkflowId)return fail('Versand nur aus einem bestätigten Admin-Chat möglich.');\nif(String(c.toEmail||'').trim())return fail('Der Empfänger wird vom System gesetzt und ist nicht wählbar.');\n}\n// Anhänge nur aus dem Smart-Files-Kontext der aktuellen Portal-Sitzung; Smart Files prüft Besitzer und Scope erneut.\nconst ids=String(c.attachmentIds||'').trim().split(/[\\s,;]+/).filter(Boolean).map(s=>s.replace(/^asset:/i,'').toLowerCase());\nif(ids.length>Number(c.maxAttachments)||new Set(ids).size!==ids.length||ids.some(s=>!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s)))return fail('Ungültige Dateiauswahl: höchstens '+c.maxAttachments+' verschiedene Dateien aus dem aktuellen Chat.');\nlet files=null;\nif(ids.length){\n let f;try{f=JSON.parse(c.fileContext||'null');}catch{f=null;}\n const s=/(?:^|_)portal_chat_([a-f0-9]{40})$/.exec(String(ctx.sessionId||'')),team=String(ctx.teamId||'global');\n const scope=s?'portal:'+team+':'+ctx.workflowId+':'+s[1]:'';\n if(!f||f.available!==true||!s||!/^portal:[a-f0-9]{40}$/.test(String(ctx.personId||''))||f.ownerId!==ctx.personId||f.scopeId!==scope||!Array.isArray(f.assets)||![undefined,'direct'].includes(f.scopeAccess))return fail('Anhänge sind nur mit Dateien aus dem aktuellen Chat möglich.');\n if(f.scopeAccess!=='direct'&&ids.some(id=>!f.assets.some(x=>x&&x.assetId===id&&x.status==='ready')))return fail('Datei nicht verfügbar oder nicht im aktuellen Chat.');\n files={ownerId:f.ownerId,scopeId:f.scopeId};\n}\nconst subject=String(c.subject||'').trim(),html=String(c.html||'').trim();\nif(!subject||subject.length>Number(c.maxSubjectChars)||/[\\r\\n]/.test(subject))return fail('Ungültiger Betreff.');\nif(!html||html.length>Number(c.maxHtmlChars))return fail('Ungültiger E-Mail-Text.');\nconst name=String(ctx.agentName||'KI-Mitarbeiter').replace(/[\"<>\\\\\\r\\n]/g,'').trim().slice(0,80)||'KI-Mitarbeiter';\nconst own=String(ctx.email||'');\nconst ownOk=mail.test(own)&&own===own.trim().toLowerCase()&&Number.isSafeInteger(ctx.memberId);\nconst base={valid:true,workflowId:ctx.workflowId,toEmail:to,subject,html,attachmentIds:ids,files};\nif(mode===3){\nif(!ownOk)return fail('Für diesen KI-Mitarbeiter ist keine gültige eigene E-Mail-Adresse hinterlegt (Personalakte).');\nreturn [{json:{...base,fromEmail:'\"'+name+'\" <'+own+'>'}}];\n}\nif(mode===4){\n// Feste Versand-Vorlage; eingesetzt wird nur die geprüfte Credential-ID aus „Email Accounts“.\nconst template={\"name\":\"Email Send Mailbox\",\"nodes\":[{\"id\":\"in\",\"name\":\"Mail\",\"type\":\"n8n-nodes-base.executeWorkflowTrigger\",\"typeVersion\":1.1,\"position\":[0,0],\"parameters\":{\"inputSource\":\"passthrough\"}},{\"id\":\"send\",\"name\":\"Send Mailbox Email\",\"type\":\"n8n-nodes-base.emailSend\",\"typeVersion\":2.1,\"position\":[220,0],\"parameters\":{\"fromEmail\":\"={{ $json.fromEmail }}\",\"toEmail\":\"={{ $json.toEmail }}\",\"subject\":\"={{ $json.subject }}\",\"emailFormat\":\"html\",\"html\":\"={{ $json.html }}\",\"options\":{\"appendAttribution\":false,\"fileAttachments\":\"={{ $json.attachmentFields || '' }}\"}},\"onError\":\"continueRegularOutput\",\"credentials\":{\"smtp\":{\"id\":\"CREDENTIAL_ID\",\"name\":\"AI-XForce Mailbox\"}}}],\"connections\":{\"Mail\":{\"main\":[[{\"node\":\"Send Mailbox Email\",\"type\":\"main\",\"index\":0}]]}},\"settings\":{\"executionOrder\":\"v1\",\"saveDataSuccessExecution\":\"none\",\"saveDataErrorExecution\":\"none\",\"saveManualExecutions\":false}};\n\nif(!ownOk)return fail('Für diesen KI-Mitarbeiter ist keine gültige eigene E-Mail-Adresse hinterlegt.');\nconst boxes=$('Read Email Accounts').all().map(i=>i.json).filter(r=>r&&r.memberId===ctx.memberId);\nif(boxes.length!==1||boxes[0].address!==own||!/^[A-Za-z0-9]{1,64}$/.test(String(boxes[0].smtpCredentialId||'')))return fail('Für diesen KI-Mitarbeiter ist kein eigenes Postfach eingerichtet (n8n Setup → E-Mail).');\ntemplate.nodes[1].credentials.smtp.id=boxes[0].smtpCredentialId;\nreturn [{json:{...base,mailbox:true,mailboxWorkflow:JSON.stringify(template),fromEmail:'\"'+name+'\" <'+own+'>'}}];\n}\nreturn [{json:{...base,fromEmail:'\"'+name+'\" <'+sender+'>'}}];"
       },
       "name": "Validate Request",
       "type": "n8n-nodes-base.code",
@@ -251,7 +259,7 @@
     },
     {
       "parameters": {
-        "content": "## ✉️ Email - Send\n\n**Funktion:** Versendet E-Mails der KI-Mitarbeiter über den SMTP-Zugang der Installation. Empfänger ist immer der Freigabeempfänger; Absendername ist der KI-Mitarbeiter, Absenderadresse die Systemadresse. Die Signatur aus der Personalakte wird angehängt.\n\n**Übergabeparameter:** `callerWorkflowId`, `toEmail` (muss leer sein), `subject`, `html`, `attachmentIds` (höchstens drei Asset-IDs aus dem Smart-Files-Kontext der aktuellen Chat-Sitzung), `fileContext`, `runtimeMailContext` (Admin-Chat, Agentenname). Rückgabe: `ok`, `sent`, `attachments`, `recipient` bzw. `error`.\n\n**Konfiguration:** Datentabelle „Email Settings“ (genau eine Zeile): `mode` (1 kein Versand, 2 Systemkonto, 3 Systemkonto mit Absender aus der Personalakte, 4 eigenes Postfach je Agent), `senderEmail`, `approvalRecipient`. Der Installer befüllt sie nur, solange sie leer ist; danach pflegt man sie in der Tabelle oder mit `workforce-instance.sh smtp`. Limits `maxSubjectChars`, `maxHtmlChars`, `maxAttachments`, `maxTotalBytes` im Node Configuration. SMTP-Zugang im Credential „AI-XForce SMTP“.\n\n**Besonderheiten:** Nur von der Agent Runtime aufrufbar. Der Modus wird bei jedem Versand gelesen, nicht beim Anlegen einer Freigabe. Modus 2 braucht keine Agentenadresse. Ohne gültige Absender-/Empfängeradresse meldet der Workflow „nicht eingerichtet“. Anhänge holt *Resolve Attachments* über Smart Files (Besitzer und Scope der Sitzung, Originalbytes); fehlt eine Datei, wird nichts versendet. SMTP-Fehler werden gemeldet, nie automatisch wiederholt.\n\n**Modus 4:** Absender ist die Adresse der Personalakte; das Postfach (SMTP-Credential je Agent) steht in „Email Accounts“ (memberId → Credential-ID, gepflegt über *Email Accounts API*). *Send Via Own Mailbox* führt eine feste Versand-Vorlage inline aus (Execute Workflow, Quelle Parameter) und setzt nur die geprüfte Credential-ID ein – nichts wird gespeichert, kein Passwort in Daten. Die ID stammt nie aus der Eingabe des Aufrufers.\n\n**Modus 3:** Anmeldung über das Systemkonto, Absender ist die Adresse der Personalakte. Der Anbieter muss das Senden unter dieser Adresse erlauben; prüfen über *Email Settings API* (`test` mit `memberId`, Ergebnis in „Email Sender Checks“).",
+        "content": "## ✉️ Email - Send\n\n**Funktion:** Versendet E-Mails der KI-Mitarbeiter über den SMTP-Zugang der Installation. Empfänger ist immer der Freigabeempfänger; Absendername ist der KI-Mitarbeiter, Absenderadresse die Systemadresse. Die Signatur aus der Personalakte wird angehängt.\n\n**Übergabeparameter:** `callerWorkflowId`, `toEmail` (muss leer sein), `subject`, `html`, `attachmentIds` (höchstens drei Asset-IDs aus dem Smart-Files-Kontext der aktuellen Chat-Sitzung), `fileContext`, `runtimeMailContext` (Admin-Chat, Agentenname). Rückgabe: `ok`, `sent`, `attachments`, `recipient` bzw. `error`.\n\n**Konfiguration:** Datentabelle „Email Settings“ (genau eine Zeile): `mode` (1 kein Versand, 2 Systemkonto, 3 Systemkonto mit Absender aus der Personalakte, 4 eigenes Postfach je Agent), `senderEmail`, `approvalRecipient`. Der Installer befüllt sie nur, solange sie leer ist; danach pflegt man sie in der Tabelle oder mit `workforce-instance.sh smtp`. Limits `maxSubjectChars`, `maxHtmlChars`, `maxAttachments`, `maxTotalBytes` im Node Configuration. SMTP-Zugang im Credential „AI-XForce SMTP“.\n\n**Besonderheiten:** Nur von der Agent Runtime aufrufbar. Der Modus wird bei jedem Versand gelesen, nicht beim Anlegen einer Freigabe. Modus 2 braucht keine Agentenadresse. Ohne gültige Absender-/Empfängeradresse meldet der Workflow „nicht eingerichtet“. Anhänge holt *Resolve Attachments* über Smart Files (Besitzer und Scope der Sitzung, Originalbytes); fehlt eine Datei, wird nichts versendet. SMTP-Fehler werden gemeldet, nie automatisch wiederholt.\n\n**Modus 4:** Absender ist die Adresse der Personalakte; das Postfach (SMTP-Credential je Agent) steht in „Email Accounts“ (memberId → Credential-ID, gepflegt über *Email Accounts API*). *Send Via Own Mailbox* führt eine feste Versand-Vorlage inline aus (Execute Workflow, Quelle Parameter) und setzt nur die geprüfte Credential-ID ein – nichts wird gespeichert, kein Passwort in Daten. Die ID stammt nie aus der Eingabe des Aufrufers.\n\n**Modus 3:** Anmeldung über das Systemkonto, Absender ist die Adresse der Personalakte. Der Anbieter muss das Senden unter dieser Adresse erlauben; prüfen über *Email Settings API* (`test` mit `memberId`, Ergebnis in „Email Sender Checks“).\n\n**Antwort auf E-Mails (2026-12-14):** Im Kanal Email (Werkzeug Reply_email der Runtime, immer über das Autonomy Gate) bestimmt `recipientType` den Empfänger: `reply` = Absender des Eingangsbelegs (`ai_xforce_ingress`, gleicher KI-Mitarbeiter, processing/done, höchstens 7 Tage), `internal` = Freigabeempfänger, `whitelist` = Adresse mit Verwendung Empfänger in *Email Allowlist*. Keine Anhänge. Aufrufer: Runtime und Gate.",
         "height": 780,
         "width": 560,
         "color": 7
@@ -416,6 +424,53 @@
       "parameters": {
         "jsCode": "// Ein Item mit allen Originaldateien als Binärdaten attachment_0..n für den SMTP-Node.\nconst v=$('Compose Message').first().json,c=$('Configuration').first().json,items=$input.all();\nconst types=['image/png','image/jpeg','application/pdf','text/plain','text/markdown','text/csv','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];\nif(items.length!==v.attachmentIds.length)throw Error('Dateiauflösung unvollständig. Nichts versendet.');\nconst binary={},names=[];let total=0;\nfor(let i=0;i<items.length;i++){const j=items[i].json,b=items[i].binary?.data;\n if(!b||j.assetId!==v.attachmentIds[i]||j.status!=='ready'||!types.includes(j.mimeType)||b.mimeType!==j.mimeType)throw Error('Anhang nicht verfügbar. Nichts versendet.');\n const bytes=await this.helpers.getBinaryDataBuffer(i,'data');\n if(!bytes.length||bytes.length!==Number(j.sizeBytes))throw Error('Anhang unvollständig. Nichts versendet.');\n total+=bytes.length;if(total>Number(c.maxTotalBytes))throw Error('Anhänge zusammen größer als erlaubt. Nichts versendet.');\n binary['attachment_'+i]=b;names.push(j.fileName);}\nreturn [{json:{...v,attachmentFields:Object.keys(binary).join(','),attachmentNames:names},binary}];"
       }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Allowlist}}"
+        },
+        "returnAll": true
+      },
+      "id": "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d41",
+      "name": "Read Allowlist",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        620
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, member_id, sender, status, (received_at > now() - interval '7 days') AS fresh FROM public.ai_xforce_ingress WHERE id = $1::bigint AND channel = 'Email';",
+        "options": {
+          "queryReplacement": "={{ [ (() => { try { return Number(JSON.parse($('Configuration').first().json.runtimeMailContext || 'null')?.ingressId) || 0; } catch (e) { return 0; } })() ] }}"
+        }
+      },
+      "id": "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d42",
+      "name": "Read Ingress",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        620
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
     }
   ],
   "connections": {
@@ -518,7 +573,7 @@
       "main": [
         [
           {
-            "node": "Validate Request",
+            "node": "Read Allowlist",
             "type": "main",
             "index": 0
           }
@@ -604,12 +659,34 @@
           }
         ]
       ]
+    },
+    "Read Allowlist": {
+      "main": [
+        [
+          {
+            "node": "Read Ingress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Ingress": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
     "callerPolicy": "workflowsFromAList",
-    "callerIds": "{{WORKFLOW:Agent Master Runtime}}"
+    "callerIds": "{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Autonomy Gate}}"
   },
   "active": false
 }
