@@ -421,6 +421,9 @@
             },
             {
               "name": "requestedBy"
+            },
+            {
+              "name": "triggerRun"
             }
           ]
         }
@@ -578,6 +581,19 @@
       "position": [
         15952,
         2672
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Läufe aus Auslösern (die Runtime setzt triggerRun fest, das Modell kann es nicht wählen): Werkzeug gesperrt.\nif(String($('UrgentAgentKnowledge').first().json.triggerRun??'')==='true')throw Error('In Läufen aus Auslösern (z. B. eingehende E-Mail) nicht verfügbar.');\nreturn $input.all();"
+      },
+      "id": "f6a7b8c9-0d1e-4f2a-9b34-5c6d7e8f9a03",
+      "name": "Check Trigger Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16704,
+        3408
       ]
     }
   ],
@@ -770,7 +786,7 @@
       "main": [
         [
           {
-            "node": "Get Brain Prompt2",
+            "node": "Check Trigger Run",
             "type": "main",
             "index": 0
           }
@@ -782,6 +798,17 @@
         [
           {
             "node": "Set Prompt1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Trigger Run": {
+      "main": [
+        [
+          {
+            "node": "Get Brain Prompt2",
             "type": "main",
             "index": 0
           }

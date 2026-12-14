@@ -91,6 +91,11 @@ test("runtime shows Send email by mode: 1 never, 2 without agent address, 3/4 an
   for (const mode of [3, 4]) { assert.equal(decide([{ mode }], ""), false); assert.equal(decide([{ mode }], "lena@example.com"), true); }
   assert.equal(decide([{}], ""), false);
   assert.equal(decide([{}], "lena@example.com"), true);
+  const email = (rows, agentEmail) => new Function("$", "q", "j", m[0] + "return mailIdentityConfigured;")(
+    () => ({ all: () => rows.map((json) => ({ json })) }), { sourceChannel: "Email", personId: "", agentEmail }, { portalUser: null });
+  assert.equal(email([{ mode: 4 }], "lena@example.com"), true, "e-mail runs may answer the sender");
+  assert.equal(email([{ mode: 1 }], "lena@example.com"), false);
+  assert.equal(email([{ mode: 4 }], ""), false);
 });
 
 test("an own address blocks dismissal only in mode 4 or with unreadable settings", () => {

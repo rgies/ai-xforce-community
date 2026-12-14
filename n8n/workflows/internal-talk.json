@@ -30,6 +30,9 @@
             },
             {
               "name": "userContext"
+            },
+            {
+              "name": "triggerRun"
             }
           ]
         }
@@ -503,6 +506,19 @@
         200
       ],
       "notes": "Prüft den Empfänger im Personalverzeichnis: klassische Agenten weiter per Webhook, Runtime-Mitarbeiter und unbekannte Namen mit klarer Fehlermeldung."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Läufe aus Auslösern (die Runtime setzt triggerRun fest, das Modell kann es nicht wählen): Werkzeug gesperrt.\nif(String($('When Executed by Another Workflow').first().json.triggerRun??'')==='true')throw Error('In Läufen aus Auslösern (z. B. eingehende E-Mail) nicht verfügbar.');\nreturn $input.all();"
+      },
+      "id": "f6a7b8c9-0d1e-4f2a-9b34-5c6d7e8f9a01",
+      "name": "Check Trigger Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        624
+      ]
     }
   ],
   "connections": {
@@ -510,7 +526,7 @@
       "main": [
         [
           {
-            "node": "Validate Delegation Context",
+            "node": "Check Trigger Run",
             "type": "main",
             "index": 0
           }
@@ -708,6 +724,17 @@
         [
           {
             "node": "Trigger Agent Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Trigger Run": {
+      "main": [
+        [
+          {
+            "node": "Validate Delegation Context",
             "type": "main",
             "index": 0
           }
