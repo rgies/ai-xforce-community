@@ -41,6 +41,9 @@
             },
             {
               "name": "personId"
+            },
+            {
+              "name": "triggerRun"
             }
           ]
         }
@@ -114,6 +117,19 @@
         "width": 460,
         "height": 200
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Läufe aus Auslösern (die Runtime setzt triggerRun fest, das Modell kann es nicht wählen): Werkzeug gesperrt.\nif(String($('When Executed by Another Workflow').first().json.triggerRun??'')==='true')throw Error('In Läufen aus Auslösern (z. B. eingehende E-Mail) nicht verfügbar.');\nreturn $input.all();"
+      },
+      "id": "f6a7b8c9-0d1e-4f2a-9b34-5c6d7e8f9a02",
+      "name": "Check Trigger Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        64
+      ]
     }
   ],
   "connections": {
@@ -121,7 +137,7 @@
       "main": [
         [
           {
-            "node": "Validate Search Parameters",
+            "node": "Check Trigger Run",
             "type": "main",
             "index": 0
           }
@@ -133,6 +149,17 @@
         [
           {
             "node": "Search Agent Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Trigger Run": {
+      "main": [
+        [
+          {
+            "node": "Validate Search Parameters",
             "type": "main",
             "index": 0
           }
