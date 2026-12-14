@@ -9,6 +9,10 @@
       "key": "Webpage Read"
     },
     {
+      "slug": "reminders-manage",
+      "key": "Reminders Manage"
+    },
+    {
       "slug": "email-send",
       "key": "Email Send"
     },
@@ -114,6 +118,10 @@
     {
       "slug": "approvals-api",
       "key": "Approvals API"
+    },
+    {
+      "slug": "reminders-api",
+      "key": "Reminders API"
     },
     {
       "slug": "agent-tools",

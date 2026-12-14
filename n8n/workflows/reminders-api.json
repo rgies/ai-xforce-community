@@ -1,0 +1,404 @@
+{
+  "name": "🔌 AI-XForce - Reminders API",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "description": "Geschützte Portal-Schnittstelle für die Nachrichtenzentrale: liefert die offenen Erinnerungen einer Person und markiert sie als erledigt.",
+  "connections": {
+    "Reminders API": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Read Open Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Open Reminders": {
+      "main": [
+        [
+          {
+            "node": "Project Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Project Reminders": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Done": {
+      "main": [
+        [
+          {
+            "node": "Done Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Done Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "Reminders API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/reminders",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-limit",
+              "name": "listLimit",
+              "value": 100,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$('Reminders API').first().json.body??{},c=$('Configuration').first().json;\nconst bad=e=>[{json:{route:'respond',status:400,body:{version:1,error:e}}}];\nconst v=b.viewer;\nif(!v||typeof v!=='object'||Array.isArray(v)||typeof v.personId!=='string'||!/^portal:[a-f0-9]{40}$/.test(v.personId)||!['admin','operator','member'].includes(v.role))return bad('Ungültige Anfrage.');\nif(b.action==='list'){if(Object.keys(b).some(k=>!['action','viewer'].includes(k)))return bad('Ungültige Anfrage.');return [{json:{route:'list',personId:v.personId,limit:c.listLimit}}];}\nif(b.action==='done'){const id=b.id;if(!Number.isSafeInteger(id)||id<1||Object.keys(b).some(k=>!['action','viewer','id'].includes(k)))return bad('Ungültige Anfrage.');return [{json:{route:'done',personId:v.personId,id}}];}\nreturn bad('Unbekannte Aktion.');"
+      }
+    },
+    {
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "list",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "list"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "done",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "done"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Respond"
+        }
+      }
+    },
+    {
+      "name": "Read Open Reminders",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        -160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Reminders}}",
+          "cachedResultName": "Reminders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "personId",
+              "condition": "eq",
+              "keyValue": "={{ $json.personId }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "open"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": "={{ $json.limit }}",
+        "orderBy": true,
+        "orderByColumn": "dueAt",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Project Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const now=Date.now();const iso=d=>d instanceof Date?d.toISOString():String(d);\nconst list=$input.all().map(x=>x.json).filter(r=>r.id!==undefined&&r.id!==null).map(r=>({id:Number(r.id),text:r.text,dueAt:iso(r.dueAt),agentName:r.agentName??null,createdAt:r.createdAt?iso(r.createdAt):null,due:Date.parse(iso(r.dueAt))<=now}));\nreturn [{json:{route:'respond',status:200,body:{version:1,reminders:list,dueCount:list.filter(r=>r.due).length}}}];"
+      }
+    },
+    {
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "name": "Mark Done",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        40
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Reminders}}",
+          "cachedResultName": "Reminders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "personId",
+              "condition": "eq",
+              "keyValue": "={{ $json.personId }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "open"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "done",
+            "doneAt": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "doneAt",
+              "displayName": "doneAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Done Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const id=$('Validate Request').first().json.id;const hit=$input.all().some(x=>Number(x.json.id)===id);\nreturn [{json:hit?{route:'respond',status:200,body:{version:1,id,status:'done'}}:{route:'respond',status:404,body:{version:1,error:'Erinnerung nicht gefunden oder bereits erledigt.'}}}];"
+      }
+    },
+    {
+      "name": "Sticky Note f495c13e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -520
+      ],
+      "parameters": {
+        "content": "## 🔌 AI-XForce - Reminders API\n**Funktion:** Liefert dem Portal die offenen Erinnerungen einer Person für die Nachrichtenzentrale und markiert sie als erledigt. Keine LLM-Aufrufe.\n\n**Übergabeparameter:** POST `ai-xforce/reminders`. `{action:\"list\", viewer:{personId, role}}` → `{version, reminders:[{id, text, dueAt, agentName, createdAt, due}], dueCount}`. `{action:\"done\", id, viewer}` → `{version, id, status}`; Fehler `{version, error}`.\n\n**Konfiguration:** `listLimit` (maximale Einträge je Abruf).\n\n**Besonderheiten:** Erinnerungen sind persönlich: Jede Person sieht und erledigt nur ihre eigenen, auch Administratoren. `due` = Zeitpunkt erreicht; noch nicht fällige Einträge kommen mit, damit das Portal sie als geplant zeigen kann. Identität liefert das Portal serverseitig; Zugriff nur mit dem Portal-Header. Angelegt werden Erinnerungen über das Werkzeug `Reminders` (`⏰ Reminders - Manage`).",
+        "color": 5,
+        "width": 760,
+        "height": 360
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}

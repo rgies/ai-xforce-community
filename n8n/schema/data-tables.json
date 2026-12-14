@@ -368,6 +368,47 @@
           "type": "number"
         }
       ]
+    },
+    {
+      "name": "Reminders",
+      "columns": [
+        {
+          "name": "personId",
+          "type": "string"
+        },
+        {
+          "name": "personName",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "dueAt",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "agentName",
+          "type": "string"
+        },
+        {
+          "name": "agentWorkflowId",
+          "type": "string"
+        },
+        {
+          "name": "sourceRef",
+          "type": "string"
+        },
+        {
+          "name": "doneAt",
+          "type": "date"
+        }
+      ]
     }
   ]
 }
