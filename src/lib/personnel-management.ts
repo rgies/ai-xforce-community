@@ -3,6 +3,7 @@ import {normalizeDna,validPhone} from "@/lib/agent-dna";
 import {identityColors,validSymbol} from "@/lib/agent-identity";
 import {validTeamId} from "@/lib/team-access-policy";
 import {validAutonomy} from "@/lib/autonomy";
+import {providerForModel,providerLabel} from "@/lib/model-settings";
 export const editableFields=["jobTitle","summary","image","color","symbol","phone","contactPerson","language","timezone","mission"] as const satisfies readonly ProfileField[];
 export type EditableField=typeof editableFields[number];
 export type EditableMail={email:string;signature:string};
@@ -168,6 +169,15 @@ export function confirmedPersonnelDismissal(value:unknown,member:Personnel):bool
 }
 
 export type ReadOnlyModel={status:"static"|"dynamic"|"ambiguous"|"unavailable";provider:string|null;modelId:string|null};
+/** Kopfzeilen-Chip der Personalakte: wirksames Sprachmodell, nur wenn es belegt ist (sonst kein Chip). */
+export function headerModel(p:Pick<Personnel,"modelConfiguration">,custom:ReadOnlyModel|null|undefined):{label:string;title:string}|null{
+ const m=p.modelConfiguration;
+ if(m){const id=m.selectedModelId??m.defaultModelId;return id?{label:id,title:providerLabel(providerForModel(id))+" · "+(m.selectedModelId?"individuell gewählt":"Systemstandard")}:null;}
+ if(custom?.status==="static"&&custom.modelId)return {label:custom.modelId,title:(custom.provider?custom.provider+" · ":"")+"im n8n-Workflow verwaltet"};
+ if(custom?.status==="dynamic")return {label:"dynamisch",title:"Modell wird im n8n-Workflow dynamisch gewählt"};
+ if(custom?.status==="ambiguous")return {label:"mehrere",title:"Der n8n-Workflow nutzt mehrere Modelle"};
+ return null;
+}
 export function parseReadOnlyModel(value:unknown,memberId:number):ReadOnlyModel{
  if(!object(value)||value.version!==1||value.memberId!==memberId||!exact(value.model,["status","provider","modelId"]))throw Error("Ungültige Modellansicht.");
  const m=value.model;

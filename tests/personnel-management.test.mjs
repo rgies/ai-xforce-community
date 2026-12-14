@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 const out=await build({entryPoints:["src/lib/personnel-management.ts"],bundle:true,write:false,platform:"node",format:"esm"});
-const {sameUnchangedPersonnel,parseReadOnlyModel,normalizeEditable,editablePersonnel,editableFields,applyEditable,sameEditable,publicPersonnel,nextPersonnelVersion,parseLiveCapabilities,normalizeCapabilityPolicy,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDiff,capabilityKeys,stakeholderDisplayLabels,capabilityDisplayLabel,capabilityMatchesQuery,normalizeRuntimeAgentCreate,isRuntimeAgentId,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+const {sameUnchangedPersonnel,parseReadOnlyModel,headerModel,normalizeEditable,editablePersonnel,editableFields,applyEditable,sameEditable,publicPersonnel,nextPersonnelVersion,parseLiveCapabilities,normalizeCapabilityPolicy,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDiff,capabilityKeys,stakeholderDisplayLabels,capabilityDisplayLabel,capabilityMatchesQuery,normalizeRuntimeAgentCreate,isRuntimeAgentId,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
 const roles=["Beobachter","Spezialist","Erfinder","Teamarbeiter","Wegbereiter","Koordinator","Umsetzer","Macher","Perfektionist"];
 const p={memberId:1,workflowId:"agent",teamIds:["default"],profile:{name:"Agent",email:"agent@example.invalid",...Object.fromEntries(editableFields.map(k=>[k,k==="phone"?"":k]))},belbin:Object.fromEntries(roles.map(k=>[k,2])),dna:null,responsibility:"role",behavior:"behavior",promptSuffix:"private legacy",capabilities:[{}],integratedTools:[{}],version:"3.7"};
 test("Editable projection excludes routing, membership, capabilities and legacy prompt",()=>{const e=editablePersonnel(p);assert.equal(e.profile.name,undefined);assert.equal(e.profile.email,undefined);assert.equal(e.teamIds,undefined);assert.equal(publicPersonnel(p).promptSuffix,"");assert.deepEqual(publicPersonnel(p).capabilities,[]);const restored=applyEditable(p,{...e,behavior:"new"});assert.equal(restored.behavior,"new");assert.equal(restored.profile.name,"Agent");assert.deepEqual(restored.teamIds,["default"]);});
@@ -95,4 +95,12 @@ test("capability descriptions show only the human summary, never the agent instr
  assert.equal(capabilitySummary("Start z.B. 2026-09-15 im Format ISO. Mehr folgt."),"Start z.B. 2026-09-15 im Format ISO.");
  assert.equal(capabilitySummary("Ohne Satzende"),"Ohne Satzende");
  assert.deepEqual(visibleCapabilityDescriptions({Tools:{A:"Kurz.\n\nLang"}},{Tools:["A"]}),{Tools:{A:"Kurz."}});
+});
+test("Header shows the effective model only when it is known",()=>{
+ const cfg=(selected)=>({modelConfiguration:{defaultModelId:"gpt-default",selectedModelId:selected,allowedModelIds:["claude-x"]}});
+ assert.deepEqual(headerModel(cfg(null)),{label:"gpt-default",title:"OpenAI · Systemstandard"});
+ assert.deepEqual(headerModel(cfg("claude-x")),{label:"claude-x",title:"Anthropic Claude · individuell gewählt"});
+ assert.deepEqual(headerModel({},{status:"static",provider:"OpenAI",modelId:"gpt-test"}),{label:"gpt-test",title:"OpenAI · im n8n-Workflow verwaltet"});
+ assert.equal(headerModel({},{status:"unavailable",provider:null,modelId:null}),null);
+ assert.equal(headerModel({},null),null);assert.equal(headerModel({}),null);
 });
