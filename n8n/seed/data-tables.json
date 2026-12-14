@@ -438,25 +438,15 @@
         {
           "name": "checkedAt",
           "type": "string"
-        },
-        {
-          "name": "receiveWorkflowId",
-          "type": "string"
-        },
-        {
-          "name": "receiveStatus",
-          "type": "string"
-        },
-        {
-          "name": "receiveResumedAt",
-          "type": "string"
-        },
-        {
-          "name": "imapAuthservId",
-          "type": "string"
         }
       ],
-      "rows": []
+      "rows": [],
+      "retiredColumns": [
+        "imapAuthservId",
+        "receiveResumedAt",
+        "receiveStatus",
+        "receiveWorkflowId"
+      ]
     },
     {
       "key": "Email Sender Checks",
@@ -503,6 +493,53 @@
         },
         {
           "name": "note",
+          "type": "string"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "key": "Agent Triggers",
+      "name": "Agent Triggers",
+      "columns": [
+        {
+          "name": "memberId",
+          "type": "number"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "workflowId",
+          "type": "string"
+        },
+        {
+          "name": "routeKey",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "statusDetail",
+          "type": "string"
+        },
+        {
+          "name": "resumedAt",
+          "type": "string"
+        },
+        {
+          "name": "settings",
+          "type": "string"
+        },
+        {
+          "name": "checkedAt",
           "type": "string"
         }
       ],

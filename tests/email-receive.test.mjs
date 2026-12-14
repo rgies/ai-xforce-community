@@ -7,7 +7,8 @@ const wf = JSON.parse(text("n8n/workflows/email-receive.json"));
 const node = (name) => wf.nodes.find((n) => n.name === name);
 const seed = JSON.parse(text("n8n/seed/data-tables.json"));
 
-const account = { id: 1, memberId: 13, address: "lena@example.com", receiveWorkflowId: "trig-13", receiveStatus: "active", receiveResumedAt: "", imapAuthservId: "mx.example.com" };
+const account = { id: 1, memberId: 13, address: "lena@example.com" };
+const trigger = { id: 7, memberId: 13, type: "email", workflowId: "trig-13", routeKey: "lena@example.com", status: "active", resumedAt: "", settings: '{"authservId":"mx.example.com"}' };
 const people = [
   { id: 1, memberId: 13, name: "Lena", workflowId: "rt-13", email: "lena@example.com", emailAliases: "[]", profile: '{"employeeType":"AI"}', reachability: "internal" },
   { id: 2, memberId: 14, name: "Otto", workflowId: "rt-14", email: "otto@example.com", emailAliases: '["info@example.com"]', profile: '{"employeeType":"AI"}', reachability: "internal" },
@@ -23,11 +24,12 @@ const mail = (from, meta = {}, extra = {}) => {
   return { from, subject: "Hallo", date: "Mon, 14 Dec 2026 10:00:00 +0100", textPlain: "Text", metadata: { "message-id": "<1@x>", "authentication-results": ar(d), ...meta }, ...extra };
 };
 
-function classify(m, { acc = account, per = people, input = {} } = {}) {
+function classify(m, { acc = account, per = people, input = {}, trg = [trigger] } = {}) {
   const data = {
-    Configuration: [{ maxRunsPerHour: 20 }],
-    "Receive Mail": [{ memberId: 13, triggerWorkflowId: "trig-13", mail: m, ...input }],
-    "Read Account": [acc], "Read Personnel": per, "Read Allowlist": allow,
+    Configuration: [{ maxRunsPerHour: 20, maxRunsPerSender: 5 }],
+    "Receive Mail": [{ triggerWorkflowId: "trig-13", mail: m, ...input }],
+    "Read Triggers": trg,
+    "Read Account": Array.isArray(acc) ? acc : [acc], "Read Personnel": per, "Read Allowlist": allow,
     "Read Settings": [{ id: 1, mode: 4, approvalRecipient: "Admin@Example.com" }],
   };
   const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
@@ -63,29 +65,37 @@ test("Email Receive: authenticity only from the configured authserv-id with DMAR
   assert.equal(verdict(mail("admin@example.com", { "authentication-results": "evil.org; dmarc=pass header.from=example.com" })), "auth_failed");
   assert.equal(verdict(mail("admin@example.com", { "authentication-results": "mx.example.com; dmarc=pass header.from=other.org" })), "auth_failed");
   assert.equal(verdict(mail("admin@example.com", { "authentication-results": "" })), "auth_failed");
-  assert.equal(verdict(mail("admin@example.com"), { acc: { ...account, imapAuthservId: "" } }), "auth_unconfigured");
+  assert.equal(verdict(mail("admin@example.com"), { trg: [{ ...trigger, settings: "{}" }] }), "auth_unconfigured");
 });
 
-test("Email Receive: pause, resume and mailbox binding", () => {
-  assert.equal(verdict(mail("admin@example.com"), { acc: { ...account, receiveStatus: "paused" } }), "paused");
-  const resumed = { ...account, receiveResumedAt: "2026-12-14T12:00:00Z" };
-  assert.equal(verdict(mail("admin@example.com"), { acc: resumed }), "paused", "mail from before resuming is only logged");
-  assert.equal(verdict(mail("admin@example.com", {}, { date: "Mon, 14 Dec 2026 14:00:00 +0100" }), { acc: resumed }), "accepted");
+test("Email Receive: pause, resume and trigger binding", () => {
+  assert.equal(verdict(mail("admin@example.com"), { trg: [{ ...trigger, status: "paused" }] }), "paused");
+  const resumed = [{ ...trigger, resumedAt: "2026-12-14T12:00:00Z" }];
+  assert.equal(verdict(mail("admin@example.com"), { trg: resumed }), "paused", "mail from before resuming is only logged");
+  assert.equal(verdict(mail("admin@example.com", {}, { date: "Mon, 14 Dec 2026 14:00:00 +0100" }), { trg: resumed }), "accepted");
   assert.throws(() => classify(mail("admin@example.com"), { input: { triggerWorkflowId: "other" } }), /Auslöser/);
-  assert.throws(() => classify(mail("admin@example.com"), { acc: { ...account, address: "x@example.com" } }), /Personalakte/);
+  assert.throws(() => classify(mail("admin@example.com"), { acc: { ...account, address: "x@example.com" } }), /Postfach/);
+  const otto = { ...trigger, id: 8, memberId: 14, routeKey: "otto@example.com" };
+  const accs = [account, { id: 2, memberId: 14, address: "otto@example.com" }];
+  const shared = (to) => { const data = { m: mail("admin@example.com", {}, { to }) }; return classify(data.m, { trg: [trigger, otto], acc: accs }); };
+  assert.equal(shared("Otto <otto@example.com>").agent.name, "Otto", "a shared workflow routes by recipient");
+  assert.throws(() => shared("x@example.com"), /nicht eindeutig/);
+  assert.equal(classify(mail("admin@example.com")).params[0], 7, "receipt belongs to the trigger row");
   const r = classify(mail("admin@example.com", { "message-id": "" }));
   assert.equal(r.hasMessageId, false);
 });
 
-test("Email Receive: receipt is unique per mailbox and Message-ID, rate limit counts only processed mail", () => {
+test("Email Receive: receipt is unique per trigger and Message-ID, limits count only processed mail", () => {
   const q = node("Record Receipt").parameters.query;
-  assert.match(q, /ON CONFLICT \(member_id,message_id\) DO NOTHING/);
-  assert.match(q, /status<>'ignored' AND received_at>now\(\)-interval '1 hour'/);
+  assert.match(q, /ON CONFLICT \(trigger_id,external_id\) DO NOTHING/);
+  assert.match(q, /trigger_id=\$1::int AND status<>'ignored' AND received_at>now\(\)-interval '1 hour'/);
+  assert.match(q, /'rate_limit_sender'/);
   assert.match(q, /'rate_limit'/);
   assert.equal(node("Record Receipt").parameters.options.queryReplacement, "={{ $json.params }}");
   const sql = text("n8n/seed/postgres.sql");
-  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.ai_xforce_email_ingress/);
-  assert.match(sql, /UNIQUE \(member_id, message_id\)/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.ai_xforce_ingress/);
+  assert.match(sql, /UNIQUE \(trigger_id, external_id\)/);
+  assert.match(sql, /NOT EXISTS \(SELECT 1 FROM public\.ai_xforce_email_ingress\) THEN DROP TABLE/, "the unused predecessor is only dropped when empty");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
 });
 
@@ -109,9 +119,12 @@ test("Email Receive: at most three allowed attachments are passed on", () => {
   assert.equal(run("ignored").binary, undefined, "ignored mail carries no content");
 });
 
-test("Email Receive: registered as a community core workflow with mailbox columns", () => {
-  const t = seed.tables.find((x) => x.key === "Email Accounts");
-  for (const c of ["receiveWorkflowId", "receiveStatus", "receiveResumedAt", "imapAuthservId"]) assert.ok(t.columns.some((x) => x.name === c), c);
+test("Email Receive: registered as a community core workflow, triggers in their own table", () => {
+  const t = seed.tables.find((x) => x.key === "Agent Triggers");
+  assert.deepEqual(t.columns.map((c) => c.name), ["memberId", "type", "name", "workflowId", "routeKey", "status", "statusDetail", "resumedAt", "settings", "checkedAt"]);
+  const acc = seed.tables.find((x) => x.key === "Email Accounts");
+  assert.ok(!acc.columns.some((c) => c.name.startsWith("receive")));
+  assert.deepEqual(acc.retiredColumns, ["imapAuthservId", "receiveResumedAt", "receiveStatus", "receiveWorkflowId"]);
   assert.ok(text("n8n/install/install.json").includes('"slug": "email-receive"'));
   assert.ok(JSON.parse(text("n8n/core-manifest.json")).workflows?.includes?.("email-receive") ?? text("n8n/core-manifest.json").includes('"email-receive"'));
   assert.equal(node("Receive Mail").type, "n8n-nodes-base.executeWorkflowTrigger");

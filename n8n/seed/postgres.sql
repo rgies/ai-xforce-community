@@ -34,18 +34,25 @@ CREATE TABLE IF NOT EXISTS public.ai_xforce_approvals (
 ALTER TABLE public.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;
 CREATE INDEX IF NOT EXISTS ai_xforce_approvals_open_idx ON public.ai_xforce_approvals (status, expires_at);
 
--- E-Mail-Eingang: ein Beleg je Mail und Postfach (Duplikatschutz, Protokoll, Mengenbremse, einmalige Übergabe an die Runtime).
-CREATE TABLE IF NOT EXISTS public.ai_xforce_email_ingress (
+-- Auslöser: ein Eingangsbeleg je Ereignis und Auslöser (Duplikatschutz, Protokoll, Mengenbremse, einmalige Übergabe an die Runtime).
+CREATE TABLE IF NOT EXISTS public.ai_xforce_ingress (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  member_id integer NOT NULL, message_id text NOT NULL CHECK (length(message_id) BETWEEN 3 AND 998),
-  sender text NOT NULL, sender_class text NOT NULL CHECK (sender_class IN ('internal','allowlist','unknown','own','automated')),
-  auth text NOT NULL CHECK (auth IN ('pass','fail','none','unconfigured')),
+  trigger_id integer NOT NULL, member_id integer NOT NULL,
+  channel text NOT NULL CHECK (channel ~ '^[A-Za-z]{2,30}$'),
+  external_id text NOT NULL CHECK (length(external_id) BETWEEN 1 AND 998),
+  sender text NOT NULL DEFAULT '' CHECK (length(sender) <= 254),
+  sender_class text NOT NULL CHECK (sender_class ~ '^[a-z_]{1,30}$'),
+  auth text NOT NULL CHECK (auth ~ '^[a-z_]{1,30}$'),
   subject text NOT NULL DEFAULT '',
   status text NOT NULL CHECK (status IN ('accepted','ignored','processing','done','failed')),
   reason text NOT NULL DEFAULT '',
+  execution_id text,
   received_at timestamptz NOT NULL DEFAULT now(), claimed_at timestamptz, done_at timestamptz,
-  UNIQUE (member_id, message_id));
-CREATE INDEX IF NOT EXISTS ai_xforce_email_ingress_rate_idx ON public.ai_xforce_email_ingress (member_id, received_at) WHERE status<>'ignored';
+  UNIQUE (trigger_id, external_id));
+CREATE INDEX IF NOT EXISTS ai_xforce_ingress_rate_idx ON public.ai_xforce_ingress (trigger_id, received_at) WHERE status<>'ignored';
+CREATE INDEX IF NOT EXISTS ai_xforce_ingress_execution_idx ON public.ai_xforce_ingress (execution_id) WHERE execution_id IS NOT NULL;
+-- Vorgänger vom 2026-12-13, nie genutzt: nur leer entfernen.
+DO $$BEGIN IF to_regclass('public.ai_xforce_email_ingress') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.ai_xforce_email_ingress) THEN DROP TABLE public.ai_xforce_email_ingress; END IF; END$$;
 
 -- Team plans and runs (portal team chat).
 CREATE TABLE IF NOT EXISTS public.ai_xforce_team_runs (
