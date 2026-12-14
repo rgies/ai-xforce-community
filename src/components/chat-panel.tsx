@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Keybo
 import { INBOX_EVENT } from "@/lib/approval-policy";
 import { isLiveConnected } from "@/lib/live-client";
 import { LIVE_CHAT_EVENT, LIVE_STATUS_EVENT } from "@/lib/live-policy";
-import { findMention, insertMention, leadingAgentMention } from "@/lib/chat-mentions";
+import { findMention, insertMention, leadingAgentMention, withoutLeadingMention } from "@/lib/chat-mentions";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImageLightbox } from "@/components/image-lightbox";
@@ -782,6 +782,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     if(isTeam&&!routeAllowed(scope)){setError(shared?"Dieses Team dürfen nicht alle Menschen im Gespräch nutzen. Bitte ein gemeinsames Team oder einen KI-Mitarbeiter wählen.":"Dieses Team ist als Empfänger nicht verfügbar.");return;}
     const teamText=isTeam?(mention?.text??text):"";
     if(isTeam&&(!teamText||teamText.length>8000)){setError("Bitte eine Nachricht an das Team eingeben.");return;}
+    // Die @Erwähnung wählt nur den Empfänger; an den KI-Mitarbeiter geht die Nachricht ohne sie (wie bei @Team).
+    const agentText=isTeam?"":direct?withoutLeadingMention(text,direct.name):text;
+    if(!isTeam&&!agentText){if(direct)setSelectedAgentId(direct.id);setError("Bitte eine Nachricht an "+agent.name+" eingeben.");return;}
     if(isTeam){setTeamFilter(scope===GLOBAL_TEAM_ID?"":scope);setSelectedAgentId(TEAM_RECIPIENT_ID);}
     else if(direct)setSelectedAgentId(direct.id);
     stickToBottom.current = true;
@@ -794,13 +797,13 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       const routed=isTeam;
       const optimistic: Message = {
         id: requestId, role: "user", agentId: routed?TEAM_ROUTE_ID:agent.id, agentName: agent.name, teamId:scope,
-        content: routed?teamText:text, status: "pending", createdAt: new Date().toISOString(),
+        content: routed?teamText:agentText, status: "pending", createdAt: new Date().toISOString(),
         attachments:selectedFiles.map(file=>({id:"",name:file.name,mimeType:chatFileType(file.name)!,size:file.size})),
       };
       setMessages(previous => [...previous, optimistic]);
       setInput(""); setCaret(0); setFiles([]);
 
-      const payload=routed?{route:{type:"team",teamId:scope},agentName:agent.name,message:teamText,conversationId,requestId}:{agentId:agent.id,agentName:agent.name,message:text,conversationId, requestId,teamId:scope};
+      const payload=routed?{route:{type:"team",teamId:scope},agentName:agent.name,message:teamText,conversationId,requestId}:{agentId:agent.id,agentName:agent.name,message:agentText,conversationId, requestId,teamId:scope};
       const result = await api<{ agentId: string; agentName: string; reply: string; routing?: TeamRouting }>("/api/workforce/chat",chatRequest(payload,selectedFiles));
       // Show the answer immediately, even if reloading the saved history fails.
       setMessages(previous => [...previous.map(m =>

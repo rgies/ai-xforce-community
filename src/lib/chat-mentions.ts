@@ -17,6 +17,14 @@ export function insertMention(text: string, mention: Mention, name: string) {
   };
 }
 
+/** Nachricht ohne führende @Erwähnung(en) dieses Empfängers; die Auswahl steht schon fest (nicht in Protokoll und Gedächtnis). */
+export function withoutLeadingMention(text:string,name:string):string {
+  let rest=text.trim();
+  const tag=("@"+name).toLocaleLowerCase("de");
+  while(rest.slice(0,tag.length).toLocaleLowerCase("de")===tag&&(rest.length===tag.length||/\s/.test(rest[tag.length])))rest=rest.slice(tag.length).trim();
+  return rest;
+}
+
 /** A manually typed leading @Name must select an exact, unambiguous recipient. */
 export function leadingAgentMention<T extends {id:string;name:string}>(text:string,agents:readonly T[]):T|null {
   const clean=text.trim();

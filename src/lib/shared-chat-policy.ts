@@ -19,8 +19,11 @@ export function sharedConversationMessage(sender: string, message: string, conte
     : head + "\nNachricht von " + sender + ":\n" + message;
 }
 
-/** sharedContextVersion 1: bisheriger Verlauf als getrennter Kontext, nie Teil der eigenen Nachricht (Logs, Gedächtnis). */
-export function sharedConversationContext(context: readonly { name: string; text: string }[], shared = true): string {
+/**
+ * sharedContextVersion 1: bisheriger Verlauf als getrennter Kontext, nie Teil der eigenen Nachricht (Logs, Gedächtnis).
+ * `sinceReply=false` (Team als Empfänger): der gewählte Mitarbeiter steht vorher nicht fest, es sind die letzten Nachrichten.
+ */
+export function sharedConversationContext(context: readonly { name: string; text: string }[], shared = true, sinceReply = true): string {
   const lines: string[] = [];
   let used = 0;
   for (const c of [...context].reverse()) {
@@ -29,7 +32,7 @@ export function sharedConversationContext(context: readonly { name: string; text
     lines.unshift(line); used += line.length;
   }
   return (shared ? "Gemeinsames Gespräch mit mehreren Menschen. Antworte so, dass alle Beteiligten mitlesen." : "Bisheriger Verlauf dieses Gesprächs, auch mit anderen KI-Mitarbeitern. Knüpfe daran an.") +
-    (lines.length ? "\nVerlauf seit deiner letzten Antwort:\n" + lines.join("\n") : "");
+    (lines.length ? (sinceReply ? "\nVerlauf seit deiner letzten Antwort:\n" : "\nLetzte Nachrichten im Gespräch:\n") + lines.join("\n") : "");
 }
 
 /** Empfänger im Chat: „person:<id>“ holt einen Menschen ins Gespräch, „people“ schreibt allen Menschen des Gesprächs. */
