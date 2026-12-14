@@ -24,9 +24,13 @@ export function keepPluginTools(wf, live, names) {
   return { ...wf, nodes: [...wf.nodes, ...kept], connections };
 }
 
-/** Zeilen der Tabelle Core Registry: Schlüssel der Kernplatzhalter → n8n-ID. */
-export function registryRows(ctx) {
+/** Konfigurationswerte, die Plugins über `requires` nutzen dürfen: nur Adressen, keine Geheimnisse. */
+export const PLUGIN_CONFIG_KEYS = ["n8n API Base URL", "Internal n8n URL", "Public n8n URL"];
+
+/** Zeilen der Tabelle Core Registry: Schlüssel der Kernplatzhalter → n8n-ID bzw. freigegebener Konfigurationswert. */
+export function registryRows(ctx, config = {}) {
   const rows = [];
+  for (const key of PLUGIN_CONFIG_KEYS) if (typeof config[key] === "string" && config[key]) rows.push({ key: `CONFIG:${key}`, kind: "CONFIG", refId: config[key] });
   for (const [kind, map] of [["TABLE", ctx.tables], ["WORKFLOW", ctx.workflows], ["CREDENTIAL", ctx.credentials]])
     for (const [key, refId] of Object.entries(map ?? {})) if (refId) rows.push({ key: `${kind}:${key}`, kind, refId: String(refId) });
   return rows.sort((a, b) => a.key.localeCompare(b.key));

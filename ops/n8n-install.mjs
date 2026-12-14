@@ -13,7 +13,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { keepPluginTools, pluginToolNames, registryRows } from "./n8n/plugin-tools.mjs";
+import { keepPluginTools, pluginToolNames, registryRows, PLUGIN_CONFIG_KEYS } from "./n8n/plugin-tools.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -497,14 +497,15 @@ async function syncTriggers() {
   } catch (e) { log(`Hinweis: Auslöser nicht abgeglichen (${e.message}); in n8n prüfen.`); }
 }
 
-// Core Registry: Schlüssel der Kernplatzhalter → n8n-ID, damit Plugins in n8n (ohne Installer-Zustand)
-// ihre erlaubten Kernbezüge auflösen können. Nur IDs, keine Geheimnisse.
+// Core Registry: Schlüssel der Kernplatzhalter → n8n-ID (und drei Adressen), damit Plugins in n8n (ohne
+// Installer-Zustand) ihre erlaubten Kernbezüge auflösen können. Nur IDs und Adressen, keine Geheimnisse.
 async function writeRegistry(ctx) {
   const id = ctx.tables["Core Registry"];
   if (dryRun || !id) return;
   const existing = new Map((await listAll(`/data-tables/${id}/rows?limit=250`)).map((r) => [r.key, r]));
   let changed = 0;
-  for (const r of registryRows(ctx)) {
+  const config = Object.fromEntries(PLUGIN_CONFIG_KEYS.map((k) => [k, ctx.config[k] === undefined ? undefined : renderString(String(ctx.config[k]), ctx)]));
+  for (const r of registryRows(ctx, config)) {
     const have = existing.get(r.key);
     if (have?.refId === r.refId && have?.kind === r.kind) continue;
     if (have) await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "key", condition: "eq", value: r.key }] }, data: { kind: r.kind, refId: r.refId } });
