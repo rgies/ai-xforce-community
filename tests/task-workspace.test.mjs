@@ -241,3 +241,16 @@ test("Task page recounts the inbox when a known task enters acceptance or plan a
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  assert.match(ui,/if\(enteredOwnerWait\(seenTasks\.current,tasks\)\)window\.dispatchEvent\(new Event\(INBOX_EVENT\)\);seenTasks\.current=tasks;/);
 });
+
+test("task details put the result before the history and keep the instruction collapsible",()=>{
+ const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
+ assert.doesNotMatch(ui,/Ausführung &amp; Abnahme<\/h3>/);
+ assert.match(ui,/className="task-labels task-meta"/);
+ assert.match(ui,/aria-expanded=\{instructionOpen\}/);
+ assert.match(css,/\.task-clamp\{[^}]*-webkit-line-clamp:4/);
+ const result=ui.indexOf('className="task-section task-result"'),history=ui.indexOf("Ausführungshistorie");
+ assert.ok(result>0&&result<history,"Ergebnis steht vor der Ausführungshistorie");
+ assert.match(ui,/Noch kein Ergebnis/);
+ assert.match(ui,/selected\.status==="review"&&selected\.canManage&&<button className="task-primary"/);
+});
