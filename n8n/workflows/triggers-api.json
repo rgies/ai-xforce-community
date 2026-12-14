@@ -1,6 +1,6 @@
 {
   "name": "🔌 AI-XForce - Triggers API",
-  "description": "Portal-Fassade für Auslöser der KI-Mitarbeiter (v1 E-Mail): auflisten, aus der Vorlage anlegen und aktivieren, entfernen.",
+  "description": "Portal-Fassade für Auslöser der KI-Mitarbeiter (v1 E-Mail): auflisten, anlegen, ändern, pausieren, fortsetzen, entfernen, Eingänge und Abgleich mit der Vorlage.",
   "nodes": [
     {
       "parameters": {
@@ -114,8 +114,28 @@
     },
     {
       "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Settings}}"
+        },
+        "returnAll": true
+      },
+      "name": "Read Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        990,
+        160
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Auslöser verwalten (v1: Art E-Mail). Zugangsdaten bleiben im IMAP-Credential des Postfachs.\nconst b = $('POST Triggers').first().json.body ?? {}, cfg = $('Configuration').first().json;\nconst rows = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst triggers = rows('Read Triggers'), accounts = rows('Read Accounts'), personnel = rows('Read Personnel');\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst ID = /^[A-Za-z0-9]{1,64}$/, HOST = /^[a-z0-9.-]{1,253}$/;\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'create', 'remove'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.memberId !== undefined && (!Number.isSafeInteger(b.memberId) || b.memberId < 1)) return fail(400, 'Ungültige Mitarbeiter-ID.');\nif (b.action === 'list') return [{ json: { route: 'list', memberId: b.memberId ?? null } }];\nif (b.action === 'remove') {\n  if (Object.keys(b).some(k => !['action', 'id'].includes(k)) || !Number.isSafeInteger(b.id)) return fail(400, 'Ungültige Auslöser-ID.');\n  const t = triggers.find(r => r.id === b.id);\n  if (!t) return fail(404, 'Auslöser nicht gefunden.');\n  if (!ID.test(String(t.workflowId || ''))) return fail(409, 'Auslöser ohne gültige Workflow-ID. In „Agent Triggers“ bereinigen.');\n  return [{ json: { route: 'remove', id: t.id, memberId: t.memberId, workflowId: t.workflowId,\n    deactivateUrl: cfg.n8nApiBaseUrl + '/workflows/' + t.workflowId + '/deactivate', deleteUrl: cfg.n8nApiBaseUrl + '/workflows/' + t.workflowId } }];\n}\nif (Object.keys(b).some(k => !['action', 'memberId', 'type', 'name', 'settings'].includes(k))) return fail(400, 'Unbekanntes Feld.');\nif (b.type !== 'email') return fail(400, 'Unbekannte Art. Verfügbar: email.');\nif (b.memberId === undefined) return fail(400, 'Mitarbeiter-ID fehlt.');\nconst people = personnel.filter(r => r.memberId === b.memberId);\nlet profile = null; try { profile = JSON.parse(people[0]?.profile ?? 'null'); } catch { profile = null; }\nif (people.length !== 1 || profile?.employeeType !== 'AI') return fail(409, 'Keine eindeutige KI-Personalakte.');\nconst mine = accounts.filter(r => r.memberId === b.memberId);\nif (mine.length !== 1 || !ID.test(String(mine[0].imapCredentialId || '')) || !mine[0].imapHost) return fail(409, 'Für diesen KI-Mitarbeiter ist kein IMAP-Zugang eingerichtet (E-Mail-Konto).');\nconst account = mine[0], address = String(account.address || '').trim().toLowerCase();\nif (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/.test(address)) return fail(409, 'Das E-Mail-Konto hat keine gültige Adresse.');\nif (triggers.some(r => r.memberId === b.memberId && r.type === 'email')) return fail(409, 'Für diesen KI-Mitarbeiter gibt es schon einen E-Mail-Auslöser.');\nif (triggers.some(r => r.type === 'email' && String(r.routeKey || '').toLowerCase() === address)) return fail(409, 'Dieses Postfach ist schon einem Auslöser zugeordnet.');\nconst s = b.settings ?? {};\nif (typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some(k => k !== 'authservId')) return fail(400, 'Ungültige Einstellungen.');\nconst authservId = String(s.authservId ?? '').trim().toLowerCase();\nif (!HOST.test(authservId)) return fail(400, 'authserv-id des Mailservers fehlt (aus der Kopfzeile Authentication-Results).');\nconst name = b.name === undefined ? 'E-Mail-Eingang' : String(b.name).trim();\nif (!name || name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(name)) return fail(400, 'Ungültiger Name.');\nreturn [{ json: { route: 'create', memberId: b.memberId, agentName: String(people[0].name), name, routeKey: address, settings: JSON.stringify({ authservId }),\n  credential: { id: account.imapCredentialId, name: 'AI-XForce Mailbox ' + b.memberId + ' IMAP' },\n  testUrl: cfg.n8nApiBaseUrl + '/credentials/' + account.imapCredentialId + '/test', templateUrl: cfg.n8nApiBaseUrl + '/workflows/' + cfg.templateWorkflowId } }];"
+        "jsCode": "// Auslöser verwalten (v1: Art E-Mail). Zugangsdaten bleiben im IMAP-Credential des Postfachs.\nconst b = $('POST Triggers').first().json.body ?? {}, cfg = $('Configuration').first().json;\nconst rows = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst triggers = rows('Read Triggers'), accounts = rows('Read Accounts'), personnel = rows('Read Personnel'), mailSettings = rows('Read Settings');\nconst nowSec = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst ID = /^[A-Za-z0-9]{1,64}$/, HOST = /^[a-z0-9.-]{1,253}$/;\nconst ACTIONS = ['list', 'types', 'create', 'update', 'pause', 'resume', 'remove', 'log', 'sync'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !ACTIONS.includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.memberId !== undefined && (!Number.isSafeInteger(b.memberId) || b.memberId < 1)) return fail(400, 'Ungültige Mitarbeiter-ID.');\nif (b.action === 'list') return [{ json: { route: 'list', memberId: b.memberId ?? null } }];\nconst ready = accounts.filter(a => ID.test(String(a.imapCredentialId || '')) && a.imapHost).map(a => a.memberId).sort((x, y) => x - y);\nif (b.action === 'types') return [{ json: { route: 'error', status: 200, body: { version: 1, types: [{ type: 'email', label: 'E-Mail-Eingang',\n  available: mailSettings.length === 1 && mailSettings[0].mode === 4, requirement: 'E-Mail-Modus 4 und ein E-Mail-Konto mit IMAP-Zugang für den KI-Mitarbeiter.', readyMemberIds: ready }] } } }];\nif (b.action === 'sync') {\n  if (Object.keys(b).some(k => k !== 'action')) return fail(400, 'Unbekanntes Feld.');\n  return [{ json: { route: 'sync', templateUrl: cfg.n8nApiBaseUrl + '/workflows/' + cfg.templateWorkflowId } }];\n}\nif (['update', 'pause', 'resume', 'log'].includes(b.action)) {\n  const allowed = { update: ['action', 'id', 'name', 'settings'], pause: ['action', 'id'], resume: ['action', 'id'], log: ['action', 'id', 'limit'] }[b.action];\n  if (Object.keys(b).some(k => !allowed.includes(k))) return fail(400, 'Unbekanntes Feld.');\n  if (!Number.isSafeInteger(b.id)) return fail(400, 'Ungültige Auslöser-ID.');\n  const t = triggers.find(r => r.id === b.id);\n  if (!t) return fail(404, 'Auslöser nicht gefunden.');\n  if (b.action === 'log') {\n    const limit = b.limit === undefined ? 20 : b.limit;\n    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return fail(400, 'limit 1–100.');\n    return [{ json: { route: 'log', id: t.id, params: [t.id, limit] } }];\n  }\n  const values = { name: t.name ?? '', status: t.status ?? '', statusDetail: t.statusDetail ?? '', resumedAt: t.resumedAt ?? '', settings: t.settings ?? '{}', checkedAt: t.checkedAt ?? '' };\n  if (b.action === 'pause') { if (t.status === 'paused') return fail(409, 'Auslöser ist schon pausiert.'); Object.assign(values, { status: 'paused', checkedAt: nowSec() }); }\n  if (b.action === 'resume') {\n    if (t.status === 'active') return fail(409, 'Auslöser ist schon aktiv.');\n    if (!ID.test(String(t.workflowId || ''))) return fail(409, 'Auslöser ohne gültige Workflow-ID. In „Agent Triggers“ bereinigen.');\n    Object.assign(values, { status: 'active', statusDetail: '', resumedAt: nowSec(), checkedAt: nowSec() });\n    return [{ json: { route: 'resume', id: t.id, values, activateUrl: cfg.n8nApiBaseUrl + '/workflows/' + t.workflowId + '/activate' } }];\n  }\n  if (b.action === 'update') {\n    if (b.name === undefined && b.settings === undefined) return fail(400, 'Nichts zu ändern.');\n    if (b.name !== undefined) { const n = String(b.name).trim(); if (!n || n.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(n)) return fail(400, 'Ungültiger Name.'); values.name = n; }\n    if (b.settings !== undefined) {\n      const st = b.settings;\n      if (!st || typeof st !== 'object' || Array.isArray(st) || Object.keys(st).some(k => k !== 'authservId')) return fail(400, 'Ungültige Einstellungen.');\n      const a = String(st.authservId ?? '').trim().toLowerCase();\n      if (!HOST.test(a)) return fail(400, 'authserv-id des Mailservers fehlt (aus der Kopfzeile Authentication-Results).');\n      values.settings = JSON.stringify({ authservId: a });\n    }\n  }\n  return [{ json: { route: 'write', id: t.id, action: b.action, values } }];\n}\nif (b.action === 'remove') {\n  if (Object.keys(b).some(k => !['action', 'id'].includes(k)) || !Number.isSafeInteger(b.id)) return fail(400, 'Ungültige Auslöser-ID.');\n  const t = triggers.find(r => r.id === b.id);\n  if (!t) return fail(404, 'Auslöser nicht gefunden.');\n  if (!ID.test(String(t.workflowId || ''))) return fail(409, 'Auslöser ohne gültige Workflow-ID. In „Agent Triggers“ bereinigen.');\n  return [{ json: { route: 'remove', id: t.id, memberId: t.memberId, workflowId: t.workflowId,\n    deactivateUrl: cfg.n8nApiBaseUrl + '/workflows/' + t.workflowId + '/deactivate', deleteUrl: cfg.n8nApiBaseUrl + '/workflows/' + t.workflowId } }];\n}\nif (Object.keys(b).some(k => !['action', 'memberId', 'type', 'name', 'settings'].includes(k))) return fail(400, 'Unbekanntes Feld.');\nif (b.type !== 'email') return fail(400, 'Unbekannte Art. Verfügbar: email.');\nif (b.memberId === undefined) return fail(400, 'Mitarbeiter-ID fehlt.');\nconst people = personnel.filter(r => r.memberId === b.memberId);\nlet profile = null; try { profile = JSON.parse(people[0]?.profile ?? 'null'); } catch { profile = null; }\nif (people.length !== 1 || profile?.employeeType !== 'AI') return fail(409, 'Keine eindeutige KI-Personalakte.');\nconst mine = accounts.filter(r => r.memberId === b.memberId);\nif (mine.length !== 1 || !ID.test(String(mine[0].imapCredentialId || '')) || !mine[0].imapHost) return fail(409, 'Für diesen KI-Mitarbeiter ist kein IMAP-Zugang eingerichtet (E-Mail-Konto).');\nconst account = mine[0], address = String(account.address || '').trim().toLowerCase();\nif (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/.test(address)) return fail(409, 'Das E-Mail-Konto hat keine gültige Adresse.');\nif (triggers.some(r => r.memberId === b.memberId && r.type === 'email')) return fail(409, 'Für diesen KI-Mitarbeiter gibt es schon einen E-Mail-Auslöser.');\nif (triggers.some(r => r.type === 'email' && String(r.routeKey || '').toLowerCase() === address)) return fail(409, 'Dieses Postfach ist schon einem Auslöser zugeordnet.');\nconst s = b.settings ?? {};\nif (typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some(k => k !== 'authservId')) return fail(400, 'Ungültige Einstellungen.');\nconst authservId = String(s.authservId ?? '').trim().toLowerCase();\nif (!HOST.test(authservId)) return fail(400, 'authserv-id des Mailservers fehlt (aus der Kopfzeile Authentication-Results).');\nconst name = b.name === undefined ? 'E-Mail-Eingang' : String(b.name).trim();\nif (!name || name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(name)) return fail(400, 'Ungültiger Name.');\nreturn [{ json: { route: 'create', memberId: b.memberId, agentName: String(people[0].name), name, routeKey: address, settings: JSON.stringify({ authservId }),\n  credential: { id: account.imapCredentialId, name: 'AI-XForce Mailbox ' + b.memberId + ' IMAP' },\n  testUrl: cfg.n8nApiBaseUrl + '/credentials/' + account.imapCredentialId + '/test', templateUrl: cfg.n8nApiBaseUrl + '/workflows/' + cfg.templateWorkflowId } }];"
       },
       "name": "Plan Request",
       "type": "n8n-nodes-base.code",
@@ -212,6 +232,98 @@
                   {
                     "leftValue": "={{ $json.route }}",
                     "rightValue": "remove",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "write",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "write",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "resume",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "resume",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "log",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "log",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "sync",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "sync",
                     "operator": {
                       "type": "string",
                       "operation": "equals"
@@ -853,6 +965,433 @@
     },
     {
       "parameters": {
+        "method": "POST",
+        "url": "={{ $json.activateUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "name": "Activate Existing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1560,
+        800
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json, p = $('Plan Request').first().json;\nif (Number(r.statusCode) === 200 && r.body?.active === true) return [{ json: { ok: true } }];\nconst detail = String(r.body?.message ?? '').replace(/\\s+/g, ' ').slice(0, 300);\nreturn [{ json: { ok: false, status: 502, body: { version: 1, error: 'Auslöser-Workflow konnte nicht aktiviert werden' + (detail ? ': ' + detail : '.') + ' Status unverändert.' } } }];"
+      },
+      "name": "Check Resume",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Resumed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Triggers}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Request').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $('Plan Request').first().json.values.name }}",
+            "status": "={{ $('Plan Request').first().json.values.status }}",
+            "statusDetail": "={{ $('Plan Request').first().json.values.statusDetail }}",
+            "resumedAt": "={{ $('Plan Request').first().json.values.resumedAt }}",
+            "settings": "={{ $('Plan Request').first().json.values.settings }}",
+            "checkedAt": "={{ $('Plan Request').first().json.values.checkedAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "statusDetail",
+              "displayName": "statusDetail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resumedAt",
+              "displayName": "resumedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "settings",
+              "displayName": "settings",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Write Trigger",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2220,
+        640
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, received_at, sender, sender_class, auth, subject, status, reason FROM public.ai_xforce_ingress WHERE trigger_id = $1::int ORDER BY received_at DESC, id DESC LIMIT $2::int;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "name": "Read Receipts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1560,
+        960
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && r.id !== undefined);\nreturn [{ json: { status: 200, body: { version: 1, triggerId: $('Plan Request').first().json.id, entries: rows.map(r => ({ id: Number(r.id), receivedAt: r.received_at, sender: r.sender, senderClass: r.sender_class, auth: r.auth, subject: r.subject, status: r.status, reason: r.reason })) } } }];"
+      },
+      "name": "Build Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.templateUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "name": "Get Template For Sync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1560,
+        1120
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Abgleich nach Vorlagenänderung: jeder Auslöser-Workflow bekommt die aktuelle Vorlage unter gleicher ID (Credential des Postfachs, Name bleibt).\nconst t = $input.first().json, cfg = $('Configuration').first().json;\nconst rows = x => $(x).all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst triggers = rows('Read Triggers').filter(r => r.type === 'email'), accounts = rows('Read Accounts'), people = rows('Read Personnel');\nconst tpl = t.body;\nif (Number(t.statusCode) !== 200 || !tpl || !Array.isArray(tpl.nodes) || tpl.nodes.filter(n => n.type === 'n8n-nodes-base.emailReadImap').length !== 1)\n  return [{ json: { skip: true, error: 'Vorlage „Email Trigger - Template“ nicht lesbar.' } }];\nconst keep = ['executionOrder', 'saveManualExecutions', 'saveDataSuccessExecution', 'saveDataErrorExecution', 'errorWorkflow', 'callerPolicy', 'timezone'];\nconst settings = Object.fromEntries(Object.entries(tpl.settings ?? {}).filter(([k]) => keep.includes(k)));\nconst jobs = triggers.map(r => {\n  const acc = accounts.filter(a => a.memberId === r.memberId), name = String(people.find(p => p.memberId === r.memberId)?.name ?? r.memberId);\n  if (!/^[A-Za-z0-9]{1,64}$/.test(String(r.workflowId || ''))) return { id: r.id, error: 'Keine gültige Workflow-ID.' };\n  if (acc.length !== 1 || !/^[A-Za-z0-9]{1,64}$/.test(String(acc[0].imapCredentialId || ''))) return { id: r.id, error: 'Kein IMAP-Zugang im E-Mail-Konto.' };\n  const nodes = tpl.nodes.map(({ webhookId, ...n }) => n.type === 'n8n-nodes-base.emailReadImap' ? { ...n, credentials: { imap: { id: acc[0].imapCredentialId, name: 'AI-XForce Mailbox ' + r.memberId + ' IMAP' } } } : n);\n  return { id: r.id, url: cfg.n8nApiBaseUrl + '/workflows/' + r.workflowId, body: { name: '✉️ Auslöser – ' + name + ' (E-Mail)', nodes, connections: tpl.connections ?? {}, settings } };\n});\nreturn jobs.length ? jobs.map(j => ({ json: j })) : [{ json: { skip: true } }];"
+      },
+      "name": "Build Sync Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "name": "Update Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2000,
+        1120
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Ergebnis je Auslöser; nicht aktualisierte Auslöser-Workflows stehen danach als error in Agent Triggers.\nconst jobs = $('Build Sync Jobs').all().map(i => i.json), res = $input.all().map(i => i.json);\nif (jobs.length === 1 && jobs[0].skip) return [{ json: { synced: 0, failed: jobs[0].error ? [{ id: null, error: jobs[0].error }] : [] } }];\nconst failed = [];\njobs.forEach((j, i) => {\n  if (j.error) { failed.push({ id: j.id, error: j.error }); return; }\n  const r = res[i] ?? {}, code = Number(r.statusCode);\n  if (code !== 200 || r.body?.id === undefined) failed.push({ id: j.id, error: 'Workflow nicht aktualisiert (n8n ' + (code || 'ohne Antwort') + '): ' + String(r.body?.message ?? '').replace(/\\s+/g, ' ').slice(0, 200) });\n});\nreturn [{ json: { synced: jobs.length - failed.length, failed } }];"
+      },
+      "name": "Check Sync",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.failed.some(f => Number.isSafeInteger(f.id)) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Sync Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2440,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.first().json.failed.filter(f => Number.isSafeInteger(f.id)).map(f => ({ json: { id: f.id, detail: f.error.slice(0, 300), now: new Date().toISOString() } }));"
+      },
+      "name": "Split Failures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Triggers}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "error",
+            "statusDetail": "={{ $json.detail }}",
+            "checkedAt": "={{ $json.now }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "statusDetail",
+              "displayName": "statusDetail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Mark Sync Errors",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Check Sync').first().json;\nreturn [{ json: { status: r.failed.length ? 207 : 200, body: { version: 1, synced: r.synced, failed: r.failed } } }];"
+      },
+      "name": "Sync Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        1120
+      ]
+    },
+    {
+      "parameters": {
         "operation": "get",
         "dataTableId": {
           "__rl": true,
@@ -874,7 +1413,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const p = $('Plan Request').first().json;\nconst people = $('Read Personnel').all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst rows = $('Read Back').all().map(i => i.json).filter(r => r && r.id !== undefined && (p.memberId == null || r.memberId === p.memberId));\nconst settings = s => { try { const o = JSON.parse(s || '{}'); return { authservId: typeof o.authservId === 'string' ? o.authservId : '' }; } catch { return { authservId: '' }; } };\nconst view = r => ({ id: r.id, memberId: r.memberId, agentName: String(people.find(x => x.memberId === r.memberId)?.name ?? ''), type: r.type ?? '', name: r.name ?? '',\n  workflowId: r.workflowId ?? '', routeKey: r.routeKey ?? '', status: ['active', 'paused', 'error'].includes(r.status) ? r.status : 'unknown', statusDetail: r.statusDetail ?? '',\n  resumedAt: r.resumedAt || null, checkedAt: r.checkedAt || null, settings: settings(r.settings) });\nlet message = '';\nif (p.route === 'create') { const c = $('Check Created').first().json; if (!rows.some(r => r.workflowId === c.workflowId)) return [{ json: { status: 502, body: { version: 1, error: 'Auslöser nicht bestätigt eingetragen. Stand prüfen.' } } }]; message = 'Auslöser angelegt und aktiv.'; }\nif (p.route === 'remove') { if (rows.some(r => r.id === p.id)) return [{ json: { status: 502, body: { version: 1, error: 'Auslöser nicht bestätigt entfernt.' } } }]; message = 'Auslöser entfernt.'; }\nreturn [{ json: { status: 200, body: { version: 1, triggers: rows.map(view).sort((a, b) => a.memberId - b.memberId || a.id - b.id), ...(message ? { message } : {}) } } }];"
+        "jsCode": "const p = $('Plan Request').first().json;\nconst people = $('Read Personnel').all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst rows = $('Read Back').all().map(i => i.json).filter(r => r && r.id !== undefined && (p.memberId == null || r.memberId === p.memberId));\nconst settings = s => { try { const o = JSON.parse(s || '{}'); return { authservId: typeof o.authservId === 'string' ? o.authservId : '' }; } catch { return { authservId: '' }; } };\nconst view = r => ({ id: r.id, memberId: r.memberId, agentName: String(people.find(x => x.memberId === r.memberId)?.name ?? ''), type: r.type ?? '', name: r.name ?? '',\n  workflowId: r.workflowId ?? '', routeKey: r.routeKey ?? '', status: ['active', 'paused', 'error'].includes(r.status) ? r.status : 'unknown', statusDetail: r.statusDetail ?? '',\n  resumedAt: r.resumedAt || null, checkedAt: r.checkedAt || null, settings: settings(r.settings) });\nlet message = '';\nif (p.route === 'create') { const c = $('Check Created').first().json; if (!rows.some(r => r.workflowId === c.workflowId)) return [{ json: { status: 502, body: { version: 1, error: 'Auslöser nicht bestätigt eingetragen. Stand prüfen.' } } }]; message = 'Auslöser angelegt und aktiv.'; }\nif (p.route === 'write' || p.route === 'resume') { const r = rows.find(x => x.id === p.id); if (!r || r.status !== p.values.status || r.name !== p.values.name || r.settings !== p.values.settings) return [{ json: { status: 502, body: { version: 1, error: 'Änderung nicht bestätigt gespeichert. Stand prüfen.' } } }]; message = { pause: 'Auslöser pausiert. Eingehende Mails werden nur protokolliert.', update: 'Auslöser geändert.' }[p.action] ?? 'Auslöser fortgesetzt. Mails ab jetzt werden bearbeitet.'; }\nif (p.route === 'remove') { if (rows.some(r => r.id === p.id)) return [{ json: { status: 502, body: { version: 1, error: 'Auslöser nicht bestätigt entfernt.' } } }]; message = 'Auslöser entfernt.'; }\nreturn [{ json: { status: 200, body: { version: 1, triggers: rows.map(view).sort((a, b) => a.memberId - b.memberId || a.id - b.id), ...(message ? { message } : {}) } } }];"
       },
       "name": "Build Response",
       "type": "n8n-nodes-base.code",
@@ -910,16 +1449,16 @@
     },
     {
       "parameters": {
-        "content": "## 🔌 AI-XForce - Triggers API\n**Funktion:** Portal-Fassade für Auslöser (Ereignisse von außen, die einen KI-Mitarbeiter starten). v1: Art E-Mail. `create` prüft den IMAP-Zugang des E-Mail-Kontos (Credential-Test), kopiert *Email Trigger - Template* als eigenen Workflow mit dem IMAP-Credential des Postfachs, trägt ihn in *Agent Triggers* ein (status `active`, `resumedAt` = jetzt: ältere ungelesene Mails nur protokolliert) und aktiviert ihn; schlägt die Aktivierung fehl, werden Workflow und Zeile wieder entfernt. `remove` deaktiviert und löscht den Workflow und danach die Zeile.\n**Übergabeparameter:** POST `action` = `list` (optional `memberId`) | `create` (`memberId`, `type: \"email\"`, `settings.authservId` = authserv-id des eigenen Mailservers aus `Authentication-Results`, optional `name`) | `remove` (`id`). Antwort `{version:1, triggers:[{id, memberId, agentName, type, name, workflowId, routeKey, status, statusDetail, resumedAt, checkedAt, settings:{authservId}}], message?}`; Fehler `{version:1, error}` (400/404/409/502).\n**Konfiguration:** n8n-API-Basis-URL und Vorlagen-ID im Node Configuration; Tabellen Agent Triggers, Email Accounts, Personnel.\n**Besonderheiten:** Ein E-Mail-Auslöser je KI-Mitarbeiter und Postfach. Keine Zugangsdaten in Tabelle, Antwort oder Ausführungsdaten. Ohne Portal: Vorlage in n8n duplizieren und Zeile in *Agent Triggers* anlegen (siehe Vorlage). Pausieren, Fortsetzen, Ändern, Eingänge, Abgleich nach Vorlagenänderung und Fehler-Workflow folgen.",
-        "width": 1100,
-        "height": 360
+        "content": "## 🔌 AI-XForce - Triggers API\n**Funktion:** Portal-Fassade für Auslöser (Ereignisse von außen, die einen KI-Mitarbeiter starten). v1: Art E-Mail. `create` prüft den IMAP-Zugang (Credential-Test), kopiert *Email Trigger - Template* mit dem IMAP-Credential des Postfachs, trägt den Auslöser in *Agent Triggers* ein (status `active`, `resumedAt` = jetzt: ältere ungelesene Mails nur protokolliert) und aktiviert ihn; scheitert die Aktivierung, werden Workflow und Zeile wieder entfernt. `pause`/`resume` wirken im Adapter *Email - Receive* (pausiert: Mails nur protokolliert); `resume` aktiviert den Workflow vorsorglich und setzt `resumedAt`. `remove` deaktiviert und löscht den Workflow, dann die Zeile. `sync` (Installer nach `update`) schreibt die aktuelle Vorlage in alle Auslöser-Workflows unter gleicher ID; nicht aktualisierte stehen danach als `error`. Listener-Fehler trägt *Trigger Error* als `error` ein.\n**Übergabeparameter:** POST `action` = `list` (optional `memberId`) | `types` | `create` (`memberId`, `type: \"email\"`, `settings.authservId`, optional `name`) | `update` (`id`, `name` und/oder `settings.authservId`) | `pause`/`resume`/`remove` (`id`) | `log` (`id`, optional `limit` 1–100) | `sync`. Antwort `{version:1, triggers:[…], message?}`; `types` → `{version:1, types:[{type, label, available, requirement, readyMemberIds}]}`; `log` → `{version:1, triggerId, entries:[{id, receivedAt, sender, senderClass, auth, subject, status, reason}]}`; `sync` → `{version:1, synced, failed:[{id, error}]}` (207 bei Fehlern). Fehler `{version:1, error}` (400/404/409/502).\n**Konfiguration:** n8n-API-Basis-URL und Vorlagen-ID im Node Configuration; Tabellen Agent Triggers, Email Accounts, Personnel, Email Settings; Postgres `ai_xforce_ingress`.\n**Besonderheiten:** Ein E-Mail-Auslöser je KI-Mitarbeiter und Postfach. Keine Zugangsdaten in Tabelle, Antwort oder Ausführungsdaten. Ohne Portal: Vorlage in n8n duplizieren und Zeile in *Agent Triggers* anlegen (siehe Vorlage); Pausieren über `status` in der Tabelle.",
+        "width": 1240,
+        "height": 420
       },
       "name": "Documentation",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
         0,
-        -420
+        -480
       ]
     }
   ],
@@ -969,6 +1508,17 @@
       ]
     },
     "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Settings": {
       "main": [
         [
           {
@@ -1217,6 +1767,202 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Write Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Activate Existing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Receipts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Template For Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activate Existing": {
+      "main": [
+        [
+          {
+            "node": "Check Resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Resume": {
+      "main": [
+        [
+          {
+            "node": "Resumed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Receipts": {
+      "main": [
+        [
+          {
+            "node": "Build Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Log": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Template For Sync": {
+      "main": [
+        [
+          {
+            "node": "Build Sync Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Sync Jobs": {
+      "main": [
+        [
+          {
+            "node": "Update Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Workflow": {
+      "main": [
+        [
+          {
+            "node": "Check Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Sync": {
+      "main": [
+        [
+          {
+            "node": "Sync Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Failures": {
+      "main": [
+        [
+          {
+            "node": "Mark Sync Errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Sync Errors": {
+      "main": [
+        [
+          {
+            "node": "Sync Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync Result": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumed?": {
+      "main": [
+        [
+          {
+            "node": "Write Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync Failed?": {
+      "main": [
+        [
+          {
+            "node": "Split Failures",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync Result",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1329,6 +2075,38 @@
       "description": "Nicht aktivierbaren Auslöser wieder entfernen."
     },
     {
+      "name": "Pause, resume, update",
+      "nodeNames": [
+        "Activate Existing",
+        "Check Resume",
+        "Resumed?",
+        "Write Trigger"
+      ],
+      "description": "Status und Einstellungen ändern; Fortsetzen aktiviert den Workflow vorsorglich."
+    },
+    {
+      "name": "Receipts",
+      "nodeNames": [
+        "Read Receipts",
+        "Build Log"
+      ],
+      "description": "Letzte Eingänge aus ai_xforce_ingress."
+    },
+    {
+      "name": "Sync with template",
+      "nodeNames": [
+        "Get Template For Sync",
+        "Build Sync Jobs",
+        "Update Workflow",
+        "Check Sync",
+        "Sync Failed?",
+        "Split Failures",
+        "Mark Sync Errors",
+        "Sync Result"
+      ],
+      "description": "Auslöser-Workflows nach Vorlagenänderung unter gleicher ID aktualisieren."
+    },
+    {
       "name": "Remove trigger",
       "nodeNames": [
         "Deactivate",
@@ -1346,7 +2124,8 @@
         "Configuration",
         "Read Triggers",
         "Read Accounts",
-        "Read Personnel"
+        "Read Personnel",
+        "Read Settings"
       ],
       "description": "Auslöser, Konten und Personalakten lesen."
     }

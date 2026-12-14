@@ -194,8 +194,8 @@ test("Email Accounts API: one native credential per agent, partial updates, no p
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
   const lena = { id: 7, memberId: 13, email: "lena@example.com", profile: JSON.stringify({ employeeType: "AI" }) };
-  const plan = (body, accounts = [], people = [lena]) => {
-    const data = { "POST Email Accounts": [{ body }], Configuration: [{ n8nApiBaseUrl: "http://n8n/api/v1" }], "Read Accounts": accounts, "Read Personnel": people };
+  const plan = (body, accounts = [], people = [lena], triggers = []) => {
+    const data = { "POST Email Accounts": [{ body }], Configuration: [{ n8nApiBaseUrl: "http://n8n/api/v1" }], "Read Accounts": accounts, "Read Personnel": people, "Read Triggers": triggers };
     const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
     return new Function("$", n("Plan Request").parameters.jsCode)($)[0].json;
   };
@@ -214,6 +214,10 @@ test("Email Accounts API: one native credential per agent, partial updates, no p
   assert.equal(plan({ action: "set", memberId: 13, smtp: { host: "h.example.com", port: 587, user: "l" } }, [], [{ ...lena, email: "" }]).status, 409);
   assert.equal(plan({ action: "set", memberId: 99, smtp: { host: "h.example.com", port: 587, user: "l", password: "p" } }).status, 409);
   assert.deepEqual(plan({ action: "remove", memberId: 13 }, [existing]).ops.map((o) => o.method), ["DELETE", "DELETE"]);
+  const trigger = [{ id: 1, memberId: 13, type: "email", workflowId: "W1" }];
+  assert.equal(plan({ action: "remove", memberId: 13 }, [existing], [lena], trigger).status, 409, "trigger first");
+  assert.equal(plan({ action: "set", memberId: 13, smtp: { host: "h.example.com", port: 587, user: "l" }, imap: null }, [existing], [lena], trigger).status, 409, "IMAP stays while a trigger uses it");
+  assert.equal(plan({ action: "set", memberId: 13, smtp: { host: "h.example.com", port: 587, user: "l" }, imap: { host: "i.example.com", port: 993, user: "l" } }, [existing], [lena], trigger).route, "write", "changing the IMAP login is fine");
   const cols = Object.keys(n("Save Account").parameters.columns.value);
   assert.equal(cols.some((c) => /pass/i.test(c)), false);
   assert.equal(n("Save Account").parameters.operation, "upsert");

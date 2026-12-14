@@ -88,6 +88,26 @@
       "executeOnce": true
     },
     {
+      "name": "Read Triggers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        782,
+        192
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Triggers}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
       "name": "Plan Request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -97,7 +117,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Konten je KI-Mitarbeiter (Modus 4): Passwörter nur in n8n-Credentials, hier nur Credential-IDs und Status.\nconst b = $('POST Email Accounts').first().json.body ?? {};\nconst cfg = $('Configuration').first().json;\nconst accounts = $('Read Accounts').all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst personnel = $('Read Personnel').all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst HOST = /^[A-Za-z0-9.-]{1,253}$/, MAIL = /^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i, CRED = /^[A-Za-z0-9]{1,64}$/;\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'set', 'remove'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (!Number.isSafeInteger(b.memberId) || b.memberId < 1) return fail(400, 'Ungültige Mitarbeiter-ID.');\nconst people = personnel.filter(r => r.memberId === b.memberId);\nlet profile = null; try { profile = JSON.parse(people[0]?.profile ?? 'null'); } catch { profile = null; }\nif (people.length !== 1 || profile?.employeeType !== 'AI') return fail(409, 'Keine eindeutige KI-Personalakte.');\nconst person = people[0], mine = accounts.filter(r => r.memberId === b.memberId);\nif (mine.length > 1) return fail(409, 'Konto nicht eindeutig. In der Tabelle „Email Accounts“ bereinigen.');\nconst current = mine[0] ?? null, api = cfg.n8nApiBaseUrl + '/credentials';\nconst write = (kind, id, name, type, data, required) => id\n  ? { kind, method: 'PATCH', url: api + '/' + encodeURIComponent(id), body: { data, isPartialData: true } }\n  : { kind, method: 'POST', url: api, body: { name, type, data }, required };\nif (b.action === 'remove') {\n  if (!current) return fail(404, 'Kein Konto vorhanden.');\n  const ops = [current.smtpCredentialId, current.imapCredentialId].filter(id => CRED.test(String(id || '')))\n    .map((id, i) => ({ kind: i ? 'imap' : 'smtp', method: 'DELETE', url: api + '/' + encodeURIComponent(id) }));\n  return [{ json: { route: 'write', action: 'remove', memberId: b.memberId, rowId: current.id, ops } }];\n}\nif (Object.keys(b).some(k => !['action', 'memberId', 'smtp', 'imap'].includes(k))) return fail(400, 'Unbekanntes Feld.');\nconst address = String(person.email || '');\nif (!MAIL.test(address) || address !== address.trim().toLowerCase()) return fail(409, 'In der Personalakte fehlt eine gültige E-Mail-Adresse (Kleinbuchstaben).');\nconst server = (s, needPassword) => {\n  if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some(k => !['host', 'port', 'user', 'password'].includes(k))) return null;\n  const port = Number(s.port), user = typeof s.user === 'string' ? s.user.trim() : '';\n  const pw = s.password === undefined || s.password === '' ? null : s.password;\n  if (!HOST.test(String(s.host || '')) || !Number.isInteger(port) || port < 1 || port > 65535 || !user || user.length > 254 || /[\\r\\n]/.test(user) ||\n      (pw !== null && (typeof pw !== 'string' || pw.length > 1024)) || (needPassword && pw === null)) return null;\n  return { host: s.host.toLowerCase(), port, user, password: pw };\n};\nconst smtp = server(b.smtp, !current?.smtpCredentialId);\nif (!smtp) return fail(400, 'Ungültiger SMTP-Zugang. Bei neuem Konto ist das Passwort Pflicht.');\nif (b.imap !== null && b.imap !== undefined && !server(b.imap, !current?.imapCredentialId)) return fail(400, 'Ungültiger IMAP-Zugang. Bei neuem Zugang ist das Passwort Pflicht.');\nconst imap = b.imap ? server(b.imap, !current?.imapCredentialId) : null;\nconst data = (s, extra) => ({ host: s.host, port: s.port, user: s.user, ...(s.password !== null ? { password: s.password } : {}), ...extra });\nconst label = 'AI-XForce Mailbox ' + b.memberId;\nconst ops = [write('smtp', current?.smtpCredentialId || '', label + ' SMTP', 'smtp', data(smtp, { secure: smtp.port === 465, disableStartTls: false }))];\nif (imap) ops.push(write('imap', current?.imapCredentialId || '', label + ' IMAP', 'imap', data(imap, { secure: imap.port === 993, allowUnauthorizedCerts: false })));\nelse if (current?.imapCredentialId) ops.push({ kind: 'imap', method: 'DELETE', url: api + '/' + encodeURIComponent(current.imapCredentialId) });\nreturn [{ json: { route: 'write', action: 'set', memberId: b.memberId, rowId: current?.id ?? null, address,\n  row: { smtpHost: smtp.host, smtpPort: smtp.port, smtpUser: smtp.user, imapHost: imap?.host ?? '', imapPort: imap?.port ?? null, imapUser: imap?.user ?? '' },\n  previous: { smtp: current?.smtpCredentialId || '', imap: current?.imapCredentialId || '' }, ops } }];"
+        "jsCode": "// Konten je KI-Mitarbeiter (Modus 4): Passwörter nur in n8n-Credentials, hier nur Credential-IDs und Status.\nconst b = $('POST Email Accounts').first().json.body ?? {};\nconst cfg = $('Configuration').first().json;\nconst accounts = $('Read Accounts').all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst personnel = $('Read Personnel').all().map(i => i.json).filter(r => r && r.id !== undefined);\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst HOST = /^[A-Za-z0-9.-]{1,253}$/, MAIL = /^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i, CRED = /^[A-Za-z0-9]{1,64}$/;\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'set', 'remove'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (!Number.isSafeInteger(b.memberId) || b.memberId < 1) return fail(400, 'Ungültige Mitarbeiter-ID.');\nconst people = personnel.filter(r => r.memberId === b.memberId);\nlet profile = null; try { profile = JSON.parse(people[0]?.profile ?? 'null'); } catch { profile = null; }\nif (people.length !== 1 || profile?.employeeType !== 'AI') return fail(409, 'Keine eindeutige KI-Personalakte.');\nconst person = people[0], mine = accounts.filter(r => r.memberId === b.memberId);\nif (mine.length > 1) return fail(409, 'Konto nicht eindeutig. In der Tabelle „Email Accounts“ bereinigen.');\nconst current = mine[0] ?? null, api = cfg.n8nApiBaseUrl + '/credentials';\n// Ein Auslöser hängt am IMAP-Credential: erst den Auslöser entfernen (triggers-api), dann Konto oder IMAP-Zugang.\nconst hasTrigger = $('Read Triggers').all().some(i => i.json?.memberId === b.memberId && i.json?.type === 'email');\nconst triggerFirst = () => fail(409, 'Für diesen KI-Mitarbeiter ist ein E-Mail-Auslöser eingerichtet. Zuerst den Auslöser entfernen.');\nconst write = (kind, id, name, type, data, required) => id\n  ? { kind, method: 'PATCH', url: api + '/' + encodeURIComponent(id), body: { data, isPartialData: true } }\n  : { kind, method: 'POST', url: api, body: { name, type, data }, required };\nif (b.action === 'remove') {\n  if (!current) return fail(404, 'Kein Konto vorhanden.');\n  if (hasTrigger) return triggerFirst();\n  const ops = [current.smtpCredentialId, current.imapCredentialId].filter(id => CRED.test(String(id || '')))\n    .map((id, i) => ({ kind: i ? 'imap' : 'smtp', method: 'DELETE', url: api + '/' + encodeURIComponent(id) }));\n  return [{ json: { route: 'write', action: 'remove', memberId: b.memberId, rowId: current.id, ops } }];\n}\nif (Object.keys(b).some(k => !['action', 'memberId', 'smtp', 'imap'].includes(k))) return fail(400, 'Unbekanntes Feld.');\nconst address = String(person.email || '');\nif (!MAIL.test(address) || address !== address.trim().toLowerCase()) return fail(409, 'In der Personalakte fehlt eine gültige E-Mail-Adresse (Kleinbuchstaben).');\nconst server = (s, needPassword) => {\n  if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some(k => !['host', 'port', 'user', 'password'].includes(k))) return null;\n  const port = Number(s.port), user = typeof s.user === 'string' ? s.user.trim() : '';\n  const pw = s.password === undefined || s.password === '' ? null : s.password;\n  if (!HOST.test(String(s.host || '')) || !Number.isInteger(port) || port < 1 || port > 65535 || !user || user.length > 254 || /[\\r\\n]/.test(user) ||\n      (pw !== null && (typeof pw !== 'string' || pw.length > 1024)) || (needPassword && pw === null)) return null;\n  return { host: s.host.toLowerCase(), port, user, password: pw };\n};\nconst smtp = server(b.smtp, !current?.smtpCredentialId);\nif (!smtp) return fail(400, 'Ungültiger SMTP-Zugang. Bei neuem Konto ist das Passwort Pflicht.');\nif (b.imap !== null && b.imap !== undefined && !server(b.imap, !current?.imapCredentialId)) return fail(400, 'Ungültiger IMAP-Zugang. Bei neuem Zugang ist das Passwort Pflicht.');\nconst imap = b.imap ? server(b.imap, !current?.imapCredentialId) : null;\nif (!imap && current?.imapCredentialId && hasTrigger) return triggerFirst();\nconst data = (s, extra) => ({ host: s.host, port: s.port, user: s.user, ...(s.password !== null ? { password: s.password } : {}), ...extra });\nconst label = 'AI-XForce Mailbox ' + b.memberId;\nconst ops = [write('smtp', current?.smtpCredentialId || '', label + ' SMTP', 'smtp', data(smtp, { secure: smtp.port === 465, disableStartTls: false }))];\nif (imap) ops.push(write('imap', current?.imapCredentialId || '', label + ' IMAP', 'imap', data(imap, { secure: imap.port === 993, allowUnauthorizedCerts: false })));\nelse if (current?.imapCredentialId) ops.push({ kind: 'imap', method: 'DELETE', url: api + '/' + encodeURIComponent(current.imapCredentialId) });\nreturn [{ json: { route: 'write', action: 'set', memberId: b.memberId, rowId: current?.id ?? null, address,\n  row: { smtpHost: smtp.host, smtpPort: smtp.port, smtpUser: smtp.user, imapHost: imap?.host ?? '', imapPort: imap?.port ?? null, imapUser: imap?.user ?? '' },\n  previous: { smtp: current?.smtpCredentialId || '', imap: current?.imapCredentialId || '' }, ops } }];"
       }
     },
     {
@@ -622,7 +642,7 @@
         "color": 7,
         "width": 980,
         "height": 520,
-        "content": "## 🔌 AI-XForce - Email Accounts API\n**Funktion:** Portal-Fassade für E-Mail-Modus 4 (eigenes Konto je KI-Mitarbeiter): legt je Agent ein natives SMTP-Credential (optional IMAP) an, ändert es einzeln (partielles PATCH, ohne Passwort bleibt das alte) oder entfernt es, prüft die Anmeldung mit dem Credential-Test von n8n und führt die Zuordnung in der Datentabelle „Email Accounts“.\n**Übergabeparameter:** POST `action` = `list` | `set` | `remove`; bei set `memberId`, `smtp` {host, port, user, password?}, optional `imap` {…} oder `null` (entfernt den IMAP-Zugang). Antwort `{version:1, accounts:[{memberId, address, smtp:{host,port,user,status}, imap|null, checkedAt}], message?}`; Fehler `{version:1, error}` (400/404/409/502).\n**Konfiguration:** n8n-API-Basis-URL im Node Configuration; Tabellen „Email Accounts“ und „Personnel“.\n**Besonderheiten:** Passwörter nur in den Credentials („AI-XForce Mailbox <memberId> SMTP/IMAP“), nie in Tabelle, Antwort oder Ausführungsdaten (keine Speicherung). Die Absenderadresse ist die E-Mail-Adresse der Personalakte. IMAP wird gespeichert und geprüft, aber noch nicht abgerufen (Trigger-Management folgt). Ohne Portal pflegt man die Credentials direkt in n8n und trägt ihre IDs in „Email Accounts“ ein. Kein automatischer Retry; ein fehlgeschlagener Schreibvorgang wird gemeldet."
+        "content": "## 🔌 AI-XForce - Email Accounts API\n**Funktion:** Portal-Fassade für E-Mail-Modus 4 (eigenes Konto je KI-Mitarbeiter): legt je Agent ein natives SMTP-Credential (optional IMAP) an, ändert es einzeln (partielles PATCH, ohne Passwort bleibt das alte) oder entfernt es, prüft die Anmeldung mit dem Credential-Test von n8n und führt die Zuordnung in der Datentabelle „Email Accounts“.\n**Übergabeparameter:** POST `action` = `list` | `set` | `remove`; bei set `memberId`, `smtp` {host, port, user, password?}, optional `imap` {…} oder `null` (entfernt den IMAP-Zugang). Antwort `{version:1, accounts:[{memberId, address, smtp:{host,port,user,status}, imap|null, checkedAt}], message?}`; Fehler `{version:1, error}` (400/404/409/502).\n**Konfiguration:** n8n-API-Basis-URL im Node Configuration; Tabellen „Email Accounts“, „Personnel“ und „Agent Triggers“.\n**Besonderheiten:** Passwörter nur in den Credentials („AI-XForce Mailbox <memberId> SMTP/IMAP“), nie in Tabelle, Antwort oder Ausführungsdaten (keine Speicherung). Die Absenderadresse ist die E-Mail-Adresse der Personalakte. Abgerufen wird IMAP über einen Auslöser (*Triggers API*); solange einer eingerichtet ist, lehnt `remove` bzw. `imap: null` mit 409 ab (zuerst den Auslöser entfernen). Ohne Portal pflegt man die Credentials direkt in n8n und trägt ihre IDs in „Email Accounts“ ein. Kein automatischer Retry; ein fehlgeschlagener Schreibvorgang wird gemeldet."
       }
     }
   ],
@@ -664,7 +684,7 @@
       "main": [
         [
           {
-            "node": "Plan Request",
+            "node": "Read Triggers",
             "type": "main",
             "index": 0
           }
@@ -836,6 +856,17 @@
         [
           {
             "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Triggers": {
+      "main": [
+        [
+          {
+            "node": "Plan Request",
             "type": "main",
             "index": 0
           }

@@ -16,7 +16,7 @@ const account = { id: 1, memberId: 13, address: "Lena@Example.com", imapCredenti
 function plan(body, { triggers = [], accounts = [account] } = {}) {
   const data = {
     "POST Triggers": [{ body }], Configuration: [{ n8nApiBaseUrl: "http://n8n/api/v1", templateWorkflowId: "Tpl1" }],
-    "Read Triggers": triggers, "Read Accounts": accounts, "Read Personnel": people,
+    "Read Triggers": triggers, "Read Accounts": accounts, "Read Personnel": people, "Read Settings": [{ id: 1, mode: 4 }],
   };
   const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
   return new Function("$", node(api, "Plan Request").parameters.jsCode)($)[0].json;
@@ -104,4 +104,67 @@ test("Email trigger template: one IMAP trigger that hands each mail to Email Rec
   const install = JSON.parse(text("n8n/install/install.json")).workflows;
   assert.equal(install.find((w) => w.slug === "email-trigger-template").activate, false);
   assert.equal(node(api, "Configuration").parameters.assignments.assignments.find((a) => a.name === "templateWorkflowId").value, "{{WORKFLOW:Email Trigger Template}}");
+});
+
+test("Installer: trigger workflows get the current template after the core workflows are published", () => {
+  const installer = text("ops/n8n-install.mjs");
+  assert.ok(installer.indexOf("await syncTriggers();") > installer.indexOf("await activateWorkflows(ctx, templates)"));
+  assert.match(installer, /body: JSON\.stringify\(\{ action: "sync" \}\)/);
+  assert.match(installer, /catch \(e\) \{ log\(`Hinweis: Auslöser nicht abgeglichen/);
+});
+
+test("Triggers API: pause, resume, update, log, types and sync are planned from the stored row", () => {
+  const t = { id: 4, memberId: 13, type: "email", name: "E-Mail-Eingang", workflowId: "Wf4abc", routeKey: "lena@example.com", status: "active", statusDetail: "", resumedAt: "", settings: '{"authservId":"mx.example.com"}', checkedAt: "" };
+  const o = { triggers: [t] };
+  const pause = plan({ action: "pause", id: 4 }, o);
+  assert.equal(pause.route, "write");
+  assert.equal(pause.values.status, "paused");
+  assert.equal(pause.values.settings, t.settings);
+  assert.equal(plan({ action: "pause", id: 4 }, { triggers: [{ ...t, status: "paused" }] }).status, 409);
+  assert.equal(plan({ action: "resume", id: 4 }, o).status, 409, "already active");
+  const resume = plan({ action: "resume", id: 4 }, { triggers: [{ ...t, status: "error", statusDetail: "IMAP" }] });
+  assert.equal(resume.route, "resume");
+  assert.deepEqual([resume.values.status, resume.values.statusDetail], ["active", ""]);
+  assert.match(resume.values.resumedAt, /T\d\d:\d\d:\d\d\.000Z$/);
+  assert.equal(resume.activateUrl, "http://n8n/api/v1/workflows/Wf4abc/activate");
+  const upd = plan({ action: "update", id: 4, name: " Termine ", settings: { authservId: "MX2.example.com" } }, o);
+  assert.deepEqual([upd.values.name, upd.values.settings, upd.values.status], ["Termine", '{"authservId":"mx2.example.com"}', "active"]);
+  assert.equal(plan({ action: "update", id: 4 }, o).status, 400);
+  assert.equal(plan({ action: "update", id: 4, settings: { authservId: "" } }, o).status, 400);
+  assert.equal(plan({ action: "pause", id: 5 }, o).status, 404);
+  assert.deepEqual(plan({ action: "log", id: 4 }, o), { route: "log", id: 4, params: [4, 20] });
+  assert.equal(plan({ action: "log", id: 4, limit: 101 }, o).status, 400);
+  const types = plan({ action: "types" }).body.types;
+  assert.deepEqual(types.map((x) => [x.type, x.available, x.readyMemberIds]), [["email", true, [13]]]);
+  assert.equal(plan({ action: "sync" }).route, "sync");
+  assert.equal(plan({ action: "sync", id: 1 }).status, 400);
+});
+
+test("Triggers API: sync rebuilds every e-mail trigger from the template under its id", () => {
+  const triggers = [{ id: 1, memberId: 13, type: "email", workflowId: "WfA" }, { id: 2, memberId: 14, type: "email", workflowId: "WfB" }];
+  const data = { Configuration: [{ n8nApiBaseUrl: "http://n8n/api/v1" }], "Read Triggers": triggers, "Read Accounts": [account], "Read Personnel": people };
+  const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
+  const jobs = new Function("$", "$input", node(api, "Build Sync Jobs").parameters.jsCode)($, { first: () => ({ json: { statusCode: 200, body: tpl } }) }).map((i) => i.json);
+  assert.equal(jobs[0].url, "http://n8n/api/v1/workflows/WfA");
+  assert.equal(jobs[0].body.name, "✉️ Auslöser – Lena (E-Mail)");
+  assert.deepEqual(jobs[0].body.nodes.find((n) => n.name === "Mailbox").credentials.imap.id, "Cred13abc");
+  assert.equal(jobs[0].body.settings.errorWorkflow, "{{WORKFLOW:Trigger Error}}");
+  assert.equal(jobs[1].error, "Kein IMAP-Zugang im E-Mail-Konto.");
+  const check = (res) => new Function("$", "$input", node(api, "Check Sync").parameters.jsCode)(
+    (n) => ({ all: () => jobs.map((json) => ({ json })) }), { all: () => res.map((json) => ({ json })) })[0].json;
+  const r = check([{ statusCode: 200, body: { id: "WfA" } }, {}]);
+  assert.deepEqual([r.synced, r.failed.map((f) => f.id)], [1, [2]]);
+  assert.equal(check([{ statusCode: 404, body: { message: "Not found" } }, {}]).failed.length, 2);
+});
+
+test("Trigger Error: only listener errors mark the trigger, paused triggers stay paused", () => {
+  const wf = JSON.parse(text("n8n/workflows/trigger-error.json"));
+  const classify = (json) => new Function("$input", node(wf, "Classify Error").parameters.jsCode)({ first: () => ({ json }) });
+  assert.deepEqual(classify({ workflow: { id: "WfA" }, execution: { error: { message: "x" } } }), []);
+  const e = classify({ workflow: { id: "WfA" }, trigger: { error: { message: "IMAP: Invalid credentials\n(Failure)" } } })[0].json;
+  assert.equal(e.detail, "IMAP: Invalid credentials (Failure)");
+  const select = (rows) => new Function("$", "$input", node(wf, "Select Rows").parameters.jsCode)(() => ({ first: () => ({ json: e }) }), { all: () => rows.map((json) => ({ json })) }).map((i) => i.json.id);
+  assert.deepEqual(select([{ id: 1, workflowId: "WfA", status: "active" }, { id: 2, workflowId: "WfA", status: "paused" }, { id: 3, workflowId: "WfB", status: "active" }]), [1]);
+  assert.equal(node(wf, "Mark Error").parameters.columns.value.status, "error");
+  assert.equal(tpl.settings.errorWorkflow, "{{WORKFLOW:Trigger Error}}");
 });
