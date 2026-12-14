@@ -60,3 +60,14 @@
 @media(prefers-reduced-motion:reduce){.tw-drawer[open]{animation:none}}
 @media(max-width:900px){.tw-drawer{left:0}}
 .capability-tool-row .capability-effect{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.capability-effect em{font-style:normal;font-size:.68rem;font-weight:600;color:var(--color-text-muted)}.capability-effect .autonomy-effect{min-width:0;padding:.12rem .55rem}
+
+/* Shared personnel drawers: full-width readable heading and reachable actions on phones. */
+@media(max-width:480px){
+  .tw-drawer{padding-inline:var(--space-3);padding-bottom:calc(56px + max(24px,env(safe-area-inset-bottom,0px)) + var(--space-4))}
+  .personnel-drawer-bar{margin-inline:calc(-1 * var(--space-3));padding-inline:var(--space-3);gap:var(--space-1) var(--space-2)}
+  .personnel-drawer-bar .eyebrow{flex:1 0 100%;white-space:normal;overflow-wrap:anywhere}
+  .personnel-drawer-bar .personnel-chat,.personnel-drawer-bar .person-file-admin,.personnel-drawer-bar>button{min-height:44px}
+  .personnel-drawer-bar .personnel-close{width:44px;margin-left:auto;flex:none}
+  .personnel-tabs{gap:var(--space-1)}
+  .personnel-tabs button{min-height:44px;flex:1 1 auto;padding:var(--space-1) var(--space-2);white-space:nowrap}
+}

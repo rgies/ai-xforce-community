@@ -32,3 +32,18 @@ test("Model metadata is optional, strictly parsed and offers no free-text overri
 test("Custom model view is admin-only and does not change model nodes",()=>{const ui=readFileSync("src/components/personnel-preview.tsx","utf8");const api=readFileSync("src/app/api/workforce/personnel/route.ts","utf8");assert.match(ui,/view=model&memberId=/);assert.match(ui,/Wird im individuellen n8n-Workflow verwaltet/);assert.match(api,/if\(view&&view!=="capabilities"\)/);assert.match(api,/parseReadOnlyModel\(data,id\)/);});
 
 test("Runtime model descriptions are optional validated display metadata",()=>{const modelConfiguration={provider:"openai",selectedModelId:"gemini-3.8-flash",defaultModelId:"gpt-test",allowedModelIds:["gpt-test","gemini-3.8-flash"]};const modelDescriptions={"gemini-3.8-flash":"Beschreibung"};assert.deepEqual(parsePersonnel(JSON.stringify([{...record,modelConfiguration,modelDescriptions}]))[0].modelDescriptions,modelDescriptions);assert.throws(()=>parsePersonnel(JSON.stringify([{...record,modelConfiguration,modelDescriptions:{"other":"Text"}}])));assert.throws(()=>parsePersonnel(JSON.stringify([{...record,modelDescriptions}])));assert.match(readFileSync("src/lib/personnel-read-access.ts","utf8"),/modelDescriptions:undefined/);});
+
+test("Mobile personnel header keeps identity beside avatar and longer content full width",()=>{
+  const ui=readFileSync("src/components/personnel-preview.tsx","utf8");
+  const css=readFileSync("src/components/personnel-dna.css","utf8");
+  const shared=readFileSync("src/components/personnel-preview.css","utf8");
+  assert.ok(ui.includes('<div className="personnel-hero-identity">'));
+  assert.ok(ui.includes('</h2></div>{p.profile.summary&&<p>'));
+  const mobile=css.slice(css.lastIndexOf("@media(max-width:700px)"));
+  assert.match(mobile,/grid-template-columns:auto minmax\(0,1fr\)/);
+  assert.match(mobile,/\.personnel \.personnel-hero \.personnel-avatar\.large\{width:calc\(2 \* var\(--space-5\)\)/);
+  assert.match(mobile,/\.personnel \.personnel-hero-identity\{grid-column:2;grid-row:1/);
+  assert.match(mobile,/\.personnel-hero-text>p,.*\.personnel-hero-chips,.*\.autonomy-badge,.*\.dna-mission\{grid-column:1\/-1/);
+  assert.match(shared,/\.personnel-drawer-bar \.eyebrow\{flex:1 0 100%;white-space:normal/);
+  assert.match(shared,/\.personnel-tabs button\{min-height:44px;flex:1 1 auto/);
+});
