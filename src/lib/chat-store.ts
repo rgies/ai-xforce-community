@@ -392,6 +392,26 @@ export async function humanContextSinceAgent(conversationId: string, excludeId: 
   return result.rows.reverse();
 }
 
+/**
+ * Verlauf seit der letzten Antwort dieses KI-Mitarbeiters (ohne ihn: die letzten Nachrichten), mit Fragen und
+ * Antworten anderer KI-Mitarbeiter. Jeder Agent hat ein eigenes Kurzzeitgedächtnis; beim Wechsel fehlt ihm sonst,
+ * was vorher besprochen wurde. Leer, solange derselbe KI-Mitarbeiter weiterredet.
+ */
+export async function conversationContextSince(conversationId: string, excludeId: string, agentId: string | null): Promise<{ name: string; text: string }[]> {
+  await ensureChatSchema();
+  const result = await portalDataPool().query(`
+    SELECT CASE WHEN m.role = 'agent' THEN COALESCE(NULLIF(m.agent_name, ''), 'KI-Mitarbeiter')
+             ELSE COALESCE(m.sender_name, u.name, 'Benutzer') || CASE WHEN COALESCE(m.agent_name, '') <> '' THEN ' → ' || m.agent_name ELSE '' END END AS name,
+           m.content AS text
+    FROM ai_portal.messages m
+    JOIN ai_portal.conversations c ON c.id = m.conversation_id
+    LEFT JOIN ai_portal."user" u ON u.id = COALESCE(m.sender_id, c.user_id)
+    WHERE m.conversation_id = $1 AND m.id <> $2 AND m.role IN ('user', 'agent') AND COALESCE(m.content, '') <> ''
+      AND m.created_at > COALESCE((SELECT max(a.created_at) FROM ai_portal.messages a WHERE a.conversation_id = $1 AND a.role = 'agent' AND $3::text IS NOT NULL AND a.agent_id = $3), '-infinity')
+    ORDER BY m.created_at DESC LIMIT 30`, [conversationId, excludeId, agentId]);
+  return result.rows.reverse();
+}
+
 /** Nachrichtenzentrale: gemeinsame Gespräche mit ungelesenen Nachrichten anderer (Absender, Anzahl, nie Text). */
 export async function unreadSharedConversations(userId: string): Promise<{ conversationId: string; title: string; fromName: string; unread: number; firstUnreadAt: string; lastAt: string }[]> {
   await ensureChatSchema();

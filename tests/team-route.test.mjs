@@ -50,8 +50,29 @@ test("Gemeinsames Gespräch: Team nur, wenn alle Menschen es nutzen dürfen; „
 test("Verlauf anderer Menschen geht getrennt an n8n, nie in die eigene Nachricht", () => {
   const route = read("src/app/api/workforce/chat/route.ts");
   assert.match(route, /shared && !separateContext \? sharedConversationMessage/);
-  assert.match(route, /shared && separateContext \? sharedConversationContext\(context\)/);
+  assert.match(route, /separateContext && \(shared \|\| switchContext\.length\) \? sharedConversationContext\(switchContext, shared\)/);
   // Rechte und D1 werden vor dem Speichern geprüft.
   assert.ok(route.indexOf("teamRouteAllowedFor") < route.indexOf("beginUserMessage({"));
   assert.match(route, /directory\.teamRouteVersion!==1/);
+});
+
+test("Agentenwechsel: neuer KI-Mitarbeiter bekommt den Verlauf seit seiner letzten Antwort, auch Antworten anderer", () => {
+  const store = read("src/lib/chat-store.ts"), route = read("src/app/api/workforce/chat/route.ts");
+  assert.match(store, /export async function conversationContextSince\(conversationId: string, excludeId: string, agentId: string \| null\)/);
+  assert.match(store, /m\.role IN \('user', 'agent'\)/);
+  assert.match(store, /a\.role = 'agent' AND \$3::text IS NOT NULL AND a\.agent_id = \$3/);
+  assert.match(route, /conversationContextSince\(conversationId, requestId, isRoute \? null : agentId\)/);
+  assert.ok(route.indexOf("conversationContextSince(") < route.indexOf("beginUserMessage({"));
+});
+
+test("Kontexttext: einzeln gekürzt, gesamt begrenzt, Kopf passt zum Gesprächstyp", () => {
+  const moduleUrl = new URL("../src/lib/shared-chat-policy.ts", import.meta.url).href;
+  code([
+    'import {sharedConversationContext} from ' + JSON.stringify(moduleUrl) + ';',
+    'const one=sharedConversationContext([{name:"Robert Gies → Arno",text:"Top 5 Konferenzen?"},{name:"Arno",text:"x".repeat(5000)}],false);',
+    'if(!one.startsWith("Bisheriger Verlauf dieses Gesprächs")||!one.includes("Robert Gies → Arno: Top 5")||one.length>2400)throw Error(one.slice(0,200)+" "+one.length);',
+    'const many=sharedConversationContext(Array.from({length:30},(_,i)=>({name:"A"+i,text:"y".repeat(1900)})),true);',
+    'if(!many.startsWith("Gemeinsames Gespräch")||many.length>6500||!many.includes("A29:"))throw Error("cap "+many.length);',
+    'console.log("PASS");',
+  ]);
 });

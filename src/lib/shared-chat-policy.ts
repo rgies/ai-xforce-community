@@ -19,16 +19,16 @@ export function sharedConversationMessage(sender: string, message: string, conte
     : head + "\nNachricht von " + sender + ":\n" + message;
 }
 
-/** sharedContextVersion 1: Verlauf anderer Menschen als getrennter Kontext, nie Teil der eigenen Nachricht (Logs, Gedächtnis). */
-export function sharedConversationContext(context: readonly { name: string; text: string }[]): string {
+/** sharedContextVersion 1: bisheriger Verlauf als getrennter Kontext, nie Teil der eigenen Nachricht (Logs, Gedächtnis). */
+export function sharedConversationContext(context: readonly { name: string; text: string }[], shared = true): string {
   const lines: string[] = [];
   let used = 0;
   for (const c of [...context].reverse()) {
-    const line = (c.name || "Benutzer").replace(/\s+/g, " ").slice(0, 80) + ": " + c.text.replace(/\s+/g, " ").trim();
+    const line = (c.name || "Benutzer").replace(/\s+/g, " ").slice(0, 120) + ": " + c.text.replace(/\s+/g, " ").trim().slice(0, 2000);
     if (used + line.length > SHARED_CONTEXT_MAX_CHARS) break;
     lines.unshift(line); used += line.length;
   }
-  return "Gemeinsames Gespräch mit mehreren Menschen. Antworte so, dass alle Beteiligten mitlesen." +
+  return (shared ? "Gemeinsames Gespräch mit mehreren Menschen. Antworte so, dass alle Beteiligten mitlesen." : "Bisheriger Verlauf dieses Gesprächs, auch mit anderen KI-Mitarbeitern. Knüpfe daran an.") +
     (lines.length ? "\nVerlauf seit deiner letzten Antwort:\n" + lines.join("\n") : "");
 }
 
