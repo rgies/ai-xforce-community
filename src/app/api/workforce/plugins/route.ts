@@ -1,0 +1,39 @@
+import {NextRequest,NextResponse} from "next/server";
+import {getAuth} from "@/lib/auth";
+import {guardWorkforceRequest} from "@/lib/workforce-auth";
+import {parseInstalledPlugins,parsePluginCatalog,parsePluginRequest} from "@/lib/plugins";
+import {callPluginFacade,PluginFacadeError} from "@/lib/plugins-facade";
+
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
+const fail=(e:unknown)=>e instanceof PluginFacadeError?reply({error:e.message,details:e.details},e.status===207?502:e.status):reply({error:"Plugins nicht verfügbar."},502);
+
+/** Installierte Plugins und Katalog. Ist der Katalog nicht erreichbar, bleibt die Liste der installierten Plugins nutzbar. */
+async function overview(){
+  const [installed,catalog]=await Promise.allSettled([callPluginFacade("plugins",{action:"list"}),callPluginFacade("plugins",{action:"catalog"},20000)]);
+  if(installed.status==="rejected")throw installed.reason;
+  const plugins=parseInstalledPlugins(installed.value);if(!plugins)throw new PluginFacadeError(502,"Ungültige Antwort der Workforce.");
+  const parsed=catalog.status==="fulfilled"?parsePluginCatalog(catalog.value):null;
+  const catalogError=catalog.status==="rejected"?(catalog.reason instanceof PluginFacadeError?catalog.reason.message:"Plugin-Katalog nicht erreichbar."):parsed?null:"Ungültige Antwort des Katalogs.";
+  return {version:1,installed:plugins,catalog:parsed??[],catalogError};
+}
+
+export async function GET(request:NextRequest){
+  const blocked=await guardWorkforceRequest(request,{admin:true,system:true});if(blocked)return blocked;
+  try{return reply(await overview());}catch(e){return fail(e);}
+}
+
+export async function POST(request:NextRequest){
+  const blocked=await guardWorkforceRequest(request,{admin:true,system:true,write:true});if(blocked)return blocked;
+  try{
+    const raw=await request.text();if(raw.length>500)return reply({error:"Anfrage zu groß."},413);
+    let req=null;try{req=parsePluginRequest(JSON.parse(raw));}catch{req=null;}
+    if(!req)return reply({error:"Ungültige Anfrage."},400);
+    const session=await getAuth().api.getSession({headers:request.headers});
+    const actor=(session?.user.name??"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Administrator";
+    // Installieren kann einige Minuten dauern (Anlegen, Veröffentlichen, Agent Tools); nie automatisch wiederholen.
+    await callPluginFacade("plugins",{...req,actor},req.action==="remove"?120000:290000);
+    return reply(await overview());
+  }catch(e){return fail(e);}
+}
