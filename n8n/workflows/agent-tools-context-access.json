@@ -195,9 +195,9 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id, sender FROM public.ai_xforce_ingress WHERE $1::text = 'Email_Reply' AND channel = 'Email' AND status = 'processing' AND member_id = $2::int AND sender = $3::text ORDER BY claimed_at DESC, id DESC LIMIT 1;",
+        "query": "SELECT id, sender FROM public.ai_xforce_ingress WHERE $1::text = 'Email_Reply' AND channel = 'Email' AND member_id = $2::int AND sender = $3::text AND (status = 'processing' OR ($4::text = 'approved' AND status = 'done' AND received_at > now() - interval '7 days')) ORDER BY (status = 'processing') DESC, claimed_at DESC, id DESC LIMIT 1;",
         "options": {
-          "queryReplacement": "={{ [ $('Configuration').first().json.tool, Number($json.memberId ?? 0), (String($('Resolve MCP Context').first().json.context?.sessionId ?? '').match(/_dialog_email_(.+)$/) ?? [])[1] ?? '' ] }}"
+          "queryReplacement": "={{ [ $('Configuration').first().json.tool, Number($json.memberId ?? 0), (String($('Resolve MCP Context').first().json.context?.sessionId ?? '').match(/_dialog_email_(.+)$/) ?? [])[1] ?? '', $('Resolve MCP Context').first().json.context?.xforce?.approved === true ? 'approved' : '' ] }}"
         }
       },
       "name": "Read Email Receipt",
@@ -266,7 +266,7 @@
         -260
       ],
       "parameters": {
-        "content": "## Kontextgebundene Agent Tools\nNur der kurzlebige technische MCP-Kontext identifiziert den Agenten und seine Dateifreigaben. Aktuelle Personalakte und feste Tool-Zuordnung prüfen; keine vom LLM gelieferten Identitäts- oder Kontextfelder akzeptieren.\n`Email_Reply` nur im Kanal Email der Runtime: Absender und Eingangsbeleg aus dem beanspruchten Beleg (`ai_xforce_ingress`, processing, gleicher KI-Mitarbeiter, Absender aus der Sitzung), Absenderidentität aus Personalakte; Empfänger setzt *Email Send* (reply/internal/whitelist).",
+        "content": "## Kontextgebundene Agent Tools\nNur der kurzlebige technische MCP-Kontext identifiziert den Agenten und seine Dateifreigaben. Aktuelle Personalakte und feste Tool-Zuordnung prüfen; keine vom LLM gelieferten Identitäts- oder Kontextfelder akzeptieren.\n`Email_Reply` nur im Kanal Email der Runtime: Absender und Eingangsbeleg aus dem beanspruchten Beleg (`ai_xforce_ingress`, processing, gleicher KI-Mitarbeiter, Absender aus der Sitzung; nach einer Freigabe ist der Lauf beendet, dann gilt auch der neueste Beleg `done` dieses Absenders, höchstens 7 Tage alt, wie in *Email Send*), Absenderidentität aus Personalakte; Empfänger setzt *Email Send* (reply/internal/whitelist).",
         "color": 5,
         "width": 600,
         "height": 180
