@@ -25,3 +25,17 @@
 .allowlist-check input{flex:1;min-width:12rem}
 .reach-choice{display:flex;flex-direction:column;gap:var(--space-2);border:0;padding:0;margin:0}
 .reach-choice label{display:flex;gap:var(--space-2);align-items:flex-start}.reach-choice small{display:block;color:var(--color-text-muted)}
+/* Schmale Karten (n8n Setup steht in einer halben Spalte): Tabellen als Karten statt abgeschnittener Spalten. */
+.allowlist,.mailbox-wrap{container-type:inline-size}
+@container (max-width:640px){
+.allowlist .plugin-table thead,.mailbox-table thead{display:none}
+.allowlist .plugin-table,.allowlist .plugin-table tbody,.allowlist .plugin-table tr,.allowlist .plugin-table th,.allowlist .plugin-table td,.mailbox-table,.mailbox-table tbody,.mailbox-table tr,.mailbox-table th,.mailbox-table td{display:block}
+.allowlist .plugin-table tbody tr,.mailbox-table tbody tr{padding:var(--space-2) 0;border-bottom:1px solid var(--color-border)}
+.allowlist .plugin-table tbody tr:last-child,.mailbox-table tbody tr:last-child{border-bottom:0}
+.allowlist .plugin-table th,.allowlist .plugin-table td,.mailbox-table th,.mailbox-table td{border-bottom:0;padding:var(--space-1) 0;overflow-wrap:anywhere}
+.allowlist .plugin-table td[data-label],.mailbox-table td[data-label]{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);text-align:right}
+.allowlist .plugin-table td[data-label]::before,.mailbox-table td[data-label]::before{content:attr(data-label);color:var(--color-text-muted);text-align:left;flex-shrink:0}
+.allowlist .plugin-table td[data-label="Aktionen"]::before,.mailbox-table td[data-label="Aktion"]::before{content:none}
+.allowlist .plugin-table td[data-label="Aktionen"],.mailbox-table td[data-label="Aktion"]{justify-content:flex-end}
+}
+.triggers .actions,.allowlist .actions{min-width:0}.allowlist td .actions{justify-content:flex-end}
