@@ -23,10 +23,10 @@ test("Kern-Update behält Plugin-Werkzeuge und deren Verbindung zum MCP-Trigger"
   assert.equal(out.nodes.length, tpl.nodes.length + 1);
 });
 
-test("Ohne Plugins bleibt die Vorlage unverändert; Kernwerkzeuge kommen immer aus der Vorlage", () => {
+test("Ohne Plugins bleibt die Vorlage unverändert; ein Namenskonflikt mit einem Kernwerkzeug bricht ab", () => {
   assert.equal(keepPluginTools(tpl, live(tool("Old_Core_Tool")), new Set()), tpl);
-  const sameName = keepPluginTools(tpl, live(), new Set(["Email_Reply"]));
-  assert.equal(sameName.nodes.filter((n) => n.name === "Email_Reply").length, 1);
+  const core = tpl.nodes.find((n) => /toolWorkflow$/.test(n.type)).name;
+  assert.throws(() => keepPluginTools(tpl, live(), new Set([core])), /zugleich Kern- und Plugin-Werkzeug/, "Namenskonflikt bricht ab statt still zu verwerfen");
 });
 
 test("Agent Tools nutzt keepTools plugins; Tabellen Core Registry und Plugins sind angelegt", () => {

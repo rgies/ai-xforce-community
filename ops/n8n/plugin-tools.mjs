@@ -1,6 +1,6 @@
 // Plugin-Werkzeuge im Kern-Workflow Agent Tools: Ein Kern-Update übernimmt alle Werkzeuge aus der
 // Vorlage und behält zusätzlich nur die Werkzeugknoten installierter Plugins (Tabelle Plugins,
-// state.tools). Frühere Kernwerkzeuge verschwinden weiterhin; fremde Knoten werden nicht erhalten.
+// state.tools). Frühere Kernwerkzeuge verschwinden weiterhin; fremde Knoten werden nicht erhalten. Ein Namenskonflikt bricht ab.
 
 /** Werkzeugnamen aller installierten Plugins aus den Zeilen der Tabelle Plugins. */
 export function pluginToolNames(rows) {
@@ -17,6 +17,9 @@ export function keepPluginTools(wf, live, names) {
   const trigger = wf.nodes.find((n) => /mcpTrigger/.test(n.type));
   if (!trigger || !live?.nodes || !names?.size) return wf;
   const tplNames = new Set(wf.nodes.map((n) => n.name));
+  // Ein Kernwerkzeug darf keinen Namen eines installierten Plugin-Werkzeugs übernehmen: Freigaben in den Personalakten gälten sonst still für das Kernwerkzeug.
+  const clash = [...names].filter((n) => tplNames.has(n));
+  if (clash.length) throw new Error(`Kern-Update abgebrochen: ${clash.join(", ")} ist zugleich Kern- und Plugin-Werkzeug. Plugin entfernen oder das Kernwerkzeug umbenennen.`);
   const kept = live.nodes.filter((n) => names.has(n.name) && !tplNames.has(n.name) && /toolWorkflow$/.test(n.type)).map(({ id, webhookId, ...n }) => n);
   if (!kept.length) return wf;
   const connections = structuredClone(wf.connections ?? {});

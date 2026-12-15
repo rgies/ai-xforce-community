@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 2) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -6,34 +6,41 @@ import { createHash } from "node:crypto";
 
 const read = (p) => JSON.parse(readFileSync(new URL("../" + p, import.meta.url), "utf8"));
 const wf = read("n8n/workflows/plugins-api.json");
-const code = (name) => wf.nodes.find((n) => n.name === name).parameters.jsCode;
+const node = (name) => wf.nodes.find((n) => n.name === name);
+const code = (name) => node(name).parameters.jsCode;
 const install = read("n8n/install/install.json");
 function run(name, input, nodes) {
   const items = (rows) => rows.map((json) => ({ json }));
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", pluginsTableId: "PT1", pluginApi: 1, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
-const tool = (name, target = "{{PLUGIN_WORKFLOW:Main}}") => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
-  parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target, effect: "read" } } } } });
-const bundle = (over = {}) => ({ format: 1, id: "demo", name: "Demo", version: "1.0.0", pluginApi: 1, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth"],
-  tables: [{ key: "Links", name: "Demo Links", columns: [{ name: "memberId", type: "number" }] }],
-  credentials: [{ key: "Key", name: "Demo Key", type: "httpHeaderAuth", data: { name: "X", value: "not-configured" } }],
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", pluginsTableId: "PT1", pluginApi: 2, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
+const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
+  parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
+const tool = (name, over = {}) => ({ name, description: "Liest Demo-Daten.", workflow: "Main", effect: "read",
+  params: [{ name: "query", type: "string", description: "Suchbegriff", required: true }, { name: "limit", type: "number", description: "Anzahl", default: 10 }], ...over });
+const bundle = (over = {}) => ({ format: 1, id: "demo", name: "Demo", version: "1.0.0", pluginApi: 2, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth"],
+  tables: [{ key: "Links", columns: [{ name: "memberId", type: "number" }, { name: "name", type: "string" }] }],
+  credentials: [{ key: "Key", type: "httpHeaderAuth", data: { name: "X", value: "not-configured" } }],
   workflows: [{ key: "Main", workflow: { name: "Demo Main", nodes: [{ name: "Start", type: "n8n-nodes-base.executeWorkflowTrigger", parameters: {} }], connections: {} } },
-    { key: "API", workflow: { name: "Demo API", nodes: [{ name: "Hook", type: "n8n-nodes-base.webhook", parameters: { path: "ai-xforce/plugin/demo" }, credentials: { httpHeaderAuth: { id: "{{CREDENTIAL:Portal Header Auth}}" } } },
+    { key: "API", workflow: { name: "Demo API", nodes: [{ name: "Hook", type: "n8n-nodes-base.webhook", parameters: { path: "ai-xforce/plugin/demo", authentication: "headerAuth" }, credentials: { httpHeaderAuth: { id: "{{CREDENTIAL:Portal Header Auth}}" } } },
       { name: "Respond", type: "n8n-nodes-base.respondToWebhook", parameters: {} }], connections: {} } }],
   tools: [tool("Demo_Read")], api: "API", ...over });
 const hash = (b) => createHash("sha256").update(JSON.stringify(b)).digest("hex");
-const registry = [{ id: 1, key: "WORKFLOW:Autonomy Gate", refId: "G1" }, { id: 2, key: "CREDENTIAL:Portal Header Auth", refId: "C1" }, { id: 3, key: "CONFIG:n8n API Base URL", refId: "http://n8n:5678/api/v1" }];
+const registry = [{ id: 1, key: "WORKFLOW:Autonomy Gate", refId: "G1" }, { id: 2, key: "CREDENTIAL:Portal Header Auth", refId: "C1" }, { id: 3, key: "CONFIG:n8n API Base URL", refId: "http://n8n:5678/api/v1" },
+  { id: 4, key: "TABLE:Agent Logs", refId: "L1" }, { id: 5, key: "CREDENTIAL:Portal PostgreSQL", refId: "P1" }];
 const agentTools = { statusCode: 200, body: { name: "Agent Tools", nodes: [{ name: "Agent Tools", type: "@n8n/n8n-nodes-langchain.mcpTrigger", position: [0, 0] }, { name: "Web_Search", type: "x.toolWorkflow" }], connections: {} } };
-function plan(b, { sha = hash(b), action = "install", installed = [], rows = [] } = {}) {
-  const entry = { id: "demo", name: "Demo", version: b.version, pluginApi: 1, sha256: sha };
-  return run("Plan Apply", [], { Configuration: [cfg], "Plan Request": [{ action, actor: "Admin", installed }], "Check Catalog": [{ entry }],
-    "Canonical Bundle": [{ statusCode: 200, canon: JSON.stringify(b) }], "Hash Bundle": [{ bundleHash: hash(b) }], "Get Agent Tools": [agentTools],
-    "Read Registry": registry, "Read Plugins": rows })[0];
+const entryOf = (b, sha = hash(b)) => ({ id: "demo", name: "Demo", version: b.version, pluginApi: b.pluginApi, bundleUrl: "https://raw.example.org/demo.json", sha256: sha });
+function plan(b, { sha = hash(b), action = "install", row = null, columns = [], at = agentTools } = {}) {
+  return run("Plan Apply", columns.map((c) => c.res), { Configuration: [cfg], "Lock Gate": [{ action, actor: "Admin", row }], "Check Catalog": [{ entry: entryOf(b, sha) }],
+    "Canonical Bundle": [{ statusCode: 200, canon: JSON.stringify(b) }], "Hash Bundle": [{ bundleHash: hash(b) }], "Get Agent Tools": [at],
+    "Read Registry": registry, "Ops Columns": columns.length ? columns.map((c) => c.op) : [{ key: null }] })[0];
 }
+const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
+  run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL und Header-Auth", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 2", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -41,63 +48,168 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL und Header-Auth", () => {
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 2);
+  // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
+  for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
 });
 
-test("Katalog: nur gültige Einträge, Bundle-Adresse https oder gleicher Ursprung", () => {
+test("Sperre: verändernde Aufträge nur einzeln, jede Antwort gibt die Sperre frei", () => {
+  assert.match(node("Acquire Lock").parameters.query, /CREATE TABLE IF NOT EXISTS public\.ai_xforce_plugin_jobs/);
+  assert.match(node("Acquire Lock").parameters.query, /until < now\(\)/);
+  const gate = (mutating, locked) => run("Lock Gate", [{ locked }], { "Plan Request": [{ route: "fetch", mutating }] })[0];
+  assert.equal(gate(true, 0).status, 409);
+  assert.equal(gate(true, 1).route, "fetch");
+  assert.equal(gate(false, 0).route, "fetch", "Katalog und Liste sperren nicht");
+  const into = Object.values(wf.connections).flatMap((c) => (c.main ?? []).flat()).filter((c) => c?.node === "Respond JSON");
+  assert.equal(into.length, 1, "nur Release Lock führt zur Antwort");
+  assert.deepEqual(wf.connections["Release Lock"].main[0][0].node, "Respond JSON");
+  assert.match(node("Release Lock").parameters.query, /holder = \$1/);
+});
+
+test("Anfrage: removed-Zeilen gelten als nicht installiert; repair, rollback, Reste löschen", () => {
+  const rows = [{ id: 1, pluginId: "demo", name: "Demo", version: "1.2.0", status: "ready", state: JSON.stringify({ tools: ["Demo_Read"], previous: { version: "1.1.0" } }) },
+    { id: 2, pluginId: "old", name: "Old", version: "2.0.0", status: "removed", state: JSON.stringify({ tables: { Links: "T7" } }) }];
+  const req = (body) => run("Plan Request", [], { Configuration: [cfg], "POST Plugins": [{ body }], "Read Plugins": rows })[0];
+  assert.deepEqual(req({ action: "list" }).body.plugins.map((p) => [p.pluginId, p.previousVersion]), [["demo", "1.1.0"]]);
+  assert.equal(req({ action: "install", pluginId: "demo" }).status, 409);
+  assert.equal(req({ action: "install", pluginId: "old" }).row.status, "removed", "Neuinstallation sieht die Reste");
+  assert.equal(req({ action: "update", pluginId: "old" }).status, 404);
+  assert.equal(req({ action: "rollback", pluginId: "demo" }).route, "fetch");
+  assert.equal(req({ action: "remove", pluginId: "old" }).status, 409, "Reste nur mit purge");
+  assert.equal(req({ action: "remove", pluginId: "old", purge: true }).route, "remove");
+  assert.equal(req({ action: "catalog" }).mutating, false);
+  assert.equal(req({ action: "repair", pluginId: "demo" }).mutating, true);
+});
+
+test("Katalog: ungültige Einträge werden ausgelassen; Icon und Reste werden gemeldet", () => {
   const p = (over) => ({ id: "demo", name: "Demo", version: "1.0.0", description: "D", author: "A", license: "MIT", tier: "official", pluginApi: 1, bundleUrl: "https://example.org/demo.json", sha256: "a".repeat(64), ...over });
-  const body = JSON.stringify({ format: 1, plugins: [p(), p({ id: "bad", bundleUrl: "http://evil.example/x.json" }), p({ id: "same", bundleUrl: "https://raw.example.org/x.json" }), p({ id: "nohash", sha256: "x" })] });
-  const out = run("Check Catalog", [{ statusCode: 200, data: body }], { Configuration: [cfg], "Plan Request": [{ action: "catalog", installed: [] }] })[0];
-  assert.deepEqual(out.body.plugins.map((x) => x.id), ["demo", "same"]);
+  const body = JSON.stringify({ format: 1, plugins: [p({ icon: "data:image/png;base64,iVBORw0KGgo=" }), p({ id: "bad", bundleUrl: "http://evil.example/x.json" }), p({ id: "same", bundleUrl: "https://raw.example.org/x.json", icon: "https://x/y.png" }), p({ id: "nohash", sha256: "x" }), null, "x"] });
+  const out = run("Check Catalog", [{ statusCode: 200, data: body }], { Configuration: [cfg], "Lock Gate": [{ action: "catalog", installed: [], leftovers: [{ pluginId: "same", version: "0.9.0" }] }] })[0];
+  assert.deepEqual(out.body.plugins.map((x) => [x.id, x.icon ?? null, x.leftoverVersion]), [["demo", "data:image/png;base64,iVBORw0KGgo=", null], ["same", null, "0.9.0"]]);
+  const many = JSON.stringify({ format: 1, plugins: Array.from({ length: 600 }, (_, i) => p({ id: "p" + i })) });
+  assert.equal(run("Check Catalog", [{ statusCode: 200, data: many }], { Configuration: [cfg], "Lock Gate": [{ action: "catalog", installed: [], leftovers: [] }] })[0].body.plugins.length, 500);
 });
 
-test("Gültiges Paket: Phase A legt Tabelle, Zugang und zwei Workflow-IDs an", () => {
+test("Katalog: Hauptversion, Reparatur und Rückfall wählen die richtige Version", () => {
+  const prev = [{ version: "1.1.0", pluginApi: 1, bundleUrl: "https://example.org/d-1.1.0.json", sha256: "b".repeat(64) }];
+  const cat = (version = "1.2.0") => JSON.stringify({ format: 1, plugins: [{ id: "demo", name: "Demo", version, description: "D", author: "A", license: "MIT", tier: "official", pluginApi: 2, bundleUrl: "https://example.org/d.json", sha256: "a".repeat(64), previous: prev }] });
+  const check = (action, row, version) => run("Check Catalog", [{ statusCode: 200, data: cat(version) }], { Configuration: [cfg], "Lock Gate": [{ action, pluginId: "demo", installed: [], leftovers: [], row }] })[0];
+  assert.match(check("update", { version: "1.1.0", state: {} }, "2.0.0").body.error, /neue Hauptversion/);
+  assert.equal(check("update", { version: "1.1.0", state: {} }).entry.version, "1.2.0");
+  assert.equal(check("repair", { version: "1.1.0", state: {} }).entry.sha256, "b".repeat(64), "Reparatur nimmt die installierte Version");
+  assert.equal(check("rollback", { version: "1.2.0", state: { previous: { version: "1.1.0" } } }).entry.bundleUrl, "https://example.org/d-1.1.0.json");
+  assert.match(check("repair", { version: "0.5.0", state: {} }).body.error, /nicht mehr verfügbar/);
+  assert.match(check("install", { version: "0.5.0", status: "removed", state: {} }).body.error, /Reste/);
+});
+
+test("Gültiges Paket: Phase A legt Tabelle, Zugang und Workflow-IDs mit Namensraum an", () => {
   const out = plan(bundle());
   assert.equal(out.route, "apply", JSON.stringify(out.body));
-  assert.deepEqual(out.ops.map((o) => o.ref), ["TABLE:Links", "CREDENTIAL:Key", "WORKFLOW:Main", "WORKFLOW:API"]);
+  assert.deepEqual(out.ops.map((o) => o.ref + "=" + o.body.name), ["TABLE:Links=plugin demo · Links", "CREDENTIAL:Key=plugin demo · Key", "WORKFLOW:Main=plugin demo · Main", "WORKFLOW:API=plugin demo · API"]);
   assert.deepEqual(out.plan.registry, { "WORKFLOW:Autonomy Gate": "G1", "CREDENTIAL:Portal Header Auth": "C1" });
+  assert.deepEqual(out.plan.current, { version: "1.0.0", pluginApi: 2, bundleUrl: "https://raw.example.org/demo.json", sha256: hash(bundle()) });
 });
 
-test("Abgelehnt: falsche Prüfsumme, nicht deklarierter Kernbezug, fremder Webhook-Pfad, CONFIG, Kollision", () => {
+test("Abgelehnt: Prüfsumme, requires, Kernschnittstelle, Webhooks, CONFIG, Kollision", () => {
   assert.equal(plan(bundle(), { sha: "b".repeat(64) }).status, 409);
   assert.match(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate"] })).body.error, /requires/);
+  assert.match(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "TABLE:Agent Logs"] })).body.error, /öffentlicher Kernbaustein/);
+  assert.match(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "CREDENTIAL:Portal PostgreSQL"] })).body.error, /öffentlicher Kernbaustein/, "Datenbankzugang nur noch für Vertrag 1");
   const hook = bundle(); hook.workflows[1].workflow.nodes[0].parameters.path = "ai-xforce/personnel";
   assert.match(plan(hook).body.error, /Webhook-Pfade/);
+  const noAuth = bundle(); delete noAuth.workflows[1].workflow.nodes[0].parameters.authentication;
+  assert.match(plan(noAuth).body.error, /Header-Auth/);
+  const pub = bundle(); pub.workflows[0].workflow.nodes.push({ name: "Hook", type: "n8n-nodes-base.webhook", parameters: { path: "ai-xforce/plugin/demo/public/callback" } });
+  assert.equal(plan(pub).route, "apply", "öffentliche Endpunkte unter /public/");
   const conf = bundle(); conf.workflows[0].workflow.nodes[0].parameters.x = "{{CONFIG:Internal n8n URL}}";
-  assert.match(plan(conf).body.error, /CONFIG/);
-  assert.match(plan(bundle({ tools: [tool("Web_Search")] })).body.error, /bereits vergeben/);
-  assert.equal(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "TABLE:Unbekannt"] })).status, 409);
-  assert.match(plan(bundle({ tools: [tool("Demo_Read", "{{PLUGIN_WORKFLOW:Fehlt}}")] })).body.error, /Unbekannter Plugin-Bezug/);
+  assert.match(plan(conf).body.error, /requires/);
+  assert.match(plan(bundle({ tools: [tool("Demo_Read"), tool("Demo_Read")] })).body.error, /Werkzeuge/);
+  const at = { ...agentTools, body: { ...agentTools.body, nodes: [...agentTools.body.nodes, { name: "Demo_Read", type: "x.toolWorkflow" }] } };
+  assert.match(plan(bundle(), { at }).body.error, /bereits vergeben/);
+  assert.equal(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "TABLE:Personnel"] })).status, 409, "öffentlich, aber hier unbekannt");
+  assert.match(plan(bundle(), { at: { statusCode: 403 } }).body.error, /Rechte/);
 });
 
-test("Update: eigene Werkzeuge dürfen wieder belegt werden, vorhandene IDs werden weiterverwendet", () => {
-  const state = { tables: { Links: "T9" }, credentials: { Key: "K9" }, workflows: { Main: "W1", API: "W2" }, tools: ["Web_Search"] };
-  const out = plan(bundle({ tools: [tool("Web_Search")] }), { action: "update", installed: [{ pluginId: "demo" }], rows: [{ id: 1, pluginId: "demo", state: JSON.stringify(state) }] });
-  assert.equal(out.route, "apply", JSON.stringify(out.body));
-  assert.deepEqual(out.ops.map((o) => o.ref), ["noop"]);
+test("Werkzeuge: Name mit Plugin-ID, reservierte Parameter, Wirkung, kein Weg am Autonomy Gate vorbei", () => {
+  const err = (t) => plan(bundle({ tools: [t] })).body?.error ?? "";
+  assert.match(err(tool("Web_Search")), /Name Web_Search/);
+  assert.match(err(tool("Demo_Read", { params: [{ name: "xforce", type: "string", description: "x" }] })), /Werkzeuge/);
+  assert.match(err(tool("Demo_Read", { params: [{ name: "mcpContextHeader", type: "string", description: "x" }] })), /Werkzeuge/);
+  assert.match(err(tool("Demo_Read", { description: "Liest {{ $json.x }}" })), /Werkzeuge/);
+  assert.match(err(tool("Demo_Read", { workflow: "Fehlt" })), /Werkzeuge/);
+  assert.match(err(tool("Demo_Read", { effect: { field: "action", map: { read: "read" } } })), /Wirkung/);
+  assert.equal(plan(bundle({ tools: [tool("Demo", { params: [{ name: "action", type: "string", description: "a", required: true }], effect: { field: "action", map: { read: "read", write: "internal" }, default: "external" } })] })).route, "apply");
+  // Altform (Vertrag 1): nur mit Gate, eigenem Ziel und Kern-Header.
+  assert.equal(plan(bundle({ pluginApi: 1, tools: [legacyTool("Demo_Read")] })).route, "apply");
+  assert.match(err(legacyTool("Demo_Read", { target: "W99" })), /Autonomy Gate/);
+  const bypass = legacyTool("Demo_Read"); bypass.node.parameters.workflowId.value = "{{PLUGIN_WORKFLOW:Main}}";
+  assert.match(err(bypass), /Autonomy Gate/);
+  assert.match(err(legacyTool("Demo_Read", { mcpContextHeader: "x" })), /Autonomy Gate/);
 });
 
-test("Phase B: Platzhalter aufgelöst, Werkzeug am MCP-Trigger, Schritte in fester Reihenfolge", () => {
-  const p = plan(bundle());
-  const ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } };
-  const ops = run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools] });
+test("Update: Spalten ergänzen, gelöschte Tabelle neu anlegen, entfallende Werkzeuge nur mit neuer Hauptversion", () => {
+  const state = { tables: { Links: "T9" }, credentials: { Key: "K9" }, workflows: { Main: "W1", API: "W2" }, tools: ["Demo_Read"], current: { version: "0.9.0", pluginApi: 2, bundleUrl: "https://x/y", sha256: "c".repeat(64) } };
+  const row = { id: 1, version: "0.9.0", status: "ready", state };
+  const cols = (status, names) => [{ op: { key: "Links", id: "T9" }, res: { statusCode: status, body: names?.map((name) => ({ name })) } }];
+  const up = plan(bundle(), { action: "update", row, columns: cols(200, ["memberId"]) });
+  assert.equal(up.route, "apply", JSON.stringify(up.body));
+  assert.deepEqual(up.ops.map((o) => o.ref), ["COLUMN:Links:name"]);
+  assert.deepEqual(up.ops[0].body, { name: "name", type: "string" });
+  assert.deepEqual(up.plan.previous, state.current);
+  assert.deepEqual(plan(bundle(), { action: "update", row, columns: cols(404) }).ops.map((o) => o.ref), ["TABLE:Links"]);
+  assert.match(plan(bundle({ tools: [tool("Demo_Write")] }), { action: "update", row, columns: cols(200, ["memberId", "name"]) }).body.error, /entfallen Werkzeuge/);
+  // Neuinstallation nach Entfernen ohne purge: Tabellen und Zugang werden übernommen, Workflows neu angelegt.
+  const removed = { id: 1, version: "1.0.0", status: "removed", state: { tables: { Links: "T9" }, credentials: { Key: "K9" }, workflows: {}, tools: [] } };
+  const again = plan(bundle(), { action: "install", row: removed, columns: cols(200, ["memberId", "name"]) });
+  assert.deepEqual(again.ops.map((o) => o.ref), ["WORKFLOW:Main", "WORKFLOW:API"]);
+  assert.equal(again.plan.adopted, true);
+});
+
+test("Phase B: Werkzeugknoten aus der Kernvorlage, Platzhalter maskiert, Zeile mit Versionen", () => {
+  const p = plan(bundle({ tools: [tool("Demo_Read", { display: { version: 1, action: "lesen" } })] }));
+  const ops = phaseB(p);
   assert.deepEqual(ops.map((o) => o.phase + ":" + o.ref), ["1:put:Main", "1:put:API", "2:activate:Main", "2:activate:API", "3:agentTools", "3:row"]);
+  assert.equal(ops.find((o) => o.ref === "put:Main").body.name, "plugin demo · Main");
   const at = ops.find((o) => o.ref === "agentTools").body;
   const t = at.nodes.find((n) => n.name === "Demo_Read");
+  assert.equal(t.type, "@n8n/n8n-nodes-langchain.toolWorkflow");
   assert.equal(t.parameters.workflowId.value, "G1");
-  assert.equal(t.parameters.workflowInputs.value.target, "W1");
+  const v = t.parameters.workflowInputs.value;
+  assert.deepEqual([v.tool, v.target, v.effect, v.mcpContextHeader], ["Demo_Read", "W1", "read", HEADER]);
+  assert.equal(v.args, '={{ { query: $fromAI("query", "Suchbegriff", "string"), limit: $fromAI("limit", "Anzahl", "number", 10) } }}');
+  assert.deepEqual(JSON.parse(v.display), { version: 1, action: "lesen" });
   assert.equal(at.connections.Demo_Read.ai_tool[0][0].node, "Agent Tools");
   assert.equal(ops.find((o) => o.ref === "put:API").body.nodes[0].credentials.httpHeaderAuth.id, "C1");
-  assert.equal(JSON.parse(ops.find((o) => o.ref === "row").body.data[0].state).tools[0], "Demo_Read");
+  const st = JSON.parse(ops.find((o) => o.ref === "row").body.data[0].state);
+  assert.equal(st.tools[0], "Demo_Read"); assert.equal(st.current.version, "1.0.0");
+  const map = plan(bundle({ tools: [tool("Demo", { params: [{ name: "action", type: "string", description: "a", required: true }], effect: { field: "action", map: { read: "read" }, default: "external" } })] }));
+  assert.deepEqual(JSON.parse(phaseB(map).find((o) => o.ref === "agentTools").body.nodes.find((n) => n.name === "Demo").parameters.workflowInputs.value.effect), { field: "action", map: { read: "read" }, default: "external" });
 });
 
-test("CONFIG: nur die n8n-Adressen, nur über requires; werden in Phase B eingesetzt", () => {
+test("CONFIG: nur die n8n-Adressen, nur über requires; Werte maskiert eingesetzt", () => {
   const b = bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "CONFIG:n8n API Base URL"] });
   b.workflows[0].workflow.nodes[0].parameters.url = "{{CONFIG:n8n API Base URL}}/credentials";
   const p = plan(b);
   assert.equal(p.route, "apply", JSON.stringify(p.body));
-  const ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } };
-  const ops = run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools] });
-  assert.equal(ops.find((o) => o.ref === "put:Main").body.nodes[0].parameters.url, "http://n8n:5678/api/v1/credentials");
+  assert.equal(phaseB(p).find((o) => o.ref === "put:Main").body.nodes[0].parameters.url, "http://n8n:5678/api/v1/credentials");
+  const quoted = phaseB({ plan: { ...p.plan, registry: { ...p.plan.registry, "CONFIG:n8n API Base URL": 'http://x"y\\z' } } });
+  assert.equal(quoted.find((o) => o.ref === "put:Main").body.nodes[0].parameters.url, 'http://x"y\\z/credentials', "Anführungszeichen zerstören das JSON nicht");
   const secret = bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "CONFIG:Owner Email Aliases"] });
-  assert.match(plan(secret).body.error, /n8n-Adressen/);
+  assert.match(plan(secret).body.error, /öffentlicher Kernbaustein/);
+});
+
+test("Fehler: 403 wird verständlich, gescheitertes Update meldet repair, Entfernen ohne purge behält die Zeile", () => {
+  const a = { plan: { action: "update", bundle: { id: "demo" } }, errors: ["TABLE:Links (HTTP 403)"], created: [] };
+  const res = run("Rollback Result", [], { "Check A": [a], "Check B": [{ errors: [] }] })[0];
+  assert.match(res.body.error, /fehlen Rechte/); assert.equal(res.body.repair, true);
+  assert.equal(run("Rollback Result", [], { "Check A": [{ ...a, plan: { action: "install", bundle: {} } }] })[0].body.repair, undefined);
+  assert.equal(run("Rollback Result", [], { "Check A": [{ ...a, plan: { action: "repair", bundle: {} } }], "Check B": [{ errors: [] }] })[0].body.repair, undefined, "Reparatur ruft sich nicht selbst");
+  const req = { pluginId: "demo", purge: false, state: { tables: { Links: "T1" }, credentials: { Key: "K1" }, workflows: { Main: "W1" }, tools: ["Demo_Read"], current: { version: "1.0.0" } } };
+  const ops = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [req], "Run Remove 1": [{ statusCode: 200 }] });
+  assert.deepEqual(ops.map((o) => o.ref + ":" + o.method), ["workflow:DELETE", "row:PATCH"]);
+  const kept = JSON.parse(ops[1].body.data.state);
+  assert.deepEqual([ops[1].body.data.status, kept.tables, kept.tools], ["removed", { Links: "T1" }, []]);
+  const purge = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [{ ...req, purge: true }], "Run Remove 1": [{ statusCode: 200 }] });
+  assert.deepEqual(purge.map((o) => o.ref + ":" + o.method), ["workflow:DELETE", "credential:DELETE", "table:DELETE", "row:DELETE"]);
+  assert.match(node("Reject Approvals").parameters.query, /'approved'/);
 });

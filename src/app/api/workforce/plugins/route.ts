@@ -33,7 +33,13 @@ export async function POST(request:NextRequest){
     const session=await getAuth().api.getSession({headers:request.headers});
     const actor=(session?.user.name??"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Administrator";
     // Installieren kann einige Minuten dauern (Anlegen, Veröffentlichen, Agent Tools); nie automatisch wiederholen.
-    await callPluginFacade("plugins",{...req,actor},req.action==="remove"?120000:290000);
+    try{await callPluginFacade("plugins",{...req,actor},req.action==="remove"?120000:290000);}
+    catch(e){
+      // Gescheitertes Update oder gescheiterter Rückfall: die installierte Version sofort und genau einmal neu einspielen.
+      if(!(e instanceof PluginFacadeError)||!e.repair)throw e;
+      let restored=false;try{await callPluginFacade("plugins",{action:"repair",pluginId:req.pluginId,actor},290000);restored=true;}catch{restored=false;}
+      throw new PluginFacadeError(502,e.message.replace(/ Die bisherige Version wird wiederhergestellt\.$/,"")+(restored?" Die bisherige Version ist wiederhergestellt.":" Wiederherstellen fehlgeschlagen; bitte „Reparieren“ wählen."),e.details);
+    }
     return reply(await overview());
   }catch(e){return fail(e);}
 }
