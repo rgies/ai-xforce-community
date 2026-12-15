@@ -155,3 +155,11 @@ test("page loads coalesce n8n reads and do not queue optional requests before th
   const teamsRoute = read("src/app/api/workforce/teams/route.ts");
   assert.ok(teamsRoute.indexOf("const personnelRead = readPersonnelSnapshot(config);") < teamsRoute.indexOf("await createWorkforceGateway(config).getDirectory()"));
 });
+
+test("dashboard and activity page do not wait for personnel and directory one after another", () => {
+  const visual = read("src/lib/dashboard-portraits.ts");
+  assert.ok(visual.indexOf("const personnel = config ? readPersonnelRows(config)") < visual.indexOf("await dashboardDirectory(userId, role)"));
+  const page = read("src/app/dashboard/activity/page.tsx");
+  assert.match(page, /<Suspense fallback=\{<div className="mc-card mc-muted" role="status">Wird geladen …<\/div>\}><Monitor /);
+  assert.ok(page.indexOf("redirect(\"/dashboard\")") < page.indexOf("<Suspense"));
+});
