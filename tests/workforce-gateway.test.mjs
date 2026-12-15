@@ -103,3 +103,55 @@ test("optional n8n version uses the protected sibling endpoint and tolerates old
   assert.equal(run.status, 0, run.stderr);
   assert.match(read("src/app/api/workforce/test/route.ts"), /admin: true, system: true/);
 });
+
+test("concurrent identical facade reads share one request, later reads fetch fresh", () => {
+  const code = [
+    'import { createWorkforceGateway, shareRead } from ' + JSON.stringify(gatewayModule) + ';',
+    'let calls = 0, fail = false;',
+    'globalThis.fetch = async () => {',
+    '  calls++; await new Promise(r => setTimeout(r, 20));',
+    '  if (fail) return new Response("{}", {status: 500});',
+    '  return new Response(JSON.stringify({version: 1, agents: [{id: "agent-mia", name: "Mia " + calls, email: "mia@example.test"}], experts: []}),',
+    '    {status: 200, headers: {"Content-Type": "application/json"}});',
+    '};',
+    'const config = {version: 2, directoryUrl: "http://n8n:5678/webhook/ai-xforce/directory", headerToken: "long-test-webhook-token", updatedAt: ""};',
+    'const [a, b, c] = await Promise.all([1, 2, 3].map(() => createWorkforceGateway(config).getDirectory()));',
+    'if (calls !== 1) throw Error("concurrent reads not shared: " + calls);',
+    'a.agents[0].name = "changed";',
+    'if (b.agents[0].name !== "Mia 1" || c.agents[0].name !== "Mia 1") throw Error("callers share mutable data");',
+    'const later = await createWorkforceGateway(config).getDirectory();',
+    'if (calls !== 2 || later.agents[0].name !== "Mia 2") throw Error("finished read was reused");',
+    'const other = createWorkforceGateway({...config, headerToken: "another-long-test-token"});',
+    'await Promise.all([createWorkforceGateway(config).getDirectory(), other.getDirectory()]);',
+    'if (calls !== 4) throw Error("different access shared a read");',
+    'fail = true;',
+    'const failed = await Promise.allSettled([createWorkforceGateway(config).getDirectory(), createWorkforceGateway(config).getDirectory()]);',
+    'if (calls !== 5 || failed.some(r => r.status !== "rejected")) throw Error("failure not shared once");',
+    'fail = false;',
+    'await createWorkforceGateway(config).getDirectory();',
+    'if (calls !== 6) throw Error("failure was kept");',
+    'let n = 0; await Promise.all([shareRead("k", async () => ++n), shareRead("k", async () => ++n)]);',
+    'if (n !== 1) throw Error("shareRead did not coalesce");',
+    'console.log("pass");',
+  ].join("\n");
+  const run = spawnSync(process.execPath,
+    ["--experimental-strip-types", "--input-type=module", "-e", code],
+    { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /pass/);
+});
+
+test("page loads coalesce n8n reads and do not queue optional requests before the main data", () => {
+  assert.match(read("src/lib/team-directory-gateway.ts"), /shareRead\(sharedReadKey\("teams"/);
+  assert.match(read("src/lib/personnel-metadata.ts"), /shareRead\(sharedReadKey\("personnel"/);
+  assert.match(read("src/lib/inbox-server.ts"), /return shareRead\("inbox\\n" \+ user\.id/);
+  // Teams-Seite: Kataloge (Stakeholder, Experten, Skills) erst nach dem ersten Teamstand.
+  const teams = read("src/components/teams-workspace.tsx");
+  assert.match(teams, /if\(!admin\|\|!catalogsDue\)return;/);
+  assert.match(teams, /setSyncing\(false\);setCatalogsDue\(true\);/);
+  // Chat: Menschen parallel zum Agentenverzeichnis.
+  const chat = read("src/components/chat-panel.tsx");
+  assert.ok(chat.indexOf('const peopleRequest = api<{ people: Person[] }>("/api/chat/people")') < chat.indexOf('"/api/workforce/directory?include=jobTitle,portrait"'));
+  const teamsRoute = read("src/app/api/workforce/teams/route.ts");
+  assert.ok(teamsRoute.indexOf("const personnelRead = readPersonnelSnapshot(config);") < teamsRoute.indexOf("await createWorkforceGateway(config).getDirectory()"));
+});

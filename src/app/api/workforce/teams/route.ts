@@ -23,14 +23,17 @@ export async function GET(request: NextRequest) {
     const config = readWorkforceConfig();
     if (!config) return json({error:"Bitte zuerst die AI-Workforce verbinden."},409);
     const scope = directoryScope(config.directoryUrl);
+    // Personalakten und Menschen parallel zum Verzeichnis lesen (eine n8n-Runde weniger beim Seitenaufruf).
+    const personnelRead = readPersonnelSnapshot(config);
+    const peopleRead = listTeamPeople(scope, true).catch(()=>null);
     const directory = await createWorkforceGateway(config).getDirectory();
-    const [teams, personnel] = await Promise.all([listPortalTeams(scope, "", true, directory.agents.map(a=>a.id)), readPersonnelSnapshot(config)]);
+    const [teams, personnel] = await Promise.all([listPortalTeams(scope, "", true, directory.agents.map(a=>a.id)), personnelRead]);
     const {rows,createEnabled}=personnel;
     const agents = projectPublicSummaries(projectJobTitles(projectPortraits(directory.agents, rows), rows), rows);
     // Alle aktiven Portal-Benutzer mit ihren Teamfreigaben (auch ohne Team, für den Team-Editor).
     // Fehlen die Portaldaten, bleibt die Ansicht bei den KI-Mitarbeitern.
     const known = new Set(teams.map(t=>t.id));
-    const people = await listTeamPeople(scope, true).then(rows=>rows.map(p=>({...p,teamIds:p.teamIds.filter(id=>known.has(id))}))).catch(()=>null);
+    const people = await peopleRead.then(rows=>rows?rows.map(p=>({...p,teamIds:p.teamIds.filter(id=>known.has(id))})):null);
     return json({scope, agents, teams, createEnabled, ...(people?{people}:{})});
   } catch (error) { return workforceError(error); }
 }

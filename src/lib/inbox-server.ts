@@ -5,7 +5,7 @@ import { approvalMessages, approvalOutcomeText, approvalViewer, parseApprovalLis
 import { addApprovalOutcome, attachSmartImageResult, conversationsBySession } from "@/lib/chat-store";
 import { smartFileScope, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
 import { portalPersonId, sprintContext } from "@/lib/sprint-server";
-import { createWorkforceGateway } from "@/lib/workforce-gateway";
+import { createWorkforceGateway, shareRead } from "@/lib/workforce-gateway";
 import { getDirectoryAccess } from "@/lib/agent-access";
 import { postOrderRequest } from "@/lib/sprint-gateway";
 import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/lib/sprint-policy";
@@ -33,7 +33,12 @@ export function approvalContext(user: User): ApprovalContext | null {
  * Nachrichtenzentrale: alles, worauf genau dieser Benutzer reagieren muss. Jede Quelle ist optional:
  * fehlt sie in der Installation, liefert sie nichts; ist sie gestört, meldet `partial`, dass die Liste unvollständig sein kann.
  */
-export async function inboxFor(user: User): Promise<{ messages: InboxMessage[]; partial: boolean }> {
+export function inboxFor(user: User): Promise<{ messages: InboxMessage[]; partial: boolean }> {
+  // Seitenaufruf, Live-Signal „ready“ und Live-Prüfung desselben Benutzers teilen sich eine laufende Abfrage.
+  return shareRead("inbox\n" + user.id + "\n" + (user.role ?? "") + "\n" + user.name, () => readInbox(user));
+}
+
+async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partial: boolean }> {
   // Gemeinsame Gespräche mit Menschen sind Portaldaten und brauchen keine AI-Workforce.
   const direct = await unreadSharedConversations(user.id).then(sharedInboxMessages).catch(() => null);
   const ctx = approvalContext(user);

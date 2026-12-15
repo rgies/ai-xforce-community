@@ -252,12 +252,14 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     void (async () => {
       try {
         // Chat history stays available even when the external AI-Workforce is offline.
+        // Menschen parallel laden: sie warten nicht mehr auf das (langsamere) Agentenverzeichnis.
+        const peopleRequest = api<{ people: Person[] }>("/api/chat/people").then(v => v.people ?? []).catch(() => [] as Person[]);
         const [directoryResult, historyResult, teamResult] = await Promise.allSettled([
           api<{ configured: boolean; agents: DashboardAgent[]; teams?: PortalTeam[]; teamContext?:boolean; chatAttachmentsVersion?:1; teamRouteVersion?:1 }>("/api/workforce/directory?include=jobTitle,portrait"),
           api<{ conversations: Conversation[] }>("/api/chat/conversations"),
           teamApi<{version:number;available:boolean}>({action:"capabilities"}),
         ]);
-        const peopleList = await api<{ people: Person[] }>("/api/chat/people").then(v => v.people ?? []).catch(() => [] as Person[]);
+        const peopleList = await peopleRequest;
         if (!cancelled) setPeople(peopleList);
         if (cancelled) return;
         if (directoryResult.status === "fulfilled") {
