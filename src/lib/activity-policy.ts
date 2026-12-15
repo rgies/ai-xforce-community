@@ -10,7 +10,7 @@ export type ServiceTier="standard"|"fast";
 export type ServiceTierQuality="provider"|"inferred_bucket"|"unknown"|"not_applicable";
 const isServiceTier=(v:unknown):v is ServiceTier=>v==="standard"||v==="fast";
 const tierQuality=(v:unknown):ServiceTierQuality=>v==="provider"||v==="inferred_bucket"||v==="not_applicable"?v:"unknown";
-export type ExecutionCost={executionId:string;costEur:number|null;costUsd?:number|null;costPolicyVersion?:2;serviceTiers?:ServiceTier[];serviceTierQuality?:ServiceTierQuality;quality:string;coverageComplete:boolean;models:string[];tokens:number|null;workflowVersionId:string|null;sourceChannel:string|null};
+export type ExecutionCost={executionId:string;costUsd:number|null;costPolicyVersion?:2;serviceTiers?:ServiceTier[];serviceTierQuality?:ServiceTierQuality;quality:string;coverageComplete:boolean;models:string[];tokens:number|null;workflowVersionId:string|null;sourceChannel:string|null};
 /** Only a verified partial amount is a lower bound. A scenario is never an invoice amount. */
 export function executionCostPrefix(cost:{quality?:string|null;coverageComplete?:boolean}):string{
  if(cost.quality==="known_partial")return "≥ ";
@@ -19,7 +19,7 @@ export function executionCostPrefix(cost:{quality?:string|null;coverageComplete?
 }
 export function executionCostQuality(cost:ExecutionCost|undefined):string{
  if(!cost)return "Noch nicht ermittelt";
- if(cost.costEur===null&&cost.costUsd==null)return "Nicht verfügbar";
+ if(cost.costUsd==null)return "Nicht verfügbar";
  if(cost.quality==="known_partial")return "Bestätigter Teilbetrag · Kostenabdeckung unvollständig";
  if(cost.quality==="standard_scenario_estimate")return "Geschätzt · Standardtarif angenommen, nicht bestätigt";
  if(cost.quality==="legacy_unverified_tier")return "Altberechnung · Tarif unbestätigt";
@@ -37,7 +37,7 @@ export function activityKind(row:ExecutionRow,agents:ReadonlySet<string>,systems
 export function matchesActivityKind(kind:ActivityKind,filter:ActivityFilter){
  return filter==="all"||filter==="productive"&&kind!=="system"||filter===kind;
 }
-export type ActivitySummary={count:number;complete:boolean;completed:number;success:number;errors:number;costEur:number|null;costCount:number;costEligibleCount:number;costCompleteCount:number;diagnosticCount:number;candidateId:string|null;costPending?:number;costUpdates?:ExecutionCost[];costRefreshError?:boolean;asOf:string;buckets:{key:string;count:number;costEur:number|null;costCount:number;eligible:number}[]};
+export type ActivitySummary={count:number;complete:boolean;completed:number;success:number;errors:number;costUsd:number|null;costCount:number;costEligibleCount:number;costCompleteCount:number;diagnosticCount:number;candidateId:string|null;costPending?:number;costUpdates?:ExecutionCost[];costRefreshError?:boolean;asOf:string;buckets:{key:string;count:number;costUsd:number|null;costCount:number;eligible:number}[]};
 const statuses=new Set<ExecutionStatus>(["success","error","canceled","crashed","new","running","unknown","waiting"]);
 export const isExecutionId=(v:unknown):v is string=>typeof v==="string"&&/^\d{1,30}$/.test(v);
 const isWorkflowId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
@@ -66,19 +66,17 @@ export function parseCatalog(v:unknown):WorkflowLabel[]{
 }
 export function parseCost(v:unknown,id:string):ExecutionCost{
   const x=v as Record<string,unknown>;
-  if(!x||x.version!==1||x.executionId!==id||!isExecutionId(id)||!(x.costEur===null||numberOrNull(x.costEur)!==null))throw Error("Invalid cost");
-  const costEur=x.costEur===0&&x.coverageComplete!==true?null:numberOrNull(x.costEur);
-  if(x.costUsd!==undefined&&x.costUsd!==null&&numberOrNull(x.costUsd)===null)throw Error("Invalid USD cost");
+  if(!x||x.version!==1||x.executionId!==id||!isExecutionId(id)||!(x.costUsd===undefined||x.costUsd===null||numberOrNull(x.costUsd)!==null))throw Error("Invalid cost");
   const costUsd=x.costUsd===0&&x.coverageComplete!==true?null:numberOrNull(x.costUsd);
   const current=x.costPolicyVersion===2;
   const serviceTiers=current&&Array.isArray(x.serviceTiers)?[...new Set(x.serviceTiers.filter(isServiceTier))]:[];
   const supplied=tierQuality(x.serviceTierQuality);
   const serviceTierQuality:ServiceTierQuality=current&&(supplied==="provider"||supplied==="inferred_bucket")&&serviceTiers.length?supplied:current&&supplied==="not_applicable"&&serviceTiers.length===0?"not_applicable":"unknown";
-  const hasPositive=(costEur??0)>0||(costUsd??0)>0;
+  const hasPositive=(costUsd??0)>0;
   const tierVerified=current&&(serviceTierQuality==="provider"||serviceTierQuality==="not_applicable");
   const quality=typeof x.quality==="string"?x.quality.slice(0,80):"unavailable";
-  return {executionId:id,costEur,...(x.costUsd===undefined?{}:{costUsd}),...(current?{costPolicyVersion:2 as const,serviceTiers,serviceTierQuality}:{}),quality:!current&&hasPositive?"legacy_unverified_tier":quality==="exact"&&current&&!tierVerified?"service_tier_unverified":quality,
-    coverageComplete:x.coverageComplete===true&&(costEur!==null||costUsd!==null)&&(current?tierVerified:!hasPositive),models:Array.isArray(x.models)?x.models.filter((m):m is string=>typeof m==="string").slice(0,20).map(m=>m.slice(0,120)):[],
+  return {executionId:id,costUsd,...(current?{costPolicyVersion:2 as const,serviceTiers,serviceTierQuality}:{}),quality:!current&&hasPositive?"legacy_unverified_tier":quality==="exact"&&current&&!tierVerified?"service_tier_unverified":quality,
+    coverageComplete:x.coverageComplete===true&&costUsd!==null&&(current?tierVerified:!hasPositive),models:Array.isArray(x.models)?x.models.filter((m):m is string=>typeof m==="string").slice(0,20).map(m=>m.slice(0,120)):[],
     tokens:numberOrNull(x.tokens),workflowVersionId:typeof x.workflowVersionId==="string"?x.workflowVersionId.slice(0,100):null,
     sourceChannel:typeof x.sourceChannel==="string"?x.sourceChannel.slice(0,80):null};
 }
@@ -109,22 +107,22 @@ export function summarizeActivity(rows:ExecutionRow[],costs:ReadonlyMap<string,E
   const unique=mergeExecutionRows(rows);
   const completed=unique.filter(isTerminal);
   const eligible=completed.filter(r=>!r.diagnostic);
-  const priced=eligible.filter(r=>costs.get(r.executionId)?.costEur!=null);
+  const priced=eligible.filter(r=>costs.get(r.executionId)?.costUsd!=null);
   const formatter=new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",...(hourly?{hour:"2-digit",hourCycle:"h23" as const}:{})});
-  const buckets=new Map<string,{key:string;count:number;costEur:number|null;costCount:number;eligible:number}>();
+  const buckets=new Map<string,{key:string;count:number;costUsd:number|null;costCount:number;eligible:number}>();
   for(const r of unique){
     if(!r.startedAt)continue;
     const key=formatter.format(new Date(r.startedAt));
-    const b=buckets.get(key)??{key,count:0,costEur:null,costCount:0,eligible:0};b.count++;
+    const b=buckets.get(key)??{key,count:0,costUsd:null,costCount:0,eligible:0};b.count++;
     if(isTerminal(r)&&!r.diagnostic){
       b.eligible++;
-      const c=costs.get(r.executionId)?.costEur;
-      if(c!=null){b.costEur=(b.costEur??0)+c;b.costCount++;}
+      const c=costs.get(r.executionId)?.costUsd;
+      if(c!=null){b.costUsd=(b.costUsd??0)+c;b.costCount++;}
     }
     buckets.set(key,b);
   }
   return {count:unique.length,complete,completed:completed.length,success:completed.filter(r=>r.status==="success").length,errors:completed.filter(r=>["error","crashed"].includes(r.status)).length,
-    costEur:visibleCostTotal(priced.map(r=>costs.get(r.executionId)!.costEur!),complete&&priced.length===eligible.length),
+    costUsd:visibleCostTotal(priced.map(r=>costs.get(r.executionId)!.costUsd!),complete&&priced.length===eligible.length),
     costCount:priced.length,costEligibleCount:eligible.length,costCompleteCount:priced.filter(r=>costs.get(r.executionId)?.coverageComplete).length,
     diagnosticCount:completed.length-eligible.length,candidateId:eligible.find(r=>!costs.has(r.executionId)&&!attempted.has(r.executionId))?.executionId??null,asOf,
     buckets:[...buckets.values()].sort((a,b)=>a.key.localeCompare(b.key))};
@@ -139,7 +137,7 @@ function parseTraceCache(value:unknown):TraceCache|null{
  return {inputTokens,cachedTokens,write30mTokens,write12hTokens,uncachedTokens,quality};
 }
 export type TaskCosts={version:1;directUsd:number|null;childUsd:number|null;totalUsd:number|null;quality:"measured"|"estimated"|"partial"|"unavailable";complete:boolean;executions:number;pricedExecutions:number;estimatedExecutions:number;unknownExecutions:number;unlinkedToolRuns:number;missingLinks:number;overlapCount:number;limitReached:boolean};
-export type ExecutionTrace={cache:TraceCache|null;executionId:string;taskCosts?:TaskCosts;costPolicyVersion?:2;llmCallCount:number|null;embeddingCallCount:number|null;nodeRunCount:number|null;calls:{nodeName:string|null;model:string|null;inputTokens:number|null;outputTokens:number|null;durationMs:number|null;costEur:number|null;costUsd?:number|null;quality:string|null;serviceTier?:ServiceTier|null;serviceTierQuality?:ServiceTierQuality}[];truncated:boolean;errorNodes:string[]};
+export type ExecutionTrace={cache:TraceCache|null;executionId:string;taskCosts?:TaskCosts;costPolicyVersion?:2;llmCallCount:number|null;embeddingCallCount:number|null;nodeRunCount:number|null;calls:{nodeName:string|null;model:string|null;inputTokens:number|null;outputTokens:number|null;durationMs:number|null;costUsd:number|null;quality:string|null;serviceTier?:ServiceTier|null;serviceTierQuality?:ServiceTierQuality}[];truncated:boolean;errorNodes:string[]};
 function parseTaskCosts(value:unknown):TaskCosts|undefined{
  if(!value||typeof value!=="object")return undefined;
  const t=value as TaskCosts;
@@ -156,7 +154,7 @@ export function parseTrace(v:unknown,id:string):ExecutionTrace{
  if(!x||x.version!==1||x.executionId!==id||!Array.isArray(x.calls)||x.calls.length>50||!Array.isArray(x.errorNodes)||x.errorNodes.length>20)throw Error("Invalid trace");
  const taskCosts=parseTaskCosts(x.taskCosts);
  return {cache:parseTraceCache(x.cache),executionId:id,...(taskCosts?{taskCosts}:{}),...(x.costPolicyVersion===2?{costPolicyVersion:2 as const}:{}),llmCallCount:n(x.llmCallCount),embeddingCallCount:n(x.embeddingCallCount),nodeRunCount:n(x.nodeRunCount),
- calls:x.calls.map(c=>({nodeName:s(c?.nodeName),model:s(c?.model),inputTokens:n(c?.inputTokens),outputTokens:n(c?.outputTokens),durationMs:n(c?.durationMs),costEur:n(c?.costEur),...(c?.costUsd===undefined?{}:{costUsd:n(c.costUsd)}),quality:s(c?.quality),...(x.costPolicyVersion===2?{serviceTier:isServiceTier(c?.serviceTier)?c.serviceTier:null,serviceTierQuality:isServiceTier(c?.serviceTier)?tierQuality(c?.serviceTierQuality):"unknown" as const}:{})})),
+ calls:x.calls.map(c=>({nodeName:s(c?.nodeName),model:s(c?.model),inputTokens:n(c?.inputTokens),outputTokens:n(c?.outputTokens),durationMs:n(c?.durationMs),costUsd:n(c?.costUsd),quality:s(c?.quality),...(x.costPolicyVersion===2?{serviceTier:isServiceTier(c?.serviceTier)?c.serviceTier:null,serviceTierQuality:isServiceTier(c?.serviceTier)?tierQuality(c?.serviceTierQuality):"unknown" as const}:{})})),
  truncated:x.truncated===true,errorNodes:x.errorNodes.filter((v):v is string=>typeof v==="string").map(v=>v.slice(0,160))};
 }
 

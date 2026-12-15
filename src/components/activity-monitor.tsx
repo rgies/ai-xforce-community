@@ -14,8 +14,7 @@ import {workflowEditorUrl,executionEditorUrl} from "@/lib/n8n-links";
 const formatTime=new Intl.DateTimeFormat("de-DE",{hour:"2-digit",minute:"2-digit"});
 const formatDate=new Intl.DateTimeFormat("de-DE",{dateStyle:"medium"});
 const fullTime=new Intl.DateTimeFormat("de-DE",{dateStyle:"medium",timeStyle:"medium"});
-const euro=(n:number|null|undefined,digits=4)=>n==null?"—":n>0&&n<Math.pow(10,-digits)?"< "+new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",minimumFractionDigits:digits,maximumFractionDigits:digits}).format(Math.pow(10,-digits)):new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",minimumFractionDigits:digits,maximumFractionDigits:digits}).format(n);
-const executionMoney=(c:{costUsd?:number|null;costEur:number|null;quality?:string|null;coverageComplete?:boolean}|undefined)=>c?.costUsd!=null?executionCostPrefix(c)+formatUsd(c.costUsd,4):c?.costEur!=null?executionCostPrefix(c)+euro(c.costEur)+" (EUR Altwert)":"—";
+const executionMoney=(c:{costUsd:number|null;quality?:string|null;coverageComplete?:boolean}|undefined)=>c?.costUsd!=null?executionCostPrefix(c)+formatUsd(c.costUsd,4):"—";
 const tierLabel=(tier:string)=>tier==="fast"?"Fast":tier==="standard"?"Standard":"Unbekannt";
 const executionTier=(c:ExecutionCost|undefined)=>!c?"—":c.serviceTierQuality==="not_applicable"?"Nicht anwendbar":c.serviceTiers?.length?c.serviceTiers.map(tierLabel).join(" / ")+(c.serviceTierQuality==="inferred_bucket"?" (aus Usage-Bucket geschätzt)":c.serviceTierQuality==="provider"?"":" (nicht bestätigt)"):"Nicht bestätigt";
 const providerMoney=providerCostMoney;
@@ -218,7 +217,7 @@ export function ActivityMonitor({agents,n8nMainUrl}:{agents:DashboardAgent[];n8n
     const d=labelFor(r,directory);
     return (kind==="error"?["error","crashed"].includes(r.status):kindFor(r,directory)===kind)&&(status==="all"||(status==="active"?["running","waiting","new"].includes(r.status):status==="error"?["error","crashed"].includes(r.status):r.status===status))&&
       (d.name+" "+d.workflow+" "+(r.sourceChannel??"")+" "+(r.userName??"")+" "+r.executionId+" "+r.workflowId).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
-  }).sort((a,b)=>sort==="cost"?((getCost(b)?.costUsd??-1)-(getCost(a)?.costUsd??-1)||((getCost(b)?.costUsd==null&&getCost(a)?.costUsd==null)?(getCost(b)?.costEur??-1)-(getCost(a)?.costEur??-1):0)):sort==="duration"?(durationMs(b,now)??-1)-(durationMs(a,now)??-1):sort==="oldest"?(activityStamp(a)??"").localeCompare(activityStamp(b)??""):0);
+  }).sort((a,b)=>sort==="cost"?(getCost(b)?.costUsd??-1)-(getCost(a)?.costUsd??-1):sort==="duration"?(durationMs(b,now)??-1)-(durationMs(a,now)??-1):sort==="oldest"?(activityStamp(a)??"").localeCompare(activityStamp(b)??""):0);
   const selectedRow=mergeExecutionRows(systemRows,workRows).find(r=>r.executionId===selected);
   const close=useMemo(()=>()=>setSelected(null),[]);
   const nextCursor=previous?previous.cursor:recent?.nextCursor??null;
@@ -274,7 +273,7 @@ export function ActivityMonitor({agents,n8nMainUrl}:{agents:DashboardAgent[];n8n
       {sourceReady&&!complete&&<p className="mc-muted" role="status">{kind==="system"?"Systemhistorie wird seitenweise geladen.":"Datenabdeckung eingeschränkt; die Anzahl ist eine Untergrenze."}{kind==="agent"&&!!currentWork?.unlinked?" "+currentWork.unlinked+" ältere Log-Einträge ohne eindeutige Execution-ID.":""}</p>}
       {kind==="system"&&(loadError||historyError)&&<p className="mc-muted" role="status">Systemhistorie konnte nicht vollständig geladen werden.</p>}
       {costError&&<p className="mc-muted" role="status">{costError}</p>}
-      <p className="mc-muted am-footnote">KI-Arbeit verbindet vorhandene Agent-Logs mit gespeicherten n8n-Executions. Fehlt die Execution, bleiben Status, Dauer und Kosten unbekannt. Einzelkosten in USD sind bedarfsorientierte Diagnoseschätzungen, keine Provider-Abrechnung. Ältere EUR-Werte bleiben ausdrücklich als Altwerte gekennzeichnet.</p>
+      <p className="mc-muted am-footnote">KI-Arbeit verbindet vorhandene Agent-Logs mit gespeicherten n8n-Executions. Fehlt die Execution, bleiben Status, Dauer und Kosten unbekannt. Einzelkosten in USD sind bedarfsorientierte Diagnoseschätzungen, keine Provider-Abrechnung.</p>
     </section>
     {selectedRow&&liveReady&&<DetailPanel key={(snapshot.revision??"")+":"+selectedRow.executionId} row={selectedRow} directory={directory} cost={getCost(selectedRow)} now={now} allowCost n8nMainUrl={n8nMainUrl} onClose={close}/>}
     <footer className="mc-footer"><span>AI-XForce · Human meets AI</span><span>Live-Daten · Administrator</span></footer>

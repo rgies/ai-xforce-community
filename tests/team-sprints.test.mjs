@@ -15,21 +15,21 @@ test("facade input validation: strict fields, limits and decisions; never identi
   import {parseSprintRequest as p,orderPayload,decisionFits} from ${JSON.stringify(policy)};
   import assert from "node:assert/strict";
   const now=Date.parse("2026-12-10T12:00:00Z"),O="Omxhseqv7yppn";
-  const start={action:"start",title:" Webinar ",briefing:"Ziel",teamId:"${T1}",limits:{maxRuns:20,maxCostEur:10,endsAt:"2026-12-20T10:00:00Z"}};
+  const start={action:"start",title:" Webinar ",briefing:"Ziel",teamId:"${T1}",limits:{maxRuns:20,maxCostUsd:10,endsAt:"2026-12-20T10:00:00Z"}};
   const ok=p(start,now);assert.equal(ok.title,"Webinar");assert.equal(ok.limits.endsAt,"2026-12-20T10:00:00.000Z");
   for(const bad of [{...start,actor:{personId:"x",role:"admin"}},{...start,owner:{personId:"x"}},{...start,testMode:true},{...start,packages:[]},
-    {...start,teamId:"marketing"},{...start,title:""},{...start,title:"x".repeat(201)},{...start,limits:{maxRuns:0,maxCostEur:10}},
-    {...start,limits:{maxRuns:201,maxCostEur:10}},{...start,limits:{maxRuns:5.5,maxCostEur:10}},{...start,limits:{maxRuns:5,maxCostEur:0}},
-    {...start,limits:{maxRuns:5,maxCostEur:200.5}},{...start,limits:{maxRuns:5,maxCostEur:1.234}},{...start,limits:{maxRuns:5,maxCostEur:1,endsAt:"2026-12-01T00:00:00Z"}},
-    {...start,limits:{maxRuns:5,maxCostEur:1,endsAt:"2027-06-01T00:00:00Z"}},{action:"stop",orderId:"P1"},{action:"stop",orderId:O,text:"a\\u0007"},
-    {action:"budget",orderId:O},{action:"budget",orderId:O,addRuns:-1},{action:"budget",orderId:O,addRuns:0,addCostEur:0},
+    {...start,teamId:"marketing"},{...start,title:""},{...start,title:"x".repeat(201)},{...start,limits:{maxRuns:0,maxCostUsd:10}},
+    {...start,limits:{maxRuns:201,maxCostUsd:10}},{...start,limits:{maxRuns:5.5,maxCostUsd:10}},{...start,limits:{maxRuns:5,maxCostUsd:0}},
+    {...start,limits:{maxRuns:5,maxCostUsd:200.5}},{...start,limits:{maxRuns:5,maxCostUsd:1.234}},{...start,limits:{maxRuns:5,maxCostUsd:1,endsAt:"2026-12-01T00:00:00Z"}},
+    {...start,limits:{maxRuns:5,maxCostUsd:1,endsAt:"2027-06-01T00:00:00Z"}},{action:"stop",orderId:"P1"},{action:"stop",orderId:O,text:"a\\u0007"},
+    {action:"budget",orderId:O},{action:"budget",orderId:O,addRuns:-1},{action:"budget",orderId:O,addRuns:0,addCostUsd:0},
     {action:"package",orderId:O,packageId:"P100",op:"hint",text:"x"},{action:"package",orderId:O,packageId:"P1",op:"hint"},
     {action:"package",orderId:O,packageId:"P1",op:"hint",text:"x".repeat(2001)},{action:"package",orderId:O,packageId:"P1",op:"reassign"},
     {action:"package",orderId:O,packageId:"P1",op:"delete"},{action:"package",orderId:O,packageId:"P1",op:"hint",text:"x",scope:"sprint"},
     {action:"reply",orderId:O,decision:"revise"},{action:"reply",orderId:O,decision:"answer",text:" "},{action:"reply",orderId:O,decision:"stop"},
     {action:"reply",orderId:O,decision:"reschedule",notBefore:"2026-12-01T00:00:00Z"},{action:"list"},{action:"get",orderId:O},null,[]])
     assert.equal(typeof p(bad,now),"string",JSON.stringify(bad));
-  assert.deepEqual(p({action:"budget",orderId:O,addRuns:5},now),{action:"budget",orderId:O,addRuns:5,addCostEur:0});
+  assert.deepEqual(p({action:"budget",orderId:O,addRuns:5},now),{action:"budget",orderId:O,addRuns:5,addCostUsd:0});
   assert.equal(p({action:"reply",orderId:O,decision:"reschedule",notBefore:"2026-12-11T09:00:00+01:00"},now).notBefore,"2026-12-11T08:00:00.000Z");
   const viewer={personId:"portal:abc",role:"member",teamIds:["${T1}"]},owner={personId:"portal:abc",displayName:"Ada"};
   assert.deepEqual(orderPayload(p({action:"stop",orderId:O},now),viewer,owner),{action:"stop",orderId:O,actor:{personId:"portal:abc",role:"member"}});
@@ -60,7 +60,7 @@ test("teaser priority, counts, filters and cost marking", () => run(`
   import {pickTeaserSprint as pick,sprintCounts,filterSprintRows,costLabel} from ${JSON.stringify(policy)};
   import assert from "node:assert/strict";
   const me={personId:"portal:me",role:"member"};
-  const row=(id,status,pending,ownerId="portal:me")=>({orderId:id,title:id,status,owner:{personId:ownerId,displayName:"X"},teamId:null,pending:pending?{kind:"approval",packageId:"P3",text:"Freigabe"}:null,usage:{runs:0,costEur:0,costUnknownRuns:0},limits:{maxRuns:20,maxCostEur:10,endsAt:null},progress:{done:0,total:3},nextAction:null,updatedAt:""});
+  const row=(id,status,pending,ownerId="portal:me")=>({orderId:id,title:id,status,owner:{personId:ownerId,displayName:"X"},teamId:null,pending:pending?{kind:"approval",packageId:"P3",text:"Freigabe"}:null,usage:{runs:0,costUsd:0,costUnknownRuns:0},limits:{maxRuns:20,maxCostUsd:10,endsAt:null},progress:{done:0,total:3},nextAction:null,updatedAt:""});
   const rows=[row("Orun1","running",false),row("Oteam1","running",true,"portal:other"),row("Owait1","stopped",true),row("Owait2","running",true),row("Odone1","done",false)];
   let r=pick(rows,me);assert.equal(r.top.orderId,"Owait1");assert.equal(r.moreWaiting,1);
   r=pick([row("Oteam1","running",true,"portal:other"),row("Orun1","running",false)],me);assert.equal(r.top.orderId,"Oteam1","read-only pending is not mine; first running wins");assert.equal(r.moreWaiting,0);
@@ -69,8 +69,8 @@ test("teaser priority, counts, filters and cost marking", () => run(`
   assert.deepEqual(filterSprintRows(rows,me,false,"waiting","").map(r=>r.orderId),["Owait1","Owait2"]);
   assert.deepEqual(filterSprintRows(rows,me,true,"waiting","").map(r=>r.orderId),["Odone1"]);
   assert.deepEqual(filterSprintRows(rows,me,false,"stopped","owait").map(r=>r.orderId),["Owait1"]);
-  assert.equal(costLabel({costEur:1.5,costUnknownRuns:0},10),"1,50 € / 10,00 €");
-  assert.equal(costLabel({costEur:1.5,costUnknownRuns:2},null),"≥ 1,50 €");
+  assert.equal(costLabel({costUsd:1.5,costUnknownRuns:0},10),"1,50 US$ / 10,00 US$");
+  assert.equal(costLabel({costUsd:1.5,costUnknownRuns:2},null),"≥ 1,50 US$");
 `));
 
 test("board column mapping, dependents and projection without internal IDs", () => run(`
@@ -79,10 +79,10 @@ test("board column mapping, dependents and projection without internal IDs", () 
   const viewer={personId:"portal:me",role:"member",teamIds:[]};
   const P=(id,x)=>({id,title:id,description:"d",acceptance:"a",type:"work",assignee:"Rudi",dependsOn:[],status:"open",attempts:0,hints:[],feedback:[],history:[],result:null,...x});
   const file={version:2,orderId:"Oabc12345",title:"T",goal:"G",briefing:"B",owner:{personId:"portal:me",displayName:"Ich"},teamId:"${T1}",status:"running",
-    limits:{maxRuns:20,maxCostEur:10,endsAt:null},usage:{runs:4,costEur:0.5,costUnknownRuns:2},rules:[],decisions:[],
+    limits:{maxRuns:20,maxCostUsd:10,endsAt:null},usage:{runs:4,costUsd:0.5,costUnknownRuns:2},rules:[],decisions:[],
     pending:{type:"approval",packageId:"P3",text:"Freigabe P3",at:"2026-12-10T10:00:00Z"},
     log:[{at:"2026-12-10T10:00:00Z",actor:"portal:other",action:"reply",detail:"x"},{at:"2026-12-10T10:00:00Z",actor:"system",action:"passed",detail:"y"},{at:"2026-12-10T10:00:00Z",actor:"portal:me",action:"stop",detail:"z"}],
-    packages:[P("P1",{status:"passed",history:[{at:"x",attempt:1,agent:"Rudi",agentExecutionId:"999",costEur:0.2,verdict:"pass",reason:"ok",output:"o",error:null}]}),
+    packages:[P("P1",{status:"passed",history:[{at:"x",attempt:1,agent:"Rudi",agentExecutionId:"999",costUsd:0.2,verdict:"pass",reason:"ok",output:"o",error:null}]}),
       P("P2",{dependsOn:["P1"]}),P("P3",{type:"approval",dependsOn:["P1"]}),P("P4",{dependsOn:["P2"]}),
       P("P5",{type:"action",tool:"linkedin",notBefore:"2026-12-14T10:00:00Z",payload:{content:"c"},approved:{hash:"h"},execution:{at:"x",ok:false,detail:"d",result:{secret:1}},dependsOn:["P1"]}),
       P("P6",{type:"action",tool:"linkedin",notBefore:null,payload:{content:"c"},approved:null,dependsOn:["P1"]}),

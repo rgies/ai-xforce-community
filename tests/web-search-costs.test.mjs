@@ -14,7 +14,7 @@ test("Web_Search uses Luna and limits regular research, preserves citations and 
  assert.equal(result.billing_receipt.response_id,provider.id);
  assert.equal(format({...provider,tool_usage:null}).search_calls,null);
 });
-const prices={modelPricing:{"gpt-6-luna":{short:{input:.1,cached:.01,cacheWrite:.125,output:.5},threshold:272000}},pricingMeta:{usdToEurRate:1,webSearchUsdPerRequest:.01}};
+const prices={modelPricing:{"gpt-6-luna":{short:{input:.1,cached:.01,cacheWrite:.125,output:.5},threshold:272000}},pricingMeta:{webSearchUsdPerRequest:.01}};
 const makeMaster=(v,repeat=false)=>{const run={data:{ai_tool:[[{json:{response:[{type:"text",text:JSON.stringify([v])}]}}]]}};return {id:"1",workflowId:"master",status:"success",workflowData:{nodes:[{name:"Tools",type:"@n8n/n8n-nodes-langchain.mcpClientTool"}]},data:{resultData:{runData:{Tools:repeat?[run,run]:[run]}}}}};
 const child={id:"2",workflowId:"web",status:"success",workflowData:{nodes:[{name:"OpenAI Responses API",type:"n8n-nodes-base.httpRequest",parameters:{url:"https://api.openai.com/v1/responses"}}]},data:{resultData:{runData:{"OpenAI Responses API":[{data:{main:[[{json:provider}]]}}]}}}};
 function trace(exec){const d={"Resolve Model Prices":prices,"Validate Trace Request":{executionId:exec.id,previewChars:200,includePayloads:false,nodeName:""},"Read Execution Trace":exec,"Read Agent Log":{}};return new Function("$",code("execution-trace","Analyze Execution Trace"))(name=>({isExecuted:name in d,first:()=>({json:d[name]})}))[0].json.summary;}

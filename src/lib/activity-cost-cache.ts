@@ -8,7 +8,7 @@ const MAX_ENTRIES=32_000, MAX_BYTES=24*1024*1024;
 const DAY=86_400_000;
 // v1 could persist a Standard-priced Fast execution as exact. Invalidate once, on demand only.
 export const COST_CACHE_VERSION=2;
-export const costTtl=(value:ExecutionCost|null)=>(value?.costEur==null&&value?.costUsd==null)?5*60_000:value?.quality==="exact"&&value.coverageComplete?45*DAY:15*60_000;
+export const costTtl=(value:ExecutionCost|null)=>value?.costUsd==null?5*60_000:value?.quality==="exact"&&value.coverageComplete?45*DAY:15*60_000;
 const validKey=(key:string)=>/^[a-f0-9]{64}:\d{1,30}$/.test(key);
 /** Derived display cache only; the workforce remains authoritative. Single portal process,
  * atomic private volume file. A missing/corrupt cache never changes the underlying executions. */
@@ -35,7 +35,7 @@ export function createPersistentCostCache(directory:string,clock=Date.now){
   load();
   const old=get(key);
   // A later unavailable/less precise measurement must not overwrite a usable or exact cost.
-  if(old?.value&&(old.value.costEur!=null||old.value.costUsd!=null)&&((value?.costEur==null&&value?.costUsd==null)||(old.value.quality==="exact"&&old.value.coverageComplete&&!(value?.quality==="exact"&&value.coverageComplete))))return;
+  if(old?.value&&old.value.costUsd!=null&&(value?.costUsd==null||(old.value.quality==="exact"&&old.value.coverageComplete&&!(value?.quality==="exact"&&value.coverageComplete))))return;
   entries.delete(key);entries.set(key,{value,expires:clock()+ttl});
   while(entries.size>MAX_ENTRIES){const oldest=entries.keys().next().value;if(oldest===undefined)break;entries.delete(oldest);}
  }

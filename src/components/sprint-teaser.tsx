@@ -36,7 +36,7 @@ export function SprintTeaser() {
         <div className="sprint-kpis">
           <div><span>Arbeitspakete erledigt</span><strong>{top.progress.done} / {top.progress.total}</strong><Meter value={pct(top.progress.done, top.progress.total)} tone="done" /></div>
           <div><span>Agentenläufe</span><strong>{top.usage.runs} / {top.limits.maxRuns ?? "–"}</strong><Meter value={pct(top.usage.runs, top.limits.maxRuns)} /></div>
-          <div><span>Budget</span><strong>{costLabel(top.usage, top.limits.maxCostEur)}</strong><Meter value={pct(top.usage.costEur, top.limits.maxCostEur)} /></div>
+          <div><span>Budget</span><strong>{costLabel(top.usage, top.limits.maxCostUsd)}</strong><Meter value={pct(top.usage.costUsd, top.limits.maxCostUsd)} /></div>
         </div>
         <div className="sprint-teaser-next" data-mine={mine}>
           <div><span className="sprint-eyebrow">{mine ? "DEINE ENTSCHEIDUNG" + (top.pending?.packageId ? " · " + top.pending.packageId : "") : top.pending ? pendingTitle[top.pending.kind].toUpperCase() : "AKTUELL"}</span>

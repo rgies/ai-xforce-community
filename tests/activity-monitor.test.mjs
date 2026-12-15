@@ -20,14 +20,14 @@ test("same execution dedupes; completed status wins over racing live snapshot",(
  assert.equal(durationMs(base,0),1000);
 });
 test("missing costs never become zero and summaries expose coverage",()=>{
- const cost=parseCost({version:1,executionId:"123",costEur:0,coverageComplete:false},"123");
- assert.equal(cost.costEur,null);
- const priced=parseCost({version:1,executionId:"123",costEur:.04,coverageComplete:true,quality:"exact",models:["model"],tokens:100},"123");
+ const cost=parseCost({version:1,executionId:"123",costUsd:0,coverageComplete:false},"123");
+ assert.equal(cost.costUsd,null);
+ const priced=parseCost({version:1,executionId:"123",costUsd:.04,coverageComplete:true,quality:"exact",models:["model"],tokens:100},"123");
  const other={...base,executionId:"124"},diagnostic={...base,executionId:"125",diagnostic:true};
  const rows=[base,base,other,diagnostic];
  const s=summarizeActivity(rows,new Map([["123",priced]]),false,base.stoppedAt,"Europe/Berlin",true);
- assert.equal(s.count,3);assert.equal(s.costEur,.04);assert.equal(s.costCount,1);assert.equal(s.costEligibleCount,2);assert.equal(s.diagnosticCount,1);assert.equal(s.complete,false);assert.equal(s.candidateId,"124");
- assert.equal(summarizeActivity([other],new Map(),true,base.stoppedAt,"UTC",false).costEur,null);
+ assert.equal(s.count,3);assert.equal(s.costUsd,.04);assert.equal(s.costCount,1);assert.equal(s.costEligibleCount,2);assert.equal(s.diagnosticCount,1);assert.equal(s.complete,false);assert.equal(s.candidateId,"124");
+ assert.equal(summarizeActivity([other],new Map(),true,base.stoppedAt,"UTC",false).costUsd,null);
  assert.equal(summarizeActivity([other],new Map(),true,base.stoppedAt,"UTC",false,new Set(["124"])).candidateId,null);
 });
 test("history, summary, cost routes are admin-gated and share a single browser polling scheduler",()=>{
@@ -64,15 +64,15 @@ test("batch prioritizes model hints without assuming nonbillable workflows cost 
  assert.deepEqual(selectCostBatch([base,b,a,d],new Set(),[{id:"model",name:"Model",modelHint:true},{id:base.workflowId,name:"Other",modelHint:false}]),["124","125","123"]);
  assert.deepEqual(selectCostBatch([a,b],new Set(["124"]),[]),["125"]);
  assert.equal(selectCostBatch(Array.from({length:20},(_,i)=>({...base,executionId:String(i+1)})),new Set(),[]).length,12);
- assert.deepEqual(parseCostBatch({version:1,results:[{version:1,executionId:"123",costEur:0,coverageComplete:true}]},["123","124"]).map(c=>c.costEur),[0]);
- assert.throws(()=>parseCostBatch({version:1,results:[{version:1,executionId:"999",costEur:0,coverageComplete:true}]},["123"]));
+ assert.deepEqual(parseCostBatch({version:1,results:[{version:1,executionId:"123",costUsd:0,coverageComplete:true}]},["123","124"]).map(c=>c.costUsd),[0]);
+ assert.throws(()=>parseCostBatch({version:1,results:[{version:1,executionId:"999",costUsd:0,coverageComplete:true}]},["123"]));
 });
 test("zero partial cost is unknown, positive partial remains visible",()=>{
  assert.equal(visibleCostTotal([0],false),null);
  assert.equal(visibleCostTotal([0],true),0);
  assert.equal(visibleCostTotal([.02],false),.02);
- const c=parseCost({version:1,executionId:"123",costEur:0,coverageComplete:true},"123");
- assert.equal(summarizeActivity([base,{...base,executionId:"124"}],new Map([["123",c]]),true,base.stoppedAt,"UTC",false).costEur,null);
+ const c=parseCost({version:1,executionId:"123",costUsd:0,coverageComplete:true},"123");
+ assert.equal(summarizeActivity([base,{...base,executionId:"124"}],new Map([["123",c]]),true,base.stoppedAt,"UTC",false).costUsd,null);
 });
 
 const trendOut=await build({entryPoints:["src/lib/activity-trend-policy.ts"],bundle:true,write:false,platform:"node",format:"esm"});
@@ -89,9 +89,9 @@ test("trend uses local calendar days and 12 calendar months, including DST",()=>
 });
 test("unread days and incomplete zero cost never become zero totals",()=>{
  const ranges=trendRanges("days","UTC",Date.parse("2026-11-29T12:00:00Z")),key=ranges.at(-1).key;
- const day={count:2,complete:true,costEur:0,costCount:1,eligible:2,costCompleteCount:1,pending:1,unfinished:0,asOf:"2026-11-29T12:00:00Z"};
+ const day={count:2,complete:true,costUsd:0,costCount:1,eligible:2,costCompleteCount:1,pending:1,unfinished:0,asOf:"2026-11-29T12:00:00Z"};
  const trend=combineTrend("days",ranges,new Map([[key,day]]));
- assert.equal(trend.costEur,null);assert.equal(trend.buckets.at(-1).costEur,null);assert.equal(trend.buckets[0].count,null);assert.equal(trend.loadedDays,1);assert.equal(trend.complete,false);
+ assert.equal(trend.costUsd,null);assert.equal(trend.buckets.at(-1).costUsd,null);assert.equal(trend.buckets[0].count,null);assert.equal(trend.loadedDays,1);assert.equal(trend.complete,false);
  assert.equal(selectTrendDays(ranges,new Map(),Date.parse(day.asOf)).length,3);
 });
 test("agent filter fetches workflow-scoped history instead of scanning unrelated executions",()=>{
@@ -114,7 +114,7 @@ test("provider totals are UTC native USD, credits are signed, missing days remai
 });
 test("provider validator rejects duplicate days, malformed values and wrong currency",()=>{
  const x=providerFixture();
- assert.throws(()=>parseProviderCosts({...x,currency:"EUR"}));
+ assert.throws(()=>parseProviderCosts({...x,currency:"GBP"}));
  assert.throws(()=>parseProviderCosts({...x,days:x.days.slice(1)}));
  assert.throws(()=>parseProviderCosts({...x,days:[x.days[0],...x.days.slice(0,-1)]}));
  assert.throws(()=>parseProviderCosts({...x,days:x.days.map((r,i)=>i===0?{...r,amountUsd:"0"}:r)}));
@@ -223,8 +223,8 @@ test("provisional usage only substitutes missing current UTC costs, never adds t
  x.days[idx]={day:x.days[idx].day,amountUsd:1.75};const billed=providerCostPeriod(parseProviderCosts(x),1);assert.equal(billed.amountUsd,1.75);assert.equal(billed.provisionalDays,0);
  x.days[idx]={...x.days[idx],provisionalUsd:2.5,provisionalQuality:"usage_estimate",provisionalPartial:true};assert.throws(()=>parseProviderCosts(x));
 });
-test("USD execution costs are optional for old installations and preserve unknown values",()=>{
- const x={version:1,executionId:"123",costEur:.04,costUsd:.045,coverageComplete:true,quality:"exact"};
+test("USD execution costs preserve unknown values",()=>{
+ const x={version:1,executionId:"123",costUsd:.045,coverageComplete:true,quality:"exact"};
  assert.equal(parseCost(x,"123").costUsd,.045);assert.equal(parseCost({...x,costUsd:0,coverageComplete:false},"123").costUsd,null);
  assert.throws(()=>parseCost({...x,costUsd:"0.045"},"123"));
 });
@@ -244,7 +244,7 @@ test("today refresh follows billing status; diagnostics are whitelisted and neve
 });
 
 test("service tier metadata is validated; unverified and legacy prices cannot claim exact coverage",()=>{
- const x={version:1,costPolicyVersion:2,executionId:"123",costEur:.20,costUsd:.22,quality:"exact",coverageComplete:true,serviceTiers:["fast","fast","unknown"],serviceTierQuality:"provider"};
+ const x={version:1,costPolicyVersion:2,executionId:"123",costUsd:.22,quality:"exact",coverageComplete:true,serviceTiers:["fast","fast","unknown"],serviceTierQuality:"provider"};
  const cost=parseCost(x,"123");assert.deepEqual(cost.serviceTiers,["fast"]);assert.equal(cost.costPolicyVersion,2);assert.equal(cost.serviceTierQuality,"provider");assert.equal(cost.coverageComplete,true);
  const standard=parseCost({...x,serviceTiers:["standard"]},"123");assert.deepEqual(standard.serviceTiers,["standard"]);
  for(const q of ["inferred_bucket","unknown"]){const c=parseCost({...x,serviceTierQuality:q},"123");assert.equal(c.coverageComplete,false);assert.notEqual(c.quality,"exact");}
@@ -315,7 +315,7 @@ test("dashboard costs use today and rolling 30 UTC days, preserve estimates and 
 });
 
 test("qualified costs distinguish measured amounts, standard scenarios and verified partial amounts",()=>{
- const base={version:1,costPolicyVersion:2,executionId:"123",costUsd:.01695,costEur:.01542,serviceTiers:[],serviceTierQuality:"unknown",coverageComplete:false};
+ const base={version:1,costPolicyVersion:2,executionId:"123",costUsd:.01695,serviceTiers:[],serviceTierQuality:"unknown",coverageComplete:false};
  const scenario=parseCost({...base,quality:"standard_scenario_estimate"},"123");
  assert.equal(executionCostPrefix(scenario),"≈ ");
  assert.match(executionCostQuality(scenario),/Standardtarif angenommen/);
@@ -326,7 +326,7 @@ test("qualified costs distinguish measured amounts, standard scenarios and verif
  const exact=parseCost({...base,quality:"exact",coverageComplete:true,serviceTiers:["standard"],serviceTierQuality:"provider"},"123");
  assert.equal(executionCostPrefix(exact),"");
  assert.equal(executionCostPrefix({quality:"exact"}),"");
- const unknown=parseCost({...base,costUsd:null,costEur:null,quality:"unavailable"},"123");
+ const unknown=parseCost({...base,costUsd:null,quality:"unavailable"},"123");
  assert.equal(executionCostQuality(unknown),"Nicht verfügbar");
 });
 test("activity agent avatars use the light avatar token so initials stay readable without a photo",()=>{
