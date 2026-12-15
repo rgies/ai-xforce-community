@@ -23,8 +23,12 @@
 .allowlist-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:var(--space-2);align-items:end}
 .allowlist-check{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
 .allowlist-check input{flex:1;min-width:12rem}
-.reach-choice{display:flex;flex-direction:column;gap:var(--space-2);border:0;padding:0;margin:0}
-.reach-choice label{display:flex;gap:var(--space-2);align-items:flex-start}.reach-choice small{display:block;color:var(--color-text-muted)}
+.reach-choice{display:flex;flex-direction:column;gap:var(--space-2);border:0;padding:0;margin:0;min-width:0}
+.dna-card .reach-choice label{display:flex;flex-direction:row;align-items:flex-start;gap:var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-3);cursor:pointer;font-weight:400}
+.dna-card .reach-choice label:has(input:checked){border:2px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-surface))}
+.dna-card .reach-choice input[type=radio]{width:18px;height:18px;min-height:18px;padding:0;margin:var(--space-1) 0 0;flex-shrink:0;accent-color:var(--color-accent)}
+.reach-choice label span{display:flex;flex-direction:column;gap:var(--space-1)}.reach-choice small{display:block;color:var(--color-text-muted)}
+.reach-choice:disabled label{cursor:default}
 /* Schmale Karten (n8n Setup steht in einer halben Spalte): Tabellen als Karten statt abgeschnittener Spalten. */
 .allowlist,.mailbox-wrap{container-type:inline-size}
 @container (max-width:640px){
@@ -39,3 +43,8 @@
 .allowlist .plugin-table td[data-label="Aktionen"],.mailbox-table td[data-label="Aktion"]{justify-content:flex-end}
 }
 .triggers .actions,.allowlist .actions{min-width:0}.allowlist td .actions{justify-content:flex-end}
+
+/* Fähigkeiten: Auslöser als erste Kategorie (fünf Kacheln) */
+.capability-tiles.with-triggers{grid-template-columns:repeat(5,minmax(0,1fr))}
+.capability-tiles.with-triggers{gap:var(--space-2)}.capability-tiles.with-triggers button{flex-direction:column;align-items:flex-start;gap:var(--space-1);min-width:0;padding:var(--space-2)}.capability-tiles.with-triggers button b{order:-1;line-height:1}.capability-tiles.with-triggers button span{min-width:0;width:100%}.capability-tiles.with-triggers button strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:700px){.capability-tiles.with-triggers{grid-template-columns:repeat(2,minmax(0,1fr))}}

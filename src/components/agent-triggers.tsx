@@ -7,14 +7,15 @@ import "./plugins.css";
 import "./agent-triggers.css";
 
 type Data = { triggers: (AgentTrigger | TriggerSummary)[]; types: TriggerType[]; canManage: boolean; canOperate: boolean };
-type Props = { memberId: number; agentName: string; address: string; reachability?: "internal" | "public"; contactPerson: string };
+type Props = { memberId: number; agentName: string; address: string; reachability?: "internal" | "public"; contactPerson: string; onLoaded?: (triggers: (AgentTrigger | TriggerSummary)[]) => void };
 const full = (t: AgentTrigger | TriggerSummary): t is AgentTrigger => "routeKey" in t;
 const when = (v: string | null) => v ? new Date(v).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
 const tone = (s: string) => s === "active" ? "ok" : s === "error" ? "error" : s === "paused" ? "warn" : "neutral";
 const AUTHSERV_HELP = "Steht in jeder Mail, die dein Postfach empfängt, im Kopf „Authentication-Results:“ vor dem ersten Semikolon (z. B. mx.example.com). Nur damit lässt sich die Echtheit eingehender Mails prüfen; ohne werden Mails nur protokolliert.";
 
 /** Personalakte › Fähigkeiten › Auslöser: was einen KI-Mitarbeiter ohne Chat oder Auftrag startet (v1 E-Mail-Eingang). Änderungen gelten sofort. */
-export function AgentTriggers({ memberId, agentName, address, reachability, contactPerson }: Props) {
+export function AgentTriggers({ memberId, agentName, address, reachability, contactPerson, onLoaded }: Props) {
+  const loadedRef = useRef(onLoaded); loadedRef.current = onLoaded;
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState("");
   const [adding, setAdding] = useState<0 | 1 | 2>(0), [form, setForm] = useState({ name: "", authservId: "" }), [editing, setEditing] = useState<number | null>(null);
   const [logs, setLogs] = useState<Record<number, IngressEntry[]>>({}), [allLog, setAllLog] = useState<number | null>(null), [removing, setRemoving] = useState<AgentTrigger | null>(null);
@@ -24,7 +25,7 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
       const res = await fetch("/api/workforce/triggers?memberId=" + memberId, { cache: "no-store" });
       const body = await res.json();
       if (!res.ok) throw Error(body.error || "Auslöser nicht verfügbar.");
-      setData(body); setError(""); loadedAt.current = Date.now();
+      setData(body); setError(""); loadedAt.current = Date.now(); loadedRef.current?.(body.triggers);
       if (body.canOperate) for (const t of body.triggers as AgentTrigger[]) void loadLog(t.id, 5);
     } catch (e) { setError(e instanceof Error ? e.message : "Auslöser nicht verfügbar."); }
   }, [memberId]); // eslint-disable-line react-hooks/exhaustive-deps
