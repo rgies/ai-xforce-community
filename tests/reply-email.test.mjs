@@ -79,7 +79,9 @@ test("Context Access: Email_Reply only in runtime e-mail runs, recipient context
   assert.throws(() => prep(ctx, undefined, c, [{ ...row, tools: '["Office_File_Create"]' }]), /Berechtigung oder Kontext/, "not granted");
   assert.equal(prep(ctx, undefined, cfg("Email_Reply", { recipientType: "internal", toEmail: "x@y.de", subject: "s", html: "h" })).toEmail, "", "only whitelist takes an address");
   const q = node(access, "Read Email Receipt").parameters.query;
-  assert.match(q, /\$1::text = 'Email_Reply' AND channel = 'Email' AND status = 'processing' AND member_id = \$2::int AND sender = \$3::text/);
+  assert.match(q, /\$1::text = 'Email_Reply' AND channel = 'Email' AND member_id = \$2::int AND sender = \$3::text AND \(status = 'processing' OR \(\$4::text = 'approved' AND status = 'done' AND received_at > now\(\) - interval '7 days'\)\)/);
+  // Freigegebene Antwort läuft nach Ende des E-Mail-Laufs: abgeschlossener Beleg nur mit xforce.approved aus der Freigabe.
+  assert.match(node(access, "Read Email Receipt").parameters.options.queryReplacement, /context\?\.xforce\?\.approved === true \? 'approved' : ''/);
 });
 
 test("Gate and context: no special case for e-mail replies", () => {
