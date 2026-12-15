@@ -47,11 +47,19 @@
 .plugin-fields{display:flex;flex-direction:column;gap:var(--space-3)}
 .plugin-fields label{display:flex;flex-direction:column;gap:var(--space-1);font-weight:600}
 .plugin-fields small{font-weight:400;color:var(--color-text-muted)}
-.plugin-table-wrap{overflow-x:auto}
+.plugin-table-wrap{overflow-x:auto;max-width:100%;min-width:0}
 .plugin-table{width:100%;border-collapse:collapse;font-size:var(--text-md)}
 .plugin-table th,.plugin-table td{text-align:left;padding:var(--space-2);border-bottom:1px solid var(--color-border)}
 .plugin-table thead th{color:var(--color-text-muted);font-weight:600;background:var(--color-bg)}
 .plugin-table tbody tr:last-child>*{border-bottom:0}
 .plugin-row-actions{text-align:right;white-space:nowrap}
 .plugin-row-actions button+button{margin-left:var(--space-1)}
-@media (max-width:700px){.plugin-grid,.plugin-sections{grid-template-columns:1fr}.plugin-card{flex-direction:column}.plugin-card-actions{align-items:flex-start;flex-direction:row;flex-wrap:wrap}}
+/* Schmale Bildschirme: Tabellenzeilen als Karten (Beschriftung aus data-label), damit nichts die Seite verbreitert. */
+@media (max-width:700px){.plugin-table thead{display:none}.plugin-table,.plugin-table tbody,.plugin-table tr,.plugin-table th,.plugin-table td{display:block}
+.plugin-table tbody tr{padding:var(--space-2) 0;border-bottom:1px solid var(--color-border)}.plugin-table tbody tr:last-child{border-bottom:0}
+.plugin-table th,.plugin-table td{border-bottom:0;padding:var(--space-1) 0;overflow-wrap:anywhere}
+.plugin-table tbody th{font-size:var(--text-md)}
+.plugin-table td[data-label]{display:flex;justify-content:space-between;gap:var(--space-3);text-align:right}
+.plugin-table td[data-label]::before{content:attr(data-label);color:var(--color-text-muted);text-align:left;flex-shrink:0}
+.plugin-row-actions{text-align:left;padding-top:var(--space-2)}}
+@media (max-width:700px){.plugin-grid,.plugin-sections{grid-template-columns:minmax(0,1fr)}.plugin-card{flex-direction:column}.plugin-card-actions{align-items:flex-start;flex-direction:row;flex-wrap:wrap}}
