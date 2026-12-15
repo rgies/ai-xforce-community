@@ -42,8 +42,8 @@ function Section({section,busy,send}:{section:PluginSection;busy:boolean;send:(b
     <span className="plugin-block">Liste</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     {section.rows.length?<div className="plugin-table-wrap"><table className="plugin-table">
       <thead><tr>{section.columns.map(c=><th key={c.key} scope="col">{c.label}</th>)}{section.rows.some(r=>r.status)&&<th scope="col">Status</th>}{section.actions.length>0&&<th scope="col"><span className="sr-only">Aktionen</span></th>}</tr></thead>
-      <tbody>{section.rows.map(r=><tr key={r.id}>{section.columns.map((c,i)=>i===0?<th key={c.key} scope="row">{r.cells[c.key]}</th>:<td key={c.key}>{r.cells[c.key]}</td>)}
-        {section.rows.some(x=>x.status)&&<td>{r.status&&<span className={chip(r.tone)}>{r.status}</span>}</td>}
+      <tbody>{section.rows.map(r=><tr key={r.id}>{section.columns.map((c,i)=>i===0?<th key={c.key} scope="row" data-label={c.label}>{r.cells[c.key]}</th>:<td key={c.key} data-label={c.label}>{r.cells[c.key]}</td>)}
+        {section.rows.some(x=>x.status)&&<td data-label="Status">{r.status&&<span className={chip(r.tone)}>{r.status}</span>}</td>}
         {section.actions.length>0&&<td className="plugin-row-actions">{section.actions.map(a=><button key={a.action} type="button" className={a.danger?"secondary danger small":"secondary small"} disabled={busy}
           onClick={()=>send({action:a.action,rowId:r.id},a.danger?{title:a.label+": "+r.cells[section.columns[0].key],label:a.label,danger:true}:undefined)}>{a.label}</button>)}</td>}
       </tr>)}</tbody></table></div>:<p className="muted">Noch keine Einträge.</p>}
