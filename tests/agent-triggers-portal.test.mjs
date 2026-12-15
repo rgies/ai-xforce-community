@@ -86,3 +86,11 @@ test("n8n Setup › E-Mail: IMAP status follows the trigger, narrow cards do not
   assert.match(css, /\.allowlist,\.mailbox-wrap\{container-type:inline-size\}/);
   assert.match(css, /\.allowlist \.actions\{min-width:0\}/);
 });
+
+test("Fähigkeiten: Auslöser is the first category tile, before Tools", () => {
+  const preview = text("src/components/personnel-preview.tsx");
+  const tiles = preview.slice(preview.indexOf('className="capability-tiles with-triggers"'));
+  assert.ok(tiles.indexOf("<strong>Auslöser</strong>") < tiles.indexOf("capabilityOrder.map"), "Auslöser steht vor den Katalog-Kategorien");
+  assert.match(preview, /\{showTriggers\?<AgentTriggers /);
+  assert.match(text("src/components/agent-triggers.css"), /\.dna-card \.reach-choice input\[type=radio\]\{width:18px/);
+});
