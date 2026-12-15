@@ -20,12 +20,19 @@ async function list(memberId: number) {
 export async function GET(request: NextRequest) {
   const blocked = await guardWorkforceRequest(request);
   if (blocked) return blocked;
-  const memberId = Number(request.nextUrl.searchParams.get("memberId"));
-  if (!Number.isSafeInteger(memberId) || memberId < 1) return reply({ error: "Ungültige Mitarbeiter-ID." }, 400);
+  const param = request.nextUrl.searchParams.get("memberId");
+  const memberId = Number(param);
+  if (param !== null && (!Number.isSafeInteger(memberId) || memberId < 1)) return reply({ error: "Ungültige Mitarbeiter-ID." }, 400);
   try {
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return reply({ error: "Anmeldung erforderlich." }, 401);
     const operate = isAdministrator(session.user.role), manage = isSystemAdministrator(session.user.role);
+    // Ohne memberId: Übersicht aller Auslöser für n8n Setup › E-Mail (Status je Postfach), nur Administratoren und Systembetreuer.
+    if (param === null) {
+      if (!operate) return reply({ error: "Keine Berechtigung." }, 403);
+      const all = parseTriggers(await callFacade("triggers", { action: "list" }, false));
+      return all ? reply({ version: 1, triggers: all }) : reply({ error: "Ungültige Antwort der Workforce." }, 502);
+    }
     if (!operate) {
       if (!await canSeeMember(request.headers, memberId)) return reply({ error: "Personalakte nicht gefunden." }, 404);
       return reply({ version: 1, triggers: summarizeTriggers(await list(memberId)), canManage: false, canOperate: false });

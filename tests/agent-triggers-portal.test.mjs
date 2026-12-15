@@ -75,3 +75,14 @@ test("reachability is editable like the contact person", async () => {
   const { personnelChanges } = await import("data:text/javascript;base64," + Buffer.from(changes.outputFiles[0].text).toString("base64"));
   assert.deepEqual(personnelChanges({ ...base, reachability: "internal" }, { ...base, reachability: "public" }).map(c => [c.label, c.from, c.to]), [["Erreichbarkeit", "Intern", "Public"]]);
 });
+
+test("n8n Setup › E-Mail: IMAP status follows the trigger, narrow cards do not clip tables", () => {
+  const mailbox = text("src/components/mailbox-accounts.tsx");
+  assert.doesNotMatch(mailbox, /Trigger-Management|noch nicht aktiv/);
+  assert.match(mailbox, /fetch\("\/api\/workforce\/triggers"/);
+  const route = text("src/app/api/workforce/triggers/route.ts");
+  assert.match(route, /if \(param === null\) \{\n\s+if \(!operate\) return reply\(\{ error: "Keine Berechtigung\." \}, 403\);/);
+  const css = text("src/components/agent-triggers.css");
+  assert.match(css, /\.allowlist,\.mailbox-wrap\{container-type:inline-size\}/);
+  assert.match(css, /\.allowlist \.actions\{min-width:0\}/);
+});

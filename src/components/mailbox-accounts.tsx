@@ -2,6 +2,10 @@
 import {useCallback,useEffect,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import type {MailboxRow,MailServer} from "@/lib/agent-mail";
+import "./plugins.css";
+import "./agent-triggers.css";
+import {parseTriggers,type AgentTrigger} from "@/lib/agent-triggers";
+const TRIGGER={active:"Abruf aktiv",paused:"Auslöser pausiert",error:"Auslöser gestört",unknown:"Auslöser unbekannt"} as const;
 
 type Draft={memberId:number;smtpHost:string;smtpPort:string;smtpUser:string;smtpPassword:string;imap:boolean;sameLogin:boolean;imapHost:string;imapPort:string;imapUser:string;imapPassword:string};
 const label=(s:MailServer|null|undefined)=>!s?"–":s.status==="ok"?"Geprüft":s.status==="failed"?"Anmeldung fehlgeschlagen":"Ungeprüft";
@@ -17,10 +21,12 @@ function draftOf(r:MailboxRow,defaults:{host:string;port:number}|null):Draft{
 /** Modus 4: eigenes Postfach je KI-Mitarbeiter. Passwörter gehen nur an n8n (ein Credential je Agent) und werden nie angezeigt. */
 export function MailboxAccounts({defaults}:{defaults:{host:string;port:number}|null}){
   const [rows,setRows]=useState<MailboxRow[]|null>(null),[error,setError]=useState(""),[message,setMessage]=useState("");
-  const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false);
+  const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[triggers,setTriggers]=useState<AgentTrigger[]|null>(null);
   const {confirmAction,confirmationDialog}=useConfirmAction();
   const load=useCallback(async()=>{
     setError("");
+    // Auslöser nur für die Statusanzeige; ohne Auslöser-Fassade (ältere n8n) bleibt die Spalte bei „Abruf über Auslöser“.
+    void fetch("/api/workforce/triggers",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>setTriggers(d?parseTriggers(d)?.filter(t=>t.type==="email")??null:null)).catch(()=>setTriggers(null));
     try{const res=await fetch("/api/workforce/email-accounts",{cache:"no-store"}),data=await res.json();if(!res.ok)throw Error(data.error||"Postfächer nicht verfügbar.");if(!isRows(data.rows))throw Error("Ungültige Antwort.");setRows(data.rows);}
     catch(e){setError(e instanceof Error?e.message:"Postfächer nicht verfügbar.");}
   },[]);
@@ -56,15 +62,15 @@ export function MailboxAccounts({defaults}:{defaults:{host:string;port:number}|n
 
   return <div className="stack">
     <div className="provider-key-head"><strong>Postfächer der KI-Mitarbeiter</strong>{rows&&<span className={"provider-key-state "+(ready===rows.length?"ok":"unknown")}>{ready} von {rows.length} bereit</span>}</div>
-    <p className="provider-key-meta">Jeder KI-Mitarbeiter sendet mit eigener Adresse (aus der Personalakte) und eigenem Zugang. Den Empfangszugang (IMAP) kannst du schon hinterlegen; abgerufen wird erst mit dem Trigger-Management.</p>
-    {!rows?<p className="provider-key-meta">{error||"Wird geladen…"}</p>:<div className="table-wrap"><table className="mailbox-table">
+    <p className="provider-key-meta">Jeder KI-Mitarbeiter sendet mit eigener Adresse (aus der Personalakte) und eigenem Zugang. Der Empfangszugang (IMAP) wird nur abgerufen, wenn in der Personalakte unter Fähigkeiten › Auslöser ein E-Mail-Eingang eingerichtet ist.</p>
+    {!rows?<p className="provider-key-meta">{error||"Wird geladen…"}</p>:<div className="table-wrap mailbox-wrap"><table className="mailbox-table">
       <thead><tr><th scope="col">KI-Mitarbeiter</th><th scope="col">Adresse</th><th scope="col">Senden (SMTP)</th><th scope="col">Empfang (IMAP)</th><th scope="col"><span className="chat-visually-hidden">Aktion</span></th></tr></thead>
-      <tbody>{rows.map(r=>{const a=r.account,stale=!!a&&a.address!==r.email;return <tr key={r.memberId}>
-        <th scope="row">{r.name}</th>
-        <td>{r.email||<span className="muted">keine Adresse</span>}</td>
-        <td>{a?<span className={"provider-key-state "+(stale?"failed":tone(a.smtp))}>{stale?"Adresse geändert – neu speichern":label(a.smtp)}</span>:<span className="muted">kein Konto</span>}</td>
-        <td>{a?.imap?<span className={"provider-key-state "+tone(a.imap)}>{label(a.imap)} · noch nicht aktiv</span>:<span className="muted">nicht hinterlegt</span>}</td>
-        <td><div className="mailbox-actions">
+      <tbody>{rows.map(r=>{const a=r.account,stale=!!a&&a.address!==r.email,t=triggers?.find(x=>x.memberId===r.memberId);return <tr key={r.memberId}>
+        <th scope="row" data-label="KI-Mitarbeiter">{r.name}</th>
+        <td data-label="Adresse">{r.email||<span className="muted">keine Adresse</span>}</td>
+        <td data-label="Senden (SMTP)">{a?<span className={"provider-key-state "+(stale?"failed":tone(a.smtp))}>{stale?"Adresse geändert – neu speichern":label(a.smtp)}</span>:<span className="muted">kein Konto</span>}</td>
+        <td data-label="Empfang (IMAP)">{a?.imap?<span className={"provider-key-state "+(t?(t.status==="active"?tone(a.imap):t.status==="error"?"failed":"unknown"):tone(a.imap))}>{label(a.imap)} · {t?TRIGGER[t.status]:triggers?"kein Auslöser":"Abruf über Auslöser"}</span>:<span className="muted">nicht hinterlegt</span>}</td>
+        <td data-label="Aktion"><div className="mailbox-actions">
           <button type="button" className="secondary" disabled={busy||!r.email} title={r.email?undefined:"Zuerst eine E-Mail-Adresse in der Personalakte eintragen"} onClick={()=>{setDraft(draftOf(r,defaults));setMessage("");setError("");}}>{a?"Bearbeiten":"Einrichten"}</button>
           {a&&<button type="button" className="secondary" disabled={busy} onClick={()=>remove(r)}>Entfernen</button>}
         </div></td>
@@ -77,7 +83,7 @@ export function MailboxAccounts({defaults}:{defaults:{host:string;port:number}|n
         <label>Anmeldename<input required value={draft.smtpUser} onChange={set("smtpUser")} autoComplete="off" spellCheck={false}/></label>
         <label>Passwort<input type="password" required={isNew} value={draft.smtpPassword} onChange={set("smtpPassword")} autoComplete="new-password" placeholder={isNew?"":"Leer lassen = unverändert"}/></label>
       </div>
-      <label className="checkbox-label"><input type="checkbox" checked={draft.imap} onChange={set("imap")}/>Empfang (IMAP) hinterlegen – wird gespeichert und geprüft, aber noch nicht abgerufen</label>
+      <label className="checkbox-label"><input type="checkbox" checked={draft.imap} onChange={set("imap")}/>Empfang (IMAP) hinterlegen – wird gespeichert und geprüft; abgerufen erst mit einem E-Mail-Eingang (Auslöser)</label>
       {draft.imap&&<>
         <div className="form-grid">
           <label>IMAP-Server<input required value={draft.imapHost} onChange={set("imapHost")} autoComplete="off" spellCheck={false}/></label>
