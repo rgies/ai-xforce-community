@@ -187,8 +187,13 @@ export function WorkforceSettings() {
           </label>
           <details className="workforce-key-help">
             <summary>Wo finde ich den Webhook-Token?</summary>
-            <p>Der Schlüssel gehört zur <strong>Header-Auth-Anmeldung des n8n-Webhooks</strong>, nicht zur technischen n8n-REST-API. Öffne in n8n den Workflow der Portal-Fassade und dort im Webhook-Trigger die hinterlegten Header-Auth-Zugangsdaten. Der Header heißt <code>X-Internal-Token</code>; Portal und n8n benötigen denselben geheimen Wert.</p>
-            <p>Token niemals in GitHub, Screenshots oder Chats teilen.</p>
+            <p>Der Webhook-Token ist ein geheimer Wert, den Portal und n8n gemeinsam kennen (Header <code>X-Internal-Token</code>). Er ist <strong>nicht</strong> der n8n-API-Schlüssel. n8n zeigt gespeicherte Werte nicht wieder an; am einfachsten setzt du deshalb einen neuen Token:</p>
+            <ol>
+              <li>Neuen Token erzeugen, z. B. im Terminal mit <code>openssl rand -hex 32</code>.</li>
+              <li>In n8n unter <em>Overview → Credentials</em> das Header-Auth-Credential der Portal-Fassade öffnen (bei Neuinstallationen „AI-XForce Portal Header Auth“). <em>Name</em> bleibt <code>X-Internal-Token</code>; bei <em>Value</em> den neuen Token eintragen und <em>Save</em>.</li>
+              <li>Denselben Token hier eintragen, <em>Verbindung speichern</em> und danach <em>Verbindung testen</em>.</li>
+            </ol>
+            <p>Schickt außer dem Portal noch etwas anderes diesen Token an n8n, braucht es den neuen Wert ebenfalls. Token niemals in GitHub, Screenshots oder Chats teilen.</p>
           </details>
           <div className="actions">
             <button disabled={busy} type="submit">Verbindung speichern</button>
