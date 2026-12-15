@@ -84,7 +84,7 @@ Portal: `src/app/api/workforce/sprints/route.ts` (Fassade), `src/lib/sprint-gate
 
 ## Autonomiestufen und Freigaben (`POST /approvals`)
 
-Jeder Werkzeug-Node im MCP-Server „Agent Tools“ zeigt auf den Kern-Workflow `autonomy-gate` und erklärt dort seine Wirkung (`effect`: `read`, `internal`, `external` oder `{"field","map","default"}` je Parameterwert), sein Ziel (`target`, Workflow-ID) und seine Parameter (`args`). Das Gate liest den Laufkontext (`x-xforce-context`), prüft die Werkzeugzuordnung in der Personalakte und bestimmt die Stufe: `Tasks.autonomy` des laufenden Aufgabenlaufs, sonst `Personnel.autonomy`, sonst 2.
+Jeder Werkzeug-Node im MCP-Server „Agent Tools“ zeigt auf den Kern-Workflow `autonomy-gate` und erklärt dort seine Wirkung (`effect`: `read`, `internal`, `external` oder `{"field","map","default"}` je Parameterwert; Wert `sender` = intern nur bei internem Absender des Auslöser-Laufs, `recipient` = intern nur, wenn `args[address]` ein interner Whitelist-Eintrag für Empfänger ist, sonst außen), sein Ziel (`target`, Workflow-ID) und seine Parameter (`args`). Das Gate liest den Laufkontext (`x-xforce-context`), prüft die Werkzeugzuordnung in der Personalakte und bestimmt die Stufe: `Tasks.autonomy` des laufenden Aufgabenlaufs, sonst `Personnel.autonomy`, sonst 2.
 
 | Stufe | Lesen | Intern | Außen |
 | --- | --- | --- | --- |

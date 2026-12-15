@@ -742,9 +742,9 @@
             }
           ],
           "value": {
-            "args": "={{ (() => { const recipientType = $fromAI('recipientType', `reply, internal oder whitelist`, 'string', 'reply'); const payload = JSON.stringify({ recipientType, toEmail: $fromAI('toEmail', `Nur bei whitelist: Empfängeradresse, sonst leer`, 'string', ''), subject: $fromAI('subject', `Betreff, z. B. Re: ursprünglicher Betreff`, 'string'), html: $fromAI('html', `Vollständiger E-Mail-Text als HTML, kein Markdown`, 'string') }); return { tool: 'Email_Reply', payload, recipientType }; })() }}",
+            "args": "={{ (() => { const recipientType = $fromAI('recipientType', `reply, internal oder whitelist`, 'string', 'reply'); const toEmail = $fromAI('toEmail', `Nur bei whitelist: Empfängeradresse, sonst leer`, 'string', ''); const payload = JSON.stringify({ recipientType, toEmail, subject: $fromAI('subject', `Betreff, z. B. Re: ursprünglicher Betreff`, 'string'), html: $fromAI('html', `Vollständiger E-Mail-Text als HTML, kein Markdown`, 'string') }); return { tool: 'Email_Reply', payload, recipientType, toEmail }; })() }}",
             "display": "{\"version\": 1, \"action\": \"eine E-Mail beantworten\", \"fields\": [{\"label\": \"Empfänger\", \"path\": \"payload.recipientType\", \"map\": {\"reply\": \"Absender der eingegangenen E-Mail\", \"internal\": \"Interner Freigabeempfänger\", \"whitelist\": \"Adresse aus der Whitelist\"}}, {\"label\": \"An\", \"path\": \"payload.toEmail\"}, {\"label\": \"Betreff\", \"path\": \"payload.subject\"}, {\"label\": \"Text\", \"path\": \"payload.html\", \"kind\": \"html\"}]}",
-            "effect": "{\"field\":\"recipientType\",\"map\":{\"internal\":\"internal\"},\"default\":\"external\"}",
+            "effect": "{\"field\":\"recipientType\",\"map\":{\"internal\":\"internal\",\"reply\":\"sender\",\"whitelist\":\"recipient\"},\"address\":\"toEmail\",\"default\":\"external\"}",
             "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
             "target": "{{WORKFLOW:Agent Tools - Context Access}}",
             "tool": "Email_Reply"
