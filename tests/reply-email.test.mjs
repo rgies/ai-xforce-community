@@ -49,11 +49,15 @@ test("Agent Tools: Email_Reply is a catalog tool through gate and Context Access
   assert.equal(node(tools, "Email_Reply").parameters.workflowId.value, "{{WORKFLOW:Autonomy Gate}}");
   assert.equal(v.tool, "Email_Reply");
   assert.equal(v.target, "{{WORKFLOW:Agent Tools - Context Access}}");
-  assert.deepEqual(JSON.parse(v.effect), { field: "recipientType", map: { internal: "internal" }, default: "external" });
+  assert.deepEqual(JSON.parse(v.effect), { field: "recipientType", map: { internal: "internal", reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
   const call = (vals) => new Function("$fromAI", "return " + v.args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
   const r = call({ subject: "Re: Termin", html: "<p>Gern</p>" });
-  assert.deepEqual({ ...r, payload: JSON.parse(r.payload) }, { tool: "Email_Reply", recipientType: "reply", payload: { recipientType: "reply", toEmail: "", subject: "Re: Termin", html: "<p>Gern</p>" } });
+  assert.deepEqual({ ...r, payload: JSON.parse(r.payload) }, { tool: "Email_Reply", recipientType: "reply", toEmail: "", payload: { recipientType: "reply", toEmail: "", subject: "Re: Termin", html: "<p>Gern</p>" } });
   assert.doesNotMatch(v.args, /replyTo|runtimeMailContext|ingressId/, "no identity or receipt fields from the model");
+  // Das Gate stuft nach der obersten Adresse ein, Email Send nutzt die im Paket: beide aus demselben $fromAI-Wert.
+  const w = call({ recipientType: "whitelist", toEmail: "bob@firma.de", subject: "s", html: "h" });
+  assert.equal(w.toEmail, JSON.parse(w.payload).toEmail);
+  assert.equal((v.args.match(/\$fromAI\('toEmail'/g) ?? []).length, 1);
   assert.deepEqual(tools.connections.Email_Reply.ai_tool[0].map((c) => c.node), ["Agent Tools"]);
   assert.ok(JSON.parse(install.config["MCP Context Tools"]).includes("Email_Reply"));
   assert.equal(node(rt, "Reply email"), undefined, "no fixed runtime tool");

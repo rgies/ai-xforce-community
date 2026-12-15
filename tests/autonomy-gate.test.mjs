@@ -13,7 +13,9 @@ const code = (wf, name) => wf.nodes.find((n) => n.name === name).parameters.jsCo
 function run(js, input, nodes = {}) {
   const items = (rows) => rows.map((json) => ({ json }));
   const $input = { first: () => items(input)[0], all: () => items(input) };
-  const $ = (name) => ({ first: () => items(nodes[name])[0], all: () => items(nodes[name]) });
+  // Gate-Decide liest Aufgaben und Whitelist über Knotennamen; ohne Angabe: Aufgaben = Eingabe, Whitelist leer.
+  const rows = (name) => nodes[name] ?? (name === "Read Task Run" ? input : name === "Read Email Allowlist" ? [] : undefined);
+  const $ = (name) => ({ first: () => items(rows(name))[0], all: () => items(rows(name)) });
   return new Function("$input", "$", js)($input, $).map((i) => i.json);
 }
 
@@ -124,7 +126,7 @@ test("every tool node of the MCP server goes through the gate and declares targe
   const create = JSON.parse(effect.Task_Create);
   assert.deepEqual(create, { field: "mode", map: { directory: "read" }, default: "internal" });
   assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminders: "read", Email_Reply: effect.Email_Reply });
-  assert.deepEqual(JSON.parse(effect.Email_Reply), { field: "recipientType", map: { internal: "internal" }, default: "external" });
+  assert.deepEqual(JSON.parse(effect.Email_Reply), { field: "recipientType", map: { internal: "internal", reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
   const call = (vals) => new Function("$fromAI", "return " + args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
   assert.deepEqual(call({ assignments: true, task: "{}" }), { tool: "Task_Create", payload: '{"assignments":true}', mode: "directory" });
@@ -234,4 +236,24 @@ test("Email_Reply needs a personnel grant like every catalog tool; external send
   assert.equal(run2(["Email_Reply"]).route, "allow");
   assert.equal(run2(["Email_Reply"], "allowlist").route, "approval");
   assert.doesNotMatch(code(gate, "Decide"), /Reply_email|core/);
+});
+
+test("effect per recipient: reply to an internal sender and mail to an internal whitelist address count as internal", () => {
+  const spec = JSON.stringify({ field: "recipientType", map: { internal: "internal", reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
+  const validate = (args) => run(code(gate, "Validate Call"), [{ tool: "Email_Reply", target: "wfTarget1", effect: spec, args, mcpContextHeader: "", maxArgsChars: 250000, approvalTtlDays: 7, defaultAgentLevel: 2 }])[0];
+  const v1 = validate({ recipientType: "reply" }), v2 = validate({ recipientType: "whitelist", toEmail: " Anna@Firma.de " }), v3 = validate({ recipientType: "internal" });
+  assert.deepEqual([v1.effect, v1.effectRef], ["external", { kind: "sender" }]);
+  assert.deepEqual([v2.effect, v2.effectRef], ["external", { kind: "recipient", address: "anna@firma.de" }]);
+  assert.deepEqual([v3.effect, v3.effectRef], ["internal", null]);
+  const email = ctx({ sourceChannel: "Email" });
+  const go = (c, senderClass, allow = [], extra = {}) => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call(c.effect), tool: "Tool_A", effectRef: c.effectRef }], "Resolve Context": [{ context: email, triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy: 4, ...extra })], "Read Task Run": [], "Read Email Allowlist": allow })[0];
+  assert.equal(go(v1, "internal").route, "allow", "Antwort an internen Absender auf Stufe 4 frei");
+  assert.equal(go(v1, "allowlist", [], { reachability: "public" }).route, "approval", "externer Absender bleibt Außenwirkung");
+  const internal = [{ id: 1, pattern: "*@firma.de", kind: "internal", use: "both" }];
+  assert.equal(go(v2, "internal", internal).route, "allow", "interne Whitelist-Adresse auf Stufe 4 frei");
+  assert.equal(go(v2, "internal", [{ ...internal[0], kind: "external" }]).route, "approval", "externe Whitelist-Adresse braucht Freigabe");
+  assert.equal(go(v2, "internal", [{ ...internal[0], use: "sender" }]).route, "approval", "nur Absender-Eintrag zählt nicht");
+  assert.equal(go(v2, "internal", [{ ...internal[0], pattern: "*@sub.firma.de" }]).route, "approval", "keine Subdomains");
+  const approval = go(v1, "internal", [], { autonomy: 3 });
+  assert.equal(approval.route, "approval"); assert.equal(approval.params[4], "internal", "gespeicherte Wirkung ist die ermittelte");
 });

@@ -394,6 +394,7 @@ test("Autonomy Gate: Public agents never act externally without approval", () =>
       "Validate Call": [{ tool: "T", target: "wf1", effect, args: {}, canonical: "c", token: "t", display: null, approvalTtlDays: 7, defaultAgentLevel: 2 }],
       "Resolve Context": [{ context: { version: 1, callerWorkflowId: "w", agentName: "A", userContext: null } }],
       "Read Agent Personnel": [{ id: 1, workflowId: "w", name: "A", tools: '["T"]', profile: '{"employeeType":"AI"}', autonomy: level, contactPersonId: null, reachability }],
+      "Read Task Run": [], "Read Email Allowlist": [],
     };
     const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
     return new Function("$", "$input", code)($, { all: () => [] })[0].json.route;
