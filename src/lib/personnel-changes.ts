@@ -32,6 +32,7 @@ export function personnelChanges(before:PersonnelEditable,after:PersonnelEditabl
   if(before.mail&&after.mail){if(before.mail.email!==after.mail.email)out.push({key:"mail.email",label:"E-Mail-Adresse",from:short(before.mail.email),to:short(after.mail.email),kind:"field"});if(before.mail.signature!==after.mail.signature)out.push({key:"mail.signature",label:"E-Mail-Signatur",from:"",to:"geändert",kind:"text"});}
   if(before.modelId!==undefined&&after.modelId!==undefined&&before.modelId!==after.modelId)out.push({key:"modelId",label:"Sprachmodell",from:before.modelId??"Systemstandard",to:after.modelId??"Systemstandard",kind:"field",note:"Ab dem nächsten Auftrag"});
   if(before.autonomy!==undefined&&after.autonomy!==undefined&&before.autonomy!==after.autonomy){const label=(v:number|null)=>v===null?"Standard ("+autonomyLabel(DEFAULT_AUTONOMY)+")":autonomyLabel(v);out.push({key:"autonomy",label:"Autonomiestufe",from:label(before.autonomy),to:label(after.autonomy),kind:"field",note:"Ab dem nächsten Auftrag"});}
+  if(before.reachability!==undefined&&after.reachability!==undefined&&before.reachability!==after.reachability){const label=(v:string)=>v==="public"?"Public":"Intern";out.push({key:"reachability",label:"Erreichbarkeit",from:label(before.reachability),to:label(after.reachability),kind:"field",note:"Wer per E-Mail-Eingang auslösen darf"});}
   return out;
 }
 /** Eine Zeile „was sich geändert hat“ für die Versionshistorie. */
