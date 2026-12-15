@@ -31,7 +31,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Autonomiestufen und Freigaben** (n8n-Kern; Bedienung im Portal folgt): fünf Stufen je KI-Mitarbeiter, überschreibbar je Auftrag; jedes Werkzeug erklärt seine Wirkung (lesen, intern, außen), ein zentrales Gate führt aus, sperrt oder legt eine Freigabe an, die genau einmal ausgeführt wird
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser
 
-**Grenzen:** Kein E-Mail-Empfang (IMAP). Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
+**Grenzen:** E-Mail-Empfang (Auslöser) nur in Modus 4 mit eigenem Postfach je KI-Mitarbeiter; weitere Auslöser-Arten (Webhook, Zeitplan) gibt es noch nicht. Die automatische Auswertung des Learning Brain (Lernmuster, Artikel- und Verbesserungsvorschläge) ist nicht enthalten. Team-Pläne über mehrere Agenten und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
 
 ## Installation
 

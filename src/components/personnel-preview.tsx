@@ -20,6 +20,7 @@ import {displayColor} from "@/lib/agent-identity";
 import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personnel-changes";
 import {DEFAULT_AUTONOMY,toolEffectChip} from "@/lib/autonomy";
 import {AutonomyBadge,AutonomyControl} from "@/components/autonomy-control";
+import {AgentTriggers} from "@/components/agent-triggers";
 
 const tabs=["Übersicht","Profil","DNA","Fähigkeiten","Erinnerungen","Versionen"] as const;
 type Tab=typeof tabs[number];
@@ -267,6 +268,12 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             {p.profile.employeeType==="AI"&&p.autonomy!==undefined&&<article className="panel dna-card" id="profile-autonomy"><CardHead icon="◇" title="Autonomie" sub={"Handlungsspielraum von "+p.profile.name}/>
               <AutonomyControl label="Autonomiestufe" value={p.autonomy} disabled={!admin||locked} onChange={v=>update(r=>({...r,autonomy:v}))} fallback={{label:"Systemstandard verwenden · A2",level:DEFAULT_AUTONOMY,explicit:DEFAULT_AUTONOMY,eyebrow:"Standard"}} note="Ein Auftrag kann für seine Läufe eine andere Stufe festlegen. Freigaben erscheinen in deiner Nachrichtenzentrale."/>
             </article>}
+            {p.profile.employeeType==="AI"&&p.reachability!==undefined&&<article className="panel dna-card" id="profile-reachability"><CardHead icon="⇄" title="Erreichbarkeit" sub={"Wer "+p.profile.name+" über Auslöser beauftragen darf"}/>
+              <fieldset className="reach-choice" aria-label="Erreichbarkeit" disabled={!admin||locked}>
+                {([["internal","Intern","Nur Portal-Benutzer und die Whitelist-Einträge der Art intern. Standard."],["public","Public","Zusätzlich externe Absender der Whitelist. Wirkung nach außen bleibt freigabepflichtig (Autonomie-Gate)."]] as const).map(([v,l,d])=><label key={v}><input type="radio" name="reachability" value={v} checked={p.reachability===v} onChange={()=>update(r=>({...r,reachability:v}))}/><span><strong>{l}</strong><small>{d}</small></span></label>)}
+              </fieldset>
+              <small className="muted">Gilt für E-Mail-Eingang und künftige Auslöser; Chat im Portal betrifft das nicht. Die Whitelist pflegst du unter n8n Setup › E-Mail.</small>
+            </article>}
             <div className="profile-side">
             <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
               {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}
@@ -312,6 +319,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
           </>}
           {caps&&!caps.policyEditable&&<article className="panel dna-card">{caps&&!caps.policyEditable&&<><p className="muted">{admin?(caps.catalogError||"Die verbundene Installation bestätigt keine bearbeitbare dynamische Freigabekonfiguration. Die Fähigkeiten werden nur angezeigt."):"Freigegebene Fähigkeiten · nur lesen"}</p>{admin&&<p className="muted">Workflow-Version {caps.workflowVersion}</p>}{caps.capabilities.map(c=><div className="personnel-capability" key={c.id}><h3>{capabilityLabels[c.name as CapabilityGroup]||c.name}</h3><p className="muted">{c.mode==="all"?"Alle verfügbaren Fähigkeiten":c.mode==="except"?(admin?"Alle außer den folgenden":"Ausnahmen konfiguriert"):"Explizite Auswahl"}</p>{(c.mode==="except"?c.excluded:c.selected).map(n=><div className="personnel-check capability-read-row" key={n}><input type="checkbox" aria-label={capabilityLabel(n,c.name)} checked={c.mode!=="except"} disabled/><span className="capability-name">{capabilityLabel(n,c.name)}<CapabilityHelp name={capabilityLabel(n,c.name)} description={caps.descriptions?.[c.name as CapabilityGroup]?.[n]}/></span></div>)}{c.mode==="selected"&&!c.selected.length&&<p className="muted">Keine expliziten Einträge.</p>}</div>)}</>}
           {caps.integratedTools.length>0&&<><h3>Geschützte Systemfunktionen</h3><div className="capability-integrated">{caps.integratedTools.map(t=><span key={t.id}>{t.name}</span>)}</div></>}</article>}
+          {p.profile.employeeType==="AI"&&p.workflowId&&<AgentTriggers memberId={p.memberId} agentName={p.profile.name} address={p.profile.email} reachability={p.reachability} contactPerson={p.profile.contactPerson}/>}
         </div>}
         {tab==="Erinnerungen"&&p.workflowId&&<MemoryPanel agentId={p.workflowId} agentName={p.profile.name} admin={admin}/>}
         {admin&&tab==="Versionen"&&<div className="stack">

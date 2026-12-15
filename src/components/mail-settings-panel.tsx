@@ -4,6 +4,7 @@ import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {parseAgentMailStatus,parseSenderRows,validAddress,type AgentMailMode,type AgentMailStatus,type SenderRow} from "@/lib/agent-mail";
 import {MailboxAccounts} from "@/components/mailbox-accounts";
+import {EmailAllowlist} from "@/components/email-allowlist";
 import {SenderChecks} from "@/components/sender-checks";
 import {ConfigCardHead,icons,type SectionStatus} from "@/components/system-config-ui";
 
@@ -153,6 +154,7 @@ export function MailSettingsPanel({connected,onStatus}:{connected:boolean;onStat
         </div>
       </>}
     </article>}
+    {connected&&agents&&agents.mode>1&&<EmailAllowlist/>}
     <p className="config-note">Die Einstellungen der KI-Mitarbeiter liegen in n8n (Datentabelle „Email Settings“, Credential „AI-XForce SMTP“) und lassen sich dort auch ohne Portal pflegen. „Vom Server angenommen“ heißt nicht „im Postfach angekommen“. Kommt eine Mail nicht an: Spam-Ordner und die Freigabe der Absenderadresse beim Anbieter (SPF/DKIM) prüfen.</p>
     {error&&<p role="alert" className="error">{error}</p>}
     {message&&<p role="status" className="success">{message}</p>}
