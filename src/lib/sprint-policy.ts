@@ -13,7 +13,7 @@ export type PendingKind = "approval" | "action" | "question" | "execution" | "st
 export type SprintPending = { kind: PendingKind; packageId: string | null; text: string; at: string | null;
   tool?: string; notBefore?: string | null; payload?: Record<string, unknown> | null; reason?: string };
 export type SprintEntry = { at: string; by: string; text: string };
-export type SprintAttempt = { at: string; attempt: number; agent: string; verdict: string; reason: string; output: string; error: string | null; costEur: number | null };
+export type SprintAttempt = { at: string; attempt: number; agent: string; verdict: string; reason: string; output: string; error: string | null; costUsd: number | null };
 export type SprintPackage = {
   id: string; title: string; description: string; acceptance: string; type: "work" | "approval" | "action";
   assignee: string; dependsOn: string[]; status: "open" | "passed" | "dropped"; attempts: number;
@@ -26,21 +26,21 @@ export type SprintLogEntry = { at: string; actor: string; action: string; detail
 export type SprintOrder = {
   orderId: string; title: string; goal: string; briefing: string; status: SprintStatus; testMode: boolean;
   owner: SprintOwner | null; teamId: string | null; createdAt: string | null; guardrails: string[];
-  limits: { maxRuns: number | null; maxCostEur: number | null; endsAt: string | null };
-  usage: { runs: number; costEur: number; costUnknownRuns: number };
+  limits: { maxRuns: number | null; maxCostUsd: number | null; endsAt: string | null };
+  usage: { runs: number; costUsd: number; costUnknownRuns: number };
   packages: SprintPackage[]; pending: SprintPending | null; rules: SprintEntry[]; log: SprintLogEntry[];
 };
 export type SprintRow = {
   orderId: string; title: string; status: SprintStatus; owner: SprintOwner | null; teamId: string | null; testMode: boolean;
   pending: { kind: PendingKind; packageId: string | null; text: string } | null;
-  usage: { runs: number; costEur: number; costUnknownRuns: number };
-  limits: { maxRuns: number | null; maxCostEur: number | null; endsAt: string | null };
+  usage: { runs: number; costUsd: number; costUnknownRuns: number };
+  limits: { maxRuns: number | null; maxCostUsd: number | null; endsAt: string | null };
   progress: { done: number; total: number };
   nextAction: { packageId: string; title: string; notBefore: string; approved: boolean } | null;
   updatedAt: string;
 };
 
-export const SPRINT_LIMITS = { maxRunsDefault: 20, maxRunsMax: 200, maxCostEurDefault: 10, maxCostEurMax: 200, endsAtMaxDays: 90,
+export const SPRINT_LIMITS = { maxRunsDefault: 20, maxRunsMax: 200, maxCostUsdDefault: 10, maxCostUsdMax: 200, endsAtMaxDays: 90,
   titleMax: 200, briefingMax: 40000, textMax: 8000, hintMax: 2000 } as const;
 export const ORDER_ID = /^O[a-z0-9]{6,24}$/;
 const PACKAGE_ID = /^P[0-9]{1,2}$/;
@@ -73,9 +73,9 @@ export const isFinalSprint = (status: SprintStatus) => status === "done" || stat
 
 // ---------- Eingaben aus dem Browser ----------
 export type SprintRequest =
-  | { action: "start"; title: string; briefing: string; teamId: string; limits: { maxRuns: number; maxCostEur: number; endsAt: string | null } }
+  | { action: "start"; title: string; briefing: string; teamId: string; limits: { maxRuns: number; maxCostUsd: number; endsAt: string | null } }
   | { action: "stop" | "resume" | "cancel"; orderId: string; text: string }
-  | { action: "budget"; orderId: string; addRuns: number; addCostEur: number }
+  | { action: "budget"; orderId: string; addRuns: number; addCostUsd: number }
   | { action: "package"; orderId: string; packageId: string; op: "hint" | "restart" | "reassign" | "drop"; text: string; assignee?: string }
   | { action: "reply"; orderId: string; decision: "approve" | "revise" | "answer" | "publish-now" | "reschedule" | "drop"; text: string; notBefore?: string };
 
@@ -97,7 +97,7 @@ const centAmount = (v: unknown) => typeof v === "number" && Number.isFinite(v) &
 export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequest | string {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "Ungültige Anfrage.";
   const b = input as Record<string, unknown>;
-  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostEur", "packageId", "op", "assignee", "decision", "notBefore"];
+  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostUsd", "packageId", "op", "assignee", "decision", "notBefore"];
   if (Object.keys(b).some(k => !allowed.includes(k))) return "Unbekanntes Feld in der Anfrage.";
   const L = SPRINT_LIMITS;
   if (b.action === "start") {
@@ -106,12 +106,12 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
     if (typeof b.teamId !== "string" || !TEAM_ID.test(b.teamId)) return "Bitte ein Team wählen.";
     const l = b.limits;
     if (!l || typeof l !== "object" || Array.isArray(l)) return "Grenzen fehlen.";
-    const { maxRuns, maxCostEur, endsAt } = l as Record<string, unknown>;
+    const { maxRuns, maxCostUsd, endsAt } = l as Record<string, unknown>;
     if (!Number.isInteger(maxRuns) || (maxRuns as number) < 1 || (maxRuns as number) > L.maxRunsMax) return "Agentenläufe: ganze Zahl von 1 bis " + L.maxRunsMax + ".";
-    if (!centAmount(maxCostEur) || (maxCostEur as number) <= 0 || (maxCostEur as number) > L.maxCostEurMax) return "Budget: mehr als 0 und höchstens " + L.maxCostEurMax + " €.";
+    if (!centAmount(maxCostUsd) || (maxCostUsd as number) <= 0 || (maxCostUsd as number) > L.maxCostUsdMax) return "Budget: mehr als 0 und höchstens " + L.maxCostUsdMax + " US$.";
     let end: string | null = null;
     if (endsAt !== null && endsAt !== undefined && endsAt !== "") { end = futureIso(endsAt, now, L.endsAtMaxDays); if (!end) return "Sprintende muss in der Zukunft und höchstens " + L.endsAtMaxDays + " Tage entfernt liegen."; }
-    return { action: "start", title, briefing, teamId: b.teamId, limits: { maxRuns: maxRuns as number, maxCostEur: maxCostEur as number, endsAt: end } };
+    return { action: "start", title, briefing, teamId: b.teamId, limits: { maxRuns: maxRuns as number, maxCostUsd: maxCostUsd as number, endsAt: end } };
   }
   if (typeof b.orderId !== "string" || !ORDER_ID.test(b.orderId)) return "Ungültige Sprint-ID.";
   const orderId = b.orderId;
@@ -120,10 +120,10 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
   switch (b.action) {
     case "stop": case "resume": case "cancel": return { action: b.action, orderId, text: note };
     case "budget": {
-      const r = b.addRuns ?? 0, c = b.addCostEur ?? 0;
-      if (!Number.isInteger(r) || (r as number) < 0 || (r as number) > L.maxRunsMax || !centAmount(c) || (c as number) < 0 || (c as number) > L.maxCostEurMax || (!r && !c))
-        return "Bitte zusätzliche Läufe (bis " + L.maxRunsMax + ") und/oder Budget (bis " + L.maxCostEurMax + " €) angeben.";
-      return { action: "budget", orderId, addRuns: r as number, addCostEur: c as number };
+      const r = b.addRuns ?? 0, c = b.addCostUsd ?? 0;
+      if (!Number.isInteger(r) || (r as number) < 0 || (r as number) > L.maxRunsMax || !centAmount(c) || (c as number) < 0 || (c as number) > L.maxCostUsdMax || (!r && !c))
+        return "Bitte zusätzliche Läufe (bis " + L.maxRunsMax + ") und/oder Budget (bis " + L.maxCostUsdMax + " US$) angeben.";
+      return { action: "budget", orderId, addRuns: r as number, addCostUsd: c as number };
     }
     case "package": {
       if (typeof b.packageId !== "string" || !PACKAGE_ID.test(b.packageId)) return "Ungültiges Arbeitspaket.";
@@ -160,7 +160,7 @@ export function decisionFits(kind: PendingKind, decision: string): boolean {
 export function orderPayload(req: SprintRequest, viewer: SprintViewer, owner: SprintOwner): Record<string, unknown> {
   const actor = sprintActor(viewer);
   if (req.action === "start") return { action: "start", title: req.title, briefing: req.briefing, owner, teamId: req.teamId, limits: req.limits };
-  if (req.action === "budget") return { action: "budget", orderId: req.orderId, actor, addRuns: req.addRuns, addCostEur: req.addCostEur };
+  if (req.action === "budget") return { action: "budget", orderId: req.orderId, actor, addRuns: req.addRuns, addCostUsd: req.addCostUsd };
   if (req.action === "package") return { action: "package", orderId: req.orderId, actor, packageId: req.packageId, op: req.op, ...(req.text ? { text: req.text } : {}), ...(req.assignee ? { assignee: req.assignee } : {}) };
   if (req.action === "reply") return { action: "reply", orderId: req.orderId, actor, decision: req.decision, ...(req.text ? { text: req.text } : {}), ...(req.notBefore ? { notBefore: req.notBefore } : {}) };
   return { action: req.action, orderId: req.orderId, actor, ...(req.text ? { text: req.text } : {}) };
@@ -188,8 +188,8 @@ export function pendingKind(p: Record<string, unknown>): PendingKind {
   if (p.kind === "execution") return "execution";
   return "question";
 }
-const limits = (v: unknown) => { const l = obj(v); return { maxRuns: numOrNull(l.maxRuns ?? l.maxSteps), maxCostEur: numOrNull(l.maxCostEur), endsAt: iso(l.endsAt) }; };
-const usage = (v: unknown) => { const u = obj(v); return { runs: num(u.runs), costEur: num(u.costEur), costUnknownRuns: num(u.costUnknownRuns) }; };
+const limits = (v: unknown) => { const l = obj(v); return { maxRuns: numOrNull(l.maxRuns ?? l.maxSteps), maxCostUsd: numOrNull(l.maxCostUsd), endsAt: iso(l.endsAt) }; };
+const usage = (v: unknown) => { const u = obj(v); return { runs: num(u.runs), costUsd: num(u.costUsd), costUnknownRuns: num(u.costUnknownRuns) }; };
 
 /** Name für Protokoll und Hinweise: keine fremden Personen-IDs im Browser. */
 function who(id: unknown, viewer: SprintViewer, o: SprintOwner | null): string {
@@ -238,8 +238,8 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
       status: p.status as SprintPackage["status"], attempts: num(p.attempts), hints: entries(p.hints), feedback: entries(p.feedback, true),
       history: (Array.isArray(p.history) ? p.history : []).slice(-20).flatMap((h): SprintAttempt[] => {
         const x = obj(h);
-        if (x.event === "restart") return [{ at: str(x.at, 40), attempt: 0, agent: who(x.by, viewer, own), verdict: "restart", reason: str(x.text, 2000), output: "", error: null, costEur: null }];
-        return [{ at: str(x.at, 40), attempt: num(x.attempt), agent: str(x.agent, 120), verdict: str(x.verdict, 20), reason: str(x.reason, 2000), output: str(x.output, 4000), error: typeof x.error === "string" ? x.error.slice(0, 500) : null, costEur: numOrNull(x.costEur) }];
+        if (x.event === "restart") return [{ at: str(x.at, 40), attempt: 0, agent: who(x.by, viewer, own), verdict: "restart", reason: str(x.text, 2000), output: "", error: null, costUsd: null }];
+        return [{ at: str(x.at, 40), attempt: num(x.attempt), agent: str(x.agent, 120), verdict: str(x.verdict, 20), reason: str(x.reason, 2000), output: str(x.output, 4000), error: typeof x.error === "string" ? x.error.slice(0, 500) : null, costUsd: numOrNull(x.costUsd) }];
       }),
       result: result ? { summary: str(result.summary, 600), content: str(result.content, 30000) } : null,
       ...(p.type === "action" ? { tool: str(p.tool, 40), notBefore: iso(p.notBefore), prepared: !!p.payload, approved: !!p.approved,
@@ -330,9 +330,9 @@ export function filterSprintRows<T extends SprintRow>(rows: readonly T[], viewer
     (!q || r.title.toLocaleLowerCase("de").includes(q) || (r.owner?.displayName ?? "").toLocaleLowerCase("de").includes(q)));
 }
 /** Kosten sind nie stillschweigend vollständig: unbekannte Läufe werden mit „≥“ gekennzeichnet. */
-export function costLabel(u: { costEur: number; costUnknownRuns: number }, max: number | null): string {
-  const eur = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-  return (u.costUnknownRuns > 0 ? "≥ " : "") + eur(u.costEur) + (max === null ? "" : " / " + eur(max));
+export function costLabel(u: { costUsd: number; costUnknownRuns: number }, max: number | null): string {
+  const usd = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " US$";
+  return (u.costUnknownRuns > 0 ? "≥ " : "") + usd(u.costUsd) + (max === null ? "" : " / " + usd(max));
 }
 export const statusLabel: Record<SprintStatus, string> = { running: "Läuft", stopped: "Gestoppt", cancelled: "Abgebrochen", done: "Abgeschlossen" };
 export const pendingTitle: Record<PendingKind, string> = {

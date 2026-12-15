@@ -1,8 +1,8 @@
 import {visibleCostTotal,type ActivitySummary} from "./activity-policy";
 export type TrendMode="days"|"months";
 export type DayRange={key:string;since:string;until:string};
-export type TrendDay={count:number;complete:boolean;costEur:number|null;costCount:number;eligible:number;costCompleteCount:number;pending:number;unfinished:number;asOf:string};
-export type TrendBucket={key:string;count:number|null;costEur:number|null;costCount:number;eligible:number;costCompleteCount:number;loadedDays:number;totalDays:number;complete:boolean};
+export type TrendDay={count:number;complete:boolean;costUsd:number|null;costCount:number;eligible:number;costCompleteCount:number;pending:number;unfinished:number;asOf:string};
+export type TrendBucket={key:string;count:number|null;costUsd:number|null;costCount:number;eligible:number;costCompleteCount:number;loadedDays:number;totalDays:number;complete:boolean};
 export type TrendSnapshot=TrendBucket&{buckets:TrendBucket[];mode:TrendMode;refreshError:boolean};
 const dayMs=86_400_000;
 export function trendRanges(mode:TrendMode,timeZone:string,now=Date.now()):DayRange[]{
@@ -26,14 +26,14 @@ export function trendRanges(mode:TrendMode,timeZone:string,now=Date.now()):DayRa
  return result;
 }
 export function projectTrendDay(s:ActivitySummary):TrendDay{
- return {count:s.count,complete:s.complete,costEur:s.costEur,costCount:s.costCount,eligible:s.costEligibleCount,costCompleteCount:s.costCompleteCount,pending:s.costPending??0,unfinished:s.count-s.completed,asOf:s.asOf};
+ return {count:s.count,complete:s.complete,costUsd:s.costUsd,costCount:s.costCount,eligible:s.costEligibleCount,costCompleteCount:s.costCompleteCount,pending:s.costPending??0,unfinished:s.count-s.completed,asOf:s.asOf};
 }
 export function combineTrend(mode:TrendMode,ranges:DayRange[],days:ReadonlyMap<string,TrendDay>,refreshError=false):TrendSnapshot{
  const group=(key:string,rs:DayRange[]):TrendBucket=>{
    const known=rs.flatMap(r=>{const d=days.get(r.key);return d?[d]:[];});
    const complete=known.length===rs.length&&known.every(d=>d.complete);
    const count=known.reduce((n,d)=>n+d.count,0),costCount=known.reduce((n,d)=>n+d.costCount,0),eligible=known.reduce((n,d)=>n+d.eligible,0);
-   return {key,count:complete||count>0?count:null,costEur:visibleCostTotal(known.flatMap(d=>d.costEur==null?[]:[d.costEur]),complete&&costCount===eligible),costCount,eligible,costCompleteCount:known.reduce((n,d)=>n+d.costCompleteCount,0),loadedDays:known.length,totalDays:rs.length,complete};
+   return {key,count:complete||count>0?count:null,costUsd:visibleCostTotal(known.flatMap(d=>d.costUsd==null?[]:[d.costUsd]),complete&&costCount===eligible),costCount,eligible,costCompleteCount:known.reduce((n,d)=>n+d.costCompleteCount,0),loadedDays:known.length,totalDays:rs.length,complete};
  };
  const groups=new Map<string,DayRange[]>();
  for(const r of ranges){const key=mode==="days"?r.key:r.key.slice(0,7);const list=groups.get(key)??[];list.push(r);groups.set(key,list);}

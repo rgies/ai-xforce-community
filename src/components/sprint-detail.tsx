@@ -73,7 +73,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
         <div><span>Fortschritt</span><div className="sprint-kpi-line"><strong>{passed} / {active.length} erledigt</strong><em>{pct(passed, active.length)} %</em></div>
           <div className="sprint-segments">{active.map(p => <span key={p.id} data-done={p.status === "passed"} title={p.id + " · " + p.title} />)}</div></div>
         <div><span>Agentenläufe</span><strong>{order.usage.runs} / {order.limits.maxRuns ?? "–"}</strong><Meter value={pct(order.usage.runs, order.limits.maxRuns)} /></div>
-        <div><span>Budget</span><strong>{costLabel(order.usage, order.limits.maxCostEur)}</strong><Meter value={pct(order.usage.costEur, order.limits.maxCostEur)} />
+        <div><span>Budget</span><strong>{costLabel(order.usage, order.limits.maxCostUsd)}</strong><Meter value={pct(order.usage.costUsd, order.limits.maxCostUsd)} />
           {order.usage.costUnknownRuns > 0 && <small>{order.usage.costUnknownRuns} Läufe ohne Kostenangabe (z. B. Prüfer)</small>}</div>
         <div><span>Außenwirkung</span><strong>Nur nach Freigabe</strong><small>{tools.length ? tools.join(" · ") : "Keine Veröffentlichung geplant"}</small></div>
       </div>
@@ -149,10 +149,10 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
   } else if (pending.kind === "limit") {
     body = <div className="sprint-inline-fields">
       <label className="sprint-field">+ Agentenläufe<input type="number" min={0} max={200} step={1} value={runs} onChange={e => setRuns(e.target.value)} /></label>
-      <label className="sprint-field">+ Budget (€)<input type="number" min={0} max={200} step={0.01} value={cost} onChange={e => setCost(e.target.value)} /></label>
+      <label className="sprint-field">+ Budget (US$)<input type="number" min={0} max={200} step={0.01} value={cost} onChange={e => setCost(e.target.value)} /></label>
     </div>;
     buttons = <>
-      <button disabled={busy || (!Number(runs) && !Number(cost))} onClick={() => void act({ action: "budget", addRuns: Number(runs) || 0, addCostEur: Math.round((Number(cost) || 0) * 100) / 100 }, d => "Grenzen erhöht." + (d.resumed ? " Sprint läuft weiter." : ""))}>Erhöhen & fortsetzen</button>
+      <button disabled={busy || (!Number(runs) && !Number(cost))} onClick={() => void act({ action: "budget", addRuns: Number(runs) || 0, addCostUsd: Math.round((Number(cost) || 0) * 100) / 100 }, d => "Grenzen erhöht." + (d.resumed ? " Sprint läuft weiter." : ""))}>Erhöhen & fortsetzen</button>
       <button className="sprint-danger-link" disabled={busy} onClick={cancel}>Sprint abbrechen …</button>
     </>;
   } else if (pending.kind === "overdue" && pkg) {
@@ -198,7 +198,7 @@ function PackageDrawer({ pkg, order, data, busy, act, askConfirm, onClose }: { p
   useEffect(() => { close.current?.focus(); const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", esc); return () => document.removeEventListener("keydown", esc); }, [onClose]);
   const column = packageColumn(pkg, order);
   const canEdit = data.canAct && !isFinalSprint(order.status);
-  const cost = pkg.history.reduce((s, h) => s + (h.costEur ?? 0), 0), unknown = pkg.history.some(h => h.verdict !== "restart" && h.costEur === null);
+  const cost = pkg.history.reduce((s, h) => s + (h.costUsd ?? 0), 0), unknown = pkg.history.some(h => h.verdict !== "restart" && h.costUsd === null);
   const deps = pkg.dependsOn.map(id => { const d = order.packages.find(p => p.id === id); return id + (d?.status === "passed" ? " ✓" : d?.status === "dropped" ? " (gestrichen)" : ""); });
   const op = (body: Record<string, unknown>, msg: (d: SprintDetailData) => string) => act({ action: "package", packageId: pkg.id, ...body }, msg);
   return <div className="sprint-drawer-layer">
@@ -211,14 +211,14 @@ function PackageDrawer({ pkg, order, data, busy, act, askConfirm, onClose }: { p
         <h2>{pkg.title}</h2>
         <div className="sprint-drawer-facts"><span className="sprint-person"><span className="sprint-avatar" aria-hidden="true">{initials(pkg.assignee)}</span>{pkg.assignee}</span>
           {deps.length > 0 && <span>Braucht: {deps.join(", ")}</span>}
-          {pkg.type !== "approval" && <span>Kosten bisher: {pkg.attempts * 2} Läufe · {unknown ? "≥ " : ""}{cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>}</div>
+          {pkg.type !== "approval" && <span>Kosten bisher: {pkg.attempts * 2} Läufe · {unknown ? "≥ " : ""}{cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} US$</span>}</div>
       </div>
       <section><h3>Anweisung</h3><p className="sprint-prewrap">{pkg.description}</p><div className="sprint-criterion"><b>Prüfkriterium:</b> {pkg.acceptance}</div>
         {pkg.type === "action" && <small>{toolLabel(pkg.tool)} · {pkg.notBefore ? "Termin: " + when(pkg.notBefore) : "sofort nach Freigabe"}{pkg.execution ? " · " + pkg.execution.detail : ""}</small>}</section>
       {pkg.result && <section><h3>Ergebnis</h3>{pkg.result.summary && <p>{pkg.result.summary}</p>}{pkg.result.content && <details><summary>Vollständiges Ergebnis</summary><ChatMarkdown text={pkg.result.content} /></details>}</section>}
       {(pkg.history.length > 0 || pkg.feedback.length > 0) && <section><h3>Versuche</h3>
         {[...pkg.history].reverse().map((h, i) => <div key={i} className="sprint-attempt" data-verdict={h.verdict}>
-          <div><strong>{h.verdict === "restart" ? "Neu gestartet" : "Versuch " + h.attempt + " · " + (h.verdict === "pass" ? "Prüfung bestanden" : h.verdict === "question" ? "Rückfrage" : "Prüfung nicht bestanden")}</strong><small>{h.agent} · {when(h.at)}{h.costEur !== null && h.verdict !== "restart" ? " · " + h.costEur.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " €" : ""}</small></div>
+          <div><strong>{h.verdict === "restart" ? "Neu gestartet" : "Versuch " + h.attempt + " · " + (h.verdict === "pass" ? "Prüfung bestanden" : h.verdict === "question" ? "Rückfrage" : "Prüfung nicht bestanden")}</strong><small>{h.agent} · {when(h.at)}{h.costUsd !== null && h.verdict !== "restart" ? " · " + h.costUsd.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " US$" : ""}</small></div>
           {h.reason && <p><b>{h.verdict === "question" ? "Frage:" : h.verdict === "restart" ? "Hinweis:" : "Prüfer:"}</b> {h.reason}</p>}
           {h.error && <p className="sprint-muted">Fehler: {h.error}</p>}
           {h.output && <details><summary>Ergebnis von Versuch {h.attempt} ansehen</summary><ChatMarkdown text={h.output} /></details>}
