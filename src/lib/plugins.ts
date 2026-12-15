@@ -1,9 +1,9 @@
 /** Vertrag mit der n8n-Fassade `plugins-api` und den Plugin-Webhooks `plugin/<id>` (nur Systemadministratoren).
  *  Das Portal speichert nichts davon; es zeigt nur, was n8n und das Plugin liefern. Unbekannte Felder werden verworfen. */
 export type PluginTier="official"|"community";
-export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];hasPage:boolean};
-export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;tools:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
-export type PluginRequest={action:"install"|"update";pluginId:string}|{action:"remove";pluginId:string;purge:boolean};
+export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];hasPage:boolean;previousVersion:string|null};
+export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;leftoverVersion:string|null;icon:string|null;tools:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
+export type PluginRequest={action:"install"|"update"|"repair"|"rollback";pluginId:string}|{action:"remove";pluginId:string;purge:boolean};
 
 const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const str=(v:unknown,max:number)=>typeof v==="string"&&v.length<=max?v:null;
@@ -11,41 +11,47 @@ const strs=(v:unknown,max:number,len=200)=>Array.isArray(v)&&v.length<=max&&v.ev
 export const PLUGIN_ID=/^[a-z][a-z0-9-]{1,39}$/;
 const VERSION=/^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const TOOL=/^[A-Za-z0-9_-]{1,128}$/;
+// Plugin-Icon: nur ein PNG als data-URL aus dem Katalog (von der Prüfsumme des Katalogs gedeckt), nie eine fremde Adresse.
+const ICON=/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 const date=(v:unknown)=>v===null||v===undefined?null:typeof v==="string"&&v.length<=40&&Number.isFinite(Date.parse(v))?v:undefined;
 
 export function parsePluginRequest(v:unknown):PluginRequest|null{
   if(!isRecord(v)||typeof v.pluginId!=="string"||!PLUGIN_ID.test(v.pluginId))return null;
-  if(v.action==="install"||v.action==="update")return {action:v.action,pluginId:v.pluginId};
+  if(v.action==="install"||v.action==="update"||v.action==="repair"||v.action==="rollback")return {action:v.action,pluginId:v.pluginId};
   if(v.action==="remove")return {action:"remove",pluginId:v.pluginId,purge:v.purge===true};
   return null;
 }
 
 export function parseInstalledPlugins(v:unknown):InstalledPlugin[]|null{
-  if(!isRecord(v)||v.version!==1||!Array.isArray(v.plugins)||v.plugins.length>200)return null;
+  // Ungültige oder überzählige Einträge werden ausgelassen, nicht die ganze Liste (ältere Portale bleiben mit neueren Kernen nutzbar).
+  if(!isRecord(v)||v.version!==1||!Array.isArray(v.plugins))return null;
   const out:InstalledPlugin[]=[];
-  for(const p of v.plugins){
-    if(!isRecord(p)||typeof p.pluginId!=="string"||!PLUGIN_ID.test(p.pluginId))return null;
+  for(const p of v.plugins.slice(0,500)){
+    if(!isRecord(p)||typeof p.pluginId!=="string"||!PLUGIN_ID.test(p.pluginId)||out.some(x=>x.pluginId===p.pluginId))continue;
     const name=str(p.name,80),version=typeof p.version==="string"&&VERSION.test(p.version)?p.version:null,tools=strs(p.tools,50,128),installedAt=date(p.installedAt);
-    if(!name||!version||!tools||!tools.every(t=>TOOL.test(t))||installedAt===undefined)return null;
-    out.push({pluginId:p.pluginId,name,version,status:str(p.status,30)||"ready",installedAt,installedBy:str(p.installedBy,120)??"",tools,hasPage:isRecord(p.api)});
+    if(!name||!version||!tools||!tools.every(t=>TOOL.test(t))||installedAt===undefined)continue;
+    const previousVersion=typeof p.previousVersion==="string"&&VERSION.test(p.previousVersion)?p.previousVersion:null;
+    out.push({pluginId:p.pluginId,name,version,status:str(p.status,30)||"ready",installedAt,installedBy:str(p.installedBy,120)??"",tools,hasPage:isRecord(p.api),previousVersion});
   }
-  return new Set(out.map(p=>p.pluginId)).size===out.length?out:null;
+  return out;
 }
 
 export function parsePluginCatalog(v:unknown):CatalogPlugin[]|null{
-  if(!isRecord(v)||v.version!==1||!Array.isArray(v.plugins)||v.plugins.length>500)return null;
+  if(!isRecord(v)||v.version!==1||!Array.isArray(v.plugins))return null;
   const out:CatalogPlugin[]=[];
-  for(const p of v.plugins){
-    if(!isRecord(p)||typeof p.id!=="string"||!PLUGIN_ID.test(p.id))return null;
+  const ver=(x:unknown)=>x===null||x===undefined?null:typeof x==="string"&&VERSION.test(x)?x:undefined;
+  for(const p of v.plugins.slice(0,500)){
+    if(!isRecord(p)||typeof p.id!=="string"||!PLUGIN_ID.test(p.id)||out.some(x=>x.id===p.id))continue;
     const name=str(p.name,80),description=str(p.description,600),author=str(p.author,120),license=str(p.license,60),tools=strs(p.tools??[],50,128);
-    if(!name||!description||!author||!license||!tools||typeof p.version!=="string"||!VERSION.test(p.version)||!["official","community"].includes(p.tier as string)||typeof p.sha256!=="string"||!/^[0-9a-f]{64}$/.test(p.sha256))return null;
-    const installedVersion=p.installedVersion===null||p.installedVersion===undefined?null:typeof p.installedVersion==="string"&&VERSION.test(p.installedVersion)?p.installedVersion:undefined;
-    if(installedVersion===undefined)return null;
+    if(!name||!description||!author||!license||!tools||typeof p.version!=="string"||!VERSION.test(p.version)||!["official","community"].includes(p.tier as string)||typeof p.sha256!=="string"||!/^[0-9a-f]{64}$/.test(p.sha256))continue;
+    const installedVersion=ver(p.installedVersion),leftoverVersion=ver(p.leftoverVersion);
+    if(installedVersion===undefined||leftoverVersion===undefined)continue;
     const a=isRecord(p.access)?p.access:{};
-    out.push({id:p.id,name,version:p.version,description,author,license,tier:p.tier as PluginTier,supported:p.supported!==false,installedVersion,tools,sha256:p.sha256,
+    const icon=typeof p.icon==="string"&&p.icon.length<=16000&&ICON.test(p.icon)?p.icon:null;
+    out.push({id:p.id,name,version:p.version,description,author,license,tier:p.tier as PluginTier,supported:p.supported!==false,installedVersion,leftoverVersion,icon,tools,sha256:p.sha256,
       access:{internet:strs(a.internet,20,253)??[],coreData:strs(a.coreData,20,120)??[],notes:strs(a.notes,20,200)??[]}});
   }
-  return new Set(out.map(p=>p.id)).size===out.length?out:null;
+  return out;
 }
 
 /** Vergleich zweier Versionen x.y.z; > 0, wenn a neuer ist. */
@@ -58,13 +64,15 @@ export function compareVersions(a:string,b:string){
 // ---------- Plugin-Seite: drei generische Bausteine, Inhalt und Aktionen liefert das Plugin ----------
 export type Tone="ok"|"warn"|"error"|"neutral";
 export type StatusItem={label:string;value:string;tone?:Tone;copy?:boolean};
-export type FieldType="text"|"email"|"select"|"file";
+export type FieldType="text"|"email"|"select"|"file"|"secret";
 export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number;default?:string};
 export type SectionLink={label:string;url:string};
 export type PluginSection=
   |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[]}
   |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string}}
-  |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:{key:string;label:string}[];rows:{id:string;cells:Record<string,string>;tone?:Tone;status?:string}[];actions:{label:string;action:string;danger?:boolean}[]};
+  |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:{key:string;label:string}[];rows:{id:string;cells:Record<string,string>;tone?:Tone;status?:string}[];actions:{label:string;action:string;danger?:boolean}[]}
+  // Baustein, den dieses Portal nicht kennt (neuerer Plugin-Vertrag): wird als Hinweis angezeigt, nicht als Fehler der ganzen Seite.
+  |{type:"unsupported";id:string;title:string;links:SectionLink[]};
 export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sections:PluginSection[]};
 
 const KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
@@ -89,12 +97,14 @@ function parseSection(s:unknown):PluginSection|null{
     if(!Array.isArray(s.fields)||!s.fields.length||s.fields.length>12||!isRecord(s.submit))return null;
     const fields:FormField[]=[];
     for(const f of s.fields){
-      if(!isRecord(f)||typeof f.name!=="string"||!KEY.test(f.name)||!["text","email","select","file"].includes(f.type as string))return null;
+      if(!isRecord(f)||typeof f.name!=="string"||!KEY.test(f.name))return null;
+      // Unbekannter Feldtyp: optional → auslassen; Pflichtfeld → Formular als „neueres Portal nötig“ anzeigen.
+      if(!["text","email","select","file","secret"].includes(f.type as string)){if(f.required===true)return {type:"unsupported",id:s.id,title,links};continue;}
       const label=str(f.label,80);if(!label)return null;
       let options:FormField["options"];
       if(f.type==="select"){if(!Array.isArray(f.options)||f.options.length>200)return null;options=[];for(const o of f.options){if(!isRecord(o)||!str(o.value,200)||!str(o.label,120))return null;options.push({value:o.value as string,label:o.label as string});}}
       const maxBytes=f.type==="file"?(Number.isSafeInteger(f.maxBytes)&&(f.maxBytes as number)>0&&(f.maxBytes as number)<=65536?f.maxBytes as number:16384):undefined;
-      const def=f.type==="file"?undefined:text(f.default,1000);
+      const def=f.type==="file"||f.type==="secret"?undefined:text(f.default,1000);
       if(def!==undefined&&f.type==="select"&&!options?.some(o=>o.value===def))return null;
       fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes,default:def});
     }
@@ -116,7 +126,7 @@ function parseSection(s:unknown):PluginSection|null{
     for(const a of (s.actions as unknown[])??[]){if(!isRecord(a)||!str(a.label,30)||typeof a.action!=="string"||!ACTION.test(a.action))return null;actions.push({label:a.label as string,action:a.action,danger:a.danger===true});}
     return {type:"rows",...base,columns,rows,actions};
   }
-  return null;
+  return typeof s.type==="string"&&/^[a-z][a-z0-9-]{0,39}$/.test(s.type)?{type:"unsupported",id:s.id,title,links}:null;
 }
 
 /** Antwort von `describe` und von Aktionen (`page`). Ungültige Seiten werden nicht teilweise angezeigt. */

@@ -67,8 +67,22 @@ test("approver: initiating person, else contact person, else nobody (admins and 
   assert.equal(decide({ context: ctx({ userContext: { type: "agent", personId: ME } }) }).params[10], "");
 });
 
-test("an allowed call passes the arguments and the context token to the tool", () => {
-  assert.deepEqual(decide({ effect: "read" }), { route: "allow", target: "wfTarget1", payload: { title: "x", mcpContextHeader: "t" } });
+test("an allowed call passes the arguments, the context token and the checked context (xforce v1) to the tool", () => {
+  const xforce = { version: 1, memberId: 7, agentName: "Alex", callerWorkflowId: "runtime-1", sourceChannel: "", external: false, taskId: null, userContext: null };
+  assert.deepEqual(decide({ effect: "read", people: [person({ memberId: 7 })] }), { route: "allow", target: "wfTarget1", payload: { title: "x", mcpContextHeader: "t", xforce } });
+  const email = ctx({ sourceChannel: "Email", sessionId: "Alex_dialog_email_anna@kunde.de" });
+  assert.equal(decide({ effect: "read", context: email, senderClass: "allowlist" }).payload.xforce.external, true, "not internal = external");
+  assert.equal(decide({ effect: "read", context: email, senderClass: null }).payload.xforce.external, true, "missing receipt = external");
+  assert.equal(decide({ effect: "read", context: email, senderClass: "internal" }).payload.xforce.external, false);
+  // Kernfelder überschreiben gleichnamige Parameter des Werkzeugs.
+  const spoof = run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call("read"), args: { xforce: { memberId: 1 }, mcpContextHeader: "x" } }], "Resolve Context": [{ context: ctx(), triggerSenderClass: null }], "Read Agent Personnel": [person({ memberId: 7 })] })[0];
+  assert.equal(spoof.payload.xforce.memberId, 7); assert.equal(spoof.payload.mcpContextHeader, "t");
+  // Freigabepfad: der Kontext samt xforce wird mit der Freigabe gespeichert und bei der Ausführung mitgegeben.
+  const approval = decide({ effect: "internal", people: [person({ memberId: 7, autonomy: 2 })] });
+  assert.equal(JSON.parse(approval.params[11]).xforce.memberId, 7);
+  assert.match(gate.nodes.find((n) => n.name === "Claim Approval").parameters.query, /c\.context->'xforce' AS xforce/);
+  const approved = run(code(gate, "Prepare Approved Call"), [{ args: { a: 1 }, mcpContextHeader: "v1.x", xforce: { memberId: 7 } }])[0];
+  assert.deepEqual(approved, { a: 1, mcpContextHeader: "v1.x", xforce: { memberId: 7 } });
 });
 
 test("effect declaration: fixed value, per parameter value, everything unknown is external", () => {
@@ -209,7 +223,8 @@ test("runs from triggers: senders that are not internal cap the level at 3, inte
   assert.equal(decide({ effect: "external", context: ctx({ sourceChannel: "Email", callerWorkflowId: "wfCustomPia", sessionId: "Pia_dialog_email_x@y.de" }), people: [person({ autonomy: 5, workflowId: "wfCustomPia" })] }).route, "allow");
   assert.equal(decide({ effect: "external", context: ctx({ sourceChannel: "PortalChat" }), people: [person({ autonomy: 5 })] }).route, "allow");
   const q = gate.nodes.find((n) => n.name === "Resolve Context").parameters.query;
-  assert.match(q, /i\.status='processing'/); assert.match(q, /\^runtime-\[0-9\]\+\$/); assert.match(q, /_dialog_email_\(\.\+\)\$/);
+  assert.match(q, /i\.status='processing'/); assert.match(q, /_dialog_email_\(\.\+\)\$/);
+  assert.match(code(gate, "Decide"), /\^runtime-\[0-9\]\+\$/, "the level cap applies only to runtime runs");
 });
 
 test("Email_Reply needs a personnel grant like every catalog tool; external senders cap the level at 3", () => {

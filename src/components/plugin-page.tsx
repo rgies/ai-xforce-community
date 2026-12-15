@@ -16,6 +16,8 @@ function Field({field,value,onChange}:{field:FormField;value:string;onChange:(v:
       if(f.size>(field.maxBytes??16384)){setFileError("Datei zu groß.");return;}
       onChange(await f.text());setFileName(f.name);}}/>
     {fileName&&<small>{fileName} ausgewählt · wird nur an n8n übertragen</small>}{fileError&&<small className="error">{fileError}</small>}{field.help&&<small>{field.help}</small>}</label>;
+  // Geheimnis (API-Schlüssel): maskiert, ohne Vorbelegung und ohne Autovervollständigung; geht nur an n8n.
+  if(field.type==="secret")return <label>{field.label}<input type="password" autoComplete="new-password" spellCheck={false} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
   return <label>{field.label}<input type={field.type} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
 }
 
@@ -32,6 +34,9 @@ function Section({section,busy,send}:{section:PluginSection;busy:boolean;send:(b
       {i.tone?<span className={chip(i.tone)}>{i.value}</span>:i.copy?<code>{i.value}</code>:i.value}
       {i.copy&&<button type="button" className="secondary small" onClick={()=>{void navigator.clipboard?.writeText(i.value);setCopied(i.label);}}>{copied===i.label?"Kopiert":"Kopieren"}</button>}
     </dd></div>)}</dl>
+  </section>;
+  if(section.type==="unsupported")return <section className="plugin-section">
+    <h2>{section.title}</h2><p className="plugin-note warn">Dieser Bereich braucht eine neuere AI-XForce-Version. Bitte das Portal aktualisieren.</p><Links links={section.links}/>
   </section>;
   if(section.type==="form")return <form className="plugin-section" onSubmit={e=>{e.preventDefault();send({action:section.submit.action,values});}}>
     <span className="plugin-block">Formular</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
