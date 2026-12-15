@@ -110,7 +110,8 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   // Auslöser-Kachel: Anzahl unabhängig vom versionierten Fähigkeiten-Entwurf (Auslöser gelten sofort).
   const triggerMember=tab==="Fähigkeiten"&&p?.workflowId&&p.profile.employeeType==="AI"?p.memberId:null;
   useEffect(()=>{
-    setTriggerCount(null);if(triggerMember===null){setShowTriggers(false);return;}
+    // Auslöser ist beim Öffnen der Fähigkeiten (und beim Wechsel des Mitarbeiters) vorausgewählt.
+    setTriggerCount(null);setShowTriggers(triggerMember!==null);if(triggerMember===null)return;
     const controller=new AbortController();
     void fetch("/api/workforce/triggers?memberId="+triggerMember,{cache:"no-store",signal:controller.signal}).then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d?.triggers))setTriggerCount({active:d.triggers.filter((t:{status?:string})=>t.status==="active").length,total:d.triggers.length});}).catch(()=>{});
     return()=>controller.abort();
@@ -283,7 +284,6 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
               </fieldset>
               <small className="muted">Gilt für E-Mail-Eingang und künftige Auslöser; Chat im Portal betrifft das nicht. Die Whitelist pflegst du unter n8n Setup › E-Mail.</small>
             </article>}
-            <div className="profile-side">
             <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
               {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}
               {showCustomModel&&<><label>Sprachmodell<input readOnly className="readonly" value={!currentCustomModel?"Wird gelesen …":currentCustomModel.model?.status==="static"?(currentCustomModel.model.provider??"")+" · "+(currentCustomModel.model.modelId??"–"):currentCustomModel.model?.status==="dynamic"?"Dynamisch im Workflow":currentCustomModel.model?.status==="ambiguous"?"Mehrere Modelle":"Nicht eindeutig verfügbar"}/></label><small className="muted">Wird im individuellen n8n-Workflow verwaltet.</small></>}
@@ -294,7 +294,6 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
               {p.profile.employeeType==="AI"&&<div className="profile-label-row"><strong>Laufzeitumgebung</strong><span className="profile-runtime"><small className="profile-optional">{runtimeLabel}</small>{workflowUrl&&<a href={workflowUrl} target="_blank" rel="noopener noreferrer">Workflow in n8n öffnen ↗</a>}</span></div>}
             </article>
             {admin&&<IdentityEditor p={p} disabled={locked} onColor={v=>field("color",v)} onSymbol={v=>field("symbol",v)}/>}
-            </div>
           </div>
           <article className="panel dna-card" id="profile-role"><CardHead icon="↗" title="Rolle und Verantwortung" sub="Auftrag, Zuständigkeiten und Ergebnisstandard" action={ai("responsibility")}/>{textField("responsibility","Verantwortung")}</article>
           <article className="panel dna-card" id="profile-contact"><CardHead icon="✉" title="E-Mail" sub="E-Mail-Konfiguration"/>

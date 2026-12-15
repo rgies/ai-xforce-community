@@ -92,5 +92,15 @@ test("Fähigkeiten: Auslöser is the first category tile, before Tools", () => {
   const tiles = preview.slice(preview.indexOf('className="capability-tiles with-triggers"'));
   assert.ok(tiles.indexOf("<strong>Auslöser</strong>") < tiles.indexOf("capabilityOrder.map"), "Auslöser steht vor den Katalog-Kategorien");
   assert.match(preview, /\{showTriggers\?<AgentTriggers /);
+  assert.match(preview, /setShowTriggers\(triggerMember!==null\)/, "Auslöser ist beim Öffnen der Fähigkeiten vorausgewählt");
   assert.match(text("src/components/agent-triggers.css"), /\.dna-card \.reach-choice input\[type=radio\]\{width:18px/);
+});
+
+test("Profil: Visuelle Identität steht als eigene Rasterzelle rechts neben KI-Modell", () => {
+  const preview = text("src/components/personnel-preview.tsx");
+  assert.doesNotMatch(preview, /profile-side/);
+  const runtime = preview.indexOf('id="profile-runtime"');
+  const identity = preview.indexOf("<IdentityEditor ", runtime);
+  const role = preview.indexOf('id="profile-role"');
+  assert.ok(runtime > 0 && identity > runtime && identity < role, "IdentityEditor folgt direkt auf KI-Modell im profile-top-grid");
 });
