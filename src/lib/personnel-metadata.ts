@@ -1,7 +1,13 @@
 import type { WorkforceConfig } from "@/lib/workforce-config";
+import { shareRead, sharedReadKey } from "@/lib/workforce-gateway";
 
 // Optional metadata, read server-side; never expose raw personnel records to clients.
-export async function readPersonnelSnapshot(config: WorkforceConfig): Promise<{rows:unknown[];createEnabled:boolean}> {
+// Gleichzeitige Leser (Verzeichnis, Teams, Übersicht) teilen sich eine laufende Abfrage.
+export function readPersonnelSnapshot(config: WorkforceConfig): Promise<{rows:unknown[];createEnabled:boolean}> {
+  return shareRead(sharedReadKey("personnel", config.directoryUrl, config.headerToken), () => fetchPersonnelSnapshot(config));
+}
+
+async function fetchPersonnelSnapshot(config: WorkforceConfig): Promise<{rows:unknown[];createEnabled:boolean}> {
   const unavailable={rows:[],createEnabled:false};
   try {
     const url = new URL(config.directoryUrl);

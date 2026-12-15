@@ -1,6 +1,7 @@
 import type { WorkforceConfig } from "@/lib/workforce-config";
 import type { ChatAttachmentInput } from "@/lib/chat-attachment-policy";
 import type { TeamRouting } from "@/lib/team-route-policy";
+import { createHash } from "node:crypto";
 
 export const EMAIL_DRAFT_GUIDANCE = '\n\n[Portal-Ausgabeformat: Nur wenn du einen E-Mail-Entwurf im Chat lieferst, gib den vollständigen Entwurf einmal als Markdown-Codeblock mit Sprache email-draft aus. Inhalt: gültiges JSON mit to (bekannte E-Mail-Adresse oder leer), subject und body (Klartext mit \\n). Keine Adresse erfinden. Bestehende Versand- und Freigaberegeln bleiben unverändert. Kein Codeblock bei anderen Aufgaben. Wenn du eine Smart-Files-Datei als Arbeitsergebnis bereitstellst, nenne ihre tatsächliche asset:UUID-Referenz aus dem Tool-Ergebnis einmal in der Antwort.]';
 
@@ -87,53 +88,82 @@ export interface WorkforceGateway {
   sendMessage(request: { agentId?: string; route?: { teamId: string }; sharedContext?: string; message: string; sessionId: string; teamId?: string; userContext: WorkforceUserContext; attachments?: readonly ChatAttachmentInput[]; stableFileRequests?: boolean }): Promise<WorkforceChatResult>;
 }
 
+/**
+ * Gleichzeitige, identische Lesezugriffe auf die AI-Workforce teilen sich eine laufende Anfrage.
+ * Keine Zwischenspeicherung: ist die Anfrage beendet, holt der nächste Aufruf wieder frisch.
+ * Seitenaufrufe starten viele Portal-Routen parallel (Verzeichnis, Nachrichtenzentrale, Teams),
+ * die sonst dieselben n8n-Fassaden mehrfach gleichzeitig abfragen. Jeder Aufrufer erhält eine eigene Kopie.
+ */
+type Store = Map<string, Promise<unknown>>;
+const store: Store = ((globalThis as { __aiXforceSharedReads?: Store }).__aiXforceSharedReads ??= new Map());
+
+export function shareRead<T>(key: string, load: () => Promise<T>): Promise<T> {
+  let pending = store.get(key) as Promise<T> | undefined;
+  if (!pending) {
+    const started = load().finally(() => { if (store.get(key) === started) store.delete(key); });
+    store.set(key, started);
+    pending = started;
+  }
+  return pending.then(value => structuredClone(value));
+}
+
+/** Schlüssel je Fassade und Zugang, ohne das Token selbst im Speicher abzulegen. */
+export function sharedReadKey(kind: string, url: string, token: string): string {
+  return kind + "\n" + url + "\n" + createHash("sha256").update(token).digest("hex").slice(0, 16);
+}
+
+async function fetchDirectory(config: WorkforceConfig): Promise<WorkforceDirectory> {
+  let response: Response;
+  try {
+    response = await fetch(config.directoryUrl, {
+      method: "GET",
+      headers: { "X-Internal-Token": config.headerToken, Accept: "application/json" },
+      signal: AbortSignal.timeout(12000),
+      cache: "no-store",
+      redirect: "error",
+    });
+  } catch {
+    throw new Error("Die AI-Workforce-Fassade ist nicht erreichbar.");
+  }
+  if (!response.ok) {
+    throw new Error("Die AI-Workforce-Fassade meldet HTTP " + response.status +
+      ". Bitte Webhook-Adresse und Header-Authentifizierung prüfen.");
+  }
+  let data: unknown;
+  try { data = await response.json(); }
+  catch { throw new Error("Die AI-Workforce-Fassade hat kein gültiges JSON geliefert."); }
+  if (!data || typeof data !== "object") throw new Error("Ungültiges Verzeichnisformat.");
+  const directory = data as Partial<WorkforceDirectory>;
+  if (directory.version !== 1 || !Array.isArray(directory.agents) ||
+      !Array.isArray(directory.experts) ||
+      directory.agents.length > 200 || directory.experts.length > 200 ||
+      !directory.agents.every(a => a && typeof a.id === "string" &&
+        typeof a.name === "string" && typeof a.email === "string") ||
+      !directory.experts.every(e => e && typeof e.name === "string" &&
+        typeof e.description === "string")) {
+    throw new Error("Ungültiges Verzeichnisformat der AI-Workforce-Fassade.");
+  }
+  return {
+    version: 1,
+    ...(directory.teamContext===true?{teamContext:true}:{}),
+    ...(directory.personalContext===true?{personalContext:true}:{}),
+    ...(directory.taskAccessVersion===1?{taskAccessVersion:1 as const}:{}),
+    ...(directory.chatAttachmentsVersion===1?{chatAttachmentsVersion:1 as const}:{}),
+    ...(directory.smartFilesVersion===1?{smartFilesVersion:1 as const}:{}),
+    ...(directory.smartFilesVersion===1&&directory.smartFilesFormatsVersion===1?{smartFilesFormatsVersion:1 as const}:{}),
+    ...(directory.teamRouteVersion===1?{teamRouteVersion:1 as const}:{}),
+    ...(directory.sharedContextVersion===1?{sharedContextVersion:1 as const}:{}),
+    ...(directory.humanLogVersion===1?{humanLogVersion:1 as const}:{}),
+    agents: directory.agents.map(a => ({ id: a.id, name: a.name, email: a.email })),
+    experts: directory.experts.map(e => ({ name: e.name, description: e.description })),
+  };
+}
+
 export function createWorkforceGateway(config: WorkforceConfig): WorkforceGateway {
   return {
-    async getDirectory() {
-      let response: Response;
-      try {
-        response = await fetch(config.directoryUrl, {
-          method: "GET",
-          headers: { "X-Internal-Token": config.headerToken, Accept: "application/json" },
-          signal: AbortSignal.timeout(12000),
-          cache: "no-store",
-          redirect: "error",
-        });
-      } catch {
-        throw new Error("Die AI-Workforce-Fassade ist nicht erreichbar.");
-      }
-      if (!response.ok) {
-        throw new Error("Die AI-Workforce-Fassade meldet HTTP " + response.status +
-          ". Bitte Webhook-Adresse und Header-Authentifizierung prüfen.");
-      }
-      let data: unknown;
-      try { data = await response.json(); }
-      catch { throw new Error("Die AI-Workforce-Fassade hat kein gültiges JSON geliefert."); }
-      if (!data || typeof data !== "object") throw new Error("Ungültiges Verzeichnisformat.");
-      const directory = data as Partial<WorkforceDirectory>;
-      if (directory.version !== 1 || !Array.isArray(directory.agents) ||
-          !Array.isArray(directory.experts) ||
-          directory.agents.length > 200 || directory.experts.length > 200 ||
-          !directory.agents.every(a => a && typeof a.id === "string" &&
-            typeof a.name === "string" && typeof a.email === "string") ||
-          !directory.experts.every(e => e && typeof e.name === "string" &&
-            typeof e.description === "string")) {
-        throw new Error("Ungültiges Verzeichnisformat der AI-Workforce-Fassade.");
-      }
-      return {
-        version: 1,
-        ...(directory.teamContext===true?{teamContext:true}:{}),
-        ...(directory.personalContext===true?{personalContext:true}:{}),
-        ...(directory.taskAccessVersion===1?{taskAccessVersion:1 as const}:{}),
-        ...(directory.chatAttachmentsVersion===1?{chatAttachmentsVersion:1 as const}:{}),
-        ...(directory.smartFilesVersion===1?{smartFilesVersion:1 as const}:{}),
-        ...(directory.smartFilesVersion===1&&directory.smartFilesFormatsVersion===1?{smartFilesFormatsVersion:1 as const}:{}),
-        ...(directory.teamRouteVersion===1?{teamRouteVersion:1 as const}:{}),
-        ...(directory.sharedContextVersion===1?{sharedContextVersion:1 as const}:{}),
-        ...(directory.humanLogVersion===1?{humanLogVersion:1 as const}:{}),
-        agents: directory.agents.map(a => ({ id: a.id, name: a.name, email: a.email })),
-        experts: directory.experts.map(e => ({ name: e.name, description: e.description })),
-      };
+    // Gleichzeitige Seitenaufrufe teilen sich eine laufende Verzeichnisabfrage (Workforce Capabilities liest mehrere Workflows).
+    getDirectory() {
+      return shareRead(sharedReadKey("directory", config.directoryUrl, config.headerToken), () => fetchDirectory(config));
     },
     async getN8nVersion() {
       try {

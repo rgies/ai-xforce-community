@@ -21,12 +21,13 @@ export async function GET(request: NextRequest) {
     }, { headers: { "Cache-Control": "no-store" } });
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return NextResponse.json({ error: "Anmeldung erforderlich." }, { status: 401 });
+    const include = new Set(request.nextUrl.searchParams.get("include")?.split(",") ?? []);
+    // Personalakten parallel zum Verzeichnis lesen; sie werden nur für berechtigte Agenten ausgewertet.
+    const personnel = include.has("jobTitle") || include.has("portrait") ? readPersonnelRows(config) : Promise.resolve([]);
     const directory = await createWorkforceGateway(config).getDirectory();
     const {grants,teams}=await getDirectoryAccess(session.user.id,session.user.role,config.directoryUrl,directory.agents.map(a=>a.id));
     const permitted = filterAgents(directory.agents, grants);
-    const include = new Set(request.nextUrl.searchParams.get("include")?.split(",") ?? []);
-    const rows = permitted.length && (include.has("jobTitle") || include.has("portrait"))
-      ? await readPersonnelRows(config) : [];
+    const rows = permitted.length ? await personnel : [];
     const titled = include.has("jobTitle") ? projectJobTitles(permitted, rows) : permitted;
     const agents = include.has("portrait") ? projectPortraits(titled, rows) : titled;
     return NextResponse.json({ configured: true, ...directory, agents, teams }, {

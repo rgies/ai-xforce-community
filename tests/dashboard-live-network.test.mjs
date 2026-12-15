@@ -72,8 +72,10 @@ test("Chat portraits share the authorized directory metadata read and follow the
   assert.equal(result[1].image,undefined);
   assert.doesNotMatch(JSON.stringify(result),/private/);
   const route=readFileSync("src/app/api/workforce/directory/route.ts","utf8");
-  assert.equal((route.match(/await readPersonnelRows\(config\)/g)||[]).length,1);
-  assert.ok(route.indexOf("filterAgents(directory.agents, grants)")<route.indexOf("await readPersonnelRows(config)"));
+  // Personalakten werden parallel zum Verzeichnis gelesen, aber erst nach der Rechteprüfung ausgewertet.
+  assert.equal((route.match(/readPersonnelRows\(config\)/g)||[]).length,1);
+  assert.ok(route.indexOf("filterAgents(directory.agents, grants)")<route.indexOf("await personnel"));
+  assert.match(route,/const titled = include\.has\("jobTitle"\) \? projectJobTitles\(permitted, rows\)/);
   assert.match(route,/projectPortraits\(titled, rows\)/);
   const panel=readFileSync("src/components/chat-panel.tsx","utf8");
   assert.match(panel,/include=jobTitle,portrait/);

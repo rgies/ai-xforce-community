@@ -40,7 +40,9 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
   const [stakeholderCatalog,setStakeholderCatalog]=useState<StakeholderCatalog|null>(null);
   const [expertCatalog,setExpertCatalog]=useState<StakeholderCatalog|null>(null);
   const [skillCatalog,setSkillCatalog]=useState<StakeholderCatalog|null>(null);
-  useEffect(()=>{if(!admin)return;const controller=new AbortController();let disposed=false;async function check(kind:"stakeholders"|"experts"|"skills",setCatalog:(c:StakeholderCatalog)=>void){try{const r=await fetch("/api/workforce/"+kind,{cache:"no-store",signal:controller.signal});if(r.ok){const catalog=parseStakeholderCatalog(await r.json(),kind==="skills"?100000:40000);if(!disposed)setCatalog(catalog);}}catch{/* optional capability is not advertised */}}void check("stakeholders",setStakeholderCatalog);void check("experts",setExpertCatalog);void check("skills",setSkillCatalog);return()=>{disposed=true;controller.abort();};},[admin]);
+  // Kataloge erst nach dem ersten Teamstand laden: sie fragen dieselbe n8n-Instanz und bremsten sonst den Seitenaufbau.
+  const [catalogsDue,setCatalogsDue]=useState(false);
+  useEffect(()=>{if(!admin||!catalogsDue)return;const controller=new AbortController();let disposed=false;async function check(kind:"stakeholders"|"experts"|"skills",setCatalog:(c:StakeholderCatalog)=>void){try{const r=await fetch("/api/workforce/"+kind,{cache:"no-store",signal:controller.signal});if(r.ok){const catalog=parseStakeholderCatalog(await r.json(),kind==="skills"?100000:40000);if(!disposed)setCatalog(catalog);}}catch{/* optional capability is not advertised */}}void check("stakeholders",setStakeholderCatalog);void check("experts",setExpertCatalog);void check("skills",setSkillCatalog);return()=>{disposed=true;controller.abort();};},[admin,catalogsDue]);
   const [personnelRevision,setPersonnelRevision]=useState(0);
   const personnelState=useRef({dirty:false,busy:false});
   const reportPersonnelState=useCallback((dirty:boolean,busy:boolean)=>{personnelState.current={dirty,busy};},[]);
@@ -76,7 +78,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
     if(lock.current)return;lock.current=true;setBusy(true);setSyncing(true);setError("");
     try{await load();if(reason==="recovery")setDraft(null);}
     catch(e){setNeedsReload(true);setError(e instanceof Error?e.message:"Synchronisation fehlgeschlagen.");}
-    finally{lock.current=false;setBusy(false);setSyncing(false);}
+    finally{lock.current=false;setBusy(false);setSyncing(false);setCatalogsDue(true);}
   }
   async function submit(action:Mutation,team:Draft){
     if(!admin||denied||!data||lock.current||needsReload)return;
