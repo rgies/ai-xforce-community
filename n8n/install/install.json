@@ -133,6 +133,10 @@
       "key": "Autonomy Gate"
     },
     {
+      "slug": "autonomy-continue",
+      "key": "Autonomy Continue"
+    },
+    {
       "slug": "approvals-api",
       "key": "Approvals API"
     },

@@ -198,16 +198,35 @@ test("display: stored for the approval page only, never executed and not part of
   assert.match(create, /NULLIF\(\$14,'null'\)::jsonb/);
   assert.match(readFileSync(new URL("../n8n/seed/postgres.sql", import.meta.url), "utf8"), /ALTER TABLE public\.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;/);
   const api = read("n8n/workflows/approvals-api.json");
-  assert.match(api.nodes.find((n) => n.name === "Read Approvals").parameters.query, /expires_at,display,context->>'sessionId' AS origin_session,/);
+  assert.match(api.nodes.find((n) => n.name === "Read Approvals").parameters.query, /expires_at,display,followup,context->>'sessionId' AS origin_session,/);
   assert.match(api.nodes.find((n) => n.name === "Project Approvals").parameters.jsCode, /display:r\.display\?\?null/);
 });
 
 test("origin: only the requesting person learns the originating portal session", () => {
   const api = read("n8n/workflows/approvals-api.json");
   const project = api.nodes.find((n) => n.name === "Project Approvals").parameters.jsCode;
-  assert.match(project, /origin:r\.initiator\?\.personId===q\.personId\?\{session:/);
+  assert.match(project, /const mine=r\.initiator\?\.personId===q\.personId;/);
+  assert.match(project, /origin:mine\?\{session:/);
   assert.match(project, /portal_chat_\(\[0-9a-f\]\{40\}\)\$/);
   assert.doesNotMatch(project, /context:/);
+});
+
+test("followup: Approvals API starts Autonomy Continue once per portal-chat approval, reply only for the requesting person", () => {
+  const api = read("n8n/workflows/approvals-api.json");
+  const project = api.nodes.find((n) => n.name === "Project Approvals").parameters.jsCode;
+  assert.match(project, /followup:mine&&r\.followup/);
+  const start = api.nodes.find((n) => n.name === "Start Continuation");
+  assert.equal(start.parameters.workflowId.value ?? start.parameters.workflowId, "{{WORKFLOW:Autonomy Continue}}");
+  assert.equal(start.parameters.options.waitForSubWorkflow, false, "decision response must not wait for the agent");
+  assert.equal(start.onError, "continueRegularOutput");
+  const cont = read("n8n/workflows/autonomy-continue.json");
+  assert.equal(cont.settings.callerPolicy, "workflowsFromAList");
+  assert.equal(cont.settings.callerIds, "{{WORKFLOW:Approvals API}}");
+  const claim = cont.nodes.find((n) => n.name === "Claim Approval").parameters.query;
+  assert.match(claim, /followup IS NULL AND task_id IS NULL/);
+  assert.match(claim, /context->>'sourceChannel'='PortalChat'/);
+  assert.doesNotMatch(cont.nodes.find((n) => n.name === "Build Continuation").parameters.jsCode, /portalFileRequests:/);
+  assert.match(readFileSync(new URL("../n8n/seed/postgres.sql", import.meta.url), "utf8"), /ALTER TABLE public\.ai_xforce_approvals ADD COLUMN IF NOT EXISTS followup jsonb;/);
 });
 
 test("runs from triggers: senders that are not internal cap the level at 3, internal senders keep the agent level", () => {

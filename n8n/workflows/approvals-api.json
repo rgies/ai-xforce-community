@@ -1,6 +1,6 @@
 {
   "name": "🔌 AI-XForce - Approvals API",
-  "description": "Listet und entscheidet Freigaben des Autonomy Gate. Freigegebene Aktionen werden genau einmal ausgeführt; Ablehnung und Änderungswunsch werden festgehalten.",
+  "description": "Listet und entscheidet Freigaben des Autonomy Gate. Freigegebene Aktionen genau einmal ausführen; danach setzt der KI-Mitarbeiter im Portal-Gespräch fort.",
   "active": false,
   "nodes": [
     {
@@ -86,12 +86,12 @@
             {
               "id": "read-request",
               "leftValue": "={{ $json.route === 'read' }}",
-              "rightValue": true,
               "operator": {
-                "type": "boolean",
                 "operation": "true",
-                "singleValue": true
-              }
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
             }
           ],
           "combinator": "and"
@@ -109,7 +109,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id,CASE WHEN status='pending' AND expires_at<=now() THEN 'expired' ELSE status END AS status,tool,effect,args,agent_name,level,task_id,initiator,approver_person_id,decided_by,decision_note,result,created_at,decided_at,executed_at,expires_at,display,context->>'sessionId' AS origin_session,context->>'callerWorkflowId' AS origin_agent,context->>'teamId' AS origin_team,context->>'sourceChannel' AS origin_channel\nFROM public.ai_xforce_approvals\nWHERE ($2::boolean OR approver_person_id=$1 OR initiator->>'personId'=$1) AND ($3::bigint=0 OR id=$3::bigint) AND (status='pending' OR created_at>now()-make_interval(days=>$5::int) OR $3::bigint<>0)\nORDER BY (status='pending' AND expires_at>now()) DESC, id DESC LIMIT $4::int;",
+        "query": "SELECT id,CASE WHEN status='pending' AND expires_at<=now() THEN 'expired' ELSE status END AS status,tool,effect,args,agent_name,level,task_id,initiator,approver_person_id,decided_by,decision_note,result,created_at,decided_at,executed_at,expires_at,display,followup,context->>'sessionId' AS origin_session,context->>'callerWorkflowId' AS origin_agent,context->>'teamId' AS origin_team,context->>'sourceChannel' AS origin_channel\nFROM public.ai_xforce_approvals\nWHERE ($2::boolean OR approver_person_id=$1 OR initiator->>'personId'=$1) AND ($3::bigint=0 OR id=$3::bigint) AND (status='pending' OR created_at>now()-make_interval(days=>$5::int) OR $3::bigint<>0)\nORDER BY (status='pending' AND expires_at>now()) DESC, id DESC LIMIT $4::int;",
         "options": {
           "queryReplacement": "={{ [ $json.personId, $json.privileged, $json.id, $json.single ? 1 : $json.limit, $json.historyDays ] }}"
         }
@@ -131,7 +131,7 @@
         -120
       ],
       "parameters": {
-        "jsCode": "const q=$('Validate Request').first().json;\nconst rows=$input.all().map(x=>x.json).filter(r=>r.id!==undefined&&r.id!==null);\nconst view=r=>{const open=r.status==='pending';const addressed=r.approver_person_id?r.approver_person_id===q.personId:q.privileged;\n  return {id:Number(r.id),status:r.status,tool:r.tool,effect:r.effect,args:r.args,agentName:r.agent_name,level:r.level,taskId:r.task_id===null?null:Number(r.task_id),\n   initiatorName:r.initiator?.displayName??null,requestedByMe:r.initiator?.personId===q.personId,forMe:open&&addressed,canDecide:open&&(addressed||q.privileged),\n   decidedByName:r.decided_by?.displayName??null,note:r.decision_note??null,result:r.result??null,createdAt:r.created_at,decidedAt:r.decided_at,executedAt:r.executed_at,expiresAt:r.expires_at,display:r.display??null,\n   // Herkunft nur für die auslösende Person: damit das Portal das Ergebnis im Ursprungsgespräch zeigen kann.\n   origin:r.initiator?.personId===q.personId?{session:(String(r.origin_session??'').match(/portal_chat_([0-9a-f]{40})$/)??[])[1]??null,agentId:r.origin_agent??null,teamId:r.origin_team||'global',channel:r.origin_channel??null}:null};};\nif(q.single)return [{json:{route:'respond',status:rows.length?200:404,body:rows.length?{version:1,approval:view(rows[0])}:{version:1,error:'Freigabe nicht gefunden.'}}}];\nconst list=rows.map(view);return [{json:{route:'respond',status:200,body:{version:1,approvals:list,openForMe:list.filter(a=>a.forMe).length}}}];"
+        "jsCode": "const q=$('Validate Request').first().json;\nconst rows=$input.all().map(x=>x.json).filter(r=>r.id!==undefined&&r.id!==null);\nconst view=r=>{const open=r.status==='pending';const addressed=r.approver_person_id?r.approver_person_id===q.personId:q.privileged;const mine=r.initiator?.personId===q.personId;\n  return {id:Number(r.id),status:r.status,tool:r.tool,effect:r.effect,args:r.args,agentName:r.agent_name,level:r.level,taskId:r.task_id===null?null:Number(r.task_id),\n   initiatorName:r.initiator?.displayName??null,requestedByMe:mine,forMe:open&&addressed,canDecide:open&&(addressed||q.privileged),\n   decidedByName:r.decided_by?.displayName??null,note:r.decision_note??null,result:r.result??null,createdAt:r.created_at,decidedAt:r.decided_at,executedAt:r.executed_at,expiresAt:r.expires_at,display:r.display??null,\n   // Herkunft nur für die auslösende Person: damit das Portal das Ergebnis im Ursprungsgespräch zeigen kann.\n   origin:mine?{session:(String(r.origin_session??'').match(/portal_chat_([0-9a-f]{40})$/)??[])[1]??null,agentId:r.origin_agent??null,teamId:r.origin_team||'global',channel:r.origin_channel??null}:null,\n   // Antwort des KI-Mitarbeiters nach der Entscheidung (Autonomy - Continue), ebenfalls nur für die auslösende Person.\n   followup:mine&&r.followup&&typeof r.followup==='object'?{status:String(r.followup.status??''),reply:typeof r.followup.reply==='string'?r.followup.reply:null}:null};};\nif(q.single)return [{json:{route:'respond',status:rows.length?200:404,body:rows.length?{version:1,approval:view(rows[0])}:{version:1,error:'Freigabe nicht gefunden.'}}}];\nconst list=rows.map(view);return [{json:{route:'respond',status:200,body:{version:1,approvals:list,openForMe:list.filter(a=>a.forMe).length}}}];"
       }
     },
     {
@@ -154,12 +154,12 @@
             {
               "id": "decision",
               "leftValue": "={{ $json.route === 'decide' }}",
-              "rightValue": true,
               "operator": {
-                "type": "boolean",
                 "operation": "true",
-                "singleValue": true
-              }
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
             }
           ],
           "combinator": "and"
@@ -222,12 +222,12 @@
             {
               "id": "execute",
               "leftValue": "={{ $json.route === 'execute' }}",
-              "rightValue": true,
               "operator": {
-                "type": "boolean",
                 "operation": "true",
-                "singleValue": true
-              }
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
             }
           ],
           "combinator": "and"
@@ -302,11 +302,54 @@
         -560
       ],
       "parameters": {
-        "content": "## 🔌 AI-XForce - Approvals API\n\n**Funktion:** Liest und entscheidet Freigaben, die das Autonomy Gate angelegt hat. Eine Freigabe führt die gespeicherte Aktion über das Gate genau einmal aus.\n\n**Übergabeparameter:** POST `ai-xforce/approvals`. `{action:\"list\", viewer:{personId, role}}`, `{action:\"get\", id, viewer}`, `{action:\"decide\", id, decision:\"approve\"|\"reject\"|\"revise\", note, actor:{personId, displayName, role}}`; `role` ist `admin`, `operator` oder `member`. Eine Freigabe enthält auch `display`, die verständliche Beschreibung des Werkzeugs (oder `null`). Für die auslösende Person zusätzlich `origin` (`session`: Portal-Sitzung des Ursprungsgesprächs, `agentId`, `teamId`, `channel`), sonst `null`. Antwort `{version, approvals, openForMe}`, `{version, approval}` bzw. `{version, id, status, result}`; Fehler `{version, error}`.\n\n**Konfiguration:** `listLimit` (maximale Zeilen), `historyDays` (wie lange entschiedene Freigaben in der Liste bleiben).\n\n**Besonderheiten:** Sichtbar für den Freigeber, die auslösende Person sowie Administratoren und Systembetreuer. Entscheiden dürfen der Freigeber, Administratoren und Systembetreuer. Abgelaufene offene Freigaben erscheinen als `expired` und lassen sich nicht mehr entscheiden. Bei unklarem Ausgang der Ausführung bleibt der Status `executing`; keine automatische Wiederholung. Identität und Rolle liefert der Aufrufer serverseitig; Zugriff nur mit dem Portal-Header.",
+        "content": "## 🔌 AI-XForce - Approvals API\n\n**Funktion:** Liest und entscheidet Freigaben, die das Autonomy Gate angelegt hat. Eine Freigabe führt die gespeicherte Aktion über das Gate genau einmal aus. Nach jeder Entscheidung startet `🔁 Autonomy - Continue` (ohne zu warten), damit der KI-Mitarbeiter den Auftrag im Portal-Gespräch fortsetzt.\n\n**Übergabeparameter:** POST `ai-xforce/approvals`. `{action:\"list\", viewer:{personId, role}}`, `{action:\"get\", id, viewer}`, `{action:\"decide\", id, decision:\"approve\"|\"reject\"|\"revise\", note, actor:{personId, displayName, role}}`; `role` ist `admin`, `operator` oder `member`. Eine Freigabe enthält auch `display`, die verständliche Beschreibung des Werkzeugs (oder `null`). Für die auslösende Person zusätzlich `origin` (`session`: Portal-Sitzung des Ursprungsgesprächs, `agentId`, `teamId`, `channel`) und `followup` (`status` running/done/failed, `reply` des KI-Mitarbeiters), sonst `null`. Antwort `{version, approvals, openForMe}`, `{version, approval}` bzw. `{version, id, status, result}`; Fehler `{version, error}`.\n\n**Konfiguration:** `listLimit` (maximale Zeilen), `historyDays` (wie lange entschiedene Freigaben in der Liste bleiben).\n\n**Besonderheiten:** Sichtbar für den Freigeber, die auslösende Person sowie Administratoren und Systembetreuer. Entscheiden dürfen der Freigeber, Administratoren und Systembetreuer. Abgelaufene offene Freigaben erscheinen als `expired` und lassen sich nicht mehr entscheiden. Bei unklarem Ausgang der Ausführung bleibt der Status `executing`; keine automatische Wiederholung. Die Fortsetzung prüft selbst, ob sie zulässig ist (nur Portal-Chat, kein Auftragslauf, höchstens einmal). Identität und Rolle liefert der Aufrufer serverseitig; Zugriff nur mit dem Portal-Header.",
         "width": 760,
         "height": 400,
         "color": 5
       }
+    },
+    {
+      "name": "Start Continuation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2200,
+        -120
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Continue}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "approvalId",
+              "id": "approvalId",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "approvalId": "={{ String($json.body?.id ?? '') }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -405,6 +448,11 @@
             "node": "Respond",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Start Continuation",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -457,6 +505,11 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Start Continuation",
             "type": "main",
             "index": 0
           }
