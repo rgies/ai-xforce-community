@@ -1,7 +1,7 @@
 import { readWorkforceConfig, type WorkforceConfig } from "@/lib/workforce-config";
 import { ApprovalGatewayError, postApprovalRequest } from "@/lib/approval-gateway";
 import { createHash } from "node:crypto";
-import { approvalMessages, approvalOutcomeText, approvalViewer, parseApprovalList, sortInbox, sprintMessages, taskMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
+import { approvalFollowupText, approvalMessages, approvalOutcomeText, approvalViewer, parseApprovalList, sortInbox, sprintMessages, taskMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
 import { addApprovalOutcome, attachSmartImageResult, conversationsBySession } from "@/lib/chat-store";
 import { smartFileScope, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
 import { portalPersonId, sprintContext } from "@/lib/sprint-server";
@@ -126,7 +126,7 @@ export async function memberNames(user: User, config: WorkforceConfig, ids: stri
 
 const FINAL = new Set(["executed", "failed", "rejected", "expired"]);
 /** Stabile Nachrichten-ID je Freigabe: dieselbe Freigabe erscheint höchstens einmal im Gespräch. */
-export function outcomeMessageId(approvalId: number): string {
+export function outcomeMessageId(approvalId: number | string): string {
   const h = createHash("sha256").update("approval-outcome\0" + approvalId).digest("hex");
   return h.slice(0, 8) + "-" + h.slice(8, 12) + "-4" + h.slice(13, 16) + "-8" + h.slice(17, 20) + "-" + h.slice(20, 32);
 }
@@ -146,6 +146,9 @@ export async function deliverApprovalOutcomes(user: User, config: WorkforceConfi
     if (!conversationId || !text || signal.aborted) continue;
     const { agentId, teamId } = a.origin!;
     const id = await addApprovalOutcome({ userId: user.id, conversationId, id: outcomeMessageId(a.id), agentId, agentName: a.agentName, teamId, content: text });
+    // Danach die Antwort des KI-Mitarbeiters, der nach der Entscheidung weitergearbeitet hat; eigene stabile ID, ebenfalls höchstens einmal.
+    const reply = approvalFollowupText(a);
+    if (reply && await addApprovalOutcome({ userId: user.id, conversationId, id: outcomeMessageId(a.id + ":followup"), agentId, agentName: a.agentName, teamId, content: reply })) delivered++;
     if (!id) continue;
     delivered++;
     if (a.status !== "executed") continue;
