@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM mirror.gcr.io/library/node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm install --no-audit --no-fund
@@ -6,7 +6,7 @@ COPY . .
 RUN npm run build
 RUN npm prune --omit=dev --no-audit --no-fund
 
-FROM node:22-alpine AS app
+FROM mirror.gcr.io/library/node:22-alpine AS app
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 PORTAL_DATA_DIR=/app/data
 COPY --from=build --chown=node:node /app/package*.json ./
