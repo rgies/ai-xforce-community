@@ -240,12 +240,12 @@ test("outcome: origin only for the requester, one plain message per finished app
   assert.equal(one({...base,origin:{...base.origin,agentId:"x y"}}).origin,null);
   assert.equal(one({...base,origin:{...base.origin,teamId:undefined}}).origin.teamId,"global");
   const t=s=>approvalOutcomeText(one({...base,...s}));
-  assert.equal(t({}),"Erledigt nach deiner Freigabe: eine Office-Datei erstellen („docx“). [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
-  assert.match(t({status:"failed",result:{error:"Datei zu groß"}}),/^Nicht erledigt: .*Fehler bei der Ausführung: Datei zu groß /);
-  assert.match(t({status:"rejected",note:"Nicht jetzt"}),/^Abgelehnt: .*Grund: Nicht jetzt\\. Die Aktion wurde nicht ausgeführt\\./);
-  assert.match(t({status:"expired"}),/^Abgelaufen: /);
+  assert.equal(t({}),"**Ausgeführt:** eine Office-Datei erstellen – docx · [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
+  assert.match(t({status:"failed",result:{error:"Datei zu groß"}}),/^\\*\\*Nicht ausgeführt:\\*\\* .* · Fehler: Datei zu groß · /);
+  assert.match(t({status:"rejected",note:"Nicht jetzt"}),/^\\*\\*Abgelehnt:\\*\\* .* · nicht ausgeführt · Grund: Nicht jetzt · /);
+  assert.match(t({status:"expired"}),/^\\*\\*Abgelaufen:\\*\\* .* · nicht ausgeführt · /);
   for(const status of ["pending","approved","executing","changes_requested"])assert.equal(t({status}),null,status);
-  assert.equal(approvalOutcomeText(one({...base,display:null,args:{}})),"Erledigt nach deiner Freigabe: „Office File Create“ ausführen. [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
+  assert.equal(approvalOutcomeText(one({...base,display:null,args:{}})),"**Ausgeführt:** „Office File Create“ ausführen · [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
 `));
 
 test("followup: agent reply after the decision only for the requester and only when done", () => run(`

@@ -100,13 +100,13 @@ function parseOrigin(raw: unknown): ApprovalOrigin | null {
 export function approvalOutcomeText(a: Approval): string | null {
   const what = displayAction(a) ?? "„" + toolLabel(a.tool) + "“ ausführen";
   const hint = approvalPreview(a);
-  const subject = what + (hint ? " („" + hint + "“)" : "");
+  const subject = what + (hint ? " – " + hint : "");
   const link = "[Freigabe Nr. " + a.id + "](/dashboard/inbox/approvals/" + a.id + ")";
   switch (a.status) {
-    case "executed": return "Erledigt nach deiner Freigabe: " + subject + ". " + link;
-    case "failed": return "Nicht erledigt: " + subject + ". Fehler bei der Ausführung: " + failureMessage(a.result) + " " + link;
-    case "rejected": return "Abgelehnt: " + subject + (a.note ? ". Grund: " + a.note : "") + ". Die Aktion wurde nicht ausgeführt. " + link;
-    case "expired": return "Abgelaufen: " + subject + ". Die Aktion wurde nicht ausgeführt. " + link;
+    case "executed": return "**Ausgeführt:** " + subject + " · " + link;
+    case "failed": return "**Nicht ausgeführt:** " + subject + " · Fehler: " + failureMessage(a.result) + " · " + link;
+    case "rejected": return "**Abgelehnt:** " + subject + " · nicht ausgeführt" + (a.note ? " · Grund: " + a.note : "") + " · " + link;
+    case "expired": return "**Abgelaufen:** " + subject + " · nicht ausgeführt · " + link;
     default: return null;
   }
 }
