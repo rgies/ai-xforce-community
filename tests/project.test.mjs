@@ -105,3 +105,10 @@ test("Chat remains a dedicated menu item for all signed-in users", () => {
   assert.match(ui, /type="file"/);
   assert.doesNotMatch(ui, /MediaRecorder|SpeechRecognition/);
 });
+
+test("Build and CI pull base images from the Docker Hub mirror, not rate-limited Docker Hub", () => {
+  const dockerfile = read("Dockerfile");
+  const ci = read(".github/workflows/build.yaml");
+  assert.doesNotMatch(dockerfile, /^FROM (?!mirror\.gcr\.io\/)/m);
+  assert.match(ci, /image: mirror\.gcr\.io\/library\/postgres:16/);
+});
