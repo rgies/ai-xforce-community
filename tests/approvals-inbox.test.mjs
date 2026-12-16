@@ -248,6 +248,21 @@ test("outcome: origin only for the requester, one plain message per finished app
   assert.equal(approvalOutcomeText(one({...base,display:null,args:{}})),"Erledigt nach deiner Freigabe: „Office File Create“ ausführen. [Freigabe Nr. 6](/dashboard/inbox/approvals/6)");
 `));
 
+test("followup: agent reply after the decision only for the requester and only when done", () => run(`
+  import {parseApproval as one,approvalFollowupText} from ${JSON.stringify(policy)};
+  import assert from "node:assert/strict";
+  const base={id:7,status:"executed",tool:"LinkedIn_Post",effect:"external",args:{},agentName:"Marc",requestedByMe:true,
+    origin:{session:"a".repeat(40),agentId:"C28aflaCC3e6Y8Ex",teamId:"global"},followup:{status:"done",reply:"Post ist online, Link an Rudi geschickt."}};
+  assert.deepEqual(one(base).followup,{status:"done",reply:"Post ist online, Link an Rudi geschickt."});
+  assert.equal(approvalFollowupText(one(base)),"Post ist online, Link an Rudi geschickt.");
+  assert.equal(one({...base,requestedByMe:false}).followup,null);
+  assert.deepEqual(one({...base,followup:{status:"running",reply:"x"}}).followup,{status:"running",reply:null});
+  assert.equal(approvalFollowupText(one({...base,followup:{status:"running"}})),null);
+  assert.equal(one({...base,followup:{status:"bogus"}}).followup,null);
+  assert.equal(one({...base,followup:undefined}).followup,null);
+  assert.equal(approvalFollowupText(one({...base,followup:{status:"done",reply:"x".repeat(8001)}})),null);
+`));
+
 test("image preview: only the requester, only an image named in the approval, only from the origin conversation", () => {
   const r = read("src/app/api/workforce/approvals/preview/route.ts"), ui = read("src/components/inbox.tsx");
   assert.match(r, /guardWorkforceRequest/);

@@ -16,7 +16,10 @@ export type Approval = {
   display: ApprovalDisplay | null;
   /** Herkunft der Anfrage, nur für die auslösende Person: Portal-Sitzung des Gesprächs, KI-Mitarbeiter, Team. */
   origin: ApprovalOrigin | null;
+  /** Antwort des KI-Mitarbeiters, der nach der Entscheidung weitergearbeitet hat (n8n `Autonomy - Continue`); nur für die auslösende Person. */
+  followup: ApprovalFollowup | null;
 };
+export type ApprovalFollowup = { status: "running" | "done" | "failed"; reply: string | null };
 export type ApprovalOrigin = { session: string | null; agentId: string; teamId: string };
 /** Vom Werkzeug deklarierte Anzeige (siehe n8n/README, „Tools and the Autonomy Gate“). */
 export type DisplayField = { label: string; path: string; kind?: "member" | "date" | "html"; map?: Record<string, string> };
@@ -70,7 +73,17 @@ export function parseApproval(raw: unknown): Approval | null {
     createdAt: time(r.createdAt), decidedAt: time(r.decidedAt), executedAt: time(r.executedAt), expiresAt: time(r.expiresAt),
     display: parseDisplay(r.display),
     origin: r.requestedByMe === true ? parseOrigin(r.origin) : null,
+    followup: r.requestedByMe === true ? parseFollowup(r.followup) : null,
   };
+}
+function parseFollowup(raw: unknown): ApprovalFollowup | null {
+  const f = obj(raw);
+  if (!["running", "done", "failed"].includes(f.status as string)) return null;
+  return { status: f.status as ApprovalFollowup["status"], reply: f.status === "done" ? text(f.reply, 8000) : null };
+}
+/** Antwort des KI-Mitarbeiters nach der Entscheidung als zweite Nachricht im Ursprungsgespräch; null, solange keine vorliegt. */
+export function approvalFollowupText(a: Approval): string | null {
+  return a.followup?.status === "done" ? a.followup.reply : null;
 }
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 function parseOrigin(raw: unknown): ApprovalOrigin | null {
