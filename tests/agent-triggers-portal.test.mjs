@@ -89,10 +89,12 @@ test("n8n Setup › E-Mail: IMAP status follows the trigger, narrow cards do not
 
 test("Fähigkeiten: Auslöser is the first category tile, before Tools", () => {
   const preview = text("src/components/personnel-preview.tsx");
-  const tiles = preview.slice(preview.indexOf('className="capability-tiles with-triggers"'));
+  const tiles = preview.slice(preview.indexOf('aria-label="Fähigkeitskategorien"'));
   assert.ok(tiles.indexOf("<strong>Auslöser</strong>") < tiles.indexOf("capabilityOrder.map"), "Auslöser steht vor den Katalog-Kategorien");
   assert.match(preview, /\{showTriggers\?<AgentTriggers /);
   assert.match(preview, /setShowTriggers\(triggerMember!==null\)/, "Auslöser ist beim Öffnen der Fähigkeiten vorausgewählt");
+  assert.match(preview, /r\.status===404\)\{setTriggersMissing\(true\);setShowTriggers\(false\);\}/, "ohne Auslöser-Fassade: Kachel aus, Tools vorausgewählt");
+  assert.match(preview, /employeeType==="AI"&&!triggersMissing&&<button/);
   assert.match(text("src/components/agent-triggers.css"), /\.dna-card \.reach-choice input\[type=radio\]\{width:18px/);
 });
 
