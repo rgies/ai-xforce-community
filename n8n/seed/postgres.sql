@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS public.ai_xforce_approvals (
   display jsonb);
 -- Verständliche Beschreibung des Werkzeugs für die Freigabeseite (nachträglich ergänzt).
 ALTER TABLE public.ai_xforce_approvals ADD COLUMN IF NOT EXISTS display jsonb;
+-- Weiterarbeiten nach der Entscheidung (Autonomy Continue): höchstens ein Folgelauf je Freigabe, Status und Antwort des Agenten.
+ALTER TABLE public.ai_xforce_approvals ADD COLUMN IF NOT EXISTS followup jsonb;
 -- Plugins API: höchstens ein verändernder Plugin-Auftrag zugleich (Install, Update, Reparatur, Entfernen schreiben Agent Tools).
 -- Die Plugins API legt die Tabelle bei Bedarf auch selbst an (Installationen ohne Installer).
 CREATE TABLE IF NOT EXISTS public.ai_xforce_plugin_jobs (id int PRIMARY KEY CHECK (id = 1), holder text NOT NULL DEFAULT '', until timestamptz NOT NULL DEFAULT 'epoch');

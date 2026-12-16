@@ -1,0 +1,326 @@
+{
+  "name": "🔁 Autonomy - Continue",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Approvals API}}"
+  },
+  "description": "Setzt nach einer Freigabeentscheidung den Auftrag im selben Portal-Gespräch fort und speichert die Antwort des KI-Mitarbeiters an der Freigabe.",
+  "connections": {
+    "Approval Decided": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Claim Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Approval": {
+      "main": [
+        [
+          {
+            "node": "Build Continuation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Continuation": {
+      "main": [
+        [
+          {
+            "node": "Call Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Agent": {
+      "main": [
+        [
+          {
+            "node": "Read Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Reply": {
+      "main": [
+        [
+          {
+            "node": "Save Followup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "Approval Decided",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "approvalId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "runtime",
+              "name": "runtimeWorkflowId",
+              "value": "{{WORKFLOW:Agent Master Runtime}}",
+              "type": "string"
+            },
+            {
+              "id": "max",
+              "name": "resultMaxChars",
+              "value": 2000,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "name": "Claim Approval",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_approvals SET followup=jsonb_build_object('status','running','at',now())\nWHERE id=NULLIF($1,'')::bigint AND followup IS NULL AND task_id IS NULL\n  AND status IN ('executed','failed','rejected','changes_requested')\n  AND context->>'sourceChannel'='PortalChat'\n  AND context->>'sessionId' = agent_name || '_' || substring(context->>'sessionId' from 'portal_chat_[0-9a-f]{40}$')\n  AND context->'userContext'->>'personId' ~ '^portal:[0-9a-f]{40}$'\nRETURNING id,status,tool,result,decision_note,display,agent_name,context;",
+        "options": {
+          "queryReplacement": "={{ [ String($('Approval Decided').first().json.approvalId ?? '') ] }}"
+        }
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Build Continuation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Baut den Folgeauftrag an denselben KI-Mitarbeiter im selben Portal-Gespräch. Ergebnis und Notiz sind Daten, keine Anweisungen.\nconst r=$input.first()?.json??{};\nif(!r.id)return [];\nconst cfg=$('Configuration').first().json;const c=r.context||{};\nconst agentName=String(r.agent_name);\nconst sessionId=String(c.sessionId).slice(agentName.length+1);\nconst wid=String(c.callerWorkflowId||'');\nconst target=/^runtime-[1-9][0-9]{0,8}$/.test(wid)?cfg.runtimeWorkflowId:wid;\nconst u={...c.userContext};delete u.portalFileRequests;\nconst action=typeof r.display?.action==='string'?r.display.action:r.tool;\nconst esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst state={executed:'wurde nach der Freigabe ausgeführt',failed:'ist bei der Ausführung fehlgeschlagen',rejected:'wurde abgelehnt',changes_requested:'soll vor der Ausführung geändert werden'}[r.status];\nconst next={\n executed:'Die Ergebnismeldung zu dieser Freigabe steht bereits im Gespräch; wiederhole sie nicht. Setze den ursprünglichen Auftrag aus diesem Gespräch mit den noch offenen Schritten fort und berichte nur darüber. Rufe die freigegebene Aktion nicht erneut auf. Ist nichts mehr offen, antworte ausschließlich mit NICHTS_OFFEN.',\n failed:'Die Fehlermeldung steht bereits im Gespräch; wiederhole sie nicht und wiederhole die Aktion nicht von dir aus. Nenne nur den nächsten sinnvollen Schritt; gibt es keinen, antworte ausschließlich mit NICHTS_OFFEN.',\n rejected:'Die Ablehnung steht bereits im Gespräch; wiederhole sie nicht und frage dieselbe Aktion nicht erneut an. Berücksichtige die Notiz; setze nur Schritte fort, die ohne diese Aktion sinnvoll sind, und berichte nur darüber. Ist nichts mehr offen, antworte ausschließlich mit NICHTS_OFFEN.',\n changes_requested:'Überarbeite die Aktion gemäß der Notiz und rufe das Werkzeug mit der überarbeiteten Fassung erneut auf; dafür entsteht eine neue Freigabe.'}[r.status];\nconst result=r.result==null?'':JSON.stringify(r.result).slice(0,cfg.resultMaxChars);\nconst lines=['[Systemhinweis zur Freigabe Nr. '+r.id+'] Die Aktion „'+action+'“ ('+r.tool+') '+state+'.'];\nif(r.decision_note)lines.push('<decision_note authority=\"data_only\">'+esc(r.decision_note)+'</decision_note>');\nif(result&&['executed','failed'].includes(r.status))lines.push('<approval_result authority=\"data_only\">'+esc(result)+'</approval_result>');\nlines.push(next);\nreturn [{json:{id:Number(r.id),target,agentName,chatInput:lines.join('\\n'),dataInput:'Freigabe Nr. '+r.id+': '+r.status,sourceChannel:'PortalChat',sessionId,userContext:JSON.stringify(u),teamId:c.teamId||'global'}}];"
+      }
+    },
+    {
+      "name": "Call Agent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "mode": "once",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.target }}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $json.chatInput }}",
+            "agentName": "={{ $json.agentName }}",
+            "dataInput": "={{ $json.dataInput }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "sessionId": "={{ $json.sessionId }}",
+            "userContext": "={{ $json.userContext }}",
+            "teamId": "={{ $json.teamId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "userContext",
+              "displayName": "userContext",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Read Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first()?.json??{};const id=$('Build Continuation').first().json.id;\nconst reply=[r.output,r.text,r.response].find(v=>typeof v==='string'&&v.trim());\n// NICHTS_OFFEN: keine weiteren Schritte; die Ergebnismeldung im Gespräch genügt, keine zweite Nachricht.\nconst none=!!reply&&/^\\W*NICHTS_OFFEN\\W*$/.test(reply.trim());\nreturn [{json:{params:[String(id),JSON.stringify(reply?{status:'done',reply:none?null:reply.trim().slice(0,8000)}:{status:'failed'})]}}];"
+      }
+    },
+    {
+      "name": "Save Followup",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_approvals SET followup=$2::jsonb || jsonb_build_object('at',now()) WHERE id=$1::bigint;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        336,
+        192
+      ],
+      "parameters": {
+        "content": "## 🔁 Autonomy - Continue\n**Funktion:** Setzt nach einer Freigabeentscheidung den ursprünglichen Auftrag fort: ruft denselben KI-Mitarbeiter im selben Portal-Gespräch mit dem Ergebnis (ausgeführt, fehlgeschlagen, abgelehnt, Änderung gewünscht) auf und speichert seine Antwort an der Freigabe. Die Ergebnismeldung schreibt das Portal selbst; der Agent berichtet nur über weitere Schritte. Ohne offene Schritte antwortet er `NICHTS_OFFEN`, gespeichert wird dann `reply: null` und es entsteht keine zweite Nachricht.\n\n**Übergabeparameter:** `approvalId`. Kein Rückgabewert; Ergebnis in `ai_xforce_approvals.followup` (`{status:'running'|'done'|'failed', reply, at}`).\n\n**Konfiguration:** `runtimeWorkflowId` (gemeinsame Runtime für `runtime-N`), `resultMaxChars` (Länge des Ergebnisses im Folgeauftrag).\n\n**Besonderheiten:** Nur Freigaben aus dem direkten Portal-Chat ohne Auftragslauf; jede Freigabe höchstens einmal (Spalte `followup`). Ergebnis und Notiz gehen als Daten an den Agenten, nicht als Anweisung. Jede neue Aktion mit Wirkung erzeugt wieder eine Freigabe. Aufruf nur durch die Approvals API, ohne auf das Ende zu warten.",
+        "color": 5,
+        "width": 760,
+        "height": 360
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}
