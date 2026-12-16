@@ -342,11 +342,12 @@ check() { # smoke test without LLM calls; exit code = number of failed checks
 import json,sys
 m=json.load(open(sys.argv[1])); st=json.load(open(sys.argv[2]))["workflows"]
 d={w["id"]:w for w in json.load(sys.stdin)["data"]}
-ids=[st.get(w["key"]) for w in m["workflows"]]
-inactive=[w["key"] for w,i in zip(m["workflows"],ids) if not (i in d and d[i]["active"])]
+wfs=[w for w in m["workflows"] if w.get("activate") is not False]  # Vorlagen wie Email Trigger Template bleiben bewusst inaktiv
+ids=[st.get(w["key"]) for w in wfs]
+inactive=[w["key"] for w,i in zip(wfs,ids) if not (i in d and d[i]["active"])]
 left=sum(1 for w in d.values() if w["name"].startswith("AI-XForce Setup - "))
-print(len(ids)-len(inactive), len(ids), ",".join(inactive) or "-", left)' "$REPO/n8n/install/install.json" "$DIR/instance.state.json") || wf="0 0 API-Fehler 0"
-  read -r act total inactive left <<<"$wf"
+print(len(ids)-len(inactive), len(ids), left, ", ".join(inactive) or "-")' "$REPO/n8n/install/install.json" "$DIR/instance.state.json") || wf="0 0 0 API-Fehler"
+  read -r act total left inactive <<<"$wf"
   [[ "$act" == "$total" ]] && ok "Workflows aktiv ($act/$total)" || bad "Workflows aktiv $act/$total; inaktiv: $inactive"
   [[ "$left" == 0 ]] || echo "  HINWEIS $left temporäre Setup-Workflows (verschwinden mit update)"
   [[ "$(json_get "$DIR/instance.json" "['openAiApiKey']")" != not-configured || "$(json_get "$DIR/instance.json" ".get('openAiKeyConfigured',False)")" == True ]] \
