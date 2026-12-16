@@ -132,6 +132,10 @@ test("concurrent identical facade reads share one request, later reads fetch fre
     'if (calls !== 6) throw Error("failure was kept");',
     'let n = 0; await Promise.all([shareRead("k", async () => ++n), shareRead("k", async () => ++n)]);',
     'if (n !== 1) throw Error("shareRead did not coalesce");',
+    // Eine Abfrage, die nie endet, darf spätere Aufrufer nicht dauerhaft blockieren.
+    'const stuck = await Promise.allSettled([shareRead("s", () => new Promise(() => {}), 50), shareRead("s", async () => "x", 50)]);',
+    'if (stuck.some(r => r.status !== "rejected")) throw Error("stuck read did not time out");',
+    'if (await shareRead("s", async () => "fresh", 50) !== "fresh") throw Error("stuck read was kept");',
     'console.log("pass");',
   ].join("\n");
   const run = spawnSync(process.execPath,
