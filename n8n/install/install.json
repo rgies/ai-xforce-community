@@ -210,6 +210,10 @@
       "key": "Processes API"
     },
     {
+      "slug": "system-halt-api",
+      "key": "System Halt API"
+    },
+    {
       "slug": "provider-keys-api",
       "key": "Provider Keys API"
     },

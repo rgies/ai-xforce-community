@@ -21,6 +21,7 @@ import { readWorkforceConfig } from "@/lib/workforce-config";
 import { createWorkforceGateway, type WorkforceUserContext } from "@/lib/workforce-gateway";
 import { presentSmartAssetReferences } from "@/lib/chat-attachment-policy";
 import { canUseSmartFile, smartFileScope, verifySmartOriginal, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
+import { isSystemHalted } from "@/lib/system-halt-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ export async function POST(request: NextRequest) {
   // Gesprächseigentum und die Portal-Sitzung werden vor jeder Agentenaktion geprüft.
   const blocked = await guardWorkforceRequest(request, { write: true });
   if (blocked) return blocked;
+  // Notaus: kein neuer Agentenauftrag, solange das System angehalten ist (n8n prüft zusätzlich selbst).
+  if (await isSystemHalted()) return NextResponse.json({ error: "Das System ist per Notaus angehalten. KI-Mitarbeiter nehmen erst nach dem Wiederstart Aufträge an." }, { status: 423 });
   let releaseUpload:(()=>void)|undefined;
   try {
     if(isMultipartChat(request))releaseUpload=acquireChatUpload();

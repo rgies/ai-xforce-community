@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { PowerIcon, useSystemHalt } from "@/components/system-halt";
 
 /** Gemeinsames Auf-/Zuklappen für Kopfzeilenmenüs: schließt bei Seitenwechsel, Klick außerhalb und Escape. */
 export function useMenuDisclosure() {
@@ -46,6 +47,7 @@ function MenuIcon({ name }: { name: keyof typeof paths }) {
 
 export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isSystemAdmin: boolean }) {
   const { open, setOpen, root, trigger, pathname } = useMenuDisclosure();
+  const halt = useSystemHalt();
 
   return <div className="settings-menu" ref={root} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
@@ -65,6 +67,7 @@ export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isS
       {isSystemAdmin && <Link href="/dashboard/prompts" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/prompts" ? "page" : undefined}><MenuIcon name="prompt" />System Prompt</Link>}
       {isSystemAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}><MenuIcon name="setup" />System Setup</Link>}
       {isSystemAdmin && <Link href="/dashboard/plugins" onClick={() => setOpen(false)} aria-current={pathname.startsWith("/dashboard/plugins") ? "page" : undefined}><MenuIcon name="plugins" />Plugins</Link>}
+      {isAdmin && halt?.canControl && halt.available && !halt.status?.halted && <button type="button" className="settings-halt" onClick={() => { setOpen(false); halt.openHalt(); }}><PowerIcon size={16} />Not-Aus</button>}
     </div>
   </div>;
 }
