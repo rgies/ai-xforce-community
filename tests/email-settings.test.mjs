@@ -336,7 +336,14 @@ test("portal contract mode 3: sender checks only count for the address they were
   assert.equal(rows.find((r) => r.name === "Max").check, null, "a changed address needs a new check");
   const route = text("src/app/api/workforce/email-settings/route.ts");
   assert.match(route, /status\.mode === 3/);
-  assert.match(text("src/components/mail-settings-panel.tsx"), /mode:3,[^}]*ready:true/);
+  // E-Mail-Modus (2026-12-17): eigener Kopf mit Ring, Kacheln M1–M4 und Wechsel im Seitenpanel.
+  const mode = text("src/components/email-mode.tsx");
+  for (const m of [1, 2, 3, 4]) assert.match(mode, new RegExp("\\n  " + m + ":\\{title:"));
+  assert.match(text("src/components/mail-settings-panel.tsx"), /<EmailModeHero mode=\{agents\.mode\}/);
+  assert.match(text("src/components/mail-settings-panel.tsx"), /agentPost\(\{action:"set",mode,approvalRecipient\},"save"\)/);
+  // Stand der Einrichtung als Effekt-Abhängigkeit muss stabil sein, sonst Render-Schleife mit der Übersicht.
+  assert.match(text("src/components/mail-settings-panel.tsx"), /const readiness=useMemo\(\(\)=>readinessOf\(agents,senders,mailboxes\),\[agents,senders,mailboxes\]\)/);
+  assert.match(text("src/components/workforce-settings.tsx"), /<EmailModeHero compact mode=\{emailMode\.state\.mode\}/);
 });
 
 test("Email Allowlist API: exact patterns, internal kind, check without subdomains or plus addresses", () => {

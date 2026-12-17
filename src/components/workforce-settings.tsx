@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ModelSettingsPanel } from "@/components/model-settings-panel";
 import { ProviderKeysPanel } from "@/components/provider-keys-panel";
-import { MailSettingsPanel, type MailSub } from "@/components/mail-settings-panel";
+import { MailSettingsPanel, type EmailModeState, type MailSub } from "@/components/mail-settings-panel";
+import { EmailModeHero } from "@/components/email-mode";
 import { ProcessesPanel } from "@/components/processes-panel";
 import { SystemHaltButton } from "@/components/system-halt";
 import { ConfigCardHead, SetupInfo, SetupTabs, StatusBadge, icons, type SectionStatus } from "@/components/system-config-ui";
@@ -58,6 +59,8 @@ export function WorkforceSettings() {
   const [editing, setEditing] = useState(false);
   const [providers, setProviders] = useState<ProviderKeyStatus[] | null>(null);
   const [modelStatus, setModelStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
+  const [emailMode, setEmailMode] = useState<{ state: EmailModeState | null; error: string }>({ state: null, error: "" });
+  const onEmailMode = useCallback((state: EmailModeState | null, error: string) => setEmailMode({ state, error }), []);
   const [mailStatus, setMailStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
   const [allowedModels, setAllowedModels] = useState<string[]>([]);
   const [processStatus, setProcessStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
@@ -213,7 +216,7 @@ export function WorkforceSettings() {
     </div>
     <SetupTabs tabs={TABS} active={active} onSelect={id => select(id as TabId)} />
 
-    {panel("uebersicht", <SetupOverview statuses={statuses} providers={hasToken ? providers : null} onSelect={select} />)}
+    {panel("uebersicht", <SetupOverview statuses={statuses} providers={hasToken ? providers : null} onSelect={select} emailMode={hasToken ? emailMode : null} />)}
 
     {panel("verbindung", <section className="config-card">
       <ConfigCardHead title="Workforce-Verbindung" text="Verzeichnis-Webhook und Zugang zur AI-Workforce"
@@ -274,7 +277,7 @@ export function WorkforceSettings() {
     </section>)}
     {active === "verbindung" && <SetupInfo>Die Verbindung nutzt die fachliche n8n-REST-Fassade. Der Webhook-Token bleibt geschützt.</SetupInfo>}
 
-    {panel("email", loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus} sub={mailSub} onSub={selectMail}/>)}
+    {panel("email", loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus} onMode={onEmailMode} sub={mailSub} onSub={selectMail}/>)}
     {panel("ki-anbieter", loaded && hasToken ? <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders} modelsByProvider={modelsByProvider(allowedModels)}/> : needsConnection)}
     {panel("ki-modelle", loaded && hasToken ? <ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus} onShowProviders={() => select("ki-anbieter")} onCatalog={setAllowedModels}/> : needsConnection)}
     {panel("prozesse", loaded && hasToken ? <ProcessesPanel key={"processes-" + connectionRevision} onStatus={setProcessStatus}/> : needsConnection)}
@@ -284,7 +287,7 @@ export function WorkforceSettings() {
 }
 
 /** Übersicht: ein Hinweis oben, darunter je Bereich Status und Sprung in den Reiter. Rechnet nur mit den Live-Antworten der Reiter. */
-function SetupOverview({ statuses, providers, onSelect }: { statuses: Record<Exclude<TabId, "uebersicht">, SectionStatus>; providers: ProviderKeyStatus[] | null; onSelect: (id: TabId) => void }) {
+function SetupOverview({ statuses, providers, onSelect, emailMode }: { statuses: Record<Exclude<TabId, "uebersicht">, SectionStatus>; providers: ProviderKeyStatus[] | null; onSelect: (id: TabId, mail?: MailSub) => void; emailMode: { state: EmailModeState | null; error: string } | null }) {
   const open = (Object.entries(statuses) as [Exclude<TabId, "uebersicht">, SectionStatus][]).filter(([, s]) => s.state === "warn");
   const optionalFailed = (providers ?? []).filter(p => !providerKeyInfo[p.provider].required && p.status === "failed").map(p => providerKeyInfo[p.provider].label);
   const banner = open.length
@@ -297,6 +300,8 @@ function SetupOverview({ statuses, providers, onSelect }: { statuses: Record<Exc
       <span><strong>{banner.title}</strong><small>{banner.text}</small></span>
       {icons.chevron}
     </button>}
+    {emailMode?.state && <EmailModeHero compact mode={emailMode.state.mode} ready={emailMode.state.ready} recipient={emailMode.state.recipient} onOpen={() => onSelect("email")} />}
+    {emailMode && !emailMode.state && emailMode.error && <p className="config-warning">E-Mail-Modus nicht verfügbar: {emailMode.error}</p>}
     <section className="config-card setup-overview" aria-label="Bereiche">
       {TABS.filter((t): t is typeof t & { id: Exclude<TabId, "uebersicht"> } => t.id !== "uebersicht").map(t => {
         const s = statuses[t.id];
