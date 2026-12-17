@@ -2049,23 +2049,6 @@
   },
   "nodeGroups": [
     {
-      "name": "Create trigger",
-      "nodeNames": [
-        "Test Access",
-        "Get Template",
-        "Build Workflow",
-        "Ready?",
-        "Create Workflow",
-        "Check Created",
-        "Created?",
-        "Save Trigger",
-        "Activate",
-        "Check Activation",
-        "Active?"
-      ],
-      "description": "Zugang prüfen, Workflow aus der Vorlage anlegen, eintragen und aktivieren."
-    },
-    {
       "name": "Undo create",
       "nodeNames": [
         "Remove New Workflow",
@@ -2073,16 +2056,6 @@
         "Rollback Result"
       ],
       "description": "Nicht aktivierbaren Auslöser wieder entfernen."
-    },
-    {
-      "name": "Pause, resume, update",
-      "nodeNames": [
-        "Activate Existing",
-        "Check Resume",
-        "Resumed?",
-        "Write Trigger"
-      ],
-      "description": "Status und Einstellungen ändern; Fortsetzen aktiviert den Workflow vorsorglich."
     },
     {
       "name": "Receipts",
@@ -2105,18 +2078,6 @@
         "Sync Result"
       ],
       "description": "Auslöser-Workflows nach Vorlagenänderung unter gleicher ID aktualisieren."
-    },
-    {
-      "name": "Remove trigger",
-      "nodeNames": [
-        "Deactivate",
-        "Settle",
-        "Delete Workflow",
-        "Check Removal",
-        "Removed?",
-        "Delete Trigger"
-      ],
-      "description": "Workflow deaktivieren und löschen, dann die Zeile."
     },
     {
       "name": "Load data",
