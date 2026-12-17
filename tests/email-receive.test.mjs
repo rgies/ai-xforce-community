@@ -10,8 +10,8 @@ const seed = JSON.parse(text("n8n/seed/data-tables.json"));
 const account = { id: 1, memberId: 13, address: "lena@example.com" };
 const trigger = { id: 7, memberId: 13, type: "email", workflowId: "trig-13", routeKey: "lena@example.com", status: "active", resumedAt: "", settings: '{"authservId":"mx.example.com"}' };
 const people = [
-  { id: 1, memberId: 13, name: "Lena", workflowId: "rt-13", email: "lena@example.com", emailAliases: "[]", profile: '{"employeeType":"AI"}', reachability: "internal" },
-  { id: 2, memberId: 14, name: "Otto", workflowId: "rt-14", email: "otto@example.com", emailAliases: '["info@example.com"]', profile: '{"employeeType":"AI"}', reachability: "internal" },
+  { id: 1, memberId: 13, name: "Lena", workflowId: "runtime-13", email: "lena@example.com", emailAliases: "[]", profile: '{"employeeType":"AI"}', reachability: "internal" },
+  { id: 2, memberId: 14, name: "Otto", workflowId: "{{WORKFLOW:Agent Master Runtime}}", email: "otto@example.com", emailAliases: '["info@example.com"]', profile: '{"employeeType":"AI"}', reachability: "internal" },
 ];
 const allow = [
   { id: 1, pattern: "*@partner.de", kind: "external", use: "sender" },
@@ -47,6 +47,12 @@ test("Email Receive: internal senders and allowlisted senders of public agents o
   assert.equal(verdict(mail("kunde+x@partner.de".replace("+x", "")), { per: pub }), "accepted");
   assert.equal(verdict(mail("a@sub.partner.de"), { per: pub }), "not_allowed", "no subdomains");
   assert.equal(verdict(mail("fremd@other.org")), "not_allowed");
+});
+
+test("Email Receive: only agents of the shared runtime, custom agents read their mailbox themselves", () => {
+  const own = people.map((p) => (p.memberId === 13 ? { ...p, workflowId: "CustomWf13" } : p));
+  assert.throws(() => classify(mail("admin@example.com"), { per: own }), /gemeinsamen Runtime/);
+  assert.equal(verdict(mail("admin@example.com")), "accepted");
 });
 
 test("Email Receive: loops, own addresses and automated mail are never processed", () => {
