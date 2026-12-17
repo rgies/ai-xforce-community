@@ -97,18 +97,10 @@ export interface WorkforceGateway {
 type Store = Map<string, Promise<unknown>>;
 const store: Store = ((globalThis as { __aiXforceSharedReads?: Store }).__aiXforceSharedReads ??= new Map());
 
-/** Obergrenze für eine geteilte Abfrage: Endet sie nicht (trotz eigener Zeitlimits), warten sonst alle späteren Seitenaufrufe auf sie. */
-export const SHARED_READ_DEADLINE_MS = 30000;
-
-export function shareRead<T>(key: string, load: () => Promise<T>, deadlineMs = SHARED_READ_DEADLINE_MS): Promise<T> {
+export function shareRead<T>(key: string, load: () => Promise<T>): Promise<T> {
   let pending = store.get(key) as Promise<T> | undefined;
   if (!pending) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Die AI-Workforce hat nicht rechtzeitig geantwortet.")), deadlineMs);
-    });
-    const started: Promise<T> = Promise.race([load(), deadline])
-      .finally(() => { clearTimeout(timer); if (store.get(key) === started) store.delete(key); });
+    const started = load().finally(() => { if (store.get(key) === started) store.delete(key); });
     store.set(key, started);
     pending = started;
   }
