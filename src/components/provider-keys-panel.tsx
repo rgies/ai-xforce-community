@@ -12,8 +12,8 @@ const when=(iso:string|null)=>iso?new Date(iso).toLocaleString("de-DE",{dateStyl
 const shortError=(message:string)=>message.match(/\bHTTP\s?\d{3}\b/i)?.[0].toUpperCase().replace(/HTTP\s?/,"HTTP ")??"";
 
 /** KI-Anbieter: Status je Schlüssel, gespeicherte Schlüssel testen, neue Schlüssel prüfen und ersetzen. */
-/** `inUse`: Anbieter, die ein freigegebenes Modell nutzt; ihr Schlüssel lässt sich nicht entfernen (der Server prüft das zusätzlich). */
-export function ProviderKeysPanel({onProviders,inUse=[]}:{onProviders?:(list:ProviderKeyStatus[]|null)=>void;inUse?:ProviderId[]}){
+/** `modelsByProvider`: freigegebene Modelle je Anbieter. Entfernen bleibt als Notbremse möglich; die Bestätigung nennt die betroffenen Modelle. */
+export function ProviderKeysPanel({onProviders,modelsByProvider={}}:{onProviders?:(list:ProviderKeyStatus[]|null)=>void;modelsByProvider?:Partial<Record<ProviderId,string[]>>}){
   const [providers,setProviders]=useState<ProviderKeyStatus[]|null>(null);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState<ProviderId|null>(null);
   const [editing,setEditing]=useState<ProviderId|null>(null),[draft,setDraft]=useState(""),[details,setDetails]=useState<ProviderId|null>(null);
@@ -57,9 +57,10 @@ export function ProviderKeysPanel({onProviders,inUse=[]}:{onProviders?:(list:Pro
   }
   function confirmRemove(provider:ProviderId){
     if(busy)return;
-    const label=providerKeyInfo[provider].label;
+    const label=providerKeyInfo[provider].label,models=modelsByProvider[provider]??[];
     confirmAction({title:label+"-Schlüssel entfernen?",confirmLabel:"Entfernen",danger:true,
-      description:<><p>Der Schlüssel wird im n8n-Credential durch einen Platzhalter ersetzt; {label} ist danach nicht eingerichtet. Das lässt sich nicht rückgängig machen, nur durch einen neuen Schlüssel ersetzen.</p><p className="muted">Den Schlüssel danach auch beim Anbieter widerrufen, falls er nicht mehr gebraucht wird.</p></>,
+      description:<><p>Der Schlüssel wird im n8n-Credential durch einen Platzhalter ersetzt; {label} ist danach nicht eingerichtet. Das lässt sich nicht rückgängig machen, nur durch einen neuen Schlüssel ersetzen.</p>
+        {models.length>0&&<p className="error">Freigegeben {models.length===1?"ist":"sind"} {models.join(", ")}. KI-Mitarbeiter mit {models.length===1?"diesem Modell":"diesen Modellen"} können danach nicht mehr arbeiten, bis ein neuer Schlüssel eingerichtet ist oder du die Freigabe unter KI-Modelle änderst.</p>}<p className="muted">Den Schlüssel danach auch beim Anbieter widerrufen, falls er nicht mehr gebraucht wird.</p></>,
       onConfirm:()=>void send(provider,undefined,true)});
   }
   const closeEditor=useCallback(()=>{if(busy)return;setEditing(null);setDraft("");},[busy]);
@@ -84,15 +85,14 @@ export function ProviderKeysPanel({onProviders,inUse=[]}:{onProviders?:(list:Pro
             <td data-label="Aktionen"><div className="setup-actions">
               {p.status!=="none"&&<button type="button" className="secondary" disabled={!!busy||!!editing} onClick={()=>void send(p.provider)}>{busy===p.provider?"Wird getestet…":"Testen"}</button>}
               <button type="button" className="secondary" aria-label={info.label+"-Schlüssel "+(p.status==="none"?"einrichten":"ersetzen")} disabled={!!busy||!!editing} onClick={()=>{setDraft("");setEditing(p.provider);setMessage("");setError("");}}>{p.status==="none"?"Einrichten":"Ersetzen"}</button>
-              {!info.required&&p.status!=="none"&&<button type="button" className="secondary danger" aria-label={info.label+"-Schlüssel entfernen"} disabled={!!busy||!!editing||inUse.includes(p.provider)}
-                title={inUse.includes(p.provider)?"Ein freigegebenes Modell nutzt diesen Anbieter. Zuerst unter KI-Modelle die Freigabe entfernen.":undefined} onClick={()=>confirmRemove(p.provider)}>Entfernen</button>}
+              {!info.required&&p.status!=="none"&&<button type="button" className="secondary danger" aria-label={info.label+"-Schlüssel entfernen"} disabled={!!busy||!!editing} onClick={()=>confirmRemove(p.provider)}>Entfernen</button>}
             </div></td>
           </tr>;})}</tbody>
       </table></div>}
       {error&&!editing&&<p role="alert" className="error">{error}</p>}
       {message&&<p role="status" className="success">{message}</p>}
     </section>
-    <SetupInfo>Pflicht ist nur der OpenAI-Schlüssel; optionale Anbieter lassen sich separat prüfen und entfernen, solange kein freigegebenes Modell sie nutzt. Schlüssel bleiben in den n8n-Credentials, das Portal zeigt danach nur die letzten vier Zeichen. Per Skript gesetzte Schlüssel bleiben „Nicht geprüft“, bis sie getestet sind.</SetupInfo>
+    <SetupInfo>Pflicht ist nur der OpenAI-Schlüssel; optionale Anbieter lassen sich separat prüfen und entfernen – auch als Notbremse, wenn ein freigegebenes Modell sie nutzt. Schlüssel bleiben in den n8n-Credentials, das Portal zeigt danach nur die letzten vier Zeichen. Per Skript gesetzte Schlüssel bleiben „Nicht geprüft“, bis sie getestet sind.</SetupInfo>
     {editing&&edited&&<ConfigDrawer id="provider-key-drawer-title" title={edited.label+"-Schlüssel "+(providers?.find(p=>p.provider===editing)?.status==="none"?"einrichten":"ersetzen")} subtitle={edited.purpose} onClose={closeEditor} blockEscape={confirmationOpen}
       footer={<><button type="button" className="secondary" onClick={closeEditor} disabled={busy===editing}>Abbrechen</button><button type="submit" form="provider-key-form" disabled={!valid||!!busy}>{busy===editing?"Wird geprüft…":"Prüfen und speichern"}</button></>}>
       <form id="provider-key-form" className="stack" onSubmit={e=>{e.preventDefault();confirmReplace(editing);}}>
