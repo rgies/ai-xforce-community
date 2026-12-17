@@ -46,7 +46,7 @@ test("Team editor scales: chips plus search, people writes the portal team grant
  for(const bad of [["a","a"],[1],"a",Array(201).fill("x").map((x,i)=>x+i),["a\u0000"]])assert.equal(policy.parsePersonIds(bad),null);
  assert.deepEqual(policy.teamPeopleChanges([person("a",["t1"]),person("b",[])],"t1",["b"]),{add:["b"],remove:["a"]});
  const picker=read("src/components/team-member-picker.tsx"),ui=read("src/components/teams-workspace.tsx"),route=read("src/app/api/workforce/teams/route.ts"),access=read("src/lib/agent-access.ts");
- assert.match(picker,/RESULT_LIMIT=5/);assert.match(picker,/hits\.slice\(0,RESULT_LIMIT\)/);assert.doesNotMatch(ui,/ts-member-grid/);
+ assert.match(picker,/RESULT_LIMIT=5/);assert.match(picker,/hits\.slice\(0,RESULT_LIMIT\)/);assert.match(picker,/<button type="button" className="tmp-result"[^>]*onClick=\{\(\)=>toggle\(e,true\)\}/);assert.doesNotMatch(picker,/＋ Hinzufügen/);assert.doesNotMatch(ui,/ts-member-grid/);
  assert.match(route,/input\.action === "people"/);assert.match(route,/Administratorkonten ändert nur ein Administrator/);assert.match(route,/admin:true,write:true/);
  assert.match(access,/BEGIN[\s\S]*array_append[\s\S]*array_remove[\s\S]*COMMIT/);
 });
