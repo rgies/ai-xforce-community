@@ -11,7 +11,7 @@ git clone https://github.com/rgies/ai-xforce-community.git /opt/ai-xforce-commun
 bash /opt/ai-xforce-community/ops/server-setup.sh
 ```
 
-Das Skript installiert Docker (offizielles apt-Repository) und Caddy (automatisches HTTPS). Jede Installation bekommt eine eigene Datei in `/etc/caddy/xforce`; sie leitet alles außer den n8n-Metriken (`/metrics`, bleiben intern) weiter und wird bei `update` neu geschrieben.
+Das Skript installiert Docker (offizielles apt-Repository) und Caddy (automatisches HTTPS). Jede Installation bekommt eine eigene Datei in `/etc/caddy/xforce`; sie leitet alles außer den n8n-Metriken (`/metrics`, bleiben intern) weiter und wird bei `update` neu geschrieben. HTTP/3 (QUIC über UDP) ist abgeschaltet (`ops/caddy-http2-only.sh`, globale Caddy-Option `protocols h1 h2`): Über manche Mobilfunkzugänge kommt UDP nicht zuverlässig zum Server durch, und Chrome bleibt dann an der gestörten Verbindung hängen, statt auf TCP zurückzufallen. Seiten laden in diesem Fall nicht, obwohl Server und Portal gesund sind. Für bereits eingerichtete Server einmal `bash /opt/ai-xforce-community/ops/caddy-http2-only.sh` ausführen; das Skript prüft die Konfiguration vor dem Neuladen und legt eine Sicherung an.
 
 ## Installation anlegen
 

@@ -40,6 +40,7 @@ if ! grep -q 'import /etc/caddy/xforce/\*.caddy' /etc/caddy/Caddyfile; then
   fi
 fi
 systemctl enable --now docker caddy
+bash "$(dirname "$0")/caddy-http2-only.sh" || echo "Hinweis: HTTP/3 nicht abgeschaltet (siehe Meldung oben)."
 systemctl reload caddy
 
 if command -v ufw >/dev/null && ufw status | grep -q active; then
