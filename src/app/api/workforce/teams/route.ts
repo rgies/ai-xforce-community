@@ -8,7 +8,7 @@ import { parseTeamName, parseTeamMission, validTeamId, teamMembership, DEFAULT_T
 import { readPersonnelSnapshot } from "@/lib/personnel-metadata";
 import { projectPortraits, projectJobTitles, projectPublicSummaries } from "@/lib/dashboard-portrait-policy";
 import { readWorkforceTeams } from "@/lib/team-directory-gateway";
-import { checkPortalLimit } from "@/lib/portal-limits";
+import { checkPortalLimit, readPortalLimits } from "@/lib/portal-limits";
 import { getAuth } from "@/lib/auth";
 import { isSystemAdministrator } from "@/lib/agent-access-policy";
 import { listTeamPeople, setTeamPeople } from "@/lib/agent-access";
@@ -26,6 +26,8 @@ export async function GET(request: NextRequest) {
     // Personalakten und Menschen parallel zum Verzeichnis lesen (eine n8n-Runde weniger beim Seitenaufruf).
     const personnelRead = readPersonnelSnapshot(config);
     const peopleRead = listTeamPeople(scope, true).catch(()=>null);
+    // Teamlimit nur zur Anzeige (Neues Team sperren); maßgeblich bleibt die Prüfung beim Anlegen.
+    const limitsRead = readPortalLimits().catch(()=>null);
     const directory = await createWorkforceGateway(config).getDirectory();
     const [teams, personnel] = await Promise.all([listPortalTeams(scope, "", true, directory.agents.map(a=>a.id)), personnelRead]);
     const {rows,createEnabled}=personnel;
@@ -34,7 +36,8 @@ export async function GET(request: NextRequest) {
     // Fehlen die Portaldaten, bleibt die Ansicht bei den KI-Mitarbeitern.
     const known = new Set(teams.map(t=>t.id));
     const people = await peopleRead.then(rows=>rows?rows.map(p=>({...p,teamIds:p.teamIds.filter(id=>known.has(id))})):null);
-    return json({scope, agents, teams, createEnabled, ...(people?{people}:{})});
+    const limits = await limitsRead;
+    return json({scope, agents, teams, createEnabled, ...(people?{people}:{}), ...(limits?{teamLimit:limits.teams}:{})});
   } catch (error) { return workforceError(error); }
 }
 export async function POST(request: NextRequest) {
@@ -92,7 +95,7 @@ export async function POST(request: NextRequest) {
     if (agentIds.some(id=>!liveIds.has(id))) return json({error:"Agentenverzeichnis wurde geändert. Bitte neu laden."},409);
     if (action === "create") {
       const limit=await checkPortalLimit("teams",(await readWorkforceTeams(config)).length);
-      if (limit) return json({error:limit},409);
+      if (limit) return json({error:limit,code:"limit"},409);
       const created=await createPortalTeam(scope,name,agentIds,mission);
       return created?json({id:created},201):json({error:"Team konnte nicht angelegt werden. Name oder Verzeichnisstand prüfen und neu laden."},409);
     }

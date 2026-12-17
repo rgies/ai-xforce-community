@@ -100,3 +100,12 @@ test("Personnel directory keeps intrinsic row heights in a bounded scroll area",
  assert.match(css,/\.tw-person>span:nth-child\(2\)\{flex:1;min-width:0;[^}]*overflow-wrap:anywhere/);
  assert.match(css,/@media\(max-width:900px\)\{[^\n]*\.tw-people-list\{max-height:260px\}/);
 });
+
+test("Team limit: Neues Team gesperrt, Limit-Ablehnung ohne Synchronisationszwang und im Editor sichtbar",()=>{
+ const ui=read("src/components/teams-workspace.tsx"),api=read("src/app/api/workforce/teams/route.ts");
+ assert.match(api,/teamLimit:limits\.teams/);assert.match(api,/json\(\{error:limit,code:"limit"\},409\)/);
+ assert.match(ui,/const teamsFull=!!data&&data\.teamLimit!==undefined&&data\.teams\.length>=data\.teamLimit/);
+ assert.match(ui,/disabled=\{blocked\|\|!data\|\|teamsFull\}/);
+ assert.match(ui,/if\(result\.code==="limit"\)\{setError\(result\.error\|\|"Limit erreicht\."\);return;\}/);
+ assert.match(ui,/\{error&&!draft&&<p className="error"/);assert.match(ui,/\{error&&<p className="error" role="alert">\{error\}<\/p>\}\n\s*<div className="ts-savebar">/);
+});
