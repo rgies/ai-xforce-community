@@ -62,7 +62,9 @@ test("provider keys facade stores no execution data and writes only a confirmed 
  assert.match(n["Validate Request"].parameters.jsCode,/const placeholder = 'not-configured'/);
  assert.match(n["Confirm Update"].parameters.jsCode,/status: removing \? 'none' : 'ok'/);
  assert.match(n["Save Status"].parameters.query,/WHEN EXCLUDED\.status = 'none' THEN NULL/);
- assert.match(read("src/app/api/workforce/provider-keys/route.ts"),/req\.action==="remove"&&await providerInUse\(req\.provider\)/);
+ // Notbremse (Entscheidung 2026-12-17): Entfernen auch bei freigegebenen Modellen, die Bestätigung nennt sie.
+ assert.doesNotMatch(read("src/app/api/workforce/provider-keys/route.ts"),/providerInUse/);
+ assert.match(read("src/components/provider-keys-panel.tsx"),/models\.length>0&&<p className="error">Freigegeben/);
  assert.doesNotMatch(n["Build Status"].parameters.jsCode,/\bkey\b\s*:/);
  assert.doesNotMatch(n["Save Status"].parameters.query+n["Read Status"].parameters.query,/apiKey|headerValue/);
 });

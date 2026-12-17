@@ -271,7 +271,7 @@ export function WorkforceSettings() {
     {active === "verbindung" && <SetupInfo>Die Verbindung nutzt die fachliche n8n-REST-Fassade. Der Webhook-Token bleibt geschützt.</SetupInfo>}
 
     {panel("email", loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus} sub={mailSub} onSub={selectMail}/>)}
-    {panel("ki-anbieter", loaded && hasToken ? <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders} inUse={[...new Set(allowedModels.map(id => keyProviderForModel(providerForModel(id))))] as ProviderId[]}/> : needsConnection)}
+    {panel("ki-anbieter", loaded && hasToken ? <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders} modelsByProvider={modelsByProvider(allowedModels)}/> : needsConnection)}
     {panel("ki-modelle", loaded && hasToken ? <ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus} onShowProviders={() => select("ki-anbieter")} onCatalog={setAllowedModels}/> : needsConnection)}
     {panel("prozesse", loaded && hasToken ? <ProcessesPanel key={"processes-" + connectionRevision} onStatus={setProcessStatus}/> : needsConnection)}
 
@@ -305,6 +305,13 @@ function SetupOverview({ statuses, providers, onSelect }: { statuses: Record<Exc
       })}
     </section>
   </div>;
+}
+
+/** Freigegebene Modelle je Schlüssel-Anbieter (für die Warnung beim Entfernen). */
+function modelsByProvider(ids: string[]) {
+  const out: Partial<Record<ProviderId, string[]>> = {};
+  for (const id of ids) (out[keyProviderForModel(providerForModel(id))] ??= []).push(id);
+  return out;
 }
 
 function joinNames(names: string[]) {
