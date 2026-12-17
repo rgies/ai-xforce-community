@@ -7,9 +7,10 @@ const api = JSON.parse(text("n8n/workflows/triggers-api.json"));
 const tpl = JSON.parse(text("n8n/workflows/email-trigger-template.json"));
 const node = (wf, name) => wf.nodes.find((n) => n.name === name);
 const people = [
-  { id: 1, memberId: 13, name: "Lena", profile: '{"employeeType":"AI"}' },
-  { id: 2, memberId: 14, name: "Otto", profile: '{"employeeType":"AI"}' },
-  { id: 3, memberId: 15, name: "Hans", profile: '{"employeeType":"Human"}' },
+  { id: 1, memberId: 13, name: "Lena", workflowId: "runtime-13", profile: '{"employeeType":"AI"}' },
+  { id: 2, memberId: 14, name: "Otto", workflowId: "{{WORKFLOW:Agent Master Runtime}}", profile: '{"employeeType":"AI"}' },
+  { id: 3, memberId: 15, name: "Hans", workflowId: "runtime-15", profile: '{"employeeType":"Human"}' },
+  { id: 4, memberId: 16, name: "Pia", workflowId: "CustomWf16", profile: '{"employeeType":"AI"}' },
 ];
 const account = { id: 1, memberId: 13, address: "Lena@Example.com", imapCredentialId: "Cred13abc", imapHost: "imap.example.com" };
 
@@ -43,6 +44,16 @@ test("Triggers API: create checks agent, mailbox, duplicates and authserv-id", (
   assert.equal(err(create(), { triggers: [{ id: 1, memberId: 13, type: "email", routeKey: "x@y.de", workflowId: "W1" }] })[0], 409);
   assert.equal(err(create(), { triggers: [{ id: 1, memberId: 14, type: "email", routeKey: "lena@example.com", workflowId: "W1" }] })[0], 409);
   assert.equal(err(create({ name: "a\nb" }))[0], 400);
+});
+
+test("Triggers API: only agents of the shared runtime get triggers", () => {
+  const acc16 = { ...account, id: 2, memberId: 16, address: "pia@example.com", imapCredentialId: "Cred16abc" };
+  const r = plan(create({ memberId: 16 }), { accounts: [account, acc16] });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /gemeinsamen Runtime/);
+  const acc14 = { ...account, id: 3, memberId: 14, address: "otto@example.com", imapCredentialId: "Cred14abc" };
+  assert.equal(plan(create({ memberId: 14 }), { accounts: [account, acc14] }).route, "create");
+  assert.deepEqual(plan({ action: "types" }, { accounts: [account, acc14, acc16] }).body.types[0].readyMemberIds, [13, 14]);
 });
 
 test("Triggers API: list and remove", () => {
