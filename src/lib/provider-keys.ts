@@ -4,9 +4,10 @@ export const PROVIDER_IDS=["openai","openai-admin","gemini","anthropic"] as cons
 /** Ältere Fassaden kennen Anthropic noch nicht; diese drei müssen immer geliefert werden. */
 const REQUIRED:readonly ProviderId[]=["openai","openai-admin","gemini"];
 export type ProviderId=typeof PROVIDER_IDS[number];
-export type ProviderKeyState="ok"|"failed"|"unknown";
+/** "none": bewusst entfernt (Platzhalter im Credential), nicht eingerichtet. */
+export type ProviderKeyState="ok"|"failed"|"unknown"|"none";
 export type ProviderKeyStatus={provider:ProviderId;status:ProviderKeyState;last4:string|null;checkedAt:string|null;message:string};
-export type ProviderKeyRequest={action:"list"}|{action:"test";provider:ProviderId}|{action:"set";provider:ProviderId;key:string};
+export type ProviderKeyRequest={action:"list"}|{action:"test";provider:ProviderId}|{action:"set";provider:ProviderId;key:string}|{action:"remove";provider:ProviderId};
 
 /** `required`: ohne geprüften Schlüssel ist die Workforce nicht einsatzbereit. `short`: neutrales Kürzel statt Anbieterlogo. */
 export const providerKeyInfo:Record<ProviderId,{label:string;short:string;required:boolean;purpose:string;placeholder:string;hint:string}>={
@@ -34,6 +35,8 @@ export function parseProviderKeyRequest(v:unknown):ProviderKeyRequest|null{
   if(!isProviderId(v.provider))return null;
   if(v.action==="test")return {action:"test",provider:v.provider};
   if(v.action==="set"&&typeof v.key==="string"&&validProviderKey(v.provider,v.key))return {action:"set",provider:v.provider,key:v.key.trim()};
+  // Pflichtschlüssel (OpenAI) lassen sich nur ersetzen, nie entfernen.
+  if(v.action==="remove"&&!providerKeyInfo[v.provider].required)return {action:"remove",provider:v.provider};
   return null;
 }
 
@@ -42,7 +45,7 @@ export function parseProviderKeyList(v:unknown):ProviderKeyStatus[]|null{
   if(!isRecord(v)||v.version!==1||!Array.isArray(v.providers)||v.providers.length>PROVIDER_IDS.length)return null;
   const found=new Map<ProviderId,ProviderKeyStatus>();
   for(const p of v.providers){
-    if(!isRecord(p)||!isProviderId(p.provider)||found.has(p.provider)||!["ok","failed","unknown"].includes(p.status as string))return null;
+    if(!isRecord(p)||!isProviderId(p.provider)||found.has(p.provider)||!["ok","failed","unknown","none"].includes(p.status as string))return null;
     const last4=p.last4===null?null:typeof p.last4==="string"&&/^[A-Za-z0-9._-]{1,4}$/.test(p.last4)?p.last4:undefined;
     const checkedAt=p.checkedAt===null?null:typeof p.checkedAt==="string"&&p.checkedAt.length<=40&&Number.isFinite(Date.parse(p.checkedAt))?p.checkedAt:undefined;
     if(last4===undefined||checkedAt===undefined||typeof p.message!=="string")return null;

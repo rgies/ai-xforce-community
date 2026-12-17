@@ -13,7 +13,7 @@ function parseView(data:unknown):ModelSettingsView{
 }
 const settings=(x:ModelSettings):ModelSettings=>({defaultModelId:x.defaultModelId,allowedModelIds:x.allowedModelIds.slice(),...(x.modelDescriptions!==undefined?{modelDescriptions:{...x.modelDescriptions}}:{})});
 /** KI-Modelle: Lesemodus als Karte, Bearbeitung im Drawer. `providers` (Schlüsselstatus) zeigt, ob freigegebene Modelle nutzbar sind. */
-export function ModelSettingsPanel({keyStatus,onStatus,onShowProviders}:{keyStatus?:ProviderKeyStatus[]|null;onStatus?:(status:SectionStatus)=>void;onShowProviders?:()=>void}){
+export function ModelSettingsPanel({keyStatus,onStatus,onShowProviders,onCatalog}:{keyStatus?:ProviderKeyStatus[]|null;onStatus?:(status:SectionStatus)=>void;onShowProviders?:()=>void;onCatalog?:(allowedModelIds:string[])=>void}){
  const [base,setBase]=useState<ModelSettingsView|null>(null),[draft,setDraft]=useState<ModelSettings|null>(null);
  const [newId,setNewId]=useState(""),[newProvider,setNewProvider]=useState<ModelProvider>("openai"),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
  const [error,setError]=useState(""),[message,setMessage]=useState(""),[open,setOpen]=useState(false);
@@ -39,6 +39,7 @@ export function ModelSettingsPanel({keyStatus,onStatus,onShowProviders}:{keyStat
  const hasDescriptions=base?.version===2;
  const canAdd=validModelId(newId.trim())&&providerForModel(newId.trim())===newProvider&&providers.includes(newProvider)&&!!draft&&!draft.allowedModelIds.includes(newId.trim())&&draft.allowedModelIds.length<100;
  const missing=draft?used.filter(id=>!draft.allowedModelIds.includes(id)):[];
+useEffect(()=>{onCatalog?.(base?.allowedModelIds??[]);},[base,onCatalog]);
  useEffect(()=>{onStatus?.(base?{state:"info",badge:base.allowedModelIds.length+" freigegeben",detail:base.defaultModelId}:uncertain?{state:"warn",badge:"Nicht verfügbar",detail:"Modellkatalog nicht lesbar"}:{state:"pending",detail:"Wird geladen…"});},[base,uncertain,onStatus]);
  function close(){if(saving)return;if(dirty||newId.trim())confirmAction({title:"Änderungen verwerfen?",description:"Die Modellkonfiguration wurde noch nicht gespeichert.",confirmLabel:"Verwerfen",onConfirm:()=>{if(base)setDraft(settings(base));setNewId("");setOpen(false);}});else setOpen(false);}
  const unconfirmed=base&&keyStatus?[...new Set(base.allowedModelIds.map(id=>keyProviderForModel(providerForModel(id))))].map(id=>keyStatus.find(p=>p.provider===id)).filter((p):p is ProviderKeyStatus=>!!p&&p.status!=="ok"):[];
@@ -70,7 +71,7 @@ export function ModelSettingsPanel({keyStatus,onStatus,onShowProviders}:{keyStat
    aside={base?<button type="button" disabled={loading||saving||uncertain} onClick={()=>{setMessage("");setError("");setOpen(true);}}>Konfiguration bearbeiten</button>:loading?<span>Wird gelesen…</span>:undefined}/>
   {base&&<>
    <div className="config-default"><span><small>Systemstandard</small><strong>{base.defaultModelId}</strong></span><span className="config-badge link">Standard</span></div>
-   {unconfirmed.map(p=><p key={p.provider} className="config-warning" role="status"><strong aria-hidden="true">!</strong><span>Verfügbarkeit nicht bestätigt: {p.status==="failed"?"Der Test des "+providerKeyInfo[p.provider].label+"-Schlüssels ist fehlgeschlagen.":"Der "+providerKeyInfo[p.provider].label+"-Schlüssel ist noch ungeprüft."} <a href="#ki-anbieter" onClick={e=>{if(onShowProviders){e.preventDefault();onShowProviders();}}}>Jetzt testen</a></span></p>)}
+   {unconfirmed.map(p=><p key={p.provider} className="config-warning" role="status"><strong aria-hidden="true">!</strong><span>Verfügbarkeit nicht bestätigt: {p.status==="failed"?"Der Test des "+providerKeyInfo[p.provider].label+"-Schlüssels ist fehlgeschlagen.":p.status==="none"?"Der "+providerKeyInfo[p.provider].label+"-Schlüssel ist nicht eingerichtet.":"Der "+providerKeyInfo[p.provider].label+"-Schlüssel ist noch ungeprüft."} <a href="#ki-anbieter" onClick={e=>{if(onShowProviders){e.preventDefault();onShowProviders();}}}>Jetzt testen</a></span></p>)}
    <ul className="config-models">{base.allowedModelIds.map(id=><li key={id}><span className="config-model-icon">{icons.cube}</span><div>
     <strong>{id}</strong>
     <small>{providerLabel(providerForModel(id))}{descriptionForModel(base.modelDescriptions,id)?" · "+descriptionForModel(base.modelDescriptions,id):""}</small>
