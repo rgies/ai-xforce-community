@@ -6,12 +6,11 @@ import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-polic
 
 export const dynamic = "force-dynamic";
 
+/** Administratoren und Systembetreuer; Administratorkonten verwalten nur Administratoren (serverseitig im Auth-Hook erzwungen). */
 export default async function UsersPage() {
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session || !isAdministrator(session.user.role)) notFound();
-  return <section className="stack">
-    <div className="eyebrow">ADMINISTRATION</div><h1>Benutzerverwaltung</h1>
-    <p className="muted">Administratoren und Systembetreuer können Benutzer anlegen, Rollen ändern, Zugänge sperren und Passwörter zurücksetzen. Administratorkonten verwalten nur Administratoren.</p>
+  return <section className="stack um-page">
     <UsersManager currentUserId={session.user.id} canManageAdmins={isSystemAdministrator(session.user.role)} />
   </section>;
 }
