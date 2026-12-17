@@ -3,7 +3,7 @@
 # Grund: Über manche Mobilfunkzugänge kommt UDP zum Server nicht zuverlässig durch; Chrome bleibt
 # dann an der gestörten QUIC-Verbindung hängen, statt auf TCP zurückzufallen (Seiten laden nicht).
 # Setzt die globale Option `servers { protocols h1 h2 }` an den Anfang der Caddyfile, prüft die
-# Konfiguration und lädt Caddy neu. Mehrfach ausführbar; bei Fehlern bleibt die alte Datei aktiv.
+# Konfiguration und startet Caddy neu (wenige Sekunden Unterbrechung aller Seiten). Mehrfach ausführbar; bei Fehlern bleibt die alte Datei aktiv.
 set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo "Bitte als root ausführen." >&2; exit 1; }
 CADDYFILE="${CADDYFILE:-/etc/caddy/Caddyfile}"
@@ -30,5 +30,6 @@ if ! caddy validate --config "$CADDYFILE.new" --adapter caddyfile >/dev/null 2>&
   exit 1
 fi
 mv "$CADDYFILE.new" "$CADDYFILE"
-if systemctl is-active --quiet caddy; then systemctl reload caddy; fi
-echo "HTTP/3 abgeschaltet. Sicherung: $backup (Rückgängig: cp $backup $CADDYFILE && systemctl reload caddy)"
+# Neustart statt Neuladen: beim Neuladen bleibt der bisherige UDP-Listener (HTTP/3) offen.
+if systemctl is-active --quiet caddy; then systemctl restart caddy; fi
+echo "HTTP/3 abgeschaltet. Sicherung: $backup (Rückgängig: cp $backup $CADDYFILE && systemctl restart caddy)"
