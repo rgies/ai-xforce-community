@@ -52,6 +52,14 @@ test("System Halt API: lock first, pauses only self-starting workflows, restores
  assert.match(node(w,"Select Running").parameters.jsCode,/String\(e\.id\)!==own/);
  assert.match(node(w,"Publish Workflow").parameters.jsonBody,/versionId: \$json\.versionId/);
  assert.match(node(w,"Select Restore").parameters.jsCode,/if\(w\.active===true\)continue/);
+ // Wiederstart 2026-12-17: Unterprozess-Aufrufer zuletzt und nacheinander (n8n lehnt sonst ab), Fehlschläge mit Meldung.
+ assert.equal(node(w,"Publish Workflow").parameters.options.batching.batch.batchSize,1);
+ const restore=node(w,"Select Restore").parameters.jsCode;
+ const snap=[{workflowId:"A",name:"Aufrufer",versionId:"aaaaaaaa-1"},{workflowId:"B",name:"Unterprozess",versionId:"bbbbbbbb-1"}];
+ const data=[{id:"A",active:false,nodes:[{type:"n8n-nodes-base.executeWorkflow",parameters:{workflowId:{value:"B"}}}]},{id:"B",active:false,nodes:[]}];
+ const order=new Function("$","$input",restore)(()=>({first:()=>({json:{snapshot:snap}})}),{all:()=>[{json:{data}}]}).map(r=>r.json.name);
+ assert.deepEqual(order,["Unterprozess","Aufrufer"]);
+ assert.match(node(w,"Collect Restored").parameters.jsCode,/failed\.push\(\(w\.name\|\|w\.workflowId\)\+why\(r\)\)/);
  assert.match(node(w,"Claim Resume").parameters.query,/SET halted = false[^;]*WHERE id = 1 AND halted RETURNING id, snapshot/);
  assert.match(read("n8n/seed/postgres.sql"),/CREATE TABLE IF NOT EXISTS public\.ai_xforce_system_halt/);
 });

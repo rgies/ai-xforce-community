@@ -951,7 +951,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cand=$('Select Self-Starting').all().map(i=>i.json).filter(x=>!x.none);\nconst res=$('Unpublish Workflow').isExecuted?$('Unpublish Workflow').all().map(i=>i.json):[];\nconst snapshot=[],failed=[];\ncand.forEach((w,i)=>{const r=res[i]??{};const ok=w.versionId&&Number(r.statusCode)>=200&&Number(r.statusCode)<300&&r.body?.active!==true;if(ok)snapshot.push({workflowId:w.workflowId,name:w.name,versionId:w.versionId});else failed.push(w.name||w.workflowId);});\nreturn [{json:{snapshot,failedUnpublish:failed}}];"
+        "jsCode": "const cand=$('Select Self-Starting').all().map(i=>i.json).filter(x=>!x.none);\nconst res=$('Unpublish Workflow').isExecuted?$('Unpublish Workflow').all().map(i=>i.json):[];\nconst why=r=>{const m=r?.body?.message??r?.body?.error??r?.error?.message??'';return ' (HTTP '+(r?.statusCode??'?')+(m?': '+String(m).slice(0,160):'')+')';};\nconst snapshot=[],failed=[];\ncand.forEach((w,i)=>{const r=res[i]??{};const ok=w.versionId&&Number(r.statusCode)>=200&&Number(r.statusCode)<300&&r.body?.active!==true;if(ok)snapshot.push({workflowId:w.workflowId,name:w.name,versionId:w.versionId});else failed.push((w.name||w.workflowId)+(w.versionId?why(r):' (Version unbekannt)'));});\nreturn [{json:{snapshot,failedUnpublish:failed}}];"
       }
     },
     {
@@ -1074,7 +1074,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Wiederherstellen: nur Workflows aus der Momentaufnahme, die noch existieren und nicht schon wieder aktiv sind; genau die gemerkte Version, nie ein Entwurf.\nconst snap=Array.isArray($('Claim Resume').first().json.snapshot)?$('Claim Resume').first().json.snapshot:[];\nconst live=new Map($input.all().flatMap(i=>Array.isArray(i.json.data)?i.json.data:[]).map(w=>[String(w.id),w]));\nconst rows=[],skipped=[];\nfor(const s of snap){const w=live.get(String(s.workflowId));if(!w||w.isArchived){skipped.push(s.name);continue;}if(w.active===true)continue;if(!/^[A-Za-z0-9-]{8,64}$/.test(String(s.versionId)))continue;rows.push({json:{workflowId:String(s.workflowId),name:String(s.name??''),versionId:String(s.versionId)}});}\nreturn rows.length?rows.map(r=>({json:{...r.json,skipped}})):[{json:{none:true,skipped}}];"
+        "jsCode": "// Wiederherstellen: nur Workflows aus der Momentaufnahme, die noch existieren und nicht schon wieder aktiv sind; genau die gemerkte Version, nie ein Entwurf.\n// Reihenfolge: Workflows, die andere angehaltene Workflows als Unterprozess aufrufen, nach diesen (n8n lehnt sonst die Veröffentlichung ab); Publish Workflow arbeitet nacheinander.\nconst snap=Array.isArray($('Claim Resume').first().json.snapshot)?$('Claim Resume').first().json.snapshot:[];\nconst live=new Map($input.all().flatMap(i=>Array.isArray(i.json.data)?i.json.data:[]).map(w=>[String(w.id),w]));\nconst ids=new Set(snap.map(s=>String(s.workflowId)));\nconst deps=w=>(w?.nodes||[]).filter(n=>n.type==='n8n-nodes-base.executeWorkflow'&&!n.disabled).map(n=>{const v=n.parameters?.workflowId;return String(v&&typeof v==='object'?v.value:v??'');}).filter(id=>ids.has(id)&&id!==String(w.id));\nconst rank=new Map();const depth=(id,seen=new Set())=>{if(rank.has(id))return rank.get(id);if(seen.has(id))return 0;seen.add(id);const d=deps(live.get(id));const r=d.length?1+Math.max(...d.map(x=>depth(x,seen))):0;rank.set(id,r);return r;};\nconst rows=[],skipped=[];\nfor(const s of snap){const w=live.get(String(s.workflowId));if(!w||w.isArchived){skipped.push(s.name+' (nicht mehr vorhanden)');continue;}if(w.active===true)continue;if(!/^[A-Za-z0-9-]{8,64}$/.test(String(s.versionId)))continue;rows.push({json:{workflowId:String(s.workflowId),name:String(s.name??''),versionId:String(s.versionId),order:depth(String(s.workflowId))}});}\nrows.sort((a,b)=>a.json.order-b.json.order);\nreturn rows.length?rows.map(r=>({json:{...r.json,skipped}})):[{json:{none:true,skipped}}];"
       }
     },
     {
@@ -1124,13 +1124,19 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "n8nApi",
         "options": {
-          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "batching": {
+            "batch": {
+              "batchInterval": 0,
+              "batchSize": 1
+            }
+          },
           "response": {
             "response": {
               "fullResponse": true,
               "neverError": true
             }
-          }
+          },
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
         },
         "sendBody": true,
         "specifyBody": "json",
@@ -1153,7 +1159,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cand=$('Select Restore').all().map(i=>i.json).filter(x=>!x.none);\nconst skipped=$('Select Restore').first().json.skipped??[];\nconst res=$('Publish Workflow').isExecuted?$('Publish Workflow').all().map(i=>i.json):[];\nlet restored=0;const failed=[...skipped];cand.forEach((w,i)=>{const r=res[i]??{};if(Number(r.statusCode)>=200&&Number(r.statusCode)<300&&r.body?.active===true)restored+=1;else failed.push(w.name||w.workflowId);});\nreturn [{json:{result:JSON.stringify({action:'resume',at:new Date().toISOString(),restored,failedRestore:failed})}}];"
+        "jsCode": "const cand=$('Select Restore').all().map(i=>i.json).filter(x=>!x.none);\nconst skipped=$('Select Restore').first().json.skipped??[];\nconst res=$('Publish Workflow').isExecuted?$('Publish Workflow').all().map(i=>i.json):[];\nconst why=r=>{const m=r?.body?.message??r?.body?.error??r?.error?.message??'';return ' (HTTP '+(r?.statusCode??'?')+(m?': '+String(m).slice(0,160):'')+')';};\nlet restored=0;const failed=[...skipped];cand.forEach((w,i)=>{const r=res[i]??{};if(Number(r.statusCode)>=200&&Number(r.statusCode)<300&&r.body?.active===true)restored+=1;else failed.push((w.name||w.workflowId)+why(r));});\nreturn [{json:{result:JSON.stringify({action:'resume',at:new Date().toISOString(),restored,failedRestore:failed})}}];"
       }
     },
     {
@@ -1357,7 +1363,7 @@
         -260
       ],
       "parameters": {
-        "content": "## 🔌 AI-XForce - System Halt API (Notaus)\n**Funktion:** Hält die gesamte AI-Workforce an und startet sie wieder. Der Zustand liegt in `public.ai_xforce_system_halt` (eine Zeile); Autonomy Gate, Master Runtime und Email - Send prüfen ihn bei jedem Aufruf.\n**Übergabeparameter:** POST `action` = `status` | `preview` | `halt` | `resume`, bei Schaltung `actor` {`name`, `personId`} und optional `reason`. Antwort `{version:1, halted, changedAt, changedBy, reason, result}`, bei `preview` `{version:1, preview:{workflows[], running, unknownVersion}}`; Fehler 400/409.\n**Anhalten:** 1. Sperre setzen (sofort wirksam, atomar). 2. Alle aktiven, selbststartenden Workflows (Zeitplan, IMAP, App-Auslöser usw.; nicht Webhook, MCP, Unterprozess, Fehler, Formular, Chat) zurückziehen und die aktive Version merken (auch in `ai_xforce_process_versions` für den Reiter Prozesse). 3. Laufende Ausführungen außer dieser stoppen.\n**Wiederstarten:** Sperre lösen, dann genau die gemerkten Versionen wieder veröffentlichen (nie einen Entwurf); bereits wieder aktive Workflows bleiben unberührt. Abgebrochene Läufe starten nicht neu.\n**Ohne Portal:** In n8n `Manual Request` auf `halt` oder `resume` stellen und manuell ausführen; `preview` zeigt vorher, was angehalten würde.\n**Konfiguration:** `n8nApiBaseUrl`, `maxPages` (Seiten à 100 Workflows), `requestTimeoutMs`, `maxReasonChars`. Header-Authentifizierung; Rollenprüfung (Administrator, Systembetreuer) im Portal.",
+        "content": "## 🔌 AI-XForce - System Halt API (Notaus)\n**Funktion:** Hält die gesamte AI-Workforce an und startet sie wieder. Der Zustand liegt in `public.ai_xforce_system_halt` (eine Zeile); Autonomy Gate, Master Runtime und Email - Send prüfen ihn bei jedem Aufruf.\n**Übergabeparameter:** POST `action` = `status` | `preview` | `halt` | `resume`, bei Schaltung `actor` {`name`, `personId`} und optional `reason`. Antwort `{version:1, halted, changedAt, changedBy, reason, result}`, bei `preview` `{version:1, preview:{workflows[], running, unknownVersion}}`; Fehler 400/409.\n**Anhalten:** 1. Sperre setzen (sofort wirksam, atomar). 2. Alle aktiven, selbststartenden Workflows (Zeitplan, IMAP, App-Auslöser usw.; nicht Webhook, MCP, Unterprozess, Fehler, Formular, Chat) zurückziehen und die aktive Version merken (auch in `ai_xforce_process_versions` für den Reiter Prozesse). 3. Laufende Ausführungen außer dieser stoppen.\n**Wiederstarten:** Sperre lösen, dann genau die gemerkten Versionen wieder veröffentlichen (nie einen Entwurf); bereits wieder aktive Workflows bleiben unberührt. Nacheinander und abhängige zuletzt (Workflows, die andere angehaltene als Unterprozess aufrufen); Fehlschläge mit HTTP-Status und Meldung im Ergebnis. Abgebrochene Läufe starten nicht neu.\n**Ohne Portal:** In n8n `Manual Request` auf `halt` oder `resume` stellen und manuell ausführen; `preview` zeigt vorher, was angehalten würde.\n**Konfiguration:** `n8nApiBaseUrl`, `maxPages` (Seiten à 100 Workflows), `requestTimeoutMs`, `maxReasonChars`. Header-Authentifizierung; Rollenprüfung (Administrator, Systembetreuer) im Portal.",
         "width": 1000,
         "height": 320
       }
