@@ -26,13 +26,13 @@ export function SenderChecks({rows,onChecked}:{rows:SenderRow[];onChecked:()=>vo
       {ready.length>1&&<button type="button" className="secondary" disabled={busy!==null} onClick={()=>void run(ready.map(r=>r.memberId),"all")}>{busy==="all"?"Wird geprüft…":"Alle Absender prüfen"}</button>}
     </div>
     <p className="provider-key-meta">Je Prüfung geht eine Testmail im Namen der Adresse an den Freigabeempfänger. „Angenommen“ heißt: Der Server erlaubt das Senden. Ob er den Absender umschreibt, siehst du nur in der Testmail.</p>
-    <div className="table-wrap"><table className="mailbox-table">
-      <thead><tr><th scope="col">KI-Mitarbeiter</th><th scope="col">Adresse (Personalakte)</th><th scope="col">Prüfung „Senden als“</th><th scope="col"><span className="chat-visually-hidden">Aktion</span></th></tr></thead>
+    <div className="setup-table-wrap"><table className="setup-table">
+      <thead><tr><th scope="col">KI-Mitarbeiter</th><th scope="col">Adresse (Personalakte)</th><th scope="col">Prüfung „Senden als“</th><th scope="col">Aktionen</th></tr></thead>
       <tbody>{rows.map(r=><tr key={r.memberId}>
         <th scope="row">{r.name}</th>
-        <td>{r.email||<span className="muted">keine Adresse</span>}</td>
-        <td>{!r.email?<span className="muted">Sendet nicht · Adresse in der Personalakte eintragen</span>:r.check?<><span className={"provider-key-state "+(r.check.status==="accepted"?"ok":"failed")}>{r.check.status==="accepted"?"Angenommen":"Abgelehnt"+(r.check.detail?" ("+r.check.detail+")":"")}</span>{r.check.checkedAt&&<span className="provider-key-meta"> · {when(r.check.checkedAt)}</span>}</>:<span className="muted">Noch nicht geprüft</span>}</td>
-        <td><div className="mailbox-actions">{r.email&&<button type="button" className="secondary" disabled={busy!==null} onClick={()=>void run([r.memberId],r.memberId)}>{busy===r.memberId?"Wird geprüft…":"Prüfen"}</button>}</div></td>
+        <td data-label="Adresse">{r.email||<span className="muted">keine Adresse</span>}</td>
+        <td data-label="Prüfung">{!r.email?<span className="muted">Sendet nicht · Adresse in der Personalakte eintragen</span>:r.check?<><span className={"config-badge "+(r.check.status==="accepted"?"ok":"warn")}>{r.check.status==="accepted"?"Angenommen":"Abgelehnt"+(r.check.detail?" ("+r.check.detail+")":"")}</span>{r.check.checkedAt&&<span className="provider-key-meta"> · {when(r.check.checkedAt)}</span>}</>:<span className="muted">Noch nicht geprüft</span>}</td>
+        <td data-label="Aktionen"><div className="setup-actions">{r.email&&<button type="button" className="secondary" disabled={busy!==null} onClick={()=>void run([r.memberId],r.memberId)}>{busy===r.memberId?"Wird geprüft…":"Prüfen"}</button>}</div></td>
       </tr>)}</tbody>
     </table></div>
     {error&&<p role="alert" className="error">{error}</p>}

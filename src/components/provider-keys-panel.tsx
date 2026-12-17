@@ -3,16 +3,19 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {parseProviderKeyList,providerKeyInfo,validProviderKey,type ProviderId,type ProviderKeyStatus} from "@/lib/provider-keys";
-import {ConfigCardHead,icons} from "@/components/system-config-ui";
+import {ConfigCardHead,ConfigDrawer,SetupInfo} from "@/components/system-config-ui";
 
-const stateLabel={ok:"✓ Verbunden",failed:"⚠ Test fehlgeschlagen",unknown:"Nicht geprüft"} as const;
+const stateLabel={ok:"✓ Verbunden",failed:"! Test fehlgeschlagen",unknown:"Nicht geprüft"} as const;
+const stateTone={ok:"ok",failed:"warn",unknown:""} as const;
 const when=(iso:string|null)=>iso?new Date(iso).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"";
+/** Kurzform eines Prüffehlers, z. B. „HTTP 401“, sonst „Details“. */
+const shortError=(message:string)=>message.match(/\bHTTP\s?\d{3}\b/i)?.[0].toUpperCase().replace(/HTTP\s?/,"HTTP ")??"";
 
 /** KI-Anbieter: Status je Schlüssel, gespeicherte Schlüssel testen, neue Schlüssel prüfen und ersetzen. */
 export function ProviderKeysPanel({onProviders}:{onProviders?:(list:ProviderKeyStatus[]|null)=>void}){
   const [providers,setProviders]=useState<ProviderKeyStatus[]|null>(null);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState<ProviderId|null>(null);
-  const [editing,setEditing]=useState<ProviderId|null>(null),[draft,setDraft]=useState("");
+  const [editing,setEditing]=useState<ProviderId|null>(null),[draft,setDraft]=useState(""),[details,setDetails]=useState<ProviderId|null>(null);
   const [error,setError]=useState(""),[message,setMessage]=useState("");
   const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
   const lastAttempt=useRef(0),sequence=useRef(0),blocked=useRef(true);
@@ -51,34 +54,44 @@ export function ProviderKeysPanel({onProviders}:{onProviders?:(list:ProviderKeyS
       description:<><p>Der neue Schlüssel wird zuerst beim Anbieter geprüft und nur bei Erfolg in n8n gespeichert; sonst bleibt der bisherige unverändert.</p><p className="muted">Laufende Agenten nutzen ihn ab ihrer nächsten Modellanfrage. Den alten Schlüssel danach beim Anbieter widerrufen.</p></>,
       onConfirm:()=>void send(provider,key)});
   }
-  function closeEditor(){setEditing(null);setDraft("");}
+  const closeEditor=useCallback(()=>{if(busy)return;setEditing(null);setDraft("");},[busy]);
 
   const checked=providers?.filter(p=>p.status==="ok").length??0;
-  return <section id="ki-anbieter" className="config-card">
-    <ConfigCardHead icon={icons.chip} title="KI-Anbieter" text="Schlüssel, Modellnutzung und Kostenabruf verwalten."
-      aside={loading&&!providers?<span>Status wird geladen…</span>:providers&&<span>{checked} von {providers.length} erfolgreich geprüft</span>}/>
-    {providers&&<div className="config-rows">{providers.map(p=>{const info=providerKeyInfo[p.provider],open=editing===p.provider,valid=validProviderKey(p.provider,draft);
-      const meta=p.checkedAt?(p.message||"Geprüft")+" · "+when(p.checkedAt):info.hint;
-      return <div key={p.provider} className="config-row">
-        <div className="config-row-main">
-          <span className="config-monogram" aria-hidden="true">{info.short}</span>
-          <div className="config-row-name"><strong>{info.label}{info.required&&<em> (Pflicht)</em>}</strong><small>{info.purpose}{p.last4&&<> · <code>…{p.last4}</code></>}</small></div>
-          <span className={"provider-key-state "+p.status+(info.required&&p.status==="unknown"?" attention":"")} title={meta}>{stateLabel[p.status]}</span>
-          {!open&&<div className="config-row-actions">
-            <button type="button" className="link-button" disabled={!!busy||!!editing} onClick={()=>void send(p.provider)}>{busy===p.provider?"Wird getestet…":"Testen"}</button>
-            <button type="button" className="link-button plain" aria-label={info.label+"-Schlüssel ersetzen"} disabled={!!busy||!!editing} onClick={()=>{setDraft("");setEditing(p.provider);}}>{icons.key}Ersetzen</button>
-          </div>}
-        </div>
-        {p.status==="failed"&&<p className="provider-key-meta">{meta}</p>}
-        {open&&<form className="stack" onSubmit={e=>{e.preventDefault();confirmReplace(p.provider);}}>
-          <label>Neuer Schlüssel<input type="password" autoComplete="off" spellCheck={false} value={draft} placeholder={info.placeholder} onChange={e=>setDraft(e.target.value)} autoFocus/></label>
-          {draft&&!valid&&<p className="provider-key-meta">Das Format passt nicht zu {info.label}.</p>}
-          <div className="actions"><button type="submit" disabled={!valid||!!busy}>{busy===p.provider?"Wird geprüft…":"Prüfen und speichern"}</button><button type="button" className="secondary" onClick={closeEditor} disabled={busy===p.provider}>Abbrechen</button></div>
-        </form>}
-      </div>;})}</div>}
-    <p className="config-note">Schlüssel liegen nur als n8n-Credentials vor; das Portal zeigt danach nur die letzten vier Zeichen. Per Skript gesetzte Schlüssel bleiben „Nicht geprüft“, bis sie getestet sind.</p>
-    {error&&<p role="alert" className="error">{error}</p>}
-    {message&&<p role="status" className="success">{message}</p>}
+  const edited=editing?providerKeyInfo[editing]:null,valid=editing?validProviderKey(editing,draft.trim()):false;
+  return <div className="stack">
+    <section className="config-card">
+      <ConfigCardHead title="KI-Anbieter" text="API-Schlüssel, Modellnutzung und Kostenabruf"
+        aside={loading&&!providers?<span>Status wird geladen…</span>:providers&&<span className={"config-badge "+(checked===providers.length?"ok":"link")}>{checked} von {providers.length} geprüft</span>}/>
+      {providers&&<div className="setup-table-wrap"><table className="setup-table">
+        <thead><tr><th scope="col">Anbieter</th><th scope="col">Status</th><th scope="col">Aktionen</th></tr></thead>
+        <tbody>{providers.map(p=>{const info=providerKeyInfo[p.provider],code=shortError(p.message);
+          return <tr key={p.provider}>
+            <th scope="row"><span className="setup-provider"><span className="config-monogram" aria-hidden="true">{info.short}</span>
+              <span><strong>{info.label}{info.required&&" · Pflicht"}</strong><small>{info.purpose}{p.last4&&<> · <code>…{p.last4}</code></>}</small></span></span></th>
+            <td data-label="Status"><span className="setup-status-cell">
+              <span className={"config-badge "+stateTone[p.status]+(info.required&&p.status==="unknown"?" warn":"")} title={p.checkedAt?(p.message||"Geprüft")+" · "+when(p.checkedAt):info.hint}>{stateLabel[p.status]}</span>
+              {p.status==="failed"&&<button type="button" className="setup-details" aria-expanded={details===p.provider} onClick={()=>setDetails(d=>d===p.provider?null:p.provider)}>{code?code+" · ":""}Details ›</button>}
+            </span>
+            {details===p.provider&&p.status==="failed"&&<small className="setup-detail-text">{p.message||"Keine Fehlermeldung"}{p.checkedAt&&" · "+when(p.checkedAt)}</small>}</td>
+            <td data-label="Aktionen"><div className="setup-actions">
+              <button type="button" className="secondary" disabled={!!busy||!!editing} onClick={()=>void send(p.provider)}>{busy===p.provider?"Wird getestet…":"Testen"}</button>
+              <button type="button" className="secondary" aria-label={info.label+"-Schlüssel ersetzen"} disabled={!!busy||!!editing} onClick={()=>{setDraft("");setEditing(p.provider);setMessage("");setError("");}}>Ersetzen</button>
+            </div></td>
+          </tr>;})}</tbody>
+      </table></div>}
+      {error&&!editing&&<p role="alert" className="error">{error}</p>}
+      {message&&<p role="status" className="success">{message}</p>}
+    </section>
+    <SetupInfo>Pflicht ist nur der OpenAI-Schlüssel; optionale Anbieter lassen sich separat prüfen. Schlüssel bleiben in den n8n-Credentials, das Portal zeigt danach nur die letzten vier Zeichen. Per Skript gesetzte Schlüssel bleiben „Nicht geprüft“, bis sie getestet sind.</SetupInfo>
+    {editing&&edited&&<ConfigDrawer id="provider-key-drawer-title" title={edited.label+"-Schlüssel ersetzen"} subtitle={edited.purpose} onClose={closeEditor} blockEscape={confirmationOpen}
+      footer={<><button type="button" className="secondary" onClick={closeEditor} disabled={busy===editing}>Abbrechen</button><button type="submit" form="provider-key-form" disabled={!valid||!!busy}>{busy===editing?"Wird geprüft…":"Prüfen und speichern"}</button></>}>
+      <form id="provider-key-form" className="stack" onSubmit={e=>{e.preventDefault();confirmReplace(editing);}}>
+        <label>Neuer Schlüssel<input type="password" autoComplete="off" spellCheck={false} value={draft} placeholder={edited.placeholder} onChange={e=>setDraft(e.target.value)} autoFocus/></label>
+        {draft&&!valid&&<p className="config-note">Das Format passt nicht zu {edited.label}.</p>}
+        <SetupInfo>{edited.hint} Der Schlüssel wird zuerst beim Anbieter geprüft und nur bei Erfolg in n8n gespeichert.</SetupInfo>
+        {error&&<p role="alert" className="error">{error}</p>}
+      </form>
+    </ConfigDrawer>}
     {confirmationDialog}
-  </section>;
+  </div>;
 }

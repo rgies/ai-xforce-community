@@ -30,7 +30,7 @@ export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = fa
       maxPasswordLength: 128,
       resetPasswordTokenExpiresIn: 30 * 60,
       revokeSessionsOnPasswordReset: true,
-      // Zugang erst beim Versand auflösen: Portal-Speicher (n8n Setup → E-Mail) vor SMTP_* der Umgebung,
+      // Zugang erst beim Versand auflösen: Portal-Speicher (System Setup → E-Mail) vor SMTP_* der Umgebung,
       // damit ein neu gespeicherter Zugang ohne Neustart gilt. Ohne Zugang wird still nichts gesendet.
       sendResetPassword: async ({ user, token }: { user: { email: string }; token: string }) => {
         const { config: mail } = resolvePortalMailConfig();

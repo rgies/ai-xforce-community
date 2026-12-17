@@ -4,7 +4,7 @@ Das Portal spricht mit der AI-Workforce ausschließlich über geschützte fachli
 
 ## Grundregeln
 
-- **Adresse:** Im Portal wird nur die Directory-URL konfiguriert (Einstellungen → n8n Setup). Alle anderen Endpunkte leitet der Portalserver daraus ab (`…/directory` → `…/<endpunkt>`).
+- **Adresse:** Im Portal wird nur die Directory-URL konfiguriert (Einstellungen → System Setup → Verbindung). Alle anderen Endpunkte leitet der Portalserver daraus ab (`…/directory` → `…/<endpunkt>`).
 - **Schutz:** Header-Auth `X-Internal-Token`, nur serverseitig; der Browser sieht weder Token noch n8n. Token liegt mit `0600` im Portal-Volume. Kein Zugriff auf die technische n8n-API oder interne n8n-Tabellen.
 - **Rechte:** Rolle, Benutzer und Teamfreigaben bestimmt der Portalserver aus der Sitzung und übergibt sie als `userContext`; n8n prüft sie erneut. Der Browser liefert keine Identität.
 - **Capabilities:** Directory und Fachendpunkte melden, was eine Installation kann (z. B. `chatAttachmentsVersion`, `smartFilesVersion`, `taskAccessVersion`, `createEnabled`, `dismissEnabled`). Fehlt ein Signal, blendet das Portal die Funktion aus. So bleibt das Portal mit anderen Workforces nutzbar, die denselben Vertrag erfüllen.

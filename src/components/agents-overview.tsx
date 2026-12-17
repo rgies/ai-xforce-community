@@ -35,7 +35,7 @@ export function AgentsOverview() {
 
   if (error) return <p role="alert" className="error">{error}</p>;
   if (configured === null) return <p className="muted">Lade Verzeichnis aus der AI-Workforce…</p>;
-  if (!configured) return <div className="panel">Die AI-Workforce-Fassade ist noch nicht verbunden. Ein Administrator kann sie unter „n8n-Anbindung“ konfigurieren.</div>;
+  if (!configured) return <div className="panel">Die AI-Workforce-Fassade ist noch nicht verbunden. Ein Administrator kann sie unter Einstellungen › System Setup konfigurieren.</div>;
   const visible=agentsForTeam(agents,teams,filter);
   return <>
     {teams.length>0&&<label>Team anzeigen<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Alle freigegebenen Agenten</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}

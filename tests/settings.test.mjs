@@ -19,8 +19,11 @@ test("Profile is accessible to signed-in users; administration remains guarded",
   const menu = read("src/components/settings-menu.tsx");
   assert.match(menu, /href="\/dashboard\/profile"/);
   assert.match(menu, /\{isAdmin && <Link href="\/dashboard\/users"/);
-  for (const page of ["prompts", "processes", "workforce"]) {
+  for (const page of ["prompts", "workforce"]) {
     assert.match(menu, new RegExp(`\\{isSystemAdmin && <Link href="/dashboard/${page}"`));
+  }
+  // Die frühere Seite „n8n Prozesse“ ist ein Reiter im System Setup; die alte Route bleibt geschützt und leitet um.
+  for (const page of ["prompts", "processes", "workforce"]) {
     assert.match(read(`src/app/dashboard/${page}/page.tsx`), /includes\("admin"\)\)\s*notFound\(\)/);
   }
   assert.match(read("src/app/dashboard/users/page.tsx"), /if \(!session \|\| !isAdministrator\(session.user.role\)\) notFound\(\)/);

@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return reply({ error: "Anmeldung erforderlich." }, 401);
     const operate = isAdministrator(session.user.role), manage = isSystemAdministrator(session.user.role);
-    // Ohne memberId: Übersicht aller Auslöser für n8n Setup › E-Mail (Status je Postfach), nur Administratoren und Systembetreuer.
+    // Ohne memberId: Übersicht aller Auslöser für System Setup › E-Mail (Status je Postfach), nur Administratoren und Systembetreuer.
     if (param === null) {
       if (!operate) return reply({ error: "Keine Berechtigung." }, 403);
       const all = parseTriggers(await callFacade("triggers", { action: "list" }, false));
