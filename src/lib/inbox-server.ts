@@ -1,7 +1,7 @@
 import { readWorkforceConfig, type WorkforceConfig } from "@/lib/workforce-config";
 import { ApprovalGatewayError, postApprovalRequest } from "@/lib/approval-gateway";
 import { createHash } from "node:crypto";
-import { approvalFollowupText, approvalMessages, approvalOutcomeText, approvalViewer, parseApprovalList, sortInbox, sprintMessages, taskMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
+import { approvalFollowupText, approvalMessages, approvalOutcomeText, approvalViewer, chatApprovals, displayMemberIds, parseApprovalList, sortInbox, sprintMessages, taskMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
 import { addApprovalOutcome, attachSmartImageResult, conversationsBySession } from "@/lib/chat-store";
 import { smartFileScope, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
 import { portalPersonId, sprintContext } from "@/lib/sprint-server";
@@ -122,6 +122,20 @@ export async function memberNames(user: User, config: WorkforceConfig, ids: stri
     const all = new Map<string, string>([...directory.agents.map(a => [a.id, a.name] as [string, string]), ...access.teams.map(t => [t.id, t.name] as [string, string])]);
     return Object.fromEntries(ids.flatMap(id => all.has(id) ? [[id, all.get(id) as string]] : []));
   } catch { return {}; }
+}
+
+/**
+ * Freigaben eines Chat-Gesprächs für die Karte im Verlauf (Freigabe im Chat, zusätzlich zur Nachrichtenzentrale).
+ * Zugriff auf das Gespräch prüft der Aufrufer; die Sitzung entsteht wie im Chat aus Besitzer und Gespräch.
+ * Stellt dabei abgeschlossene Ergebnisse zu wie die Nachrichtenzentrale (idempotent), damit sie sofort im Chat stehen.
+ */
+export async function conversationApprovals(user: User, ctx: ApprovalContext, conversationId: string, ownerId: string) {
+  const session = createHash("sha256").update(ownerId + "\0" + conversationId).digest("hex").slice(0, 40);
+  const list = parseApprovalList(await postApprovalRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000));
+  const delivered = await deliverApprovalOutcomes(user, ctx.config, list).catch(() => 0);
+  const { approvals, continuing } = chatApprovals(list, session, Date.now());
+  const names = await memberNames(user, ctx.config, [...new Set(approvals.flatMap(displayMemberIds))]);
+  return { approvals, continuing, names, delivered };
 }
 
 const FINAL = new Set(["executed", "failed", "rejected", "expired"]);

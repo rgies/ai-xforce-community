@@ -337,6 +337,37 @@ export function taskMessages(rows: readonly { id: number; title: string; status:
     };
   });
 }
+// ---------- Freigabe im Chat ----------
+/** Stände, in denen die Freigabekarte im Gespräch steht; abgeschlossene erscheinen als Ergebnis-Nachricht. */
+const CHAT_OPEN = new Set<ApprovalStatus>(["pending", "approved", "executing"]);
+/** Wie lange nach der Entscheidung „arbeitet weiter“ gezeigt wird, solange die Fortsetzung läuft. */
+export const CHAT_CONTINUE_MS = 15 * 60_000;
+/**
+ * Freigaben eines Chat-Gesprächs (zusätzlich zur Nachrichtenzentrale): nur selbst ausgelöste aus genau dieser
+ * Portal-Sitzung. Offene und laufende als Karte, älteste zuerst; `continuing` nennt KI-Mitarbeiter, die nach einer
+ * Entscheidung in diesem Gespräch gerade weiterarbeiten. Herkunft, Fortsetzung und Ergebnis gehen nicht an den Browser.
+ */
+export function chatApprovals(list: readonly Approval[], session: string, now: number): { approvals: Approval[]; continuing: string[] } {
+  const own = list.filter(a => a.requestedByMe && a.origin?.session === session);
+  const approvals = own.filter(a => CHAT_OPEN.has(a.status))
+    .sort((a, b) => (a.createdAt ? Date.parse(a.createdAt) : 0) - (b.createdAt ? Date.parse(b.createdAt) : 0) || a.id - b.id)
+    .map(a => ({ ...a, origin: null, followup: null, result: null }));
+  const continuing = [...new Set(own.filter(a => !CHAT_OPEN.has(a.status) && a.followup?.status === "running" && a.decidedAt &&
+    now - Date.parse(a.decidedAt) < CHAT_CONTINUE_MS).map(a => a.agentName))];
+  return { approvals, continuing };
+}
+/** Antwort an den Browser prüfen (Chat-Karte): nur gültige Freigaben, Namen als Text. */
+export function parseChatApprovals(value: unknown): { approvals: Approval[]; continuing: string[]; names: Record<string, string>; delivered: number } {
+  const v = obj(value);
+  if (v.version !== 1 || !Array.isArray(v.approvals) || v.approvals.length > 200) throw Error("Ungültige Antwort.");
+  const names = Object.fromEntries(Object.entries(obj(v.names)).flatMap(([k, n]) => { const t = text(n, 120); return t ? [[k, t]] : []; }));
+  return {
+    approvals: v.approvals.flatMap(raw => { const a = parseApproval(raw); return a && CHAT_OPEN.has(a.status) ? [a] : []; }),
+    continuing: Array.isArray(v.continuing) ? v.continuing.flatMap(n => { const t = text(n, 120); return t ? [t] : []; }).slice(0, 10) : [],
+    names, delivered: Number.isSafeInteger(v.delivered) && (v.delivered as number) > 0 ? v.delivered as number : 0,
+  };
+}
+
 /** Neueste zuerst; Nachrichten ohne Zeit ans Ende. */
 export const sortInbox = (messages: readonly InboxMessage[]) =>
   [...messages].sort((a, b) => (b.at ? Date.parse(b.at) : 0) - (a.at ? Date.parse(a.at) : 0) || a.id.localeCompare(b.id));

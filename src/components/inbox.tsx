@@ -114,7 +114,7 @@ const tone = (s: ApprovalStatus) => s === "executed" || s === "approved" ? "ok" 
 /** Text bleibt Text; eine reine Fehlermeldung des Werkzeugs wird ohne JSON-Hülle gezeigt. */
 const ASSET_REF = /^asset:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
 /** Bild aus Smart Files direkt auf der Freigabeseite zeigen; ist es nicht (mehr) verfügbar, steht dort der Verweis. */
-function AssetValue({ approvalId, value }: { approvalId: number; value: string }) {
+export function AssetValue({ approvalId, value }: { approvalId: number; value: string }) {
   const [failed, setFailed] = useState(false);
   const asset = ASSET_REF.exec(value.trim())?.[1];
   if (!asset || failed) return <>{value}</>;
