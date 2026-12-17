@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 
 import type { PortalTeam } from "@/lib/team-access-policy";
 import { knowledgeLevels, type KnowledgeAccess } from "@/lib/knowledge-access-policy";
+import { UserAvatar } from "@/components/user-avatar";
+import { RoleBadge, UserDialog, UmIcon } from "@/components/user-dialog";
 const levelLabels: Record<KnowledgeAccess, [string,string]> = {
   none: ["Kein Zugriff","Der Wissensbereich bleibt ausgeblendet."],
   reader: ["Leser","Wissen entdecken, suchen und abfragen."],
@@ -11,16 +13,17 @@ const levelLabels: Record<KnowledgeAccess, [string,string]> = {
   manager: ["Wissensmanager","Zusätzlich archivieren, wiederherstellen und Versionshistorie einsehen."],
 };
 type Access = { scope: string; teams: PortalTeam[]; teamIds: string[]; knowledgeAccess: KnowledgeAccess; teamChatEnabled: boolean };
+type Target = { id: string; name: string; email: string; image?: string | null; role?: string | null };
 
-export function AgentAccessEditor({ userId, email, onClose }: { userId: string; email: string; onClose: () => void }) {
+/** Teamfreigaben und Company-Brain-Zugriff eines Benutzers als Drawer der Benutzerverwaltung. */
+export function AgentAccessEditor({ user, onClose, onSaved }: { user: Target; onClose: () => void; onSaved: (message: string) => void }) {
   const [access, setAccess] = useState<Access | null>(null);
   const [selectedTeams,setSelectedTeams] = useState<string[]>([]);
   const [knowledgeAccess,setKnowledgeAccess] = useState<KnowledgeAccess>("none");
   const [teamChatEnabled,setTeamChatEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const url = "/api/users/" + encodeURIComponent(userId) + "/agent-access";
+  const url = "/api/users/" + encodeURIComponent(user.id) + "/agent-access";
 
   useEffect(() => {
     let cancelled = false;
@@ -40,51 +43,51 @@ export function AgentAccessEditor({ userId, email, onClose }: { userId: string; 
     return () => { cancelled = true; };
   }, [url]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save() {
     if (!access || busy) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     try {
       const response = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scope: access.scope, teamIds: selectedTeams, knowledgeAccess, teamChatEnabled }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Speichern fehlgeschlagen.");
-      setSelectedTeams(data.teamIds ?? []);
-      setKnowledgeAccess(data.knowledgeAccess ?? "none");
-      setTeamChatEnabled(data.teamChatEnabled === true);
-      setNotice("Berechtigungen gespeichert.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Speichern fehlgeschlagen."); }
-    finally { setBusy(false); }
+      onSaved("Berechtigungen für " + user.name + " gespeichert.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Speichern fehlgeschlagen."); setBusy(false); }
   }
 
-  return <form className="stack" onSubmit={save}>
-    <h2>Berechtigungen für {email}</h2>
-    <h3>Teamfreigaben</h3>
-    <p className="muted">Wähle die Teams, auf die dieser Benutzer Zugriff erhält. Die Freigabe umfasst alle aktuellen und künftig hinzugefügten Mitglieder. Ohne Teamfreigabe besteht kein Agentenzugriff.</p>
-    {!access && !error && <p className="muted">Lade Teams …</p>}
-    {error && <p className="error" role="alert">{error}</p>}
-    {notice && <p className="success" role="status">{notice}</p>}
-    {access && <>
-      {access.teams.map(team=><label key={team.id} className="checkbox-label">
-        <input type="checkbox" disabled={busy} checked={selectedTeams.includes(team.id)}
-          onChange={event=>{setSelectedTeams(old=>event.target.checked?[...old,team.id]:old.filter(id=>id!==team.id));setNotice("");}}/>
-        {team.name} <span className="muted">{team.agentIds.length} Agenten</span>
-      </label>)}
-      <p className="muted">{selectedTeams.length} von {access.teams.length} Teams freigegeben</p>
-      <p className="muted">Aufträge: Die Sichtbarkeit und Beauftragung ergeben sich aus diesen Teamfreigaben. Bereits ausdrücklich delegierte Auftragsserien bleiben unabhängig vom Login aktiv; bei Austritt oder Teamwechsel bitte im Auftragsbereich prüfen und bei Bedarf übernehmen oder pausieren.</p>
-      <p className="muted">Team im Chat: Wer einem Team angehört, kann es im Chat per @ ansprechen; es antwortet der passende KI-Mitarbeiter.</p>
-      <fieldset className="stack" disabled={busy}>
-        <legend>Company Brain</legend>
-        <p className="muted">Direkter menschlicher Zugriff auf gemeinsames Wissen. KI-Mitarbeiter bleiben davon unberührt.</p>
-        {knowledgeLevels.map(level=><label key={level} className="checkbox-label">
-          <input type="radio" name="knowledge-access" checked={knowledgeAccess===level} onChange={()=>{setKnowledgeAccess(level);setNotice("");}}/>
-          <span><strong>{levelLabels[level][0]}</strong><br/><span className="muted">{levelLabels[level][1]}</span></span>
-        </label>)}
-      </fieldset>
-    </>}
-    <div className="actions">
-      <button type="submit" disabled={busy || !access}>Berechtigungen speichern</button>
-      <button type="button" className="secondary" disabled={busy} onClick={onClose}>Schließen</button>
+  return <UserDialog drawer busy={busy} title="Berechtigungen" description="Zugriff auf Teams und gemeinsames Wissen steuern."
+    onClose={onClose} onSubmit={() => void save()}
+    footer={<><button type="button" className="um-button" disabled={busy} onClick={onClose}>Abbrechen</button>
+      <button type="submit" className="um-button um-primary" disabled={busy || !access}>{busy ? "Speichert …" : "Berechtigungen speichern"}</button></>}>
+    <div className="um-identity um-drawer-identity">
+      <UserAvatar userId={user.id} name={user.name} image={user.image} size={46} />
+      <div className="um-identity-copy"><span className="um-name" title={user.name}>{user.name}</span><span className="um-email" title={user.email}>{user.email}</span></div>
+      <RoleBadge role={user.role} />
     </div>
-  </form>;
+    {!access && !error && <p className="um-muted">Lade Teams …</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {access && <>
+      <div className="um-section-head"><h3>Teamfreigaben</h3><span>{selectedTeams.length} von {access.teams.length}</span></div>
+      <p className="um-section-note">Freigegebene Teams umfassen alle aktuellen und zukünftigen KI-Mitarbeiter. Ohne Teamfreigabe besteht kein Agentenzugriff. Wer einem Team angehört, kann es im Chat per @ ansprechen.</p>
+      {access.teams.length ? <div className="um-choice-list">
+        {access.teams.map(team=><label key={team.id} className="um-choice">
+          <input type="checkbox" className="um-check" disabled={busy} checked={selectedTeams.includes(team.id)}
+            onChange={event=>setSelectedTeams(old=>event.target.checked?[...old,team.id]:old.filter(id=>id!==team.id))}/>
+          <span className="um-choice-title">{team.name}</span>
+          <span className="um-choice-end">{team.agentIds.length} KI-Mitarbeiter</span>
+        </label>)}
+      </div> : <p className="um-muted">Noch keine Teams vorhanden.</p>}
+      <fieldset className="um-fieldset" disabled={busy}>
+        <legend className="um-section-head"><h3>Company Brain</h3></legend>
+        <p className="um-section-note">Direkter Zugriff auf gemeinsames Wissen. KI-Mitarbeiter bleiben davon unberührt.</p>
+        <div className="um-choice-list">
+          {knowledgeLevels.map(level=><label key={level} className="um-choice">
+            <input type="radio" name="knowledge-access" checked={knowledgeAccess===level} onChange={()=>setKnowledgeAccess(level)}/>
+            <span><span className="um-choice-title">{levelLabels[level][0]}</span><small>{levelLabels[level][1]}</small></span>
+          </label>)}
+        </div>
+      </fieldset>
+      <div className="um-note"><UmIcon name="info" /><span>Aufträge richten sich nach Teamfreigaben. Bereits delegierte Auftragsserien bleiben unabhängig vom Login aktiv; bei Austritt oder Teamwechsel im Auftragsbereich prüfen und bei Bedarf übernehmen oder pausieren.</span></div>
+    </>}
+  </UserDialog>;
 }
