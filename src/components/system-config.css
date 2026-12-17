@@ -1,5 +1,6 @@
 /* System Setup (Einstellungen): Kopf, Reiter, Übersicht, Karten, Tabellen und Drawer. Nur Design-Tokens. */
 .setup-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-3)}
+.setup-head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
 .setup-title{display:flex;gap:var(--space-3);align-items:center;min-width:0}
 .setup-title h1{margin:0}.setup-title p{margin:.2rem 0 0}
 .setup-title-icon{flex:none;width:64px;height:64px;border-radius:var(--radius-md);display:grid;place-items:center;background:var(--color-avatar-bg);color:var(--color-link)}

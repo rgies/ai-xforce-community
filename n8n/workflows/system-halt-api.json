@@ -1,0 +1,1452 @@
+{
+  "name": "🔌 AI-XForce - System Halt API",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 300,
+    "callerPolicy": "none"
+  },
+  "description": "Notaus: hält die gesamte AI-Workforce an (Sperre, selbststartende Workflows zurückziehen, laufende Ausführungen stoppen) und stellt beim Wiederstart genau den vorherigen Stand her.",
+  "connections": {
+    "POST System Halt": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Manual Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Request": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim Halt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim Resume",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Workflows For Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read State": {
+      "main": [
+        [
+          {
+            "node": "Build Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Status": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Halt": {
+      "main": [
+        [
+          {
+            "node": "Halt Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Halt Claimed?": {
+      "main": [
+        [
+          {
+            "node": "List Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conflict Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflows": {
+      "main": [
+        [
+          {
+            "node": "Select Self-Starting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Self-Starting": {
+      "main": [
+        [
+          {
+            "node": "Any Workflows?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Workflows?": {
+      "main": [
+        [
+          {
+            "node": "Unpublish Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Unpublished",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpublish Workflow": {
+      "main": [
+        [
+          {
+            "node": "Collect Unpublished",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Unpublished": {
+      "main": [
+        [
+          {
+            "node": "List Running Executions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conflict Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Resume": {
+      "main": [
+        [
+          {
+            "node": "Resume Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume Claimed?": {
+      "main": [
+        [
+          {
+            "node": "List Workflows For Resume",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conflict Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflows For Resume": {
+      "main": [
+        [
+          {
+            "node": "Select Restore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Restore": {
+      "main": [
+        [
+          {
+            "node": "Any To Restore?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any To Restore?": {
+      "main": [
+        [
+          {
+            "node": "Publish Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Restored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Workflow": {
+      "main": [
+        [
+          {
+            "node": "Collect Restored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Restored": {
+      "main": [
+        [
+          {
+            "node": "Save Resume Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Running Executions": {
+      "main": [
+        [
+          {
+            "node": "Select Running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Running": {
+      "main": [
+        [
+          {
+            "node": "Any Running?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Running?": {
+      "main": [
+        [
+          {
+            "node": "Stop Execution",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Stopped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Execution": {
+      "main": [
+        [
+          {
+            "node": "Collect Stopped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Stopped": {
+      "main": [
+        [
+          {
+            "node": "Save Halt Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Halt Result": {
+      "main": [
+        [
+          {
+            "node": "Build Halt Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Halt Response": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Resume Result": {
+      "main": [
+        [
+          {
+            "node": "Build Resume Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Resume Response": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflows For Preview": {
+      "main": [
+        [
+          {
+            "node": "List Running For Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Running For Preview": {
+      "main": [
+        [
+          {
+            "node": "Build Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Preview": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "POST System Halt",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/system-halt",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "base",
+              "name": "n8nApiBaseUrl",
+              "value": "{{CONFIG:n8n API Base URL}}",
+              "type": "string"
+            },
+            {
+              "id": "pages",
+              "name": "maxPages",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "timeout",
+              "name": "requestTimeoutMs",
+              "value": 20000,
+              "type": "number"
+            },
+            {
+              "id": "reason",
+              "name": "maxReasonChars",
+              "value": 300,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        520
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Manual Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        520
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "action",
+              "name": "action",
+              "value": "status",
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "name": "actor",
+              "value": "{\"name\":\"n8n\"}",
+              "type": "object"
+            },
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Notaus in n8n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Configuration').first().json;\nconst fromWebhook=$('POST System Halt').isExecuted;\nconst b=fromWebhook?($('POST System Halt').first().json.body??{}):($('Manual Request').first().json??{});\nconst fail=(status,error)=>[{json:{route:'error',status,body:{version:1,error}}}];\nif(!b||typeof b!=='object'||Array.isArray(b)||!['status','preview','halt','resume'].includes(b.action))return fail(400,'Ungültige Aktion.');\nif(b.action==='status'||b.action==='preview')return [{json:{route:b.action}}];\nconst a=b.actor&&typeof b.actor==='object'?b.actor:{};\nconst name=String(a.name??'').trim(),personId=String(a.personId??'').trim();\nif(!name||name.length>120||/[\\u0000-\\u001f\\u007f]/.test(name)||personId.length>80)return fail(400,'Auslösende Person fehlt.');\nconst reason=String(b.reason??'').trim();\nif(reason.length>c.maxReasonChars||/[\\u0000-\\u0009\\u000b-\\u001f\\u007f]/.test(reason))return fail(400,'Grund ist zu lang oder ungültig.');\nreturn [{json:{route:b.action,actor:JSON.stringify({name,personId:personId||null,via:fromWebhook?'portal':'n8n'}),reason}}];"
+      }
+    },
+    {
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "options": {},
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "error"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "error",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "status"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "status",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "halt"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "halt",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "resume"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "resume",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "preview"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "preview",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4180,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Read State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS public.ai_xforce_system_halt (id int PRIMARY KEY CHECK (id = 1), halted boolean NOT NULL DEFAULT false, changed_at timestamptz, changed_by jsonb, reason text NOT NULL DEFAULT '', snapshot jsonb NOT NULL DEFAULT '[]', result jsonb NOT NULL DEFAULT '{}');\nINSERT INTO public.ai_xforce_system_halt (id) VALUES (1) ON CONFLICT DO NOTHING;\nSELECT halted, changed_at, changed_by, reason, result FROM public.ai_xforce_system_halt WHERE id = 1;",
+        "options": {}
+      },
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Build Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s=$input.first().json??{};\nconst by=s.changed_by&&typeof s.changed_by==='object'?s.changed_by:null;\nreturn [{json:{status:200,body:{version:1,halted:s.halted===true,changedAt:s.changed_at?new Date(s.changed_at).toISOString():null,changedBy:by?String(by.name??''):null,reason:String(s.reason??''),result:s.result&&typeof s.result==='object'?s.result:{}}}}];"
+      }
+    },
+    {
+      "name": "Claim Halt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS public.ai_xforce_system_halt (id int PRIMARY KEY CHECK (id = 1), halted boolean NOT NULL DEFAULT false, changed_at timestamptz, changed_by jsonb, reason text NOT NULL DEFAULT '', snapshot jsonb NOT NULL DEFAULT '[]', result jsonb NOT NULL DEFAULT '{}');\nINSERT INTO public.ai_xforce_system_halt (id) VALUES (1) ON CONFLICT DO NOTHING;\nUPDATE public.ai_xforce_system_halt SET halted = true, changed_at = now(), changed_by = $1::jsonb, reason = $2, snapshot = '[]', result = '{}' WHERE id = 1 AND NOT halted RETURNING id, changed_at;",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Request').first().json.actor, $('Validate Request').first().json.reason ] }}"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Halt Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "halt-claimed",
+              "leftValue": "={{ !!$json.id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "List Workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows?limit=100&excludePinnedData=true' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Select Self-Starting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Selbststartende Workflows: aktiv, nicht archiviert, nicht diese Fassade, mit mindestens einem Auslöser außerhalb der sicheren Liste.\nconst SAFE=['n8n-nodes-base.webhook','@n8n/n8n-nodes-langchain.mcpTrigger','n8n-nodes-base.executeWorkflowTrigger','n8n-nodes-base.errorTrigger','n8n-nodes-base.manualTrigger','n8n-nodes-base.formTrigger','@n8n/n8n-nodes-langchain.chatTrigger'];\nconst isTrigger=n=>/Trigger$/i.test(String(n.type).split('.').pop())||['n8n-nodes-base.cron','n8n-nodes-base.interval','n8n-nodes-base.emailReadImap'].includes(n.type);\nconst all=$input.all().flatMap(i=>Array.isArray(i.json.data)?i.json.data:[]);\nconst rows=all.filter(w=>w&&w.active===true&&!w.isArchived&&w.id!==$workflow.id&&(w.nodes||[]).some(n=>!n.disabled&&isTrigger(n)&&!SAFE.includes(n.type)))\n  .map(w=>({json:{workflowId:String(w.id),name:String(w.name??'').slice(0,200),versionId:typeof w.activeVersionId==='string'?w.activeVersionId:''}}));\nreturn rows.length?rows:[{json:{none:true}}];"
+      }
+    },
+    {
+      "name": "Any Workflows?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "any-workflows",
+              "leftValue": "={{ !$json.none }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Unpublish Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2200,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + encodeURIComponent($json.workflowId) + '/unpublish' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Collect Unpublished",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cand=$('Select Self-Starting').all().map(i=>i.json).filter(x=>!x.none);\nconst res=$('Unpublish Workflow').isExecuted?$('Unpublish Workflow').all().map(i=>i.json):[];\nconst snapshot=[],failed=[];\ncand.forEach((w,i)=>{const r=res[i]??{};const ok=w.versionId&&Number(r.statusCode)>=200&&Number(r.statusCode)<300&&r.body?.active!==true;if(ok)snapshot.push({workflowId:w.workflowId,name:w.name,versionId:w.versionId});else failed.push(w.name||w.workflowId);});\nreturn [{json:{snapshot,failedUnpublish:failed}}];"
+      }
+    },
+    {
+      "name": "Conflict Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        800
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const halt=$('Validate Request').first().json.route==='halt';\nreturn [{json:{status:409,body:{version:1,error:halt?'Das System ist bereits angehalten.':'Das System ist nicht angehalten.'}}}];"
+      }
+    },
+    {
+      "name": "Claim Resume",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        560
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS public.ai_xforce_system_halt (id int PRIMARY KEY CHECK (id = 1), halted boolean NOT NULL DEFAULT false, changed_at timestamptz, changed_by jsonb, reason text NOT NULL DEFAULT '', snapshot jsonb NOT NULL DEFAULT '[]', result jsonb NOT NULL DEFAULT '{}');\nINSERT INTO public.ai_xforce_system_halt (id) VALUES (1) ON CONFLICT DO NOTHING;\nUPDATE public.ai_xforce_system_halt SET halted = false, changed_at = now(), changed_by = $1::jsonb, reason = '' WHERE id = 1 AND halted RETURNING id, snapshot;",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Request').first().json.actor ] }}"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Resume Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "resume-claimed",
+              "leftValue": "={{ !!$json.id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "List Workflows For Resume",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1540,
+        560
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows?limit=100&excludePinnedData=true' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Select Restore",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        560
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Wiederherstellen: nur Workflows aus der Momentaufnahme, die noch existieren und nicht schon wieder aktiv sind; genau die gemerkte Version, nie ein Entwurf.\nconst snap=Array.isArray($('Claim Resume').first().json.snapshot)?$('Claim Resume').first().json.snapshot:[];\nconst live=new Map($input.all().flatMap(i=>Array.isArray(i.json.data)?i.json.data:[]).map(w=>[String(w.id),w]));\nconst rows=[],skipped=[];\nfor(const s of snap){const w=live.get(String(s.workflowId));if(!w||w.isArchived){skipped.push(s.name);continue;}if(w.active===true)continue;if(!/^[A-Za-z0-9-]{8,64}$/.test(String(s.versionId)))continue;rows.push({json:{workflowId:String(s.workflowId),name:String(s.name??''),versionId:String(s.versionId)}});}\nreturn rows.length?rows.map(r=>({json:{...r.json,skipped}})):[{json:{none:true,skipped}}];"
+      }
+    },
+    {
+      "name": "Any To Restore?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "any-to-restore",
+              "leftValue": "={{ !$json.none }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Publish Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2200,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows/' + encodeURIComponent($json.workflowId) + '/publish' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ versionId: $json.versionId, description: 'Nach Notaus wieder veröffentlicht' }) }}"
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Collect Restored",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        560
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cand=$('Select Restore').all().map(i=>i.json).filter(x=>!x.none);\nconst skipped=$('Select Restore').first().json.skipped??[];\nconst res=$('Publish Workflow').isExecuted?$('Publish Workflow').all().map(i=>i.json):[];\nlet restored=0;const failed=[...skipped];cand.forEach((w,i)=>{const r=res[i]??{};if(Number(r.statusCode)>=200&&Number(r.statusCode)<300&&r.body?.active===true)restored+=1;else failed.push(w.name||w.workflowId);});\nreturn [{json:{result:JSON.stringify({action:'resume',at:new Date().toISOString(),restored,failedRestore:failed})}}];"
+      }
+    },
+    {
+      "name": "List Running Executions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2640,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions?status=running&includeData=false&limit=250' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Select Running",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json;const body=r.body??{};\nconst own=String($execution.id);\nconst rows=(Array.isArray(body.data)?body.data:[]).filter(e=>e&&String(e.id)!==own&&e.status==='running').map(e=>({json:{executionId:String(e.id)}}));\nreturn rows.length?rows:[{json:{none:true}}];"
+      }
+    },
+    {
+      "name": "Any Running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "any-running",
+              "leftValue": "={{ !$json.none }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Stop Execution",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3300,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions/' + encodeURIComponent($json.executionId) + '/stop' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Collect Stopped",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cand=$('Select Running').all().map(i=>i.json).filter(x=>!x.none);\nconst res=$('Stop Execution').isExecuted?$('Stop Execution').all().map(i=>i.json):[];\nlet stopped=0,failed=0;cand.forEach((e,i)=>{const s=Number(res[i]?.statusCode);if(s>=200&&s<300)stopped+=1;else failed+=1;});\nconst u=$('Collect Unpublished').first().json;\nconst result={action:'halt',at:new Date().toISOString(),paused:u.snapshot.length,failedPause:u.failedUnpublish,stopped,failedStop:failed};\nreturn [{json:{snapshot:JSON.stringify(u.snapshot),result:JSON.stringify(result),processVersions:JSON.stringify(u.snapshot.map(w=>({workflow_id:w.workflowId,version_id:w.versionId})))}}];"
+      }
+    },
+    {
+      "name": "Save Halt Result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3740,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_system_halt SET snapshot = $1::jsonb, result = $2::jsonb WHERE id = 1;\nCREATE TABLE IF NOT EXISTS public.ai_xforce_process_versions (workflow_id text PRIMARY KEY, version_id text NOT NULL, deactivated_at timestamptz NOT NULL DEFAULT now());\nINSERT INTO public.ai_xforce_process_versions (workflow_id, version_id) SELECT x.workflow_id, x.version_id FROM jsonb_to_recordset($3::jsonb) AS x(workflow_id text, version_id text) ON CONFLICT (workflow_id) DO UPDATE SET version_id = EXCLUDED.version_id, deactivated_at = now();\nSELECT halted, changed_at, changed_by, reason, result FROM public.ai_xforce_system_halt WHERE id = 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.snapshot, $json.result, $json.processVersions ] }}"
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Build Halt Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s=$input.first().json??{};\nconst by=s.changed_by&&typeof s.changed_by==='object'?s.changed_by:null;\nreturn [{json:{status:200,body:{version:1,halted:s.halted===true,changedAt:s.changed_at?new Date(s.changed_at).toISOString():null,changedBy:by?String(by.name??''):null,reason:String(s.reason??''),result:s.result&&typeof s.result==='object'?s.result:{}}}}];"
+      }
+    },
+    {
+      "name": "Save Resume Result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2640,
+        560
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_system_halt SET result = $1::jsonb, snapshot = '[]' WHERE id = 1 AND NOT halted;\nSELECT halted, changed_at, changed_by, reason, result FROM public.ai_xforce_system_halt WHERE id = 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.result ] }}"
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Build Resume Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        560
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s=$input.first().json??{};\nconst by=s.changed_by&&typeof s.changed_by==='object'?s.changed_by:null;\nreturn [{json:{status:200,body:{version:1,halted:s.halted===true,changedAt:s.changed_at?new Date(s.changed_at).toISOString():null,changedBy:by?String(by.name??''):null,reason:String(s.reason??''),result:s.result&&typeof s.result==='object'?s.result:{}}}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## 🔌 AI-XForce - System Halt API (Notaus)\n**Funktion:** Hält die gesamte AI-Workforce an und startet sie wieder. Der Zustand liegt in `public.ai_xforce_system_halt` (eine Zeile); Autonomy Gate, Master Runtime und Email - Send prüfen ihn bei jedem Aufruf.\n**Übergabeparameter:** POST `action` = `status` | `preview` | `halt` | `resume`, bei Schaltung `actor` {`name`, `personId`} und optional `reason`. Antwort `{version:1, halted, changedAt, changedBy, reason, result}`, bei `preview` `{version:1, preview:{workflows[], running, unknownVersion}}`; Fehler 400/409.\n**Anhalten:** 1. Sperre setzen (sofort wirksam, atomar). 2. Alle aktiven, selbststartenden Workflows (Zeitplan, IMAP, App-Auslöser usw.; nicht Webhook, MCP, Unterprozess, Fehler, Formular, Chat) zurückziehen und die aktive Version merken (auch in `ai_xforce_process_versions` für den Reiter Prozesse). 3. Laufende Ausführungen außer dieser stoppen.\n**Wiederstarten:** Sperre lösen, dann genau die gemerkten Versionen wieder veröffentlichen (nie einen Entwurf); bereits wieder aktive Workflows bleiben unberührt. Abgebrochene Läufe starten nicht neu.\n**Ohne Portal:** In n8n `Manual Request` auf `halt` oder `resume` stellen und manuell ausführen; `preview` zeigt vorher, was angehalten würde.\n**Konfiguration:** `n8nApiBaseUrl`, `maxPages` (Seiten à 100 Workflows), `requestTimeoutMs`, `maxReasonChars`. Header-Authentifizierung; Rollenprüfung (Administrator, Systembetreuer) im Portal.",
+        "width": 1000,
+        "height": 320
+      }
+    },
+    {
+      "name": "List Workflows For Preview",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "pagination": {
+            "pagination": {
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": "={{ $('Configuration').first().json.maxPages }}",
+              "paginationCompleteWhen": "other",
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              }
+            }
+          },
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        },
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/workflows?limit=100&excludePinnedData=true' }}"
+      },
+      "executeOnce": true,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "List Running For Preview",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}"
+        },
+        "url": "={{ $('Configuration').first().json.n8nApiBaseUrl + '/executions?status=running&includeData=false&limit=250' }}"
+      },
+      "executeOnce": true,
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      }
+    },
+    {
+      "name": "Build Preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// Selbststartende Workflows: aktiv, nicht archiviert, nicht diese Fassade, mit mindestens einem Auslöser außerhalb der sicheren Liste.\nconst SAFE=['n8n-nodes-base.webhook','@n8n/n8n-nodes-langchain.mcpTrigger','n8n-nodes-base.executeWorkflowTrigger','n8n-nodes-base.errorTrigger','n8n-nodes-base.manualTrigger','n8n-nodes-base.formTrigger','@n8n/n8n-nodes-langchain.chatTrigger'];\nconst isTrigger=n=>/Trigger$/i.test(String(n.type).split('.').pop())||['n8n-nodes-base.cron','n8n-nodes-base.interval','n8n-nodes-base.emailReadImap'].includes(n.type);\nconst all=$('List Workflows For Preview').all().flatMap(i=>Array.isArray(i.json.data)?i.json.data:[]);\nconst rows=all.filter(w=>w&&w.active===true&&!w.isArchived&&w.id!==$workflow.id&&(w.nodes||[]).some(n=>!n.disabled&&isTrigger(n)&&!SAFE.includes(n.type)))\n  .map(w=>({json:{workflowId:String(w.id),name:String(w.name??'').slice(0,200),versionId:typeof w.activeVersionId==='string'?w.activeVersionId:''}}));\nconst run=$('List Running For Preview').first().json?.body?.data;\nconst running=Array.isArray(run)?run.filter(e=>e&&e.status==='running'&&String(e.id)!==String($execution.id)).length:null;\nreturn [{json:{status:200,body:{version:1,preview:{workflows:rows.map(r=>r.json.name).sort((a,b)=>a.localeCompare(b,'de')),running,unknownVersion:rows.filter(r=>!r.json.versionId).length}}}}];",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}

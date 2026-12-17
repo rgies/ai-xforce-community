@@ -277,3 +277,8 @@ BEGIN
  SELECT count(*)::int,COALESCE(sum(size_bytes),0) INTO n,bytes FROM u;
  RETURN jsonb_build_object('deletedFiles',n,'releasedBytes',bytes);
 END; $fn$;
+
+-- Notaus (System Halt API): eine Zeile; Autonomy Gate, Master Runtime und Email - Send prüfen „halted“ bei jedem Aufruf.
+-- Die System Halt API legt die Tabelle bei Bedarf auch selbst an (Installationen ohne Installer).
+CREATE TABLE IF NOT EXISTS public.ai_xforce_system_halt (id int PRIMARY KEY CHECK (id = 1), halted boolean NOT NULL DEFAULT false, changed_at timestamptz, changed_by jsonb, reason text NOT NULL DEFAULT '', snapshot jsonb NOT NULL DEFAULT '[]', result jsonb NOT NULL DEFAULT '{}');
+INSERT INTO public.ai_xforce_system_halt (id) VALUES (1) ON CONFLICT DO NOTHING;

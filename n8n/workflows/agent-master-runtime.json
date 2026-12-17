@@ -1501,6 +1501,40 @@
         1104,
         464
       ]
+    },
+    {
+      "name": "Read System Halt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1088,
+        -112
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {},
+        "query": "SELECT COALESCE((SELECT halted FROM public.ai_xforce_system_halt WHERE id = 1), false) AS halted;"
+      },
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Stop If Halted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -112
+      ],
+      "parameters": {
+        "jsCode": "// Notaus (System Halt API): bei angehaltenem System startet kein Agentenlauf.\nif($input.first().json.halted===true)throw new Error('Das System ist per Notaus angehalten. Agentenläufe sind gesperrt, bis das System wieder gestartet wird.');\nreturn $('Validate Request').all();",
+        "mode": "runOnceForAllItems"
+      }
     }
   ],
   "connections": {
@@ -1724,7 +1758,7 @@
       "main": [
         [
           {
-            "node": "Email Request?",
+            "node": "Read System Halt",
             "type": "main",
             "index": 0
           }
@@ -1865,6 +1899,28 @@
           }
         ]
       ]
+    },
+    "Read System Halt": {
+      "main": [
+        [
+          {
+            "node": "Stop If Halted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop If Halted": {
+      "main": [
+        [
+          {
+            "node": "Email Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -1900,6 +1956,8 @@
       "nodeNames": [
         "Configuration",
         "Validate Request",
+        "Read System Halt",
+        "Stop If Halted",
         "Email Request?",
         "Claim Ingress",
         "Read Model Settings",

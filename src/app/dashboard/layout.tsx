@@ -13,6 +13,7 @@ import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-polic
 import { ActivityProvider } from "@/components/activity-provider";
 import { ManualHelper } from "@/components/manual-helper";
 import { CurrentUserAvatarProvider, UserAvatar } from "@/components/user-avatar";
+import { SystemHaltBanner, SystemHaltProvider } from "@/components/system-halt";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const showTasks = isAdmin || directory?.taskAccessVersion === 1;
   // Unter 700px wandern diese Punkte ins „…“-Menü (globals.css); Übersicht übernimmt dort das Logo.
   const moreItems: NavItem[] = isAdmin ? [{ href: "/dashboard/activity", label: "Aktivität" }] : [];
-  return <CurrentUserAvatarProvider key={session.user.id} user={{id:session.user.id,name:session.user.name,image:session.user.image??null}}><div className="site">
+  return <CurrentUserAvatarProvider key={session.user.id} user={{id:session.user.id,name:session.user.name,image:session.user.image??null}}><SystemHaltProvider><div className="site">
     <header className="topbar">
       <Link href="/dashboard" className="brand" title="Übersicht">AI-XForce <span>Portal</span></Link>
       <nav aria-label="Hauptnavigation">
@@ -42,7 +43,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </nav>
       <div className="account"><InboxIndicator /><SettingsMenu isAdmin={isAdmin} isSystemAdmin={isSystemAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil" aria-label="Mein Profil"><UserAvatar size={32}/><span className="account-name">{session.user.name}</span></Link><SignOutButton /></div>
     </header>
+    <SystemHaltBanner />
     <main className="content"><ActivityProvider admin={isAdmin}>{children}</ActivityProvider></main>
     <ManualHelper />
-  </div></CurrentUserAvatarProvider>;
+  </div></SystemHaltProvider></CurrentUserAvatarProvider>;
 }

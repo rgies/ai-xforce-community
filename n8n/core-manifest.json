@@ -65,6 +65,7 @@
     "smart-files",
     "smart-files-portal-api",
     "stakeholder-api",
+    "system-halt-api",
     "tasks-agent-access",
     "tasks-api",
     "tasks-schedule",

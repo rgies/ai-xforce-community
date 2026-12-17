@@ -5,6 +5,7 @@ import { ModelSettingsPanel } from "@/components/model-settings-panel";
 import { ProviderKeysPanel } from "@/components/provider-keys-panel";
 import { MailSettingsPanel, type MailSub } from "@/components/mail-settings-panel";
 import { ProcessesPanel } from "@/components/processes-panel";
+import { SystemHaltButton } from "@/components/system-halt";
 import { ConfigCardHead, SetupInfo, SetupTabs, StatusBadge, icons, type SectionStatus } from "@/components/system-config-ui";
 import { keyProviderForModel, providerKeyInfo, type ProviderId, type ProviderKeyStatus } from "@/lib/provider-keys";
 import { providerForModel } from "@/lib/model-settings";
@@ -205,7 +206,10 @@ export function WorkforceSettings() {
         <h1>System Setup</h1>
         <p className="muted">Konfiguration und Betrieb der AI-Workforce</p>
       </div></div>
-      {n8nMainUrl && <a className="config-link-button" href={n8nMainUrl} target="_blank" rel="noopener noreferrer">n8n öffnen{icons.external}</a>}
+      <div className="setup-head-actions">
+        <SystemHaltButton />
+        {n8nMainUrl && <a className="config-link-button" href={n8nMainUrl} target="_blank" rel="noopener noreferrer">n8n öffnen{icons.external}</a>}
+      </div>
     </div>
     <SetupTabs tabs={TABS} active={active} onSelect={id => select(id as TabId)} />
 
