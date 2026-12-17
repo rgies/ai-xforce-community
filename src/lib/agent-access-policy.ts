@@ -6,7 +6,7 @@ export function isAdministrator(role: string | null | undefined): boolean {
   return roles(role).some(value => value === "admin" || value === "operator");
 }
 
-/** Nur Administrator: n8n Setup, System Prompt, n8n Prozesse und Administratorkonten. */
+/** Nur Administrator: System Setup (inklusive Prozesse), System Prompt und Administratorkonten. */
 export function isSystemAdministrator(role: string | null | undefined): boolean {
   return roles(role).includes("admin");
 }

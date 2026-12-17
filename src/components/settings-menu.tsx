@@ -50,8 +50,7 @@ export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isS
       {isAdmin && <Link href="/dashboard/users" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/users" ? "page" : undefined}>Benutzer</Link>}
       {isSystemAdmin && <Link href="/dashboard/limits" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/limits" ? "page" : undefined}>Limits</Link>}
       {isSystemAdmin && <Link href="/dashboard/prompts" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/prompts" ? "page" : undefined}>System Prompt</Link>}
-      {isSystemAdmin && <Link href="/dashboard/processes" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/processes" ? "page" : undefined}>n8n Prozesse</Link>}
-      {isSystemAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}>n8n Setup</Link>}
+      {isSystemAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}>System Setup</Link>}
       {isSystemAdmin && <Link href="/dashboard/plugins" onClick={() => setOpen(false)} aria-current={pathname.startsWith("/dashboard/plugins") ? "page" : undefined}>Plugins</Link>}
     </div>
   </div>;

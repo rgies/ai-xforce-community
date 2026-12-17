@@ -71,9 +71,9 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
         <span className="trigger-icon" aria-hidden="true">✉️</span>
         <span><strong>E-Mail-Eingang</strong><small>{hasEmail ? "Ein KI-Mitarbeiter hat in v1 genau einen E-Mail-Eingang – bereits eingerichtet."
           : ready ? "Neue Mails an " + (address || "das Postfach") + " starten " + agentName + ". Postfach mit geprüftem IMAP-Zugang vorhanden."
-          : !email.available ? "Zuerst unter n8n Setup › E-Mail den Modus 4 (eigenes Postfach je KI-Mitarbeiter) wählen."
-          : "Zuerst unter n8n Setup › E-Mail ein Postfach mit IMAP-Zugang für " + agentName + " einrichten."}</small>
-          {!ready && !hasEmail && <a href="/dashboard/workforce#email">Zu n8n Setup › E-Mail ›</a>}</span>
+          : !email.available ? "Zuerst unter System Setup › E-Mail › KI-Mitarbeiter den Modus 4 (eigenes Postfach je KI-Mitarbeiter) wählen."
+          : "Zuerst unter System Setup › E-Mail › KI-Mitarbeiter ein Postfach mit IMAP-Zugang für " + agentName + " einrichten."}</small>
+          {!ready && !hasEmail && <a href="/dashboard/workforce#email-mitarbeiter">Zu System Setup › E-Mail ›</a>}</span>
         <span className={"plugin-chip " + (hasEmail ? "neutral" : ready ? "ok" : "warn")}>{hasEmail ? "Bereits eingerichtet" : ready ? "Verfügbar" : "Voraussetzung fehlt"}</span>
       </div> : <p className="muted">Diese Installation bietet noch keine Auslöser an (n8n-Update nötig).</p>}
       <div className="actions"><button type="button" className="secondary" onClick={() => setAdding(0)}>Abbrechen</button><button type="button" disabled={!ready || hasEmail} onClick={() => setAdding(2)}>Weiter: Einstellungen ›</button></div>

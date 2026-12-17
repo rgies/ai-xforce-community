@@ -53,7 +53,7 @@ export function NotificationSettingsForm({ email }: { email: string }) {
     <PushSettings />
     <fieldset className="notify-modes" disabled={!saved || busy}>
       <legend>Per E-Mail</legend>
-      {saved && !mailAvailable && <p className="notify-warning" role="status">E-Mail-Benachrichtigungen sind erst möglich, wenn ein Administrator das Systemkonto unter <b>Einstellungen › n8n Setup › E-Mail</b> eingerichtet hat.</p>}
+      {saved && !mailAvailable && <p className="notify-warning" role="status">E-Mail-Benachrichtigungen sind erst möglich, wenn ein Administrator das Systemkonto unter <b>Einstellungen › System Setup › E-Mail</b> eingerichtet hat.</p>}
       {MODES.map(m => <label key={m.mode} className="notify-option">
         <input type="radio" name="notify-mode" value={m.mode} checked={value.mode === m.mode} disabled={!mailAvailable && m.mode !== "off"} onChange={() => setValue(v => ({ ...v, mode: m.mode }))} />
         <span><strong>{m.title}</strong><span>{m.text}</span>

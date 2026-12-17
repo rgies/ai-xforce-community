@@ -27,12 +27,17 @@ test("process requests, schedule labels and monthly run estimate",()=>run(`
  assert.equal(t({version:1,ok:true,workflowId:"a5ww0DBA1t35zfgT",active:true},{action:"deactivate",workflowId:"a5ww0DBA1t35zfgT"}),null);
 `));
 
-test("processes are admin-only, origin-checked and reachable from the settings menu",()=>{
- const route=read("src/app/api/workforce/processes/route.ts"),page=read("src/app/dashboard/processes/page.tsx"),menu=read("src/components/settings-menu.tsx"),panel=read("src/components/processes-panel.tsx");
+test("processes are admin-only, origin-checked and a tab of System Setup",()=>{
+ const route=read("src/app/api/workforce/processes/route.ts"),page=read("src/app/dashboard/processes/page.tsx"),menu=read("src/components/settings-menu.tsx"),panel=read("src/components/processes-panel.tsx"),setup=read("src/components/workforce-settings.tsx");
  assert.match(route,/guardWorkforceRequest\(request,\{admin:true,system:true,write:true\}\)/);
  assert.match(route,/parseProcessList\(value\)/);
  assert.match(page,/includes\("admin"\)\) notFound\(\)/);
- assert.match(menu,/\{isSystemAdmin && <Link href="\/dashboard\/processes"[^\n]*>n8n Prozesse<\/Link>/);
+ assert.match(page,/redirect\("\/dashboard\/workforce#prozesse"\)/);
+ // Entscheidung 2026-12-17: n8n Setup und n8n Prozesse sind ein Menüpunkt „System Setup“.
+ assert.match(menu,/\{isSystemAdmin && <Link href="\/dashboard\/workforce"[^\n]*>System Setup<\/Link>/);
+ assert.doesNotMatch(menu,/n8n Prozesse|n8n Setup|\/dashboard\/processes/);
+ assert.match(setup,/id: "prozesse", label: "Prozesse"/);
+ assert.match(setup,/<ProcessesPanel key=/);
  assert.match(panel,/useConfirmAction/);assert.doesNotMatch(panel,/window\.confirm|alert\(/);
  assert.match(panel,/shouldAutoSync/);
 });
