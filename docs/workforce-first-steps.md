@@ -61,6 +61,7 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 - Auch eigene Aufträge erscheinen dort, sobald ihr Ergebnis auf deine Abnahme oder ein Teamplan auf deine Freigabe wartet; die Nachricht öffnet den Auftrag. Wiederkehrende Aufträge mit persönlicher Abnahme laufen erst danach weiter.
 - Unter Profil › Benachrichtigungen kommt auf Wunsch zusätzlich eine E-Mail: sofort (gebündelt, höchstens alle 5 Minuten) oder als tägliche Zusammenfassung. Voraussetzung ist das Systemkonto unter System Setup › E-Mail. Ebenfalls dort schaltet jeder *Push auf diesem Gerät* ein (Mitteilung vom Betriebssystem; auf iPhone/iPad nur, wenn das Portal als Web-App auf dem Home-Bildschirm liegt).
 - Eine Freigabe zeigt, welcher KI-Mitarbeiter welches Werkzeug mit welchen Angaben ausführen möchte. „Freigeben“ führt die Aktion sofort und genau einmal aus, „Ablehnen“ verwirft sie.
+- Hast du die Anfrage selbst im Chat gestellt, steht die offene Freigabe zusätzlich als Karte unten im Gespräch und lässt sich dort freigeben oder ablehnen. Die Nachrichtenzentrale bleibt unverändert.
 - Freigaben gibt es nur, wenn die Installation das Autonomy Gate und die Approvals API enthält.
 - Wann gefragt wird, bestimmt die Autonomiestufe: in der Personalakte unter *Profil → Autonomie* (ohne Auswahl Stufe 2 *Vorbereiten*), für einzelne Aufgaben im Aufgabenformular unter *Autonomie*.
 

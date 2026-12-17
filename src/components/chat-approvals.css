@@ -1,0 +1,28 @@
+/* Freigabe im Chat: Karte im Gesprächsverlauf. Nur Design-Tokens aus globals.css. */
+.chat-approvals{display:grid;gap:var(--space-2);max-width:min(640px,100%)}
+.chat-approval{display:grid;gap:var(--space-2);min-width:0;background:var(--color-surface);border:1px solid var(--color-border);border-left:4px solid var(--color-autonomy-2);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);box-shadow:var(--shadow-sm)}
+.chat-approval[data-effect=external]{border-left-color:var(--color-accent)}
+.chat-approval[data-status=approved],.chat-approval[data-status=executing]{border-left-color:var(--color-success)}
+.chat-approval-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2)}
+.chat-approval-eyebrow{color:var(--color-sprint-wait-ink);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.chat-approval-link{color:var(--color-link);font-size:var(--text-sm);white-space:nowrap}
+.chat-approval-title{font-size:var(--text-base);overflow-wrap:anywhere}
+.chat-approval-reason,.chat-approval-hint{margin:0;color:var(--color-text-muted);font-size:var(--text-sm)}
+.chat-approval-args{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--space-2);margin:0;background:var(--color-bg);border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
+.chat-approval-args div{min-width:0}
+.chat-approval-args div[data-long=true]{grid-column:1/-1}
+.chat-approval-args dt{font-size:var(--text-xs);font-weight:700;color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.06em}
+.chat-approval-args dd{margin:.1rem 0 0;font-size:var(--text-md);white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-approval-args div[data-long=true] dd{max-height:12em;overflow:auto;overscroll-behavior:contain}
+.chat-approval-status{margin:0;font-size:var(--text-sm);font-weight:700;color:var(--color-sprint-wait-ink)}
+.chat-approval[data-status=approved] .chat-approval-status,.chat-approval[data-status=executing] .chat-approval-status{color:var(--color-success)}
+.chat-approval-status small{color:var(--color-text-muted);font-weight:400;font-size:var(--text-sm)}
+.chat-approval-actions{display:flex;gap:var(--space-2);flex-wrap:wrap}
+.chat-approval-actions button{min-height:40px;padding:0 var(--space-4)}
+.chat-approval-actions button.chat-approval-danger{background:var(--color-danger);border-color:var(--color-danger);color:var(--color-on-primary)}
+.chat-approval-reject{display:grid;gap:var(--space-2)}
+.chat-approval-reject label{display:grid;gap:var(--space-1);font-size:var(--text-sm)}
+.chat-approval-reject textarea{width:100%;border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);padding:.5rem .7rem;font:inherit;background:var(--color-surface);color:var(--color-text);resize:vertical;line-height:1.5}
+.chat-approval-continue{display:flex;align-items:center;gap:var(--space-2);margin:0;color:var(--color-text-muted);font-size:var(--text-sm)}
+.chat-approval-error{margin:0;color:var(--color-danger);font-size:var(--text-sm)}
+@media(max-width:480px){.chat-approval{padding:var(--space-3)}.chat-approval-actions button{flex:1}}

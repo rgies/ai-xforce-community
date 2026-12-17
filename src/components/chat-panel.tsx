@@ -7,6 +7,7 @@ import { LIVE_CHAT_EVENT, LIVE_STATUS_EVENT } from "@/lib/live-policy";
 import { findMention, insertMention, leadingAgentMention, withoutLeadingMention } from "@/lib/chat-mentions";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ChatApprovals } from "@/components/chat-approvals";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImage, chatAttachmentRetentionHint, type ChatAttachmentMeta } from "@/lib/chat-attachment-policy";
 import { UserAvatar, useCurrentAvatar } from "@/components/user-avatar";
@@ -358,12 +359,15 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeConversationId]);
 
-  useEffect(() => {
+  // Am Ende bleiben, wenn der Verlauf wächst (Nachrichten, Warteanzeige, Freigabekarte).
+  function followThread() {
     const el = threadRef.current;
     if (!el) return;
     if (stickToBottom.current) el.scrollTop = el.scrollHeight;
     setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > JUMP_THRESHOLD);
-  }, [messages, sending, loadingMessages]);
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(followThread, [messages, sending, loadingMessages]);
 
   // The workspace fills the visible area below the unchanged hero; history scrolls inside it.
   useEffect(() => {
@@ -1013,6 +1017,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
         </div>
           {item.id===planAnchor&&planCard}
         </Fragment>)}
+        {/* Freigabe im Chat: offene Freigaben dieses Gesprächs als Karte unter dem Verlauf (zusätzlich zur Nachrichtenzentrale). */}
+        {!loadingMessages && <ChatApprovals conversationId={activeConversationId} onDelivered={() => retryHistoryRef.current?.()} onLayout={followThread} />}
         {hasTeamMessages&&snapshot?.error&&<p className="team-plan-note" role="status">{snapshot.error} Bitte nicht erneut freigeben.</p>}
         {hasTeamMessages&&!teamAvailable&&<p className="team-plan-note">Team-Status nicht verfügbar. Gespeicherte Nachrichten bleiben lesbar.</p>}
         {sending && <div className="chat-thinking" role="status" aria-live="polite" aria-atomic="true">
