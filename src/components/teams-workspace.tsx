@@ -22,7 +22,7 @@ import {teamMembers,teamPeopleChanges,TEAM_CARD_MEMBER_LIMIT,portalRoleLabel,typ
 import {TeamMemberPicker} from "@/components/team-member-picker";
 import "./teams-workspace.css";
 
-type Directory={scope:string;agents:DashboardAgent[];teams:PortalTeam[];people?:TeamPerson[];createEnabled?:boolean};
+type Directory={scope:string;agents:DashboardAgent[];teams:PortalTeam[];people?:TeamPerson[];createEnabled?:boolean;teamLimit?:number};
 type Draft={id:string;version:number;name:string;agentIds:string[];personIds:string[];mission?:string};
 type Mutation="create"|"update"|"delete";
 type Pending={kind:"mutation";action:Mutation;team:Draft}|{kind:"discard";next:()=>void};
@@ -86,7 +86,10 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
     try{
       const response=await fetch("/api/workforce/teams",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scope:data.scope,action,id:team.id,version:team.version,name:team.name,agentIds:team.agentIds,...(team.mission!==undefined?{mission:team.mission}:{})})});
       const result=await response.json();
-      if(!response.ok){if(response.status===401||response.status===403){setData(null);setDraft(null);setDrawer(null);setDenied(true);}throw Error(result.error||"Änderung fehlgeschlagen.");}
+      if(!response.ok){if(response.status===401||response.status===403){setData(null);setDraft(null);setDrawer(null);setDenied(true);}
+        // Limit: nichts wurde geändert, deshalb keine Synchronisation nötig; Entwurf bleibt offen.
+        if(result.code==="limit"){setError(result.error||"Limit erreicht.");return;}
+        throw Error(result.error||"Änderung fehlgeschlagen.");}
       // Menschen = Teamfreigaben im Portal; nach dem bestätigten Teamstand in einem eigenen Schritt.
       const people=action==="delete"?{add:[],remove:[]}:teamPeopleChanges(data.people??[],team.id,team.personIds);
       if(people.add.length||people.remove.length){
@@ -105,6 +108,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
   const mutation=pending?.kind==="mutation"?pending:null;
   const delta=mutation?(()=>{const d=teamChanges(data?.teams.find(t=>t.id===mutation.team.id),mutation.team),p=teamPeopleChanges(data?.people??[],mutation.team.id,mutation.team.personIds);return {...d,added:[...d.added,...p.add],removed:[...d.removed,...p.remove]};})():null;
   const blocked=busy||needsReload||denied;
+  const teamsFull=!!data&&data.teamLimit!==undefined&&data.teams.length>=data.teamLimit;
   const agents=admin?(data?.agents??[]):initialAgents;
   const teams=admin?(data?.teams??[]):initialTeams;
   const people=admin?(data?.people??[]):initialPeople;
@@ -158,7 +162,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
       {canManage&&<div className="tw-admin-links"><Link className="secondary" href="/dashboard/users" onClick={e=>goAdmin(e,"/dashboard/users")}>Benutzerfreigaben ↗</Link></div>}
     </nav>
     {canManage&&<>{/* Verwaltungsstatus und Wiederherstellung nur für Administratoren */}
-    {error&&<p className="error" role="alert">{error}</p>}
+    {error&&!draft&&<p className="error" role="alert">{error}</p>}
     {notice&&<p className="success ts-toast" role="status">✓ {notice}</p>}
     
     <div className="ts-sync-row"><span className={"ts-sync"+(needsReload?" warning":"")} role="status"><i aria-hidden="true"/>{syncing?"Wird synchronisiert …":needsReload?"Synchronisation erforderlich":busy?"Änderung wird verarbeitet …":draft?"Auto-Sync während der Bearbeitung pausiert":lastSync!==null?"Synchronisiert · "+new Date(lastSync).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"Noch nicht synchronisiert"}</span>{needsReload&&!syncing&&<button type="button" className="secondary" disabled={busy} onClick={()=>changeEditor(()=>void refresh("recovery"))}>Synchronisation wiederholen</button>}</div>
@@ -169,7 +173,8 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
       <div className="tw-people-list">{listed.map(m=>{const active=m.kind==="agent"?drawer?.agentId===m.id:drawer?.personId===m.id;return <button type="button" key={m.kind+":"+m.id} className={"tw-person"+(active?" active":"")} aria-current={active?"true":undefined} onClick={()=>m.kind==="agent"?openProfile(m.id):openPerson(m.id)}>{m.kind==="agent"?<span className="tw-avatar"><AgentAvatar agent={m.agent} color="var(--color-avatar-bg)"/><span className="tw-ai-badge">KI</span></span>:<UserAvatar userId={m.id} name={m.name} image={m.person.image} size={37}/>}<span><strong>{m.name}</strong>{m.sub&&<small>{m.sub}</small>}</span></button>;})}</div>
       {!listed.length&&<p className="tw-people-empty">{agents.length+teamPeople.length?"Keine Treffer.":"Keine Personalakten sichtbar."}</p>}
     </aside><section className="stack" aria-label="Teams">
-      <div className="ts-toolbar"><div><h2>Deine Teams</h2><small className="muted">Mission und Mitglieder auf einen Blick</small></div>{canManage&&<div className="tw-team-actions"><button type="button" className="xf-primary" disabled={blocked||!data} onClick={()=>changeEditor(()=>open(fresh(data?.teams.every(t=>t.mission!==undefined)??false)))}>＋ Neues Team</button>{data?.createEnabled===true&&<button type="button" className="xf-primary" disabled={blocked||!!pending} onClick={hireMember}>＋ Neues Teammitglied</button>}</div>}</div>
+      <div className="ts-toolbar"><div><h2>Deine Teams</h2><small className="muted">Mission und Mitglieder auf einen Blick</small></div>{canManage&&<div className="tw-team-actions"><button type="button" className="xf-primary" disabled={blocked||!data||teamsFull} title={teamsFull?"Limit erreicht: höchstens "+data?.teamLimit+" Teams. Anpassen unter Einstellungen → Limits.":undefined} onClick={()=>changeEditor(()=>open(fresh(data?.teams.every(t=>t.mission!==undefined)??false)))}>＋ Neues Team</button>{data?.createEnabled===true&&<button type="button" className="xf-primary" disabled={blocked||!!pending} onClick={hireMember}>＋ Neues Teammitglied</button>}</div>}</div>
+      {canManage&&teamsFull&&<p className="mc-muted">Limit erreicht: höchstens {data?.teamLimit} Teams. Ein Administrator kann es unter Einstellungen → Limits anpassen.</p>}
       <div className="tw-grid">
       {groups.map(t=><article className={"mc-card tw-card"+(draft?.id===t.id?" selected":"")} key={t.id}><div className="tw-card-heading"><h2>{t.name}</h2><small>{teamMembers(t.agents,people,t.id).length} Mitglieder · {t.agents.length} KI{t.id===DEFAULT_TEAM_ID?" · Standard":""}</small></div>
         {t.mission?<details className="tw-mission-details"><summary><span className="tw-mission-preview">{t.mission}</span><span className="tw-mission-toggle"><span className="tw-more">Mission anzeigen ↓</span><span className="tw-less">Mission einklappen ↑</span></span></summary></details>:<p className="muted">Keine Mission definiert.</p>}
@@ -183,6 +188,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
       <label>Teamname<input required maxLength={80} disabled={blocked} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
       {draft.mission!==undefined?<label>Team-Mission (optional)<textarea rows={5} maxLength={TEAM_MISSION_MAX} disabled={blocked} value={draft.mission} onChange={e=>setDraft({...draft,mission:e.target.value})} placeholder="Welchen Wert schafft das Team? Was ist sein Auftrag und seine strategische Ausrichtung?"/><small className="ts-mission-note"><span>Orientiert Planner und Agenten im gewählten Teamkontext. Die Mission ändert keine Berechtigungen.</span><span>{draft.mission.length} / {TEAM_MISSION_MAX}</span></small></label>:<p className="muted">Team-Missionen werden von dieser AI-Workforce noch nicht unterstützt.</p>}
       <TeamMemberPicker agents={data.agents} people={data.people??[]} agentIds={draft.agentIds} personIds={draft.personIds} disabled={blocked} onChange={(agentIds,personIds)=>setDraft({...draft,agentIds,personIds})}/>
+      {error&&<p className="error" role="alert">{error}</p>}
       <div className="ts-savebar"><small className="muted">{dirty?"Änderungen noch nicht gespeichert":"Konfiguration bereit"}</small><div className="ts-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>changeEditor(()=>open(null))}>Abbrechen</button><button type="submit" className="xf-primary" disabled={blocked||!draft.name.trim()||!!draft.id&&!dirty}>{busy?"Speichern …":"Team speichern"}</button></div></div>
     </form>}
     </section></div>:view==="stakeholders"&&canManage&&stakeholderCatalog?<StakeholderPanel key="stakeholders" initial={stakeholderCatalog} onEditState={reportPersonnelState}/>:view==="experts"&&canManage&&expertCatalog?<StakeholderPanel key="experts" kind="experts" initial={expertCatalog} onEditState={reportPersonnelState}/>:view==="skills"&&canManage&&skillCatalog?<StakeholderPanel key="skills" kind="skills" initial={skillCatalog} onEditState={reportPersonnelState}/>:null}
