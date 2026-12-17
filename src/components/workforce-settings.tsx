@@ -6,7 +6,8 @@ import { ProviderKeysPanel } from "@/components/provider-keys-panel";
 import { MailSettingsPanel, type MailSub } from "@/components/mail-settings-panel";
 import { ProcessesPanel } from "@/components/processes-panel";
 import { ConfigCardHead, SetupInfo, SetupTabs, StatusBadge, icons, type SectionStatus } from "@/components/system-config-ui";
-import { providerKeyInfo, type ProviderKeyStatus } from "@/lib/provider-keys";
+import { keyProviderForModel, providerKeyInfo, type ProviderId, type ProviderKeyStatus } from "@/lib/provider-keys";
+import { providerForModel } from "@/lib/model-settings";
 
 type Settings = {
   configured: boolean; n8nMainUrl: string; directoryUrl: string; hasToken: boolean; updatedAt: string | null;
@@ -57,6 +58,7 @@ export function WorkforceSettings() {
   const [providers, setProviders] = useState<ProviderKeyStatus[] | null>(null);
   const [modelStatus, setModelStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
   const [mailStatus, setMailStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
+  const [allowedModels, setAllowedModels] = useState<string[]>([]);
   const [processStatus, setProcessStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
   const [tab, setTab] = useState<TabId | null>(null);
   const [mailSub, setMailSub] = useState<MailSub>("systemkonto");
@@ -269,8 +271,8 @@ export function WorkforceSettings() {
     {active === "verbindung" && <SetupInfo>Die Verbindung nutzt die fachliche n8n-REST-Fassade. Der Webhook-Token bleibt geschützt.</SetupInfo>}
 
     {panel("email", loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus} sub={mailSub} onSub={selectMail}/>)}
-    {panel("ki-anbieter", loaded && hasToken ? <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders}/> : needsConnection)}
-    {panel("ki-modelle", loaded && hasToken ? <ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus} onShowProviders={() => select("ki-anbieter")}/> : needsConnection)}
+    {panel("ki-anbieter", loaded && hasToken ? <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders} inUse={[...new Set(allowedModels.map(id => keyProviderForModel(providerForModel(id))))] as ProviderId[]}/> : needsConnection)}
+    {panel("ki-modelle", loaded && hasToken ? <ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus} onShowProviders={() => select("ki-anbieter")} onCatalog={setAllowedModels}/> : needsConnection)}
     {panel("prozesse", loaded && hasToken ? <ProcessesPanel key={"processes-" + connectionRevision} onStatus={setProcessStatus}/> : needsConnection)}
 
     <p className="setup-footnote">{icons.info}Operative Einstellungen bleiben auch ohne Portal in n8n pflegbar.</p>
@@ -316,7 +318,8 @@ function versionLabel(version: string) {
 /** Bereitschaft der KI-Anbieter: Pflichtschlüssel müssen erfolgreich geprüft sein; fehlgeschlagene optionale sind nur Hinweise. */
 function providerSectionStatus(list: ProviderKeyStatus[] | null): SectionStatus {
   if (!list) return { state: "pending", detail: "Wird geladen…" };
-  const detail = list.filter(p => p.status === "ok").length + " von " + list.length + " erfolgreich geprüft";
+  const configured = list.filter(p => p.status !== "none"), missing = list.length - configured.length;
+  const detail = configured.filter(p => p.status === "ok").length + " von " + configured.length + " erfolgreich geprüft" + (missing ? " · " + missing + " nicht eingerichtet" : "");
   const open = list.filter(p => providerKeyInfo[p.provider].required && p.status !== "ok");
   if (open.length) {
     const first = open[0];

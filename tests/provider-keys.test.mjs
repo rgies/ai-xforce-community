@@ -25,6 +25,11 @@ test("provider key requests and status lists are validated strictly",()=>run(`
  assert.equal(req({action:"set",provider:"anthropic",key:key}),null);
  assert.deepEqual(list({version:1,providers:[...ok.providers,row("anthropic",{status:"unknown",last4:null,checkedAt:null,message:""})]}).map(p=>p.provider),["openai","openai-admin","gemini","anthropic"]);
  assert.equal(list({version:1,providers:[row("openai"),row("openai-admin"),row("anthropic")]}),null,"ältere Pflichtanbieter fehlen");
+ // Entfernen (2026-12-17): nur optionale Anbieter; Status „none“ = nicht eingerichtet.
+ assert.deepEqual(req({action:"remove",provider:"anthropic"}),{action:"remove",provider:"anthropic"});
+ assert.deepEqual(req({action:"remove",provider:"openai-admin"}),{action:"remove",provider:"openai-admin"});
+ assert.equal(req({action:"remove",provider:"openai"}),null,"Pflichtschlüssel nie entfernen");
+ assert.equal(list({version:1,providers:[...ok.providers,row("anthropic",{status:"none",last4:null})]})[3].status,"none");
  for(const bad of [{...ok,version:2},{version:1,providers:ok.providers.slice(1)},{version:1,providers:[row("openai"),row("openai"),row("gemini")]},{version:1,providers:[row("openai",{last4:"zu-lang"}),row("openai-admin"),row("gemini")]},{version:1,providers:[row("openai",{status:"maybe"}),row("openai-admin"),row("gemini")]}])assert.equal(list(bad),null);
 `));
 
@@ -50,6 +55,14 @@ test("provider keys facade stores no execution data and writes only a confirmed 
  assert.deepEqual(wf.connections["New Key Valid?"].main[0].map(c=>c.node),["Update Credential"]);
  assert.deepEqual(wf.connections["Credential Updated?"].main[0].map(c=>c.node),["Save Status"]);
  assert.equal(n["Update Credential"].parameters.method,"PATCH");
+ // Entfernen ersetzt den Schlüssel durch den Installer-Platzhalter; das Credential bleibt (Workflows verweisen darauf).
+ const remove=n["Route Request"].parameters.rules.values.findIndex(r=>r.outputKey==="remove");
+ assert.deepEqual(wf.connections["Route Request"].main[remove].map(c=>c.node),["Update Credential"]);
+ assert.match(n["Validate Request"].parameters.jsCode,/b\.provider === 'openai'\) return fail\(400/);
+ assert.match(n["Validate Request"].parameters.jsCode,/const placeholder = 'not-configured'/);
+ assert.match(n["Confirm Update"].parameters.jsCode,/status: removing \? 'none' : 'ok'/);
+ assert.match(n["Save Status"].parameters.query,/WHEN EXCLUDED\.status = 'none' THEN NULL/);
+ assert.match(read("src/app/api/workforce/provider-keys/route.ts"),/req\.action==="remove"&&await providerInUse\(req\.provider\)/);
  assert.doesNotMatch(n["Build Status"].parameters.jsCode,/\bkey\b\s*:/);
  assert.doesNotMatch(n["Save Status"].parameters.query+n["Read Status"].parameters.query,/apiKey|headerValue/);
 });
