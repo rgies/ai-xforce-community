@@ -31,6 +31,19 @@ export function useMenuDisclosure() {
   return { open, setOpen, root, trigger, pathname };
 }
 
+/** Symbole der Einstellungseinträge (gleiche Strichstärke wie die Reiter im System Setup). */
+const paths = {
+  profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+  users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" /></>,
+  limits: <><path d="M4.5 18a8.5 8.5 0 1 1 15 0" /><path d="m12 14.5 3.5-4" /><circle cx="12" cy="15" r="1.2" /></>,
+  prompt: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
+  setup: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+  plugins: <><path d="M9 3h6v4a2 2 0 1 0 4 0h2v6h-2a2 2 0 1 0 0 4h2v4H3v-6h2a2 2 0 1 0 0-4H3V7h6z" /></>,
+};
+function MenuIcon({ name }: { name: keyof typeof paths }) {
+  return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
 export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isSystemAdmin: boolean }) {
   const { open, setOpen, root, trigger, pathname } = useMenuDisclosure();
 
@@ -46,12 +59,12 @@ export function SettingsMenu({ isAdmin, isSystemAdmin }: { isAdmin: boolean; isS
       </svg>
     </button>
     <div id="settings-links" className="settings-links" hidden={!open}>
-      <Link href="/dashboard/profile" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/profile" ? "page" : undefined}>Profil</Link>
-      {isAdmin && <Link href="/dashboard/users" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/users" ? "page" : undefined}>Benutzer</Link>}
-      {isSystemAdmin && <Link href="/dashboard/limits" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/limits" ? "page" : undefined}>Limits</Link>}
-      {isSystemAdmin && <Link href="/dashboard/prompts" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/prompts" ? "page" : undefined}>System Prompt</Link>}
-      {isSystemAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}>System Setup</Link>}
-      {isSystemAdmin && <Link href="/dashboard/plugins" onClick={() => setOpen(false)} aria-current={pathname.startsWith("/dashboard/plugins") ? "page" : undefined}>Plugins</Link>}
+      <Link href="/dashboard/profile" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/profile" ? "page" : undefined}><MenuIcon name="profile" />Profil</Link>
+      {isAdmin && <Link href="/dashboard/users" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/users" ? "page" : undefined}><MenuIcon name="users" />Benutzer</Link>}
+      {isSystemAdmin && <Link href="/dashboard/limits" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/limits" ? "page" : undefined}><MenuIcon name="limits" />Limits</Link>}
+      {isSystemAdmin && <Link href="/dashboard/prompts" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/prompts" ? "page" : undefined}><MenuIcon name="prompt" />System Prompt</Link>}
+      {isSystemAdmin && <Link href="/dashboard/workforce" onClick={() => setOpen(false)} aria-current={pathname === "/dashboard/workforce" ? "page" : undefined}><MenuIcon name="setup" />System Setup</Link>}
+      {isSystemAdmin && <Link href="/dashboard/plugins" onClick={() => setOpen(false)} aria-current={pathname.startsWith("/dashboard/plugins") ? "page" : undefined}><MenuIcon name="plugins" />Plugins</Link>}
     </div>
   </div>;
 }
