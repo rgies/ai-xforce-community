@@ -226,10 +226,10 @@ label{display:flex;flex-direction:column;gap:.45rem;font-size:.85rem;font-weight
 .settings-menu{position:relative;flex:none}
 button.settings-trigger{display:grid;place-items:center;background:transparent;color:#31445d;border:1px solid transparent;border-radius:8px;padding:.4rem;width:36px;height:36px}
 button.settings-trigger:hover,button.settings-trigger[aria-expanded="true"]{background:#edf2f7;border-color:#e2e8ef}
-.settings-links{position:absolute;top:calc(100% + .45rem);right:0;min-width:160px;background:#fff;border:1px solid #e2e8ef;border-radius:10px;padding:.35rem;box-shadow:0 8px 24px #17223420;z-index:30}
+.settings-links{position:absolute;top:calc(100% + .45rem);right:0;min-width:200px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-1);box-shadow:var(--shadow-md);z-index:30}
 .settings-links[hidden]{display:none}
-.settings-links a{display:block;padding:.65rem .8rem;border-radius:6px;white-space:nowrap;color:#31445d}
-.settings-links a:hover,.settings-links a[aria-current="page"]{background:#edf2f7;color:#172234}
+.settings-links a{display:flex;align-items:center;gap:var(--space-2);padding:.65rem .8rem;border-radius:var(--radius-sm);white-space:nowrap;color:var(--color-text)}.settings-links a svg{flex:none;color:var(--color-text-muted)}
+.settings-links a:hover,.settings-links a[aria-current="page"]{background:var(--color-bg);color:var(--color-text)}.settings-links a:hover svg,.settings-links a[aria-current="page"] svg{color:var(--color-link)}
 @media(max-width:650px){.settings-links{right:auto;left:0}}
 /* Kompakte Kopfzeile unter 700px: Logo = Übersicht, Arbeitsbereiche als Text, Aktivität im „…“-Menü, Konto nur als Icons */
 .nav-more,.signout-icon{display:none}
