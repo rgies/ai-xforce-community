@@ -1,5 +1,6 @@
 export type StakeholderDraft={name:string;description:string;systemPrompt:string};
-export type Stakeholder=StakeholderDraft&{id:string;toolName:string;enabled:boolean};
+/** `plugin`: ID des Plugins, das den Eintrag mitbringt (nur lesbar, ändern nur über eine eigene Kopie); null bei eigenen Einträgen. */
+export type Stakeholder=StakeholderDraft&{id:string;toolName:string;enabled:boolean;plugin:string|null};
 export type StakeholderAction="create"|"update"|"delete"|"generate"|"test";
 export type StakeholderCatalog={version:1;workflowVersion:string;activeVersion:string;active:true;writeEnabled:boolean;capabilities:Record<StakeholderAction,boolean>;stakeholders:Stakeholder[]};
 export type StakeholderRequest={action:"generate";brief:string}|{action:"test";id:string;expectedVersion:string;prompt:string}|{action:"create";expectedVersion:string;draft:StakeholderDraft}|{action:"update";expectedVersion:string;id:string;draft:Omit<StakeholderDraft,"name">}|{action:"delete";expectedVersion:string;id:string};
@@ -27,8 +28,8 @@ export function normalizeStakeholderRequest(x:unknown,maxPrompt=40000):Stakehold
  throw Error("Ungültige Stakeholder-Anfrage.");
 }
 function parseStakeholder(x:unknown,maxPrompt:number):Stakeholder{
- if(!obj(x)||!id(x.id)||!plain(x.name,128)||typeof x.toolName!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(x.toolName)||typeof x.description!=="string"||x.description.length>4000||typeof x.systemPrompt!=="string"||x.systemPrompt.length>maxPrompt||typeof x.enabled!=="boolean")throw Error("Ungültiger Stakeholder-Katalog.");
- return {id:x.id,name:x.name,toolName:x.toolName,description:x.description,systemPrompt:x.systemPrompt,enabled:x.enabled};
+ if(!obj(x)||!id(x.id)||!plain(x.name,128)||typeof x.toolName!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(x.toolName)||typeof x.description!=="string"||x.description.length>4000||typeof x.systemPrompt!=="string"||x.systemPrompt.length>maxPrompt||typeof x.enabled!=="boolean"||(x.plugin!==undefined&&x.plugin!==null&&(typeof x.plugin!=="string"||!/^[a-z][a-z0-9-]{1,39}$/.test(x.plugin))))throw Error("Ungültiger Stakeholder-Katalog.");
+ return {id:x.id,name:x.name,toolName:x.toolName,description:x.description,systemPrompt:x.systemPrompt,enabled:x.enabled,plugin:typeof x.plugin==="string"?x.plugin:null};
 }
 export function parseStakeholderCatalog(x:unknown,maxPrompt=40000):StakeholderCatalog{
  if(!obj(x)||x.version!==1||x.active!==true||!version(x.workflowVersion)||!version(x.activeVersion)||typeof x.writeEnabled!=="boolean"||!obj(x.capabilities)||!Array.isArray(x.stakeholders)||x.stakeholders.length>200)throw Error("Stakeholder-Fassade nicht eindeutig verfügbar.");

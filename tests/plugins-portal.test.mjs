@@ -29,6 +29,9 @@ test("Anfragen streng; installierte Plugins und Katalog lassen Ungültiges aus s
  assert.equal(cat({version:1,plugins:[{...entry,icon:"data:image/png;base64,iVBORw0KGgo="}]})[0].icon,"data:image/png;base64,iVBORw0KGgo=");
  for(const icon of ["https://evil.example/x.png","data:image/svg+xml;base64,PHN2Zz4=","data:image/png;base64,"+"A".repeat(20000)])assert.equal(cat({version:1,plugins:[{...entry,icon}]})[0].icon,null);
  assert.equal(cat({version:1,plugins:[{...entry,leftoverVersion:"0.5.0"}]})[0].leftoverVersion,"0.5.0");
+ assert.deepEqual([inst({version:1,plugins:[row]})[0].skills,inst({version:1,plugins:[{...row,skills:["Google_Calendar_Planning"]}]})[0].skills],[[],["Google_Calendar_Planning"]]);
+ assert.deepEqual(inst({version:1,plugins:[{...row,skills:["bad name"]}]}),[]);
+ assert.deepEqual([c[0].skills,cat({version:1,plugins:[{...entry,skills:["Google_Calendar_Planning"]}]})[0].skills],[[],["Google_Calendar_Planning"]]);
  assert.ok(cmp("1.10.0","1.9.9")>0&&cmp("1.0.0","1.0.0")===0&&cmp("0.9.0","1.0.0")<0);
 `));
 

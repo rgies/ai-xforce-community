@@ -14,3 +14,17 @@ test("Management is administrator-only, same-origin and uses the existing gatewa
 test("Expert management reuses guarded routes and the same persona editor",()=>{const route=readFileSync("src/lib/persona-management-route.ts","utf8"),expert=readFileSync("src/app/api/workforce/experts/route.ts","utf8"),stakeholder=readFileSync("src/app/api/workforce/stakeholders/route.ts","utf8"),ui=readFileSync("src/components/teams-workspace.tsx","utf8"),panel=readFileSync("src/components/stakeholder-panel.tsx","utf8");assert.match(expert,/personaManagementRoutes\("experts"\)/);assert.match(stakeholder,/personaManagementRoutes\("stakeholders"\)/);assert.match(route,/url\.pathname=.*\+kind/);assert.match(route,/experts:stakeholders|stakeholders:experts/);assert.match(ui,/canManage&&expertCatalog&&<button/);assert.match(ui,/key="experts" kind="experts"/);assert.match(panel,/fetch\("\/api\/workforce\/"\+kind/);});
 
 test("Skills use the same guarded management, with their own bounded long text",()=>{const draft={name:"Long Skill",description:"Arbeitsanweisung",systemPrompt:"x".repeat(40661)};const long={...s,...draft};assert.throws(()=>parseStakeholderCatalog({...state,stakeholders:[long]}));assert.equal(parseStakeholderCatalog({...state,stakeholders:[long]},100000).stakeholders[0].systemPrompt.length,40661);assert.throws(()=>normalizeStakeholderRequest({action:"create",expectedVersion:"v1",draft}));assert.equal(normalizeStakeholderRequest({action:"create",expectedVersion:"v1",draft},100000).draft.systemPrompt.length,40661);assert.throws(()=>normalizeStakeholderRequest({action:"create",expectedVersion:"v1",draft:{...draft,systemPrompt:"x".repeat(100001)}},100000));const route=readFileSync("src/app/api/workforce/skills/route.ts","utf8"),ui=readFileSync("src/components/teams-workspace.tsx","utf8");assert.match(route,/personaManagementRoutes\("skills"\)/);assert.match(ui,/canManage&&skillCatalog&&<button/);assert.match(ui,/key="skills" kind="skills"/);});
+test("Skills aus Plugins: Herkunft aus der Knotennotiz, im Portal nur lesbar, zählen nicht beim Skill-Limit",()=>{
+ assert.equal(parseStakeholderCatalog({...state,stakeholders:[{...s,plugin:"demo"}]}).stakeholders[0].plugin,"demo");
+ assert.equal(parseStakeholderCatalog(state).stakeholders[0].plugin,null,"ältere Fassade ohne Feld");
+ assert.throws(()=>parseStakeholderCatalog({...state,stakeholders:[{...s,plugin:"../x"}]}));
+ const wf=JSON.parse(readFileSync("n8n/workflows/stakeholder-api.json","utf8")),code=n=>wf.nodes.find(x=>x.name===n).parameters.jsCode;
+ for(const n of ["Project Stakeholders","Plan Mutation"])assert.match(code(n),/plugin:\(\/\^Plugin \(\[a-z\]/,n);
+ assert.equal((code("Plan Mutation").match(/project\(source\)\.plugin\)return err\(409,'Kommt aus einem Plugin/g)??[]).length,2,"Ändern und Löschen gesperrt");
+ const route=readFileSync("src/lib/persona-management-route.ts","utf8"),panel=readFileSync("src/components/stakeholder-panel.tsx","utf8");
+ assert.match(route,/ownCount=\(c:StakeholderCatalog\)=>c\.stakeholders\.filter\(s=>!s\.plugin\)\.length/);
+ assert.match(route,/checkPortalLimit\(kind,ownCount\(catalog\)\)/);
+ assert.match(route,/"Kommt aus einem Plugin"\]/);
+ assert.match(panel,/Als eigenen \{singular\} kopieren/);
+ assert.match(panel,/catalog\.capabilities\.delete&&!s\.plugin/);
+});

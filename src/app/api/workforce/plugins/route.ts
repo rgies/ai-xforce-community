@@ -2,7 +2,8 @@ import {NextRequest,NextResponse} from "next/server";
 import {getAuth} from "@/lib/auth";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {parseInstalledPlugins,parsePluginCatalog,parsePluginRequest} from "@/lib/plugins";
-import {callPluginFacade,PluginFacadeError} from "@/lib/plugins-facade";
+import {callPluginFacade,PluginFacadeError,readInstalledPluginCount} from "@/lib/plugins-facade";
+import {checkPortalLimit} from "@/lib/portal-limits";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -32,6 +33,8 @@ export async function POST(request:NextRequest){
     if(!req)return reply({error:"Ungültige Anfrage."},400);
     const session=await getAuth().api.getSession({headers:request.headers});
     const actor=(session?.user.name??"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Administrator";
+    // Limit „Plugins“ nur vor einer Neuinstallation; Update, Reparatur und Rückfall ändern die Anzahl nicht.
+    if(req.action==="install"){const limit=await checkPortalLimit("plugins",await readInstalledPluginCount());if(limit)return reply({error:limit},409);}
     // Installieren kann einige Minuten dauern (Anlegen, Veröffentlichen, Agent Tools); nie automatisch wiederholen.
     try{await callPluginFacade("plugins",{...req,actor},req.action==="remove"?120000:290000);}
     catch(e){

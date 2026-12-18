@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {readWorkforceConfig,type WorkforceConfig} from "@/lib/workforce-config";
 import {checkPortalLimit} from "@/lib/portal-limits";
-import {normalizeStakeholderRequest,parseStakeholderCatalog,confirmStakeholderResult,type StakeholderRequest} from "@/lib/stakeholder-contract";
+import {normalizeStakeholderRequest,parseStakeholderCatalog,confirmStakeholderResult,type StakeholderCatalog,type StakeholderRequest} from "@/lib/stakeholder-contract";
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
 class ApiError extends Error{constructor(public status:number,message:string){super(message);}}
 type PersonaKind="stakeholders"|"experts"|"skills";
@@ -17,7 +17,7 @@ async function request(kind:PersonaKind,config:WorkforceConfig,body?:Stakeholder
  let data;try{data=JSON.parse(raw);}catch{throw new ApiError(502,"Ungültige Persona-Antwort.");}
  if(!response.ok){
   const msg=typeof data?.error==="string"?data.error:"";
-  const allowed=["Stakeholder ist noch in Agentenfreigaben enthalten:","Bitte eine Persona-Beschreibung","Workflow-Version hat sich geändert.","Workflow hat unveröffentlichte Änderungen","Aktive Stakeholder-Version hat sich geändert.","Mindestens eine Stakeholder-Vorlage","Name oder MCP-Tool-Name bereits vorhanden.","Stakeholder hat zusätzliche Verbindungen","Stakeholder hat weitere eingehende Verbindungen","Verzeichnis beschäftigt","Verzeichnissperre nicht bestätigt","Agentenfreigaben nicht eindeutig","Stakeholder nicht gefunden."];
+  const allowed=["Stakeholder ist noch in Agentenfreigaben enthalten:","Bitte eine Persona-Beschreibung","Workflow-Version hat sich geändert.","Workflow hat unveröffentlichte Änderungen","Aktive Stakeholder-Version hat sich geändert.","Mindestens eine Stakeholder-Vorlage","Name oder MCP-Tool-Name bereits vorhanden.","Stakeholder hat zusätzliche Verbindungen","Stakeholder hat weitere eingehende Verbindungen","Verzeichnis beschäftigt","Verzeichnissperre nicht bestätigt","Agentenfreigaben nicht eindeutig","Stakeholder nicht gefunden.","Kommt aus einem Plugin"];
   const safe=allowed.some(prefix=>msg.startsWith(expert?prefix.replace(/Stakeholder/g,"Experten"):prefix))?msg.slice(0,600):"Persona-Anfrage nicht eindeutig bestätigt. Bitte Stand prüfen.";
   throw new ApiError([400,404,409].includes(response.status)?response.status:502,safe);
  }
@@ -26,9 +26,11 @@ async function request(kind:PersonaKind,config:WorkforceConfig,body?:Stakeholder
  return data as unknown;
 }
 const fail=(e:unknown)=>e instanceof ApiError?json({error:e.message},e.status):json({error:"Persona-Schnittstelle nicht eindeutig verfügbar. Bitte Stand prüfen; Schreibvorgänge nicht wiederholen."},502);
+/** Eigene Einträge zählen beim Limit; Einträge aus Plugins zählen beim Limit „Plugins“ (ein Plugin = eine Einheit). */
+const ownCount=(c:StakeholderCatalog)=>c.stakeholders.filter(s=>!s.plugin).length;
 /** Anzahl der Personas einer Art für die Limits-Übersicht. */
 export async function readPersonaCount(kind:PersonaKind,config:WorkforceConfig):Promise<number>{
- return parseStakeholderCatalog(await request(kind,config),kind==="skills"?100000:40000).stakeholders.length;
+ return ownCount(parseStakeholderCatalog(await request(kind,config),kind==="skills"?100000:40000));
 }
 export function personaManagementRoutes(kind:PersonaKind){
  const maxPrompt=kind==='skills'?100000:40000;
@@ -46,7 +48,8 @@ export function personaManagementRoutes(kind:PersonaKind){
   if(!catalog.capabilities[input.action])return json({error:"Diese Aktion ist derzeit nicht verfügbar."},409);
   if(input.action!=="generate"&&input.expectedVersion!==catalog.workflowVersion)return json({error:"Workflow-Version hat sich geändert. Bitte Profil neu laden."},409);
   if(input.action!=="generate"&&input.action!=="create"&&!catalog.stakeholders.some(s=>s.id===input.id))return json({error:"Persona nicht gefunden."},404);
-  if(input.action==="create"){const limit=await checkPortalLimit(kind,catalog.stakeholders.length);if(limit)return json({error:limit},409);}
+  if(input.action==="create"){const limit=await checkPortalLimit(kind,ownCount(catalog));if(limit)return json({error:limit},409);}
+  if((input.action==="update"||input.action==="delete")&&catalog.stakeholders.find(s=>s.id===input.id)?.plugin)return json({error:"Kommt aus einem Plugin und ist nur lesbar. Für Anpassungen eine eigene Kopie anlegen."},409);
   const result=confirmStakeholderResult(await request(kind,c,input),input,maxPrompt);
   if(input.action==="create"||input.action==="update"||input.action==="delete"){
    const after=parseStakeholderCatalog(await request(kind,c),maxPrompt);

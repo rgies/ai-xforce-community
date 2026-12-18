@@ -21,6 +21,7 @@ function Access({plugin}:{plugin:CatalogPlugin}){
   const items=[
     "Legt eigene Workflows in n8n an und veröffentlicht sie (laufen mit denselben Rechten wie die Kern-Workflows).",
     ...(plugin.tools.length?["Trägt "+(plugin.tools.length===1?"das Werkzeug ":"die Werkzeuge ")+plugin.tools.map(label).join(", ")+" in den Katalog ein; nutzbar erst nach Freigabe in einer Personalakte."]:[]),
+    ...(plugin.skills.length?["Trägt "+(plugin.skills.length===1?"den Skill ":"die Skills ")+plugin.skills.map(label).join(", ")+" ein (nur lesbar); nutzbar erst nach Freigabe in einer Personalakte."]:[]),
     ...plugin.access.coreData.map(d=>"Liest Kerndaten: "+d),
     ...(plugin.access.internet.length?["Verbindet sich ins Internet: "+plugin.access.internet.join(", ")]:["Keine Internetziele angegeben."]),
     ...plugin.access.notes,
@@ -86,7 +87,7 @@ export function PluginsPanel(){
         <div className="plugin-card-main">
           <div className="plugin-title"><h2>{p.name}</h2>{entry&&<span className={"plugin-chip "+entry.tier}>{entry.tier==="official"?"Offiziell":"Community"}</span>}<span className="muted">Version {p.version}</span></div>
           {entry&&<p>{entry.description}</p>}
-          <p className="plugin-meta">{p.tools.length?"Werkzeuge: "+p.tools.map(label).join(", ")+" · ":""}Installiert {when(p.installedAt)}{p.installedBy?" von "+p.installedBy:""}</p>
+          <p className="plugin-meta">{p.tools.length?"Werkzeuge: "+p.tools.map(label).join(", ")+" · ":""}{p.skills.length?"Skills: "+p.skills.map(label).join(", ")+" · ":""}Installiert {when(p.installedAt)}{p.installedBy?" von "+p.installedBy:""}</p>
           {update&&<p className="plugin-note">Update auf {update.version} verfügbar.</p>}
           {withdrawn&&<p className="plugin-note warn">Nicht mehr im Katalog: läuft weiter, erhält aber keine Updates. Entfernen empfohlen.</p>}
         </div>

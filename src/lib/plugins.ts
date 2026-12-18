@@ -1,8 +1,8 @@
 /** Vertrag mit der n8n-Fassade `plugins-api` und den Plugin-Webhooks `plugin/<id>` (nur Systemadministratoren).
  *  Das Portal speichert nichts davon; es zeigt nur, was n8n und das Plugin liefern. Unbekannte Felder werden verworfen. */
 export type PluginTier="official"|"community";
-export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];hasPage:boolean;previousVersion:string|null};
-export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;leftoverVersion:string|null;icon:string|null;tools:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
+export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];skills:string[];hasPage:boolean;previousVersion:string|null};
+export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;leftoverVersion:string|null;icon:string|null;tools:string[];skills:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
 export type PluginRequest={action:"install"|"update"|"repair"|"rollback";pluginId:string}|{action:"remove";pluginId:string;purge:boolean};
 
 const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -28,10 +28,10 @@ export function parseInstalledPlugins(v:unknown):InstalledPlugin[]|null{
   const out:InstalledPlugin[]=[];
   for(const p of v.plugins.slice(0,500)){
     if(!isRecord(p)||typeof p.pluginId!=="string"||!PLUGIN_ID.test(p.pluginId)||out.some(x=>x.pluginId===p.pluginId))continue;
-    const name=str(p.name,80),version=typeof p.version==="string"&&VERSION.test(p.version)?p.version:null,tools=strs(p.tools,50,128),installedAt=date(p.installedAt);
-    if(!name||!version||!tools||!tools.every(t=>TOOL.test(t))||installedAt===undefined)continue;
+    const name=str(p.name,80),version=typeof p.version==="string"&&VERSION.test(p.version)?p.version:null,tools=strs(p.tools,50,128),skills=strs(p.skills??[],50,128),installedAt=date(p.installedAt);
+    if(!name||!version||!tools||!tools.every(t=>TOOL.test(t))||!skills||!skills.every(t=>TOOL.test(t))||installedAt===undefined)continue;
     const previousVersion=typeof p.previousVersion==="string"&&VERSION.test(p.previousVersion)?p.previousVersion:null;
-    out.push({pluginId:p.pluginId,name,version,status:str(p.status,30)||"ready",installedAt,installedBy:str(p.installedBy,120)??"",tools,hasPage:isRecord(p.api),previousVersion});
+    out.push({pluginId:p.pluginId,name,version,status:str(p.status,30)||"ready",installedAt,installedBy:str(p.installedBy,120)??"",tools,skills,hasPage:isRecord(p.api),previousVersion});
   }
   return out;
 }
@@ -42,13 +42,13 @@ export function parsePluginCatalog(v:unknown):CatalogPlugin[]|null{
   const ver=(x:unknown)=>x===null||x===undefined?null:typeof x==="string"&&VERSION.test(x)?x:undefined;
   for(const p of v.plugins.slice(0,500)){
     if(!isRecord(p)||typeof p.id!=="string"||!PLUGIN_ID.test(p.id)||out.some(x=>x.id===p.id))continue;
-    const name=str(p.name,80),description=str(p.description,600),author=str(p.author,120),license=str(p.license,60),tools=strs(p.tools??[],50,128);
-    if(!name||!description||!author||!license||!tools||typeof p.version!=="string"||!VERSION.test(p.version)||!["official","community"].includes(p.tier as string)||typeof p.sha256!=="string"||!/^[0-9a-f]{64}$/.test(p.sha256))continue;
+    const name=str(p.name,80),description=str(p.description,600),author=str(p.author,120),license=str(p.license,60),tools=strs(p.tools??[],50,128),skills=strs(p.skills??[],50,128);
+    if(!name||!description||!author||!license||!tools||!skills||!skills.every(t=>TOOL.test(t))||typeof p.version!=="string"||!VERSION.test(p.version)||!["official","community"].includes(p.tier as string)||typeof p.sha256!=="string"||!/^[0-9a-f]{64}$/.test(p.sha256))continue;
     const installedVersion=ver(p.installedVersion),leftoverVersion=ver(p.leftoverVersion);
     if(installedVersion===undefined||leftoverVersion===undefined)continue;
     const a=isRecord(p.access)?p.access:{};
     const icon=typeof p.icon==="string"&&p.icon.length<=16000&&ICON.test(p.icon)?p.icon:null;
-    out.push({id:p.id,name,version:p.version,description,author,license,tier:p.tier as PluginTier,supported:p.supported!==false,installedVersion,leftoverVersion,icon,tools,sha256:p.sha256,
+    out.push({id:p.id,name,version:p.version,description,author,license,tier:p.tier as PluginTier,supported:p.supported!==false,installedVersion,leftoverVersion,icon,tools,skills,sha256:p.sha256,
       access:{internet:strs(a.internet,20,253)??[],coreData:strs(a.coreData,20,120)??[],notes:strs(a.notes,20,200)??[]}});
   }
   return out;
