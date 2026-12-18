@@ -1,4 +1,5 @@
 import {readWorkforceConfig} from "@/lib/workforce-config";
+import {parseInstalledPlugins} from "@/lib/plugins";
 
 /** Serverseitiger Aufruf der n8n-Fassade für Plugins (`plugins`) und Plugin-Seiten (`plugin/<id>`). Nie im Browser. */
 /** `repair`: ein Update ist gescheitert und hat womöglich schon Workflows überschrieben; „repair“ spielt die installierte Version neu ein. */
@@ -24,4 +25,11 @@ export async function callPluginFacade(endpoint:string,body:object,timeoutMs=450
   }
   if(response.status===207&&error)throw new PluginFacadeError(207,error,details);
   return value;
+}
+
+/** Anzahl installierter Plugins (Limit „Plugins“). Ein Plugin zählt als Einheit, egal wie viele Werkzeuge und Skills es mitbringt. */
+export async function readInstalledPluginCount():Promise<number>{
+  const plugins=parseInstalledPlugins(await callPluginFacade("plugins",{action:"list"}));
+  if(!plugins)throw new PluginFacadeError(502,"Ungültige Antwort der Workforce.");
+  return plugins.length;
 }

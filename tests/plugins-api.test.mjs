@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 2) direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 3, Skills ab 3) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ function run(name, input, nodes) {
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", pluginsTableId: "PT1", pluginApi: 2, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", pluginApi: 3, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
 const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
 const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
   parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
@@ -31,16 +31,19 @@ const hash = (b) => createHash("sha256").update(JSON.stringify(b)).digest("hex")
 const registry = [{ id: 1, key: "WORKFLOW:Autonomy Gate", refId: "G1" }, { id: 2, key: "CREDENTIAL:Portal Header Auth", refId: "C1" }, { id: 3, key: "CONFIG:n8n API Base URL", refId: "http://n8n:5678/api/v1" },
   { id: 4, key: "TABLE:Agent Logs", refId: "L1" }, { id: 5, key: "CREDENTIAL:Portal PostgreSQL", refId: "P1" }];
 const agentTools = { statusCode: 200, body: { name: "Agent Tools", nodes: [{ name: "Agent Tools", type: "@n8n/n8n-nodes-langchain.mcpTrigger", position: [0, 0] }, { name: "Web_Search", type: "x.toolWorkflow" }], connections: {} } };
+const agentSkills = { statusCode: 200, body: { name: "Agent Skills", nodes: [{ name: "Agent Skills", type: "@n8n/n8n-nodes-langchain.mcpTrigger", position: [0, 0] }, { name: "Brainstorm Product", type: "@n8n/n8n-nodes-langchain.toolCode", typeVersion: 1.3 }],
+  connections: { "Brainstorm Product": { ai_tool: [[{ node: "Agent Skills", type: "ai_tool", index: 0 }]] } } } };
+const skill = (name, over = {}) => ({ name, description: "Laden, wenn Demo-Daten auszuwerten sind.", text: "# Skill\n\nSo wertest du `Demo`-Daten aus: ${nichts} \\ \"zitiert\"", ...over });
 const entryOf = (b, sha = hash(b)) => ({ id: "demo", name: "Demo", version: b.version, pluginApi: b.pluginApi, bundleUrl: "https://raw.example.org/demo.json", sha256: sha });
-function plan(b, { sha = hash(b), action = "install", row = null, columns = [], at = agentTools } = {}) {
+function plan(b, { sha = hash(b), action = "install", row = null, columns = [], at = agentTools, as = agentSkills } = {}) {
   return run("Plan Apply", columns.map((c) => c.res), { Configuration: [cfg], "Lock Gate": [{ action, actor: "Admin", row }], "Check Catalog": [{ entry: entryOf(b, sha) }],
-    "Canonical Bundle": [{ statusCode: 200, canon: JSON.stringify(b) }], "Hash Bundle": [{ bundleHash: hash(b) }], "Get Agent Tools": [at],
+    "Canonical Bundle": [{ statusCode: 200, canon: JSON.stringify(b) }], "Hash Bundle": [{ bundleHash: hash(b) }], "Get Agent Tools": [at], "Get Agent Skills": [as],
     "Read Registry": registry, "Ops Columns": columns.length ? columns.map((c) => c.op) : [{ key: null }] })[0];
 }
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
-  run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools] });
+  run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 2", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 3", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -48,7 +51,8 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 2);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 3);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
 });
@@ -205,11 +209,75 @@ test("Fehler: 403 wird verständlich, gescheitertes Update meldet repair, Entfer
   assert.equal(run("Rollback Result", [], { "Check A": [{ ...a, plan: { action: "install", bundle: {} } }] })[0].body.repair, undefined);
   assert.equal(run("Rollback Result", [], { "Check A": [{ ...a, plan: { action: "repair", bundle: {} } }], "Check B": [{ errors: [] }] })[0].body.repair, undefined, "Reparatur ruft sich nicht selbst");
   const req = { pluginId: "demo", purge: false, state: { tables: { Links: "T1" }, credentials: { Key: "K1" }, workflows: { Main: "W1" }, tools: ["Demo_Read"], current: { version: "1.0.0" } } };
-  const ops = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [req], "Run Remove 1": [{ statusCode: 200 }] });
+  const ops = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [req], "Ops Remove 1": [{ ref: "agentTools" }], "Run Remove 1": [{ statusCode: 200 }] });
   assert.deepEqual(ops.map((o) => o.ref + ":" + o.method), ["workflow:DELETE", "row:PATCH"]);
   const kept = JSON.parse(ops[1].body.data.state);
   assert.deepEqual([ops[1].body.data.status, kept.tables, kept.tools], ["removed", { Links: "T1" }, []]);
-  const purge = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [{ ...req, purge: true }], "Run Remove 1": [{ statusCode: 200 }] });
+  const purge = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [{ ...req, purge: true }], "Ops Remove 1": [{ ref: "agentTools" }], "Run Remove 1": [{ statusCode: 200 }] });
   assert.deepEqual(purge.map((o) => o.ref + ":" + o.method), ["workflow:DELETE", "credential:DELETE", "table:DELETE", "row:DELETE"]);
   assert.match(node("Reject Approvals").parameters.query, /'approved'/);
+});
+
+test("Skills (Vertrag 3): geprüft, als nur lesbares Code-Werkzeug in Agent Skills, Name mit Plugin-ID", () => {
+  const b = bundle({ pluginApi: 3, skills: [skill("Demo_Analyse")] });
+  const p = plan(b);
+  assert.equal(p.route, "apply", JSON.stringify(p.body));
+  const ops = phaseB(p);
+  assert.deepEqual(ops.map((o) => o.phase + ":" + o.ref), ["1:put:Main", "1:put:API", "2:activate:Main", "2:activate:API", "3:agentTools", "3:agentSkills", "3:row"]);
+  const as = ops.find((o) => o.ref === "agentSkills");
+  assert.equal(as.url, "http://n8n/api/v1/workflows/AS1");
+  const n = as.body.nodes.find((x) => x.name === "Demo_Analyse");
+  assert.deepEqual([n.type, n.typeVersion, n.notes, n.parameters.description], ["@n8n/n8n-nodes-langchain.toolCode", 1.3, "Plugin demo", "Laden, wenn Demo-Daten auszuwerten sind."]);
+  // Text als JSON-String: Backticks, ${…}, Backslash und Anführungszeichen bleiben wörtlich erhalten.
+  assert.equal(new Function(n.parameters.jsCode)(), skill("x").text);
+  assert.ok(as.body.nodes.some((x) => x.name === "Brainstorm Product"), "eigene Skills bleiben");
+  assert.equal(as.body.connections.Demo_Analyse.ai_tool[0][0].node, "Agent Skills");
+  assert.deepEqual(JSON.parse(ops.find((o) => o.ref === "row").body.data[0].state).skills, ["Demo_Analyse"]);
+  assert.deepEqual(phaseB(plan(bundle())).map((o) => o.ref).filter((r) => r === "agentSkills"), [], "ohne Skills bleibt Agent Skills unberührt");
+  assert.equal(plan(bundle(), { as: { statusCode: 500 } }).route, "apply", "ohne Skills wird Agent Skills nicht gebraucht");
+});
+
+test("Skills abgelehnt: Vertrag 2, Name ohne Plugin-ID, Text zu lang, Ausdruck, Konflikt, entfallende Skills", () => {
+  const err = (skills, opt) => plan(bundle({ pluginApi: 3, skills }), opt).body?.error ?? "";
+  assert.match(plan(bundle({ skills: [skill("Demo_Analyse")] })).body.error, /Plugin-Vertrag 3/);
+  assert.match(err([skill("Brainstorm_Product")]), /Skills: Brainstorm_Product/);
+  assert.match(err([skill("Demo_Analyse", { text: "x".repeat(20001) })]), /Skills/);
+  assert.match(err([skill("Demo_Analyse", { text: "= $json.x" })]), /Skills/);
+  assert.match(err([skill("Demo_Analyse", { description: "Lädt {{ $json.x }}" })]), /Skills/);
+  assert.match(err([skill("Demo_Analyse"), skill("Demo_Analyse")]), /Skills/);
+  const taken = { ...agentSkills, body: { ...agentSkills.body, nodes: [...agentSkills.body.nodes, { name: "Demo Analyse", type: "@n8n/n8n-nodes-langchain.toolCode" }] } };
+  assert.match(err([skill("Demo_Analyse")], { as: taken }), /Skill-Name bereits vergeben/);
+  assert.match(err([skill("Demo_Analyse")], { as: { statusCode: 500 } }), /Agent Skills nicht lesbar/);
+  const row = { id: 1, version: "1.0.0", status: "ready", state: { workflows: { Main: "W1", API: "W2" }, tools: ["Demo_Read"], skills: ["Demo_Alt", "Demo_Analyse"] } };
+  assert.match(plan(bundle({ pluginApi: 3, version: "1.1.0", skills: [skill("Demo_Analyse")] }), { action: "update", row }).body.error, /entfallen Skills/);
+  // Eigene Skills des Plugins kollidieren beim Update nicht mit sich selbst; der alte Knoten wird ersetzt.
+  const own = { ...agentSkills, body: { ...agentSkills.body, nodes: [...agentSkills.body.nodes, { name: "Demo_Analyse", type: "@n8n/n8n-nodes-langchain.toolCode" }] } };
+  const up = plan(bundle({ pluginApi: 3, version: "1.1.0", skills: [skill("Demo_Analyse")] }), { action: "update", row: { ...row, state: { ...row.state, skills: ["Demo_Analyse"] } }, as: own });
+  assert.equal(up.route, "apply", JSON.stringify(up.body));
+  const nodes = run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...up.plan, ids: { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } } }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [own] })
+    .find((o) => o.ref === "agentSkills").body.nodes.filter((n) => n.name === "Demo_Analyse");
+  assert.equal(nodes.length, 1);
+});
+
+test("Skills: Katalog, Liste, Rücknahme und Entfernen samt Freigaben", () => {
+  const body = JSON.stringify({ format: 1, plugins: [{ id: "demo", name: "Demo", version: "1.0.0", description: "D", author: "A", license: "MIT", tier: "official", pluginApi: 3, bundleUrl: "https://example.org/demo.json", sha256: "a".repeat(64), skills: ["Demo_Analyse"] }] });
+  assert.deepEqual(run("Check Catalog", [{ statusCode: 200, data: body }], { Configuration: [cfg], "Lock Gate": [{ action: "catalog", installed: [], leftovers: [] }] })[0].body.plugins[0].skills, ["Demo_Analyse"]);
+  const rows = [{ id: 1, pluginId: "demo", name: "Demo", version: "1.0.0", status: "ready", state: JSON.stringify({ tools: [], skills: ["Demo_Analyse"] }) }];
+  assert.deepEqual(run("Plan Request", [], { Configuration: [cfg], "POST Plugins": [{ body: { action: "list" } }], "Read Plugins": rows })[0].body.plugins[0].skills, ["Demo_Analyse"]);
+  const rb = run("Ops Rollback 1", [], { Configuration: [cfg], "Check A": [{ created: [] }], "Check B": [{ atWritten: false, asWritten: true }], "Get Agent Skills": [agentSkills] });
+  assert.deepEqual(rb.map((o) => o.method + " " + o.url), ["PUT http://n8n/api/v1/workflows/AS1"]);
+  const req = { pluginId: "demo", state: { tools: ["Demo_Read"], skills: ["Demo_Analyse"], workflows: { Main: "W1" } } };
+  const personnel = [{ id: 1, memberId: 7, tools: "[]", skills: '["Demo_Analyse","Brainstorm_Product"]' }, { id: 2, memberId: 8, tools: "[]", skills: "[]" }];
+  assert.deepEqual(run("Plan Remove", [], { Configuration: [cfg], "Plan Request": [req], "Read Personnel": personnel }).map((m) => m.memberId), [7]);
+  const live = { memberId: 7, policyEditable: true, personnelVersion: 3, workflowVersion: "v", capabilities: [{ name: "Tools", selected: [] }, { name: "Skills", selected: ["Demo_Analyse", "Brainstorm_Product"] }] };
+  const pub = run("Plan Publish", [{ statusCode: 200, body: live }], { "Plan Request": [req] })[0].body;
+  assert.deepEqual(pub.changes.groups.Skills, ["Brainstorm_Product"]);
+  const withSkill = { ...agentSkills.body, nodes: [...agentSkills.body.nodes, { name: "Demo_Analyse", type: "@n8n/n8n-nodes-langchain.toolCode" }], connections: { ...agentSkills.body.connections, Demo_Analyse: { ai_tool: [] } } };
+  const r1 = run("Ops Remove 1", [], { Configuration: [cfg], "Plan Request": [req], "Get Agent Tools R": [agentTools], "Get Agent Skills R": [{ statusCode: 200, body: withSkill }] });
+  const putSkills = r1.find((o) => o.ref === "agentSkills");
+  assert.deepEqual(putSkills.body.nodes.map((n) => n.name), ["Agent Skills", "Brainstorm Product"]);
+  assert.equal(putSkills.body.connections.Demo_Analyse, undefined);
+  assert.equal(run("Ops Remove 1", [], { Configuration: [cfg], "Plan Request": [req], "Get Agent Tools R": [agentTools], "Get Agent Skills R": [{ statusCode: 500 }] })[0].abort, true);
+  const failedSkills = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [{ ...req, purge: false }], "Ops Remove 1": r1, "Run Remove 1": [{ statusCode: 200 }, { statusCode: 500 }] });
+  assert.equal(failedSkills[0].abort, true, "Agent Skills nicht geändert: nichts löschen");
 });

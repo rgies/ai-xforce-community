@@ -1,17 +1,17 @@
 /** Mengenlimits der Installation: reine, testbare Regeln ohne Datenbank- oder n8n-Zugriff. */
-export const LIMIT_KINDS = ["teams", "agents", "stakeholders", "experts", "skills", "users"] as const;
+export const LIMIT_KINDS = ["teams", "agents", "stakeholders", "experts", "skills", "users", "plugins"] as const;
 export type LimitKind = typeof LIMIT_KINDS[number];
 export type PortalLimits = Record<LimitKind, number>;
 
-export const DEFAULT_LIMITS: PortalLimits = { teams: 5, agents: 10, stakeholders: 5, experts: 5, skills: 10, users: 10 };
+export const DEFAULT_LIMITS: PortalLimits = { teams: 5, agents: 10, stakeholders: 5, experts: 5, skills: 10, users: 10, plugins: 10 };
 export const MAX_LIMIT = 10_000;
 export const LIMIT_LABELS: Record<LimitKind, string> = {
   teams: "Anzahl Teams", agents: "Anzahl AI-Mitarbeiter", stakeholders: "Anzahl AI-Stakeholder",
-  experts: "Anzahl AI-Experten", skills: "Anzahl Skills", users: "Anzahl Benutzer",
+  experts: "Anzahl AI-Experten", skills: "Anzahl Skills", users: "Anzahl Benutzer", plugins: "Anzahl Plugins",
 };
 const NOUNS: Record<LimitKind, string> = {
   teams: "Teams", agents: "AI-Mitarbeiter", stakeholders: "AI-Stakeholder",
-  experts: "AI-Experten", skills: "Skills", users: "Benutzer",
+  experts: "AI-Experten", skills: "Skills", users: "Benutzer", plugins: "Plugins",
 };
 
 export const validLimit = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) <= MAX_LIMIT;
