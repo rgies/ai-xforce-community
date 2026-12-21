@@ -77,3 +77,19 @@
 .task-text-toggle{border:0;background:transparent;padding:0;color:var(--color-link);font-size:var(--text-xs);font-weight:650;cursor:pointer}
 .task-clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .task-result{background:var(--color-surface);border-color:var(--color-border-strong)}
+/* Bewertung bei der Abnahme */
+.task-review{display:flex;flex-direction:column;gap:var(--space-2);padding-bottom:var(--space-3);border-bottom:1px solid var(--color-border);margin-bottom:var(--space-3)}
+.task-review-ratings{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-1);min-width:0}
+.task-review-ratings legend{padding:0;margin-bottom:var(--space-1);font-weight:700;font-size:var(--text-md)}
+.task-review-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-1)}
+.task-review-option{min-height:44px;border-radius:var(--radius-sm);border:1px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font-weight:650}
+.task-review-option[aria-pressed=true][data-rating=good]{border:2px solid var(--color-success);background:var(--color-success-bg);color:var(--color-success)}
+.task-review-option[aria-pressed=true][data-rating=ok]{border:2px solid var(--color-warning);background:var(--color-warning-bg);color:var(--color-warning)}
+.task-review-option[aria-pressed=true][data-rating=bad]{border:2px solid var(--color-danger);background:var(--color-danger-bg);color:var(--color-danger)}
+.task-dialog label.task-review-note{font-weight:600;font-size:var(--text-md)}
+.task-dialog .task-review-note textarea{min-height:62px;font-weight:400}
+.task-review-hint{margin:0;font-size:var(--text-sm);color:var(--color-ai);background:var(--color-ai-bg);border:1px solid var(--color-ai-border);border-radius:var(--radius-sm);padding:var(--space-1) var(--space-2)}
+.task-rating-chip{display:inline-block;margin-left:var(--space-1);border-radius:var(--radius-pill);padding:.1rem .55rem;font-size:var(--text-xs);font-weight:700}
+.task-rating-chip[data-rating=good]{background:var(--color-success-bg);color:var(--color-success)}
+.task-rating-chip[data-rating=ok]{background:var(--color-warning-bg);color:var(--color-warning)}
+.task-rating-chip[data-rating=bad]{background:var(--color-danger-bg);color:var(--color-danger)}

@@ -3,10 +3,13 @@ export type TaskStatus=typeof TASK_STATUSES[number];
 export type TaskTrigger="manual"|"manualRepeat"|"once"|"recurring";
 export type TaskCompletion="review"|"auto"|"agent";
 export type TaskSchedule={firstAt:string;frequency:"once"|"daily"|"weekly"|"monthly"|"monthlyWeekday";timeZone:string;paused:boolean;interval?:number;weekdays?:number[]};
-export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string;executionId:string;resultPreview:string;reviewNote:string};
+export type TaskRating=""|"good"|"ok"|"bad";
+export type TaskReview={rating:TaskRating;note:string};
+export const TASK_RATING_LABEL:Record<Exclude<TaskRating,"">,string>={good:"Gut",ok:"Brauchbar",bad:"Unbrauchbar"};
+export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string;executionId:string;resultPreview:string;reviewNote:string;rating:TaskRating;ratingNote:string;reviewedBy:string};
 export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:"agent"|"team"|"workflow";assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null};
 export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean};
-export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;taskAccessVersion?:1};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1};
 export type TaskWorkflow={id:string;name:string};
 export type TaskAgent={id:string;name:string;image?:string;jobTitle?:string};
 export type TaskTeam={id:string;name:string;agentIds:string[];mission?:string};
@@ -72,7 +75,7 @@ export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Ta
  const createdAt=date(t.createdAt),updatedAt=date(t.updatedAt),lastRunAt=date(t.lastRunAt),completedAt=date(t.completedAt);
  if(!createdAt||!updatedAt||(t.runId!==""&&!uuid(t.runId))||typeof t.executionId!=="string"||t.executionId.length>100||typeof t.result!=="string"||t.result.length>60000)throw Error("Ungültige Auftragsmetadaten.");
  const runHistory:TaskRunReceipt[]=[];
- if(typeof t.runHistory==="string"&&t.runHistory){if(t.runHistory.length>100000)throw Error("Laufhistorie zu groß.");const raw=JSON.parse(t.runHistory);if(!Array.isArray(raw)||raw.length>20)throw Error("Ungültige Laufhistorie.");for(const v of raw){const h=record(v),finishedAt=date(h.finishedAt);if(!uuid(h.runId)||!finishedAt)throw Error("Ungültiger Laufbeleg.");runHistory.push({runId:h.runId,startedAt:date(h.startedAt),finishedAt,executionId:clean(h.executionId??"",100),resultPreview:typeof h.resultPreview==="string"?h.resultPreview.slice(0,600):"",reviewNote:typeof h.reviewNote==="string"?h.reviewNote.slice(0,600):""});}}
+ if(typeof t.runHistory==="string"&&t.runHistory){if(t.runHistory.length>100000)throw Error("Laufhistorie zu groß.");const raw=JSON.parse(t.runHistory);if(!Array.isArray(raw)||raw.length>20)throw Error("Ungültige Laufhistorie.");for(const v of raw){const h=record(v),finishedAt=date(h.finishedAt);if(!uuid(h.runId)||!finishedAt)throw Error("Ungültiger Laufbeleg.");runHistory.push({runId:h.runId,startedAt:date(h.startedAt),finishedAt,executionId:clean(h.executionId??"",100),resultPreview:typeof h.resultPreview==="string"?h.resultPreview.slice(0,600):"",reviewNote:typeof h.reviewNote==="string"?h.reviewNote.slice(0,600):"",rating:h.rating==="good"||h.rating==="ok"||h.rating==="bad"?h.rating:"",ratingNote:typeof h.ratingNote==="string"?h.ratingNote.slice(0,300):"",reviewedBy:typeof h.reviewedBy==="string"?h.reviewedBy.slice(0,120):""});}}
  const reviewNote=typeof t.reviewNote==="string"?t.reviewNote.slice(0,2000):"";
  if(requireAccess&&(typeof t.mine!=="boolean"||typeof t.canManage!=="boolean"||typeof t.canDelete!=="boolean"||typeof t.ownerName!=="string"||t.ownerName.length>120))throw Error("Ungültige Auftragsberechtigungen.");
  const ownerName=typeof t.ownerName==="string"?clean(t.ownerName,120):"";
@@ -80,6 +83,8 @@ export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Ta
  if(canDelete&&(!canManage||isActiveTask({status:t.status as TaskStatus})))throw Error("Ungültige Auftrags-Löschberechtigung.");
  return {...draft,id:t.id,revision:t.revision,status:t.status as TaskStatus,nextRunAt:date(t.nextRunAt),reviewNote,runHistory,result:t.result,executionId:t.executionId,runId:t.runId as string,createdAt,updatedAt,lastRunAt,completedAt,ownerName,mine,canManage,canDelete};
 }
+/** Bewertung bei der Abnahme: Stufe optional, ein Satz bis 300 Zeichen; leer = keine Bewertung. */
+export function parseTaskReview(value:unknown):TaskReview|null{const v=record(value);if(Object.keys(v).some(k=>k!=="rating"&&k!=="note"))throw Error("Ungültige Bewertung.");const rating=v.rating??"";if(rating!==""&&rating!=="good"&&rating!=="ok"&&rating!=="bad")throw Error("Ungültige Bewertung.");const note=clean(v.note??"",300).trim().replace(/\s+/g," ");return rating||note?{rating,note}:null;}
 export function parseTaskDeletion(value:unknown,id:number):number{
  const o=record(value);if(o.version!==1||!validTaskId(id)||o.deletedId!==id)throw Error("Löschung nicht bestätigt.");return id;
 }
@@ -88,7 +93,7 @@ export function parseTaskList(value:unknown,requireAccess=false):TaskList{
  if(requireAccess&&o.taskAccessVersion!==1)throw Error("Auftragsberechtigungen nicht bestätigt.");
  const scoped=o.taskAccessVersion===1;
  const tasks=o.tasks.map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Auftrags-ID.");
- return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{})};
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{})};
 }
 export function parseTaskWorkflowDirectory(value:unknown):TaskWorkflow[]{
  const o=record(value);if(o.version!==1||o.workflowTasksAvailable!==true||!Array.isArray(o.workflows)||o.workflows.length>1000)throw Error("Workflow-Verzeichnis nicht bestätigt.");

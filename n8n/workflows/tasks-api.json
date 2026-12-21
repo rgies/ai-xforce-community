@@ -2575,6 +2575,119 @@
         "mode": "runOnceForAllItems",
         "jsCode": "return [{json:{taskWorkflowSuccess:false}}];"
       }
+    },
+    {
+      "name": "Apply Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        1000
+      ],
+      "parameters": {
+        "jsCode": "// Bewertung bei der Abnahme: optional review {rating: good|ok|bad|'', note ≤300} nur bei complete eines Laufs in Abnahme.\n// Speichert Stufe, Satz und Abnehmenden am Laufbeleg; ein Satz wird zusätzlich Beobachtung im Learning Brain (Quelle = Auftrag).\nconst c=$('Configuration').first().json;\nconst v=$('Task API').first().json.body?.review;\nconst items=$input.all();\n// Fähigkeit melden, damit das Portal die Bewertung nur bei kompatibler Workforce zeigt.\nif(c.action==='list')return items.map(it=>it.json.route==='respond'&&it.json.body?.automationAvailable?{json:{...it.json,body:{...it.json.body,reviewRatingAvailable:true}}}:it);\nif(v===undefined)return items;\nif(c.action!=='complete'||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['rating','note'].includes(k))||!['','good','ok','bad'].includes(v.rating??'')||typeof(v.note??'')!=='string'||(v.note??'').length>300||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(v.note??''))throw Error('Ungültige Bewertung.');\nconst note=(v.note??'').trim().replace(/\\s+/g,' '),rating=v.rating??'';\nif(!rating&&!note)return items;\nconst secret=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,}/i;\nconst label={good:'gut',ok:'brauchbar',bad:'unbrauchbar'};\nreturn items.map(it=>{\n const j=it.json,r=j.old;\n if(j.route!=='update'||!r||r.status!=='review'||!r.runId)return it;\n let h;try{h=JSON.parse(j.row.runHistory||'[]');}catch{h=[];}\n const e=Array.isArray(h)?h.find(x=>x&&x.runId===r.runId):null;\n if(!e)return it;\n Object.assign(e,{rating,ratingNote:note,reviewedBy:c.userContext.displayName});\n const learning=note&&!secret.test(note)?{client_key:'task:'+r.id+':'+r.runId,title:String(r.title||'Auftrag').slice(0,160),observation:note,insight:'Bewertung bei der Abnahme: '+(label[rating]||'ohne Stufe')+'. Auftrag: '+String(r.title||'').slice(0,200)+(r.expectedOutcome?' – erwartet: '+String(r.expectedOutcome).slice(0,300):''),recommendation:'',source:'tasks.task: '+r.id,category:'general',evidence_status:'observation',validation_evidence:''}:null;\n return {json:{...j,row:{...j.row,runHistory:JSON.stringify(h)},learning}};\n});\n"
+      }
+    },
+    {
+      "name": "Has Task Observation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "task-observation",
+              "leftValue": "={{ !!$json.id && !!$('Apply Review').first().json.learning }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Capture Task Observation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2464,
+        640
+      ],
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Learning Brain Access}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "action",
+              "id": "action",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "payload",
+              "id": "payload",
+              "removed": false,
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "action": "capture",
+            "payload": "={{ $('Apply Review').first().json.learning }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Review Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        820
+      ],
+      "parameters": {
+        "content": "## Bewertung bei der Abnahme\n`complete` nimmt optional `review` `{rating: good|ok|bad|'', note ≤300}` an (*Apply Review*). Stufe, Satz und Abnehmender stehen am Laufbeleg. Ein Satz wird zusätzlich über Learning Brain Access als Beobachtung `task:<id>:<runId>` (Quelle `tasks.task: <id>`) erfasst; ein Fehler dort blockiert die Abnahme nicht. Seit 21.12.2026.",
+        "height": 200,
+        "width": 460
+      }
     }
   ],
   "connections": {
@@ -2615,7 +2728,7 @@
       "main": [
         [
           {
-            "node": "Route Task Action",
+            "node": "Apply Review",
             "type": "main",
             "index": 0
           }
@@ -2742,6 +2855,11 @@
         [
           {
             "node": "Format Updated",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Task Observation",
             "type": "main",
             "index": 0
           }
@@ -3008,6 +3126,28 @@
         [
           {
             "node": "Is Workflow Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Task Observation": {
+      "main": [
+        [
+          {
+            "node": "Capture Task Observation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Review": {
+      "main": [
+        [
+          {
+            "node": "Route Task Action",
             "type": "main",
             "index": 0
           }
