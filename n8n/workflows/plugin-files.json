@@ -1,0 +1,235 @@
+{
+  "name": "📂 Plugin Files",
+  "description": "Öffentliche Kernschnittstelle für Plugins: Smart Files des laufenden Agentenauftrags holen oder anlegen, Owner und Scope nur aus dem geprüften Laufkontext.",
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "none",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-bytes",
+              "name": "maxFileBytes",
+              "value": 20971520,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Genau ein Auftrag: fetch (Smart File als Binärdatei holen) oder store (Binärdatei data als Smart File ablegen).\nconst items=$input.all();if(items.length!==1)throw Error('Plugin Files: genau ein Auftrag pro Aufruf.');\nconst it=items[0],j=it.json,c=$('Configuration').first().json;\nconst uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);\nif(!['fetch','store'].includes(j.operation))throw Error('Plugin Files: operation muss fetch oder store sein.');\nif(typeof j.mcpContextHeader!=='string'||!/^v1\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(j.mcpContextHeader))throw Error('Plugin Files: kein gültiger Laufzeitkontext.');\nconst keys=Object.keys(it.binary||{});\nif(j.operation==='fetch'&&(!uuid(j.assetId)||keys.length))throw Error('Plugin Files: fetch braucht eine Asset-ID (asset:UUID) und keine Datei.');\nif(j.operation==='store'&&(keys.length!==1||!it.binary.data))throw Error('Plugin Files: store braucht genau eine Binärdatei data.');\nif(j.operation==='store'&&Number(it.binary.data.fileSize??0)>c.maxFileBytes)throw Error('Plugin Files: Datei größer als '+c.maxFileBytes+' Bytes.');\nreturn [{json:{operation:j.operation,mcpContextHeader:j.mcpContextHeader,assetId:j.operation==='fetch'?j.assetId.toLowerCase():null},...(j.operation==='store'?{binary:it.binary}:{})}];"
+      }
+    },
+    {
+      "name": "Resolve MCP Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT context FROM public.ai_xforce_mcp_context WHERE $1::text ~ '^v1[.][0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' AND token_hash=encode(sha256(convert_to($1::text,'UTF8')),'hex') AND expires_at>now() AND context->>'purpose'='agent-task' AND context->>'version'='1') AS context;",
+        "options": {
+          "queryReplacement": "={{ [ $json.mcpContextHeader ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Verify Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Owner und Scope nur aus dem geprüften Laufkontext des Agenten, nie aus Plugin-Parametern.\nconst v=$('Validate Request').first(),ctx=$input.first().json.context,s=ctx?.smartFiles;\nconst id=x=>typeof x==='string'&&/^[A-Za-z0-9:_-]{1,200}$/.test(x);\nif(!ctx||ctx.version!==1||ctx.purpose!=='agent-task'||typeof ctx.callerWorkflowId!=='string')throw Error('Plugin Files: kein gültiger Laufkontext.');\nif(s?.available!==true||!id(s.ownerId)||!id(s.scopeId))throw Error('Plugin Files: In diesem Lauf sind keine Smart Files verfügbar.');\n// Teamplan: nur der KI-Mitarbeiter des freigegebenen Schritts (wie Office_File_Create).\nif(s.scopeAccess==='team-plan'&&s.teamStepAgentId!==ctx.callerWorkflowId)throw Error('Plugin Files: Smart Files gehören zu einem anderen Planschritt.');\nif(v.json.operation==='fetch')return [{json:{operation:'resolve',ownerId:s.ownerId,scopeId:s.scopeId,assetId:v.json.assetId}}];\n// Request-ID aus der Execution-ID: Wiederholung desselben Aufrufs legt keine zweite Datei an.\nconst e=String($execution.id);if(!/^\\d{1,20}$/.test(e))throw Error('Plugin Files: keine gültige Execution-ID.');\nconst h=BigInt(e).toString(16).padStart(24,'0')+'000000f1',requestId=h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);\nreturn [{json:{operation:'register',ownerId:s.ownerId,scopeId:s.scopeId,requestId},binary:v.binary}];"
+      }
+    },
+    {
+      "name": "Call Smart Files",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Smart Files}}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first(),j=r.json;\nif(j.status!=='ready'||!j.assetId)throw Error('Plugin Files: Datei nicht verfügbar.');\nconst out={status:'ready',assetId:j.assetId,reference:'asset:'+j.assetId,fileName:j.fileName,mimeType:j.mimeType,sizeBytes:j.sizeBytes,expiresAt:j.expiresAt};\nreturn [{json:out,...($('Validate Request').first().json.operation==='fetch'&&r.binary?.data?{binary:{data:r.binary.data}}:{})}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -520
+      ],
+      "parameters": {
+        "content": "## 📂 Plugin Files\nÖffentliche Kernschnittstelle (Plugin-Vertrag 4), über die Plugins Smart Files des laufenden Agentenauftrags lesen und anlegen. Plugins kennen weder Kerntabellen noch Owner und Scope: Sie geben nur den Kontext-Header (`mcpContextHeader`, vom Autonomy Gate übergeben) weiter.\n\n### Eingaben\n- `operation`: `fetch` (Smart File holen) oder `store` (Datei ablegen)\n- `mcpContextHeader`: Kontext-Header des Werkzeugaufrufs\n- `assetId`: bei `fetch` die UUID aus `asset:UUID`\n- bei `store` genau eine Binärdatei `data` (Dateiname und MIME-Type wie bei Smart Files: PDF, PNG, JPEG, TXT, MD, CSV, DOCX, XLSX)\n\n### Logik\n**Validate Request** prüft Form und Größe. **Resolve MCP Context** liest den kurzlebigen Laufkontext (gültig, nicht abgelaufen, Zweck agent-task). **Verify Context** übernimmt Owner und Scope nur von dort (Teamplan nur für den Schrittagenten) und baut den Smart-Files-Auftrag (`resolve` bzw. `register`, Request-ID aus der Execution-ID). **Call Smart Files** führt ihn aus; **Result** gibt `reference` = `asset:UUID` zurück, bei `fetch` zusätzlich die Binärdatei `data`.\n\n### Sicherheit\nAufruf nur von Workflows desselben Besitzers (Kern und Plugins). Berechtigung ist allein der gültige Kontext-Header; ohne Smart Files im Lauf (z. B. Auslöser ohne Datei-Scope) wird abgelehnt. Keine gespeicherten Executions (Dateiinhalte).\n\n### Konfiguration\n`maxFileBytes` im Node **Configuration** (Smart Files prüft zusätzlich eigene Grenzen).",
+        "height": 480,
+        "width": 900
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Resolve MCP Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve MCP Context": {
+      "main": [
+        [
+          {
+            "node": "Verify Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Context": {
+      "main": [
+        [
+          {
+            "node": "Call Smart Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Smart Files": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": [
+    {
+      "id": "5f0c2a1e-7b3d-4c8e-9a61-2d4f8b9e0c11",
+      "name": "Context check",
+      "nodeNames": [
+        "Validate Request",
+        "Resolve MCP Context",
+        "Verify Context"
+      ],
+      "description": "Owner und Scope nur aus dem geprüften Laufkontext."
+    },
+    {
+      "id": "8e3b6d20-4a5f-4f1c-b7e2-9c0d1a2b3c44",
+      "name": "Smart Files",
+      "nodeNames": [
+        "Call Smart Files",
+        "Result"
+      ],
+      "description": "register bzw. resolve über den Kern-Workflow Smart Files."
+    }
+  ]
+}

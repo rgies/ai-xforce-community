@@ -14,7 +14,7 @@ function run(name, input, nodes) {
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", pluginApi: 3, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", pluginApi: 4, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
 const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
 const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
   parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
@@ -43,7 +43,7 @@ function plan(b, { sha = hash(b), action = "install", row = null, columns = [], 
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
   run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 3", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 4", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -51,7 +51,7 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 3);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 4);
   assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
@@ -119,6 +119,11 @@ test("Abgelehnt: Prüfsumme, requires, Kernschnittstelle, Webhooks, CONFIG, Koll
   assert.match(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate"] })).body.error, /requires/);
   assert.match(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "TABLE:Agent Logs"] })).body.error, /öffentlicher Kernbaustein/);
   assert.match(plan(bundle({ requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "CREDENTIAL:Portal PostgreSQL"] })).body.error, /öffentlicher Kernbaustein/, "Datenbankzugang nur noch für Vertrag 1");
+  // Smart Files nur über Plugin Files und erst ab Vertrag 4.
+  const files = ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Plugin Files"];
+  assert.match(plan(bundle({ requires: files, pluginApi: 3 })).body.error, /öffentlicher Kernbaustein/, "Plugin Files erst ab Vertrag 4");
+  assert.match(plan(bundle({ requires: [...files.slice(0, 2), "WORKFLOW:Smart Files"], pluginApi: 4 })).body.error, /öffentlicher Kernbaustein/, "Smart Files nie direkt");
+  assert.equal(plan(bundle({ requires: files, pluginApi: 4 })).status, 409, "Kern ohne Plugin Files in der Registry: verständlicher Konflikt");
   const hook = bundle(); hook.workflows[1].workflow.nodes[0].parameters.path = "ai-xforce/personnel";
   assert.match(plan(hook).body.error, /Webhook-Pfade/);
   const noAuth = bundle(); delete noAuth.workflows[1].workflow.nodes[0].parameters.authentication;
