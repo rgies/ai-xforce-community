@@ -317,5 +317,40 @@ BEGIN
   'created_at',rec.created_at,'action',p_action,'reindex_required',newstatus='active');
 END; $$;
 COMMIT;
+-- Learning Brain Scout: Lesestand und Übernahme menschlicher Beobachtungen (learning-brain-scout).
+BEGIN;
+CREATE TABLE IF NOT EXISTS learning_brain_scout_state (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ start_at timestamptz NOT NULL
+);
+INSERT INTO learning_brain_scout_state(singleton,start_at) VALUES(true,now()-interval '48 hours') ON CONFLICT(singleton) DO NOTHING;
+CREATE TABLE IF NOT EXISTS learning_brain_scout_processed (
+ log_id bigint PRIMARY KEY,
+ processed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION learning_brain_scout_commit(p_ids jsonb,p_entries jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$
+DECLARE n integer; cnt integer; e jsonb; c jsonb; new_count integer:=0; ids bigint[];
+BEGIN
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_typeof(p_entries) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Ungültiger Batch'; END IF;
+ SELECT array_agg(DISTINCT value::bigint) INTO ids FROM jsonb_array_elements_text(p_ids);
+ n:=coalesce(cardinality(ids),0);
+ IF n<1 OR n>24 OR n<>jsonb_array_length(p_ids) OR jsonb_array_length(p_entries)>5 THEN RAISE EXCEPTION 'Ungültige Batchgröße'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtext('learning_brain_scout_commit'));
+ IF EXISTS(SELECT 1 FROM learning_brain_scout_processed WHERE log_id=ANY(ids)) THEN
+  RETURN jsonb_build_object('status','overlap_retry','processed',0,'created',0);
+ END IF;
+ SELECT count(*) INTO cnt FROM agent_logs a WHERE a.id=ANY(ids) AND a.origin='human' AND a.source_channel<>'PortalChatRestricted' AND a.timestamp >= (SELECT start_at FROM learning_brain_scout_state WHERE singleton);
+ IF cnt<>n THEN RAISE EXCEPTION 'Ungültiger oder nicht mehr verfügbarer Quellenkontext'; END IF;
+ FOR e IN SELECT value FROM jsonb_array_elements(p_entries) LOOP
+  IF e->>'evidence_status' IS NULL OR e->>'evidence_status' NOT IN ('observation','hypothesis') OR jsonb_typeof(e->'source_ids') IS DISTINCT FROM 'array' OR jsonb_array_length(e->'source_ids')<1 THEN RAISE EXCEPTION 'Ungültiger Lernkandidat'; END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements_text(e->'source_ids') s(value) WHERE NOT (value::bigint=ANY(ids))) THEN RAISE EXCEPTION 'Unbekannte Quellen-ID'; END IF;
+  SELECT jsonb_build_object('action','capture','client_key','scout:'||md5(string_agg(DISTINCT value,',' ORDER BY value)),'source','agent_logs.id: '||string_agg(DISTINCT value,',' ORDER BY value),'title',e->>'title','observation',e->>'observation','insight',e->>'insight','recommendation',coalesce(e->>'recommendation',''),'category',e->>'category','evidence_status',e->>'evidence_status') INTO c FROM jsonb_array_elements_text(e->'source_ids');
+  c:=learning_brain_access(c);
+  IF c->>'created'='true' THEN new_count:=new_count+1; END IF;
+ END LOOP;
+ INSERT INTO learning_brain_scout_processed(log_id) SELECT unnest(ids);
+ RETURN jsonb_build_object('status','processed','processed',n,'created',new_count,'candidates',jsonb_array_length(p_entries));
+END; $fn$;
+COMMIT;
 -- Liefert eine Ergebniszeile, damit n8n den anschließenden Prüfpfad weiter ausführt.
 SELECT true AS initialization_complete;
