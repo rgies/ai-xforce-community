@@ -314,6 +314,11 @@
           "promptKey": "learning.curation.v2",
           "version": "2.0",
           "content": "{{FILE:prompts/learning-curation.md}}"
+        },
+        {
+          "promptKey": "learning.extraction.v2",
+          "version": "2.0",
+          "content": "{{FILE:prompts/learning-extraction.md}}"
         }
       ],
       "seedKey": "promptKey"

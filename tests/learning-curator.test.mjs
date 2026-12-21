@@ -29,3 +29,13 @@ test("Learning Insight - Adopt runs only after approval through the Autonomy Gat
  assert.equal(node(adopt,"Capture Knowledge").parameters.workflowId.value,"{{WORKFLOW:Company Brain - Capture}}");
  assert.match(node(adopt,"Prepare Capture").parameters.jsCode,/client_key:'learning-insight:'\+c\.hypothesis_id/);
 });
+
+test("Scout reads only what humans wrote and keeps its state in the schema seed",()=>{
+ const scout=wf("learning-brain-scout.json");
+ const q=node(scout,"Read Eligible Logs").parameters.query;
+ assert.match(q,/a\.origin='human' AND a\.source_channel<>'PortalChatRestricted'/);
+ assert.doesNotMatch(q,/agent_output/,"the agent's answer is no human observation");
+ assert.match(node(scout,"Configuration").parameters.jsCode,/promptKey:'learning\.extraction\.v2'/);
+ const seed=readFileSync(new URL("../n8n/seed/brains.sql",import.meta.url),"utf8");
+ for(const s of ["learning_brain_scout_state","learning_brain_scout_processed","FUNCTION learning_brain_scout_commit"])assert.ok(seed.includes(s),s);
+});

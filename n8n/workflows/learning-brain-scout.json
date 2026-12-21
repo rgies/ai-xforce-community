@@ -1,0 +1,508 @@
+{
+  "name": "🧠 Learning Brain - Scout",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "saveExecutionProgress": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 300
+  },
+  "description": "Erfasst täglich Beobachtungen, die Menschen selbst zur Kernarbeit äußern, als quellengebundene Einträge im Learning Brain.",
+  "connections": {
+    "Daily Learning Scan": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Eligible Logs": {
+      "main": [
+        [
+          {
+            "node": "Get Learning Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Learning Prompt": {
+      "main": [
+        [
+          {
+            "node": "Prepare Learning Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Learning Batch": {
+      "main": [
+        [
+          {
+            "node": "Extract Learning Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Learning Candidates": {
+      "main": [
+        [
+          {
+            "node": "Parse Learning Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Learning Candidates": {
+      "main": [
+        [
+          {
+            "node": "Persist Learning Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Learning Batch": {
+      "main": [
+        [
+          {
+            "node": "Return Scout Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Scout": {
+      "main": [
+        [
+          {
+            "node": "Initialize Scout State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Scout State": {
+      "main": [
+        [
+          {
+            "node": "Verify Scout State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Read Eligible Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "Daily Learning Scan",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 4,
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{batchSize:12,inputChars:2000,maxCandidates:5,promptKey:'learning.extraction.v2'}}];"
+      }
+    },
+    {
+      "name": "Read Eligible Logs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH eligible AS (\n SELECT a.id,a.timestamp,a.source_channel,coalesce(a.user_input,'') AS user_input\n FROM agent_logs a\n WHERE a.origin='human' AND a.source_channel<>'PortalChatRestricted'\n AND a.timestamp >= (SELECT start_at FROM learning_brain_scout_state WHERE singleton)\n AND NOT EXISTS(SELECT 1 FROM learning_brain_scout_processed p WHERE p.log_id=a.id)\n AND length(trim(coalesce(a.user_input,'')))>0\n AND coalesce(a.user_input,'') !~* '(-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(password|passwort|api[_ -]?key|access[_ -]?token|secret)[[:space:]]*[:=][[:space:]]*[^[:space:]]{4,})'\n), page AS (\n SELECT id::text AS id,timestamp,source_channel,left(user_input,$2::integer) AS user_input,length(user_input)>$2::integer AS input_truncated\n FROM eligible ORDER BY timestamp,id LIMIT $1::integer\n)\nSELECT jsonb_agg(to_jsonb(page) ORDER BY timestamp,id) AS logs,(SELECT count(*) FROM eligible) AS pending_count FROM page HAVING count(*)>0;",
+        "options": {
+          "queryReplacement": "={{ [ $json.batchSize, $json.inputChars ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Get Learning Prompt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}",
+          "cachedResultName": "Prompts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "={{ $('Configuration').first().json.promptKey }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "name": "Prepare Learning Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows=$input.all();const cfg=$('Configuration').first().json;const batch=$('Read Eligible Logs').first().json;if(rows.length!==1||rows[0].json.promptKey!==cfg.promptKey||typeof rows[0].json.content!=='string'||!rows[0].json.content.trim())throw Error('Learning-Prompt fehlt oder ist nicht eindeutig');const logs=typeof batch.logs==='string'?JSON.parse(batch.logs):batch.logs;if(!Array.isArray(logs)||!logs.length||logs.length>cfg.batchSize)throw Error('Ungültiger Log-Batch');const ids=logs.map(l=>String(l.id));if(ids.some(id=>!/^\\d+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Ungültige Log-IDs');return [{json:{prompt:rows[0].json.content,logs,ids,pending_count:Number(batch.pending_count),maxCandidates:cfg.maxCandidates}}];"
+      }
+    },
+    {
+      "name": "Extract Learning Candidates",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
+        },
+        "responses": {
+          "values": [
+            {
+              "type": "text",
+              "role": "system",
+              "content": "={{ $json.prompt }}"
+            },
+            {
+              "type": "text",
+              "role": "user",
+              "content": "={{ JSON.stringify($json.logs) }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 4000
+        },
+        "reasoning": {
+          "reasoningOptions": {
+            "effort": "low",
+            "summary": "none"
+          }
+        },
+        "textFormat": {
+          "textOptions": {
+            "type": "json_object"
+          }
+        },
+        "serviceTier": "default",
+        "store": false
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Parse Learning Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$('Prepare Learning Batch').first().json;const j=$input.first().json;let raw=j.output_text??j.output?.flatMap?.(m=>m.content??[]).find?.(c=>c.type==='output_text')?.text??j.text??j.output;if(typeof raw==='string'){raw=raw.trim().replace(/^\\x60\\x60\\x60(?:json)?\\s*/i,'').replace(/\\s*\\x60\\x60\\x60$/,'').trim();raw=JSON.parse(raw);}if(!raw||!Array.isArray(raw.entries)||raw.entries.length>b.maxCandidates)throw Error('Ungültige Learning-Extraktion');const categories=['system','collaboration','method','customer','experiment','general'];const used=new Set();const all=new Set(b.ids);const bad=/(?:[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,})/i;const entries=raw.entries.map(e=>{if(!e||!Array.isArray(e.source_ids)||!e.source_ids.length||e.source_ids.length>8||e.source_ids.some(id=>typeof id!=='string'||!all.has(id)))throw Error('Quellen-ID ungültig');const ids=[...new Set(e.source_ids)].sort();if(used.has(ids[0]))throw Error('Doppelte primäre Quelle');used.add(ids[0]);const o={source_ids:ids};for(const [k,max] of [['title',160],['observation',1200],['insight',1200],['recommendation',1200]]){if(typeof e[k]!=='string'||e[k].length>max||(k!=='recommendation'&&!e[k].trim())||bad.test(e[k]))throw Error('Unzulässiger Lerninhalt: '+k);o[k]=e[k].trim();}if(!categories.includes(e.category)||!['observation','hypothesis'].includes(e.evidence_status))throw Error('Ungültige Kategorie/Evidenz');return {...o,category:e.category,evidence_status:e.evidence_status};});return [{json:{ids:b.ids,entries,pending_count:b.pending_count}}];"
+      }
+    },
+    {
+      "name": "Persist Learning Batch",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT learning_brain_scout_commit($1::jsonb,$2::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json.ids), JSON.stringify($json.entries) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Scout Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j=$input.first().json.result;const r=typeof j==='string'?JSON.parse(j):j;const pending=$('Parse Learning Candidates').first().json.pending_count;return [{json:{...r,remaining_at_read:Math.max(0,pending-r.processed)}}];"
+      }
+    },
+    {
+      "name": "Initialize Scout",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Initialize Scout State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "BEGIN;\nCREATE TABLE IF NOT EXISTS learning_brain_scout_state (\n singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),\n start_at timestamptz NOT NULL\n);\nINSERT INTO learning_brain_scout_state(singleton,start_at) VALUES(true,now()-interval '48 hours') ON CONFLICT(singleton) DO NOTHING;\nCREATE TABLE IF NOT EXISTS learning_brain_scout_processed (\n log_id bigint PRIMARY KEY,\n processed_at timestamptz NOT NULL DEFAULT now()\n);\nCREATE OR REPLACE FUNCTION learning_brain_scout_commit(p_ids jsonb,p_entries jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE n integer; cnt integer; e jsonb; c jsonb; new_count integer:=0; ids bigint[];\nBEGIN\n IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_typeof(p_entries) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Ungültiger Batch'; END IF;\n SELECT array_agg(DISTINCT value::bigint) INTO ids FROM jsonb_array_elements_text(p_ids);\n n:=coalesce(cardinality(ids),0);\n IF n<1 OR n>24 OR n<>jsonb_array_length(p_ids) OR jsonb_array_length(p_entries)>5 THEN RAISE EXCEPTION 'Ungültige Batchgröße'; END IF;\n PERFORM pg_advisory_xact_lock(hashtext('learning_brain_scout_commit'));\n IF EXISTS(SELECT 1 FROM learning_brain_scout_processed WHERE log_id=ANY(ids)) THEN\n  RETURN jsonb_build_object('status','overlap_retry','processed',0,'created',0);\n END IF;\n SELECT count(*) INTO cnt FROM agent_logs a WHERE a.id=ANY(ids) AND a.origin='human' AND a.source_channel<>'PortalChatRestricted' AND a.timestamp >= (SELECT start_at FROM learning_brain_scout_state WHERE singleton);\n IF cnt<>n THEN RAISE EXCEPTION 'Ungültiger oder nicht mehr verfügbarer Quellenkontext'; END IF;\n FOR e IN SELECT value FROM jsonb_array_elements(p_entries) LOOP\n  IF e->>'evidence_status' IS NULL OR e->>'evidence_status' NOT IN ('observation','hypothesis') OR jsonb_typeof(e->'source_ids') IS DISTINCT FROM 'array' OR jsonb_array_length(e->'source_ids')<1 THEN RAISE EXCEPTION 'Ungültiger Lernkandidat'; END IF;\n  IF EXISTS(SELECT 1 FROM jsonb_array_elements_text(e->'source_ids') s(value) WHERE NOT (value::bigint=ANY(ids))) THEN RAISE EXCEPTION 'Unbekannte Quellen-ID'; END IF;\n  SELECT jsonb_build_object('action','capture','client_key','scout:'||md5(string_agg(DISTINCT value,',' ORDER BY value)),'source','agent_logs.id: '||string_agg(DISTINCT value,',' ORDER BY value),'title',e->>'title','observation',e->>'observation','insight',e->>'insight','recommendation',coalesce(e->>'recommendation',''),'category',e->>'category','evidence_status',e->>'evidence_status') INTO c FROM jsonb_array_elements_text(e->'source_ids');\n  c:=learning_brain_access(c);\n  IF c->>'created'='true' THEN new_count:=new_count+1; END IF;\n END LOOP;\n INSERT INTO learning_brain_scout_processed(log_id) SELECT unnest(ids);\n RETURN jsonb_build_object('status','processed','processed',n,'created',new_count,'candidates',jsonb_array_length(p_entries));\nEND; $fn$;\nCOMMIT;\nSELECT true AS initialized;\n",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Verify Scout State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DO $test$\nDECLARE lid bigint; res jsonb; e jsonb; marker text; \nBEGIN\n SELECT a.id INTO lid FROM agent_logs a WHERE a.origin='human' AND a.source_channel<>'PortalChatRestricted' AND a.timestamp >= (SELECT start_at FROM learning_brain_scout_state WHERE singleton) AND NOT EXISTS(SELECT 1 FROM learning_brain_scout_processed p WHERE p.log_id=a.id) ORDER BY a.timestamp,a.id LIMIT 1;\n IF lid IS NULL THEN RETURN; END IF;\n marker:='Scout Regression '||gen_random_uuid()::text;\n BEGIN\n  e:=jsonb_build_array(jsonb_build_object('source_ids',jsonb_build_array(lid::text),'title',marker,'observation','Synthetische Beobachtung','insight','Synthetische Erkenntnis','recommendation','','category','general','evidence_status','hypothesis'));\n  res:=learning_brain_scout_commit(jsonb_build_array(lid::text),e);\n  IF res->>'created' IS DISTINCT FROM '1' OR res->>'processed' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'Scout Capture fehlerhaft'; END IF;\n  res:=learning_brain_scout_commit(jsonb_build_array(lid::text),e);\n  IF res->>'status' IS DISTINCT FROM 'overlap_retry' THEN RAISE EXCEPTION 'Scout Wiederholschutz fehlerhaft'; END IF;\n  RAISE EXCEPTION 'Scout-Test zurückrollen' USING ERRCODE='P7100';\n EXCEPTION WHEN SQLSTATE 'P7100' THEN NULL;\n END;\n IF EXISTS(SELECT 1 FROM learning_brain_scout_processed WHERE log_id=lid) OR EXISTS(SELECT 1 FROM learning_brain_records WHERE title=marker) THEN RAISE EXCEPTION 'Scout-Testdaten nicht zurückgerollt'; END IF;\nEND; $test$;\nSELECT jsonb_build_object('state_ready',to_regclass('learning_brain_scout_state') IS NOT NULL,'processed_ready',to_regclass('learning_brain_scout_processed') IS NOT NULL,'commit_ready',to_regprocedure('learning_brain_scout_commit(jsonb,jsonb)') IS NOT NULL,'access_ready',to_regprocedure('learning_brain_access(jsonb)') IS NOT NULL,'start_at',(SELECT start_at FROM learning_brain_scout_state WHERE singleton),'source_columns_ready',(SELECT count(*)=3 FROM information_schema.columns WHERE table_name='agent_logs' AND column_name IN ('origin','source_channel','user_input')),'eligible_for_regression',(SELECT count(*) FROM agent_logs a WHERE a.origin='human' AND a.source_channel<>'PortalChatRestricted' AND a.timestamp >= (SELECT start_at FROM learning_brain_scout_state WHERE singleton) AND NOT EXISTS(SELECT 1 FROM learning_brain_scout_processed p WHERE p.log_id=a.id))) AS result;\n",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 31f80db7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -310
+      ],
+      "parameters": {
+        "content": "## Learning Brain Scout\nTäglich 04:15. Liest noch nicht ausgewertete Protokolle mit `origin = human` (Mensch als Absender, inkl. Portal- und Teamkontexte; ohne PortalChatRestricted) und davon nur die Eingabe des Menschen. Herkunft setzt *Agent Log – Write* zentral. Prompt `learning.extraction.v2`: übernimmt nur selbst geäußerte Beobachtungen zur Kernarbeit, keine hergeleiteten Lektionen; leeres Ergebnis ist der Normalfall. Stapel 12, Modellklasse fast, Reasoning low (≈ 0,1 Cent pro Lauf). Kein Modellaufruf ohne neue Logs. Speicherung atomar über `learning_brain_access`; nach SQL-Änderung einmal *Initialize Scout* ausführen. Keine Veröffentlichung, keine Systemänderungen.",
+        "color": 4,
+        "width": 1000,
+        "height": 260
+      }
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        560
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus Configuration unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('Configuration').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        480
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
+        "height": 260,
+        "width": 620
+      }
+    }
+  ],
+  "nodeGroups": [
+    {
+      "id": "1ee42494-f4d6-4e34-854c-db14bb42e5c2",
+      "name": "Learning Extraction",
+      "nodeNames": [
+        "Extract Learning Candidates",
+        "Parse Learning Candidates"
+      ],
+      "description": "Extrahiert und prüft belegte Lernkandidaten."
+    },
+    {
+      "id": "3ec7aff7-5272-4b93-9aec-5093135b124f",
+      "name": "Transactional Capture",
+      "nodeNames": [
+        "Persist Learning Batch",
+        "Return Scout Status"
+      ],
+      "description": "Speichert Erkenntnisse und Verarbeitungsfortschritt atomar."
+    },
+    {
+      "id": "d79f378b-511e-42eb-878c-c226ea6df360",
+      "name": "Database Setup",
+      "nodeNames": [
+        "Initialize Scout State",
+        "Verify Scout State"
+      ],
+      "description": "Initialisiert und testet den Scout ohne bleibende Testdaten."
+    },
+    {
+      "id": "ff6717a7-70ea-4c5a-ad81-ce66775beb03",
+      "name": "Source Selection",
+      "nodeNames": [
+        "Configuration",
+        "Resolve Model Classes",
+        "Restore Input",
+        "Read Eligible Logs",
+        "Get Learning Prompt",
+        "Prepare Learning Batch"
+      ],
+      "description": "Liest globale Logs und bereitet den begrenzten Modellkontext vor."
+    }
+  ],
+  "active": false
+}
