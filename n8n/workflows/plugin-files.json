@@ -25,7 +25,6 @@
       "parameters": {
         "mode": "manual",
         "includeOtherFields": true,
-        "include": "none",
         "assignments": {
           "assignments": [
             {
@@ -48,7 +47,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// Genau ein Auftrag: fetch (Smart File als Binärdatei holen) oder store (Binärdatei data als Smart File ablegen).\nconst items=$input.all();if(items.length!==1)throw Error('Plugin Files: genau ein Auftrag pro Aufruf.');\nconst it=items[0],j=it.json,c=$('Configuration').first().json;\nconst uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);\nif(!['fetch','store'].includes(j.operation))throw Error('Plugin Files: operation muss fetch oder store sein.');\nif(typeof j.mcpContextHeader!=='string'||!/^v1\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(j.mcpContextHeader))throw Error('Plugin Files: kein gültiger Laufzeitkontext.');\nconst keys=Object.keys(it.binary||{});\nif(j.operation==='fetch'&&(!uuid(j.assetId)||keys.length))throw Error('Plugin Files: fetch braucht eine Asset-ID (asset:UUID) und keine Datei.');\nif(j.operation==='store'&&(keys.length!==1||!it.binary.data))throw Error('Plugin Files: store braucht genau eine Binärdatei data.');\nif(j.operation==='store'&&Number(it.binary.data.fileSize??0)>c.maxFileBytes)throw Error('Plugin Files: Datei größer als '+c.maxFileBytes+' Bytes.');\nreturn [{json:{operation:j.operation,mcpContextHeader:j.mcpContextHeader,assetId:j.operation==='fetch'?j.assetId.toLowerCase():null},...(j.operation==='store'?{binary:it.binary}:{})}];"
+        "jsCode": "// Genau ein Auftrag: fetch (Smart File als Binärdatei holen) oder store (Binärdatei data als Smart File ablegen).\n// Eingang direkt vom Trigger lesen (mit Binärdatei); Configuration liefert nur die Grenzen.\nconst items=$('When Executed by Another Workflow').all();if(items.length!==1)throw Error('Plugin Files: genau ein Auftrag pro Aufruf.');\nconst it=items[0],j=it.json,c=$('Configuration').first().json;\nconst uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);\nif(!['fetch','store'].includes(j.operation))throw Error('Plugin Files: operation muss fetch oder store sein.');\nif(typeof j.mcpContextHeader!=='string'||!/^v1\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(j.mcpContextHeader))throw Error('Plugin Files: kein gültiger Laufzeitkontext.');\nconst keys=Object.keys(it.binary||{});\nif(j.operation==='fetch'&&(!uuid(j.assetId)||keys.length))throw Error('Plugin Files: fetch braucht eine Asset-ID (asset:UUID) und keine Datei.');\nif(j.operation==='store'&&(keys.length!==1||!it.binary.data))throw Error('Plugin Files: store braucht genau eine Binärdatei data.');\nif(j.operation==='store'&&Number(it.binary.data.fileSize??0)>c.maxFileBytes)throw Error('Plugin Files: Datei größer als '+c.maxFileBytes+' Bytes.');\nreturn [{json:{operation:j.operation,mcpContextHeader:j.mcpContextHeader,assetId:j.operation==='fetch'?j.assetId.toLowerCase():null},...(j.operation==='store'?{binary:it.binary}:{})}];"
       }
     },
     {

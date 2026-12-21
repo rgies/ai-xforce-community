@@ -26,11 +26,14 @@ test("Plugin Files ist Kern-Workflow: durchgereichter Eingang, gleicher Besitzer
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
   assert.equal(node("Call Smart Files").parameters.workflowId.value, "{{WORKFLOW:Smart Files}}");
+  // Set-Knoten mit include "none" verwirft die Eingabefelder (operation fehlte auf Stage): Eingang immer vom Trigger.
+  assert.equal(node("Configuration").parameters.include, undefined);
+  assert.match(node("Validate Request").parameters.jsCode, /\$\('When Executed by Another Workflow'\)\.all\(\)/);
   assert.match(node("Resolve MCP Context").parameters.query, /expires_at>now\(\) AND context->>'purpose'='agent-task'/);
 });
 
 test("Validate Request: nur fetch mit Asset-ID oder store mit genau einer Datei", async () => {
-  const v = (json, binary) => run("Validate Request", [{ json, binary }], { Configuration: cfg });
+  const v = (json, binary) => run("Validate Request", [{ json: { maxFileBytes: 1 } }], { Configuration: cfg, "When Executed by Another Workflow": [{ json, binary }] });
   assert.deepEqual((await v({ operation: "fetch", mcpContextHeader: TOKEN, assetId: ASSET.toUpperCase() }))[0].json.assetId, ASSET);
   assert.ok((await v({ operation: "store", mcpContextHeader: TOKEN }, file))[0].binary.data);
   await assert.rejects(v({ operation: "list", mcpContextHeader: TOKEN }), /fetch oder store/);
