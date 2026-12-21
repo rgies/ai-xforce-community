@@ -12,7 +12,7 @@ const usd=(v:number)=>"$"+v.toFixed(2);
 const plural=(n:number,one:string,many:string)=>n+" "+(n===1?one:many);
 const parseView=parseSystemModelsClient;
 
-/** System Setup › KI-Modelle: Modellklassen der Kernprozesse außerhalb der Agenten und fest integrierte Modelle (n8n führend). */
+/** System Setup › KI-Modelle: Modellklassen der Kernprozesse außerhalb der Agenten und fest eingetragene Modelle (n8n führend). */
 export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeyStatus[]|null;catalog:string[]}){
  const [view,setView]=useState<SystemModelsView|null>(null),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
  const [error,setError]=useState(""),[message,setMessage]=useState(""),[editing,setEditing]=useState<SystemModelClass|null>(null),[draft,setDraft]=useState("");
@@ -88,7 +88,7 @@ export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeySta
    </>}
   </section>
   {view&&<section className="config-card system-models">
-   <ConfigCardHead title="Fest integrierte Modelle" text="Modell-Nodes außerhalb der Agenten, die noch eine eigene Modell-ID tragen statt einer Klasse"
+   <ConfigCardHead title="Fest eingetragene Modelle" text="Modell-Nodes außerhalb der Agenten, die noch eine eigene Modell-ID tragen statt einer Klasse"
     aside={<span className={"config-badge "+(fixed.length?"warn":"ok")}>{fixed.length?fixed.length+" offen":"Keine"}</span>}/>
    {fixed.length>0?<>
     <div className="setup-toolbar"><label className="setup-search"><span className="chat-visually-hidden">Workflow oder Modell suchen</span>

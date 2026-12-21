@@ -7,7 +7,7 @@ import { validModelId } from "@/lib/model-settings";
 
 export type SystemModelKind = "chat" | "image" | "embedding";
 export type SystemModelClass = { classKey: string; label: string; purpose: string; kind: SystemModelKind; provider: "openai"; modelId: string; locked: boolean };
-/** Ein Modell-Node außerhalb der Agenten: mit Klasse (classKey) oder fest integriert (classKey null, modelId falls lesbar). */
+/** Ein Modell-Node außerhalb der Agenten: mit Klasse (classKey) oder fest eingetragen (classKey null, modelId falls lesbar). */
 export type SystemModelUsage = { workflowId: string; workflowName: string; nodeName: string; classKey: string | null; modelId: string | null };
 export type SystemModelPrice = { modelId: string; inputUsd: number; outputUsd: number | null };
 export type SystemModelsView = { classes: SystemModelClass[]; usage: SystemModelUsage[]; prices: SystemModelPrice[]; scannedAt: string; connectionRevision: string };
@@ -77,11 +77,11 @@ export function usageCounts(usage: SystemModelUsage[], classKey: string) {
   return { workflows: new Set(own.map(u => u.workflowId)).size, nodes: own.length };
 }
 
-/** Fest integrierte Modelle: Nodes ohne Klasse, nach Workflow sortiert. */
+/** Fest eingetragene Modelle: Nodes ohne Klasse, nach Workflow sortiert. */
 export const fixedUsage = (usage: SystemModelUsage[]) =>
   usage.filter(u => u.classKey === null).sort((a, b) => a.workflowName.localeCompare(b.workflowName, "de") || a.nodeName.localeCompare(b.nodeName, "de"));
 
-/** Passende Klasse für ein fest integriertes Modell: gleiches Modell, sonst gleiche Modellfamilie (Endung nach dem letzten „-“). */
+/** Passende Klasse für ein fest eingetragenes Modell: gleiches Modell, sonst gleiche Modellfamilie (Endung nach dem letzten „-“). */
 export function suggestClass(classes: SystemModelClass[], modelId: string | null): SystemModelClass | null {
   if (!modelId) return null;
   const family = (id: string) => id.slice(id.lastIndexOf("-") + 1);

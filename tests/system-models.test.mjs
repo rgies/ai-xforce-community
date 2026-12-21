@@ -77,7 +77,7 @@ test("classes live in n8n: admin-only route through the personnel facade, shown 
   assert.match(r, /config.updatedAt !== input.connectionRevision/);
   assert.doesNotMatch(r, /portal_limits|portalDataPool/);
   assert.match(s, /<SystemModelsPanel /);
-  assert.match(p, /Fest integrierte Modelle/);
+  assert.match(p, /Fest eingetragene Modelle/);
   assert.doesNotMatch(p, /window\.confirm|alert\(/);
 });
 
