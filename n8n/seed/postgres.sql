@@ -121,6 +121,23 @@ ALTER TABLE agent_logs ADD COLUMN IF NOT EXISTS person_id VARCHAR(100);
 ALTER TABLE agent_logs ADD COLUMN IF NOT EXISTS team_id TEXT NOT NULL DEFAULT 'global';
 CREATE INDEX IF NOT EXISTS idx_agent_logs_team_agent_timestamp ON agent_logs (team_id, agent_name, timestamp DESC);
 
+-- Herkunft: Mensch oder Automatik. Einzige Quelle der Ableitungsregel (identisch in agent-log-write).
+-- Vertrag mit der Tasks API: Sitzung 00000000+Run-ID = Auftragslauf, 00000001+Run-ID = Ergebnispruefung (beide automation).
+CREATE OR REPLACE FUNCTION agent_log_origin(p_channel text, p_session text) RETURNS text LANGUAGE sql IMMUTABLE AS $fn$
+ SELECT CASE
+  WHEN p_channel = 'PortalChat' AND coalesce(p_session,'') ~ 'portal_chat_0{7}[01][a-f0-9]{32}$' THEN 'automation'
+  WHEN p_channel IN ('PortalChat','PortalChatRestricted','PortalHumanChat','Email','InternalChat') THEN 'human'
+  ELSE 'automation' END
+$fn$;
+
+DO $m$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='agent_logs' AND column_name='origin') THEN
+  ALTER TABLE agent_logs ADD COLUMN origin VARCHAR(20) NOT NULL DEFAULT 'automation' CHECK (origin IN ('human','automation'));
+  UPDATE agent_logs SET origin = agent_log_origin(source_channel, session_id);
+ END IF;
+END $m$;
+CREATE INDEX IF NOT EXISTS idx_agent_logs_origin_timestamp ON agent_logs (origin, timestamp);
+
 -- agent_chat_memory is created by the Postgres Chat Memory node.
 
 
