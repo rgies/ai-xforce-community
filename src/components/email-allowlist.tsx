@@ -40,7 +40,9 @@ export function EmailAllowlist() {
   }
 
   const pattern = draft?.pattern.trim().toLowerCase() ?? "";
-  const valid = !!draft && PATTERN.test(pattern) && draft.note.length <= 200;
+  const phone = pattern.startsWith("+");
+  // Telefonnummern (Plugin-Auslöser, Stufe 1) nur als interne Absender.
+  const valid = !!draft && PATTERN.test(pattern) && draft.note.length <= 200 && (!phone || (draft.kind === "internal" && draft.use === "sender"));
   const mail = probe.trim().toLowerCase();
   const q = query.trim().toLowerCase();
   const visible = (list?.entries ?? []).filter(e => (!q || e.pattern.includes(q) || e.note.toLowerCase().includes(q)) && (kind === "all" || e.kind === kind));
@@ -82,6 +84,7 @@ export function EmailAllowlist() {
       <form id="allowlist-form" className="stack allowlist-form" onSubmit={e => { e.preventDefault(); if (valid) void post("set", { action: "set", ...(draft.id !== undefined ? { id: draft.id } : {}), pattern, kind: draft.kind, use: draft.use, note: draft.note.trim() }); }}>
         <label>Muster<input required value={draft.pattern} maxLength={254} placeholder="*@firma.de" spellCheck={false} autoCapitalize="none" autoFocus onChange={e => setDraft({ ...draft, pattern: e.target.value })} /></label>
         {draft.pattern && !PATTERN.test(pattern) && <p className="error">Muster ungültig: name@firma.de, *@firma.de oder +4917012345678.</p>}
+        {phone && PATTERN.test(pattern) && (draft.kind !== "internal" || draft.use !== "sender") && <p className="error">Telefonnummern gelten nur als interne Absender (Art Intern, Verwendung Absender).</p>}
         <label>Art<select value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value as Draft["kind"] })}><option value="external">Extern</option><option value="internal">Intern</option></select></label>
         <label>Verwendung<select value={draft.use} onChange={e => setDraft({ ...draft, use: e.target.value as Draft["use"] })}>{Object.entries(USE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label>Notiz<input value={draft.note} maxLength={200} placeholder="optional" onChange={e => setDraft({ ...draft, note: e.target.value })} /></label>

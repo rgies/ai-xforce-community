@@ -56,7 +56,7 @@ export function parseTriggers(v:unknown):AgentTrigger[]|null{
 }
 export function parseTriggerTypes(v:unknown):TriggerType[]|null{
   if(!isRecord(v)||v.version!==1||!Array.isArray(v.types))return null;
-  return v.types.slice(0,20).filter(isRecord).filter(t=>typeof t.type==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(t.type)).map(t=>({type:t.type as string,label:str(t.label,80)||String(t.type),
+  return v.types.slice(0,20).filter(isRecord).filter(t=>typeof t.type==="string"&&/^[a-z][a-z0-9-]{1,30}$/.test(t.type)).map(t=>({type:t.type as string,label:str(t.label,80)||String(t.type),
     available:t.available===true,requirement:str(t.requirement,300),readyMemberIds:Array.isArray(t.readyMemberIds)?t.readyMemberIds.filter(ID):[],
     ...(typeof t.plugin==="string"&&/^[a-z0-9-]{1,40}$/.test(t.plugin)?{plugin:t.plugin}:{}),...(str(t.routeKeyLabel,60)?{routeKeyLabel:str(t.routeKeyLabel,60)}:{})}));
 }

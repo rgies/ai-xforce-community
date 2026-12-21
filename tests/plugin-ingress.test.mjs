@@ -16,7 +16,8 @@ const people = [{ json: { id: 1, memberId: 21, name: "Eva", workflowId: "runtime
 const trig = (over = {}) => ({ json: { id: 7, memberId: 21, type: "whatsapp", workflowId: "WaHook1", routeKey: "1592260437299469", status: "active", ...over } });
 const allow = [{ json: { id: 1, pattern: "+4917012345678", kind: "internal", use: "sender" } }, { json: { id: 2, pattern: "+4915100000000", kind: "external", use: "both" } }];
 const msg = (over = {}) => ({ json: { triggerWorkflowId: "WaHook1", routeKey: "1592260437299469", externalId: "wamid.ABC", sender: "+4917012345678", text: "Hallo Eva", ...over } });
-const classify = (m = msg(), t = [trig()], a = allow) => run(ing, "Classify Message", { Configuration: [cfg], "Receive Message": [m], "Read Triggers": t, "Read Personnel": people, "Read Allowlist": a })[0].json;
+const plugins = [{ json: { id: 1, pluginId: "whatsapp", status: "ready", state: JSON.stringify({ triggers: [{ type: "whatsapp", label: "WhatsApp", workflowId: "WaHook1" }] }) } }];
+const classify = (m = msg(), t = [trig()], a = allow, p = plugins) => run(ing, "Classify Message", { Configuration: [cfg], "Receive Message": [m], "Read Triggers": t, "Read Personnel": people, "Read Allowlist": a, "Read Plugins": p })[0].json;
 
 test("Plugin Ingress: Zuordnung nur über Agent Triggers, nur interne Absender, Kanal = Auslöser-Art", () => {
   const ok = classify();
@@ -32,6 +33,10 @@ test("Plugin Ingress: Zuordnung nur über Agent Triggers, nur interne Absender, 
   assert.throws(() => classify(msg(), [trig({ workflowId: "Other" })]), /nicht eindeutig/, "nur der eigene Auslöser-Workflow");
   assert.throws(() => classify(msg(), [trig({ memberId: 22 })]), /gemeinsamen Runtime/);
   assert.equal(classify(msg({ externalId: "x" })).hasMessageId, false);
+  assert.throws(() => classify(msg(), [trig()], allow, []), /nicht eindeutig/, "Art muss von einem installierten Plugin stammen");
+  assert.throws(() => classify(msg(), [trig()], allow, [{ json: { ...plugins[0].json, status: "removed" } }]), /nicht eindeutig/);
+  const res = [{ json: { id: 1, pluginId: "x", status: "ready", state: JSON.stringify({ triggers: [{ type: "internalchat", workflowId: "WaHook1" }] }) } }];
+  assert.throws(() => classify(msg(), [trig({ type: "internalchat" })], allow, res), /nicht eindeutig/, "reservierte Kanalnamen");
 });
 
 test("Plugin Ingress: Beleg mit Kanal, Auftrag an die Runtime und Antwort zurück an das Plugin", () => {
@@ -62,12 +67,14 @@ test("Runtime: Plugin-Kanal wie E-Mail-Lauf, nur interner Absender, Memory-Perso
   const uc = JSON.parse(r.userContext); assert.equal(uc.kind, "verified-plugin-inbound-v1"); assert.equal(uc.channel, "whatsapp");
   assert.throws(() => resolve(claim({ sender_class: "allowlist" })), /nicht intern/);
   assert.throws(() => resolve(claim({ member_id: 22 })), /Plugin-Eingangsbeleg/);
-  const ctx = { agentName: "Eva", systemPrompt: "SYS", capabilityPolicy: { version: 1, groups: { Tools: [], Skills: [], Stakeholder: [], Experts: [] } }, personId: "portal:" + "a".repeat(40), teamId: "global", agentWorkflowId: "runtime-21", sourceChannel: "whatsapp", portalUser: null, sessionId: "Eva_dialog_whatsapp_+4917012345678", promptVersion: "1" };
+  const ctx = { agentName: "Eva", systemPrompt: "SYS", capabilityPolicy: { version: 1, groups: { Tools: [], Skills: [], Stakeholder: [], Experts: [] } }, personId: "{{CONFIG:Owner Person ID}}", teamId: "global", agentWorkflowId: "runtime-21", sourceChannel: "whatsapp", portalUser: null, sessionId: "Eva_dialog_whatsapp_+4917012345678", promptVersion: "1" };
   const prep = (j) => run(rt, "Prepare Agent", { "Resolve Agent Identity": [{ json: r }], "Read Email Settings": [{ json: { mode: 4 } }] }, [{ json: j }])[0].json;
   const p = prep(ctx);
   assert.equal(p.emailRun, true, "eingeschränkter Auslöserlauf"); assert.equal(p.mailIdentityConfigured, false);
   assert.match(p.systemPrompt, /Kanal whatsapp/); assert.match(p.systemPrompt, /automatisch über denselben Kanal zugestellt/);
   assert.throws(() => prep({ ...ctx, personId: "portal:" + "a".repeat(40) + ":admin" }), /Runtime-Kontext/, "nie Admin-Identität");
+  assert.throws(() => prep({ ...ctx, personId: "portal:" + "b".repeat(40) }), /Runtime-Kontext/, "nur die konfigurierte Bezugsperson");
+  assert.equal(prep({ ...ctx, personId: "whatsapp:4917012345678" }).emailRun, true);
   const stk = node(rt, "Stakeholder").parameters.includeTools.slice(3, -2);
   const sc = (ch) => new Function("$", "return " + stk)(() => ({ first: () => ({ json: { sourceChannel: ch, capabilityPolicy: { groups: { Stakeholder: ["X"] } } } }) }));
   assert.deepEqual(sc("whatsapp"), ["Capability_Status"]); assert.deepEqual(sc("Email"), ["Capability_Status"]); assert.deepEqual(sc("PortalChat"), ["X"]);

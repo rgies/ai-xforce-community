@@ -158,7 +158,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Ordnet die Nachricht über Agent Triggers (Workflow-ID des Plugin-Auslösers + routeKey) einem KI-Mitarbeiter zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\n// Plugin-Vertrag 6, Stufe 1: nur interne Absender (Whitelist-Muster +E.164, Art intern). Kanal = Auslöser-Art (Kleinbuchstaben), nie Email.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst str=v=>String(v??'').trim(),wf=str(inp.triggerWorkflowId),route=str(inp.routeKey);\nconst hit=rows('Read Triggers').filter(t=>t.workflowId===wf&&t.type!=='email'&&/^[a-z][a-z0-9-]{1,30}$/.test(String(t.type??''))&&str(t.routeKey)===route);\nif(!wf||!route||hit.length!==1)throw Error('Plugin-Eingang: Auslöser ist nicht eindeutig zugeordnet (Agent Triggers: workflowId und routeKey prüfen).');\nconst t=hit[0],memberId=Number(t.memberId),channel=String(t.type),me=rows('Read Personnel').filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nif(!Number.isSafeInteger(memberId)||me.length!==1||profile?.employeeType!=='AI')throw Error('Plugin-Eingang: Personalakte des Auslösers fehlt oder ist kein KI-Mitarbeiter.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId)};\nif(agent.workflowId!=='{{WORKFLOW:Agent Master Runtime}}'&&!/^runtime-[1-9][0-9]{0,8}$/.test(agent.workflowId))throw Error('Plugin-Eingang: Auslöser nur für KI-Mitarbeiter der gemeinsamen Runtime.');\nconst sender=str(inp.sender),externalId=str(inp.externalId),text=String(inp.text??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim();\nlet status='accepted',reason='',senderClass='unknown';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\nif(!/^\\+[1-9][0-9]{6,14}$/.test(sender))ignore('no_sender');\nelse{const ok=rows('Read Allowlist').some(r=>r.kind==='internal'&&['sender','both'].includes(r.use)&&str(r.pattern)===sender);senderClass=ok?'internal':'unknown';if(!ok)ignore('not_allowed');}\nconst files=Object.keys($('Receive Message').first().binary??{}).length;\nif(status==='accepted'&&!text&&!files)ignore('empty');\nif(t.status==='paused')ignore('paused');\nconst okId=externalId.length>=3&&externalId.length<=998&&!/[\\r\\n]/.test(externalId);\nreturn [{json:{hasMessageId:okId,params:[Number(t.id),memberId,externalId,sender.slice(0,254),senderClass,'plugin','',status,reason,c.maxRunsPerHour,c.maxRunsPerSender,channel],triggerId:Number(t.id),channel,agent,sender,text:text.slice(0,c.maxTextChars),status,reason}}];"
+        "jsCode": "// Ordnet die Nachricht über Agent Triggers (Workflow-ID des Plugin-Auslösers + routeKey) einem KI-Mitarbeiter zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\n// Plugin-Vertrag 6, Stufe 1: nur interne Absender (Whitelist-Muster +E.164, Art intern). Kanal = Auslöser-Art (Kleinbuchstaben), nie Email.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst str=v=>String(v??'').trim(),wf=str(inp.triggerWorkflowId),route=str(inp.routeKey);\n// Nur Arten, die ein installiertes Plugin (status ready) mit genau diesem Auslöser-Workflow anmeldet; reservierte Kanalnamen nie.\nconst RESERVED=['email', 'internalchat', 'portalchat', 'portalchatrestricted', 'portalhumanchat', 'teamdelegation', 'teamplan', 'mcp'];\nconst declared=new Set(rows('Read Plugins').filter(p=>p.status==='ready').flatMap(p=>{let st={};try{st=JSON.parse(p.state||'{}')??{}}catch{st={}}return (Array.isArray(st.triggers)?st.triggers:[]).map(t=>String(t?.type)+'|'+String(t?.workflowId));}));\nconst hit=rows('Read Triggers').filter(t=>t.workflowId===wf&&/^[a-z][a-z0-9-]{1,30}$/.test(String(t.type??''))&&!RESERVED.includes(String(t.type))&&declared.has(String(t.type)+'|'+wf)&&str(t.routeKey)===route);\nif(!wf||!route||hit.length!==1)throw Error('Plugin-Eingang: Auslöser ist nicht eindeutig zugeordnet (Agent Triggers: workflowId und routeKey prüfen).');\nconst t=hit[0],memberId=Number(t.memberId),channel=String(t.type),me=rows('Read Personnel').filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nif(!Number.isSafeInteger(memberId)||me.length!==1||profile?.employeeType!=='AI')throw Error('Plugin-Eingang: Personalakte des Auslösers fehlt oder ist kein KI-Mitarbeiter.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId)};\nif(agent.workflowId!=='{{WORKFLOW:Agent Master Runtime}}'&&!/^runtime-[1-9][0-9]{0,8}$/.test(agent.workflowId))throw Error('Plugin-Eingang: Auslöser nur für KI-Mitarbeiter der gemeinsamen Runtime.');\nconst sender=str(inp.sender),externalId=str(inp.externalId),text=String(inp.text??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim();\nlet status='accepted',reason='',senderClass='unknown';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\nif(!/^\\+[1-9][0-9]{6,14}$/.test(sender))ignore('no_sender');\nelse{const ok=rows('Read Allowlist').some(r=>r.kind==='internal'&&['sender','both'].includes(r.use)&&str(r.pattern)===sender);senderClass=ok?'internal':'unknown';if(!ok)ignore('not_allowed');}\nconst files=Object.keys($('Receive Message').first().binary??{}).length;\nif(status==='accepted'&&!text&&!files)ignore('empty');\nif(t.status==='paused')ignore('paused');\nconst okId=externalId.length>=3&&externalId.length<=998&&!/[\\r\\n]/.test(externalId);\nreturn [{json:{hasMessageId:okId,params:[Number(t.id),memberId,externalId,sender.slice(0,254),senderClass,'plugin','',status,reason,c.maxRunsPerHour,c.maxRunsPerSender,channel],triggerId:Number(t.id),channel,agent,sender,text:text.slice(0,c.maxTextChars),status,reason}}];"
       },
       "id": "8c801a9b-21db-4509-b6bd-2fc1d423bf51",
       "name": "Classify Message",
@@ -464,7 +464,7 @@
     },
     {
       "parameters": {
-        "content": "## 📨 Plugin Ingress\n**Funktion:** Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: einziger Weg, auf dem ein Plugin einen KI-Mitarbeiter startet. Gleiche Regeln wie *Email – Receive*: Auslöser aus *Agent Triggers* (Workflow-ID des aufrufenden Plugin-Auslösers + `routeKey`, Art = Kanal in Kleinbuchstaben, nie `email`), Absenderprüfung, Duplikatschutz, Mengenbremse, Eingangsbeleg in `ai_xforce_ingress`, Start der Runtime mit Kanal und `ingressId`.\n\n**Übergabeparameter:** `triggerWorkflowId` (eigene Workflow-ID des Plugin-Auslösers), `routeKey` (z. B. Telefonnummer-ID), `externalId` (Nachrichten-ID beim Anbieter), `sender` (+E.164), `text`; optional Binärdaten (PNG, JPEG, PDF). Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId, output}`; `output` ist die Antwort des KI-Mitarbeiters, die das Plugin dem Absender zustellt.\n\n**Stufe 1:** nur interne Absender (Whitelist, Art intern, Muster exakt `+E.164`); externe Absender werden protokolliert (`not_allowed`). KI-Mitarbeiter, Kanal und Absenderklasse bestimmt der Kern, nie das Plugin.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender`, `maxTextChars`, `maxAttachments`, `maxAttachmentBytes`. Regeln und SQL wie *Classify Mail*/*Record Receipt* in *Email – Receive*; beide gemeinsam pflegen. Keine gespeicherten Läufe (auch keine Fehlerläufe), Aufruf nur von Workflows desselben Besitzers.",
+        "content": "## 📨 Plugin Ingress\n**Funktion:** Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: einziger Weg, auf dem ein Plugin einen KI-Mitarbeiter startet. Gleiche Regeln wie *Email – Receive*: Auslöser aus *Agent Triggers* (Workflow-ID des aufrufenden Plugin-Auslösers + `routeKey`, Art = Kanal in Kleinbuchstaben, nie reservierte Namen wie `email`; Art und Workflow müssen in `state.triggers` eines installierten Plugins stehen), Absenderprüfung, Duplikatschutz, Mengenbremse, Eingangsbeleg in `ai_xforce_ingress`, Start der Runtime mit Kanal und `ingressId`.\n\n**Übergabeparameter:** `triggerWorkflowId` (eigene Workflow-ID des Plugin-Auslösers), `routeKey` (z. B. Telefonnummer-ID), `externalId` (Nachrichten-ID beim Anbieter), `sender` (+E.164), `text`; optional Binärdaten (PNG, JPEG, PDF). Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId, output}`; `output` ist die Antwort des KI-Mitarbeiters, die das Plugin dem Absender zustellt.\n\n**Stufe 1:** nur interne Absender (Whitelist, Art intern, Muster exakt `+E.164`); externe Absender werden protokolliert (`not_allowed`). KI-Mitarbeiter, Kanal und Absenderklasse bestimmt der Kern, nie das Plugin.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender`, `maxTextChars`, `maxAttachments`, `maxAttachmentBytes`. Regeln und SQL wie *Classify Mail*/*Record Receipt* in *Email – Receive*; beide gemeinsam pflegen. Keine gespeicherten Läufe (auch keine Fehlerläufe), Aufruf nur von Workflows desselben Besitzers.",
         "height": 520,
         "width": 760,
         "color": 7
@@ -477,6 +477,28 @@
         0,
         -620
       ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Plugins}}"
+        },
+        "returnAll": true
+      },
+      "id": "6e890979-6b1b-4eee-b1e1-d29aaedcb7e3",
+      "name": "Read Plugins",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        180
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -528,7 +550,7 @@
       "main": [
         [
           {
-            "node": "Classify Message",
+            "node": "Read Plugins",
             "type": "main",
             "index": 0
           }
@@ -638,6 +660,17 @@
         [
           {
             "node": "Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Plugins": {
+      "main": [
+        [
+          {
+            "node": "Classify Message",
             "type": "main",
             "index": 0
           }

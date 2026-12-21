@@ -144,7 +144,7 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
     </section>)}
     <small className="muted">Änderungen an Auslösern gelten sofort und brauchen keine neue Version der Personalakte. Anlegen, Ändern und Entfernen dürfen Administratoren, Pausieren, Fortsetzen und Eingänge auch Systembetreuer. In E-Mail-Läufen nutzt {agentName} nur Company Brain, die Antwort an den Absender und die zugeordneten Tools über das Autonomie-Gate. Die Einstellungen liegen in n8n (Tabelle Agent Triggers) und lassen sich auch ohne Portal pflegen.</small>
     {removing && <ConfirmDialog title={"Auslöser entfernen: " + (removing.name || "E-Mail-Eingang")} confirmLabel="Auslöser entfernen" danger onCancel={() => setRemoving(null)} onConfirm={() => { const t = removing; setRemoving(null); void act("remove", { action: "remove", id: t.id }); }}>
-      <p>Neue Mails an {removing.routeKey} starten {agentName} dann nicht mehr. Postfach, Zugangsdaten und Eingangsprotokoll bleiben erhalten.</p>
+      <p>{removing.type === "email" ? "Neue Mails an " + removing.routeKey + " starten " + agentName + " dann nicht mehr. Postfach, Zugangsdaten und Eingangsprotokoll bleiben erhalten." : "Neue Nachrichten an " + removing.routeKey + " starten " + agentName + " dann nicht mehr. Das Plugin und das Eingangsprotokoll bleiben erhalten."}</p>
     </ConfirmDialog>}
   </article>;
 }
