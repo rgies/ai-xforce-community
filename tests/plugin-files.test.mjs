@@ -40,7 +40,8 @@ test("Validate Request: nur fetch mit Asset-ID oder store mit genau einer Datei"
   await assert.rejects(v({ operation: "fetch", mcpContextHeader: "frei" , assetId: ASSET }), /Laufzeitkontext/);
   await assert.rejects(v({ operation: "fetch", mcpContextHeader: TOKEN, assetId: "x" }), /Asset-ID/);
   await assert.rejects(v({ operation: "store", mcpContextHeader: TOKEN }), /Binärdatei/);
-  await assert.rejects(v({ operation: "store", mcpContextHeader: TOKEN }, { data: { ...file.data, fileSize: 30e6 } }), /größer/);
+  await assert.rejects(v({ operation: "store", mcpContextHeader: TOKEN }, { data: { ...file.data, bytes: 30e6 } }), /größer/);
+  assert.ok((await v({ operation: "store", mcpContextHeader: TOKEN }, { data: { ...file.data, fileSize: "30 MB" } }))[0].binary, "Text in fileSize wird nicht als Zahl gelesen; Smart Files prüft selbst");
 });
 
 test("Verify Context: Owner und Scope nur aus dem Laufkontext, Teamplan nur für den Schrittagenten", async () => {
