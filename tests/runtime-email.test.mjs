@@ -84,6 +84,9 @@ const rt=JSON.parse(readFileSync(new URL("../n8n/workflows/agent-master-runtime.
 for(const t of ["Agent History Search","Internal Message Send","Company Brain Knowledge Push"]){const e=rt.nodes.find(n=>n.name===t).parameters.workflowInputs.value.triggerRun.slice(3,-2);
  assert.equal(new Function("$","return "+e)(()=>({first:()=>({json:{emailRun:true}})})),"true");assert.equal(new Function("$","return "+e)(()=>({first:()=>({json:{emailRun:false}})})),"false");}
 const kp=JSON.parse(readFileSync(new URL("../n8n/workflows/company-brain-knowledge-push.json",import.meta.url),"utf8"));
-assert.deepEqual(kp.connections["UrgentAgentKnowledge"].main[0].map(c=>c.node),["Check Trigger Run"]);
+// Vor der Prüfung liegt nur der Systemmodelle-Vorlauf (liest die Klassen, gibt die Eingabe unverändert weiter).
+assert.deepEqual(kp.connections["UrgentAgentKnowledge"].main[0].map(c=>c.node),["Resolve Model Classes"]);
+assert.deepEqual(kp.connections["Resolve Model Classes"].main[0].map(c=>c.node),["Restore Input"]);
+assert.deepEqual(kp.connections["Restore Input"].main[0].map(c=>c.node),["Check Trigger Run"]);
 
 });

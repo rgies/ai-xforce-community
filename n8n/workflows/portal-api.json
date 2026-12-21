@@ -487,7 +487,7 @@
         "model": {
           "__rl": true,
           "mode": "id",
-          "value": "gpt-6.2-sol"
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'reasoning')?.json.modelId || 'gpt-6.2-sol' }}"
         },
         "options": {
           "timeout": 600000,
@@ -558,23 +558,23 @@
       ],
       "parameters": {
         "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.route }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "team"
+            }
+          ],
           "options": {
             "caseSensitive": true,
             "leftValue": "",
             "typeValidation": "strict",
             "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.route }}",
-              "rightValue": "team",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
+          }
         },
         "options": {}
       }
@@ -588,16 +588,16 @@
         1040
       ],
       "parameters": {
-        "source": "database",
-        "workflowId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "{{WORKFLOW:Team Member Select}}",
-          "cachedResultName": "👥 Team - Member Select"
-        },
         "mode": "once",
         "options": {
           "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "👥 Team - Member Select",
+          "mode": "id",
+          "value": "{{WORKFLOW:Team Member Select}}"
         }
       }
     },
@@ -610,8 +610,8 @@
         1040
       ],
       "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Übernimmt die Teamauswahl erst nach erneuter Prüfung gegen Verzeichnis, Team und Rolle.\nconst request = $('Validate Chat Request').first();\nconst req = request.json;\nconst sel = $input.first()?.json || {};\nconst agents = $('Chat: Read Workforce Capabilities').first()?.json?.teamMembers || [];\nconst agent = agents.find(a => a.workflowId === sel.agentId && typeof a.name === 'string' && a.name.trim());\nif (!agent || sel.teamId !== req.teamId) throw Error('Team-Auswahl ungültig.');\nif ((sel.agentId === '{{WORKFLOW:Agent Master Runtime}}' || /^runtime-[1-9][0-9]{0,8}$/.test(sel.agentId)) && req.role !== 'admin') throw Error('Gemeinsame Runtime nur im verifizierten Admin-Kontext.');\nconst routing = { teamId: req.teamId, teamName: String(sel.teamName || ''), agentId: sel.agentId, agentName: agent.name.trim(), reason: String(sel.reason || ''), mode: sel.mode === 'model' ? 'model' : 'rule', alternatives: Array.isArray(sel.alternatives) ? sel.alternatives.slice(0, 2) : [] };\nreturn [{ json: { ...req, agentId: sel.agentId, agentName: agent.name.trim(), routing }, ...(request.binary ? { binary: request.binary } : {}) }];"
+        "jsCode": "// Übernimmt die Teamauswahl erst nach erneuter Prüfung gegen Verzeichnis, Team und Rolle.\nconst request = $('Validate Chat Request').first();\nconst req = request.json;\nconst sel = $input.first()?.json || {};\nconst agents = $('Chat: Read Workforce Capabilities').first()?.json?.teamMembers || [];\nconst agent = agents.find(a => a.workflowId === sel.agentId && typeof a.name === 'string' && a.name.trim());\nif (!agent || sel.teamId !== req.teamId) throw Error('Team-Auswahl ungültig.');\nif ((sel.agentId === '{{WORKFLOW:Agent Master Runtime}}' || /^runtime-[1-9][0-9]{0,8}$/.test(sel.agentId)) && req.role !== 'admin') throw Error('Gemeinsame Runtime nur im verifizierten Admin-Kontext.');\nconst routing = { teamId: req.teamId, teamName: String(sel.teamName || ''), agentId: sel.agentId, agentName: agent.name.trim(), reason: String(sel.reason || ''), mode: sel.mode === 'model' ? 'model' : 'rule', alternatives: Array.isArray(sel.alternatives) ? sel.alternatives.slice(0, 2) : [] };\nreturn [{ json: { ...req, agentId: sel.agentId, agentName: agent.name.trim(), routing }, ...(request.binary ? { binary: request.binary } : {}) }];",
+        "mode": "runOnceForAllItems"
       }
     },
     {
@@ -623,10 +623,10 @@
         1180
       ],
       "parameters": {
+        "color": 5,
         "content": "## Team-Adressierung (teamRouteVersion 1)\nStatt `agentId` darf chat-v2 `route: {type:'team', teamId}` senden (`global` = alle freigegebenen Teams). `👥 Team - Member Select` wählt genau einen KI-Mitarbeiter aus deterministischen Kandidaten (Teamfreigaben, keine Runtime für Benutzer); Apply Team Route prüft erneut gegen Verzeichnis, Team und Rolle. Die Antwort enthält `routing` (Team, Mitarbeiter, Grund, Modus, Alternativen); Folgenachrichten adressiert das Portal direkt mit `agentId`.\n**Gemeinsamer Kontext (sharedContextVersion 1):** optionales `sharedContext` landet als `<shared_conversation authority=\"context_only\">` nur in `chatInput`; `dataInput` bleibt die eigene Nachricht (Logs, Memory).",
-        "width": 760,
         "height": 220,
-        "color": 5
+        "width": 760
       }
     },
     {
@@ -638,11 +638,11 @@
         1900
       ],
       "parameters": {
-        "httpMethod": "POST",
-        "path": "ai-xforce/human-log",
         "authentication": "headerAuth",
-        "responseMode": "responseNode",
-        "options": {}
+        "httpMethod": "POST",
+        "options": {},
+        "path": "ai-xforce/human-log",
+        "responseMode": "responseNode"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -660,8 +660,8 @@
         1900
       ],
       "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Nachricht nur zwischen Menschen: als Protokolleintrag ohne Agent (Kanal PortalHumanChat). Nightly Learn wertet ihn aus, Agent Memory überspringt ihn.\nconst b = $input.first().json.body ?? {};\nconst ctx = b.userContext;\nif (!ctx || typeof ctx !== 'object' || typeof ctx.personId !== 'string' || !/^portal:[a-f0-9]{40}$/.test(ctx.personId) ||\n    typeof ctx.displayName !== 'string' || !ctx.displayName.trim() || ctx.displayName.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(ctx.displayName) ||\n    !['admin','user'].includes(ctx.role) || ctx.type !== 'human' || ctx.channel !== 'PortalChat') throw Error('Ungültiger oder fehlender Portal-Benutzerkontext.');\nconst sessionId = typeof b.sessionId === 'string' ? b.sessionId : '';\nif (!/^[a-f0-9]{40}$/.test(sessionId)) throw Error('Ungültige Sitzung.');\nconst message = typeof b.message === 'string' ? b.message.trim() : '';\nif (!message || message.length > 8000 || /[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(message)) throw Error('Ungültige Nachricht.');\nreturn [{ json: {\n  agentName: '', promptVersion: 'portal-human-v1', sourceChannel: 'PortalHumanChat',\n  sessionId: 'portal_human_' + sessionId, dataInput: ctx.displayName.trim() + ': ' + message, dataOutput: '',\n  workflowExecutionId: $execution.id, workflowId: $workflow.id, personId: ctx.personId + ':' + ctx.role, teamId: 'global'\n} }];"
+        "jsCode": "// Nachricht nur zwischen Menschen: als Protokolleintrag ohne Agent (Kanal PortalHumanChat). Nightly Learn wertet ihn aus, Agent Memory überspringt ihn.\nconst b = $input.first().json.body ?? {};\nconst ctx = b.userContext;\nif (!ctx || typeof ctx !== 'object' || typeof ctx.personId !== 'string' || !/^portal:[a-f0-9]{40}$/.test(ctx.personId) ||\n    typeof ctx.displayName !== 'string' || !ctx.displayName.trim() || ctx.displayName.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(ctx.displayName) ||\n    !['admin','user'].includes(ctx.role) || ctx.type !== 'human' || ctx.channel !== 'PortalChat') throw Error('Ungültiger oder fehlender Portal-Benutzerkontext.');\nconst sessionId = typeof b.sessionId === 'string' ? b.sessionId : '';\nif (!/^[a-f0-9]{40}$/.test(sessionId)) throw Error('Ungültige Sitzung.');\nconst message = typeof b.message === 'string' ? b.message.trim() : '';\nif (!message || message.length > 8000 || /[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(message)) throw Error('Ungültige Nachricht.');\nreturn [{ json: {\n  agentName: '', promptVersion: 'portal-human-v1', sourceChannel: 'PortalHumanChat',\n  sessionId: 'portal_human_' + sessionId, dataInput: ctx.displayName.trim() + ': ' + message, dataOutput: '',\n  workflowExecutionId: $execution.id, workflowId: $workflow.id, personId: ctx.personId + ':' + ctx.role, teamId: 'global'\n} }];",
+        "mode": "runOnceForAllItems"
       }
     },
     {
@@ -673,134 +673,134 @@
         1900
       ],
       "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
         "source": "database",
         "workflowId": {
           "__rl": true,
+          "cachedResultName": "📝 Agent Log - Write",
           "mode": "id",
-          "value": "{{WORKFLOW:Agent Log Write}}",
-          "cachedResultName": "📝 Agent Log - Write"
+          "value": "{{WORKFLOW:Agent Log Write}}"
         },
-        "mode": "once",
         "workflowInputs": {
           "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "agentName",
+              "id": "agentName",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "dataInput",
+              "id": "dataInput",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "dataOutput",
+              "id": "dataOutput",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "sourceChannel",
+              "id": "sourceChannel",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "sessionId",
+              "id": "sessionId",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "promptVersion",
+              "id": "promptVersion",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "workflowExecutionId",
+              "id": "workflowExecutionId",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "workflowId",
+              "id": "workflowId",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "personId",
+              "id": "personId",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "teamId",
+              "id": "teamId",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
           "value": {
             "agentName": "={{ $json.agentName }}",
             "dataInput": "={{ $json.dataInput }}",
             "dataOutput": "={{ $json.dataOutput }}",
-            "sourceChannel": "={{ $json.sourceChannel }}",
-            "sessionId": "={{ $json.sessionId }}",
-            "promptVersion": "={{ $json.promptVersion }}",
-            "workflowExecutionId": "={{ $json.workflowExecutionId }}",
-            "workflowId": "={{ $json.workflowId }}",
             "personId": "={{ $json.personId }}",
-            "teamId": "={{ $json.teamId }}"
-          },
-          "matchingColumns": [],
-          "schema": [
-            {
-              "id": "agentName",
-              "displayName": "agentName",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "dataInput",
-              "displayName": "dataInput",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "dataOutput",
-              "displayName": "dataOutput",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "sourceChannel",
-              "displayName": "sourceChannel",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "sessionId",
-              "displayName": "sessionId",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "promptVersion",
-              "displayName": "promptVersion",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "workflowExecutionId",
-              "displayName": "workflowExecutionId",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "workflowId",
-              "displayName": "workflowId",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "personId",
-              "displayName": "personId",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "teamId",
-              "displayName": "teamId",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            }
-          ]
-        },
-        "options": {
-          "waitForSubWorkflow": true
+            "promptVersion": "={{ $json.promptVersion }}",
+            "sessionId": "={{ $json.sessionId }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "teamId": "={{ $json.teamId }}",
+            "workflowExecutionId": "={{ $json.workflowExecutionId }}",
+            "workflowId": "={{ $json.workflowId }}"
+          }
         }
       }
     },
@@ -813,8 +813,6 @@
         1900
       ],
       "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ version: 1, ok: true }) }}",
         "options": {
           "responseHeaders": {
             "entries": [
@@ -824,7 +822,9 @@
               }
             ]
           }
-        }
+        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ version: 1, ok: true }) }}"
       }
     },
     {
@@ -836,11 +836,62 @@
         1780
       ],
       "parameters": {
+        "color": 6,
         "content": "## Nachrichten zwischen Menschen (humanLogVersion 1)\nGeschützter POST `/webhook/ai-xforce/human-log` mit `sessionId`, `message` und verifiziertem `userContext`. Schreibt über Agent Log - Write einen Protokolleintrag ohne Agent (`agent_name` leer, Kanal `PortalHumanChat`, Person mit Rolle). Nightly Learn übernimmt daraus Firmenwissen nach `brain.extraction`; Agent Memory lädt Einträge ohne Agent nicht.",
-        "width": 1232,
         "height": 300,
-        "color": 6
+        "width": 1232
       }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        2120
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus POST Chat Message unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('POST Chat Message').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      },
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        2120
+      ]
+    },
+    {
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
+        "height": 240,
+        "width": 520
+      },
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        2060
+      ]
     }
   ],
   "connections": {
@@ -881,7 +932,7 @@
       "main": [
         [
           {
-            "node": "Chat: Read Workforce Capabilities",
+            "node": "Resolve Model Classes",
             "type": "main",
             "index": 0
           }
@@ -1094,6 +1145,28 @@
         [
           {
             "node": "Respond Human Log JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Chat: Read Workforce Capabilities",
             "type": "main",
             "index": 0
           }

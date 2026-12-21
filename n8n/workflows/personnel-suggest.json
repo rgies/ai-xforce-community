@@ -105,9 +105,8 @@
         "operation": "response",
         "modelId": {
           "__rl": true,
-          "value": "gpt-6-luna",
-          "mode": "list",
-          "cachedResultName": "GPT-6 Luna"
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
         },
         "responses": {
           "values": [
@@ -190,20 +189,60 @@
         "width": 900,
         "height": 300
       }
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        420
+      ],
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe des Auslösers unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('Suggest Personnel').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe des Auslösers weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
+        "height": 240,
+        "width": 520
+      }
     }
   ],
   "connections": {
-    "Suggest Personnel": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Configuration": {
       "main": [
         [
@@ -264,6 +303,39 @@
         [
           {
             "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Suggest Personnel": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
             "type": "main",
             "index": 0
           }

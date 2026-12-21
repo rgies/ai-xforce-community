@@ -343,6 +343,162 @@
       ]
     },
     {
+      "key": "System Model Classes",
+      "name": "System Model Classes",
+      "seedKey": "classKey",
+      "columns": [
+        {
+          "name": "classKey",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "name": "purpose",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "type": "string"
+        },
+        {
+          "name": "modelId",
+          "type": "string"
+        },
+        {
+          "name": "locked",
+          "type": "boolean"
+        }
+      ],
+      "rows": [
+        {
+          "classKey": "fast",
+          "label": "Schnell",
+          "purpose": "Auswahl, Routing, Extraktion, kurze Antworten aus Wissen und Entwürfe",
+          "kind": "chat",
+          "provider": "openai",
+          "modelId": "gpt-6-luna",
+          "locked": false
+        },
+        {
+          "classKey": "reasoning",
+          "label": "Anspruchsvoll",
+          "purpose": "Experten, Persona-Simulation, Prüfung von Auftragsergebnissen und Wissenssynthese",
+          "kind": "chat",
+          "provider": "openai",
+          "modelId": "gpt-6.2-sol",
+          "locked": false
+        },
+        {
+          "classKey": "image",
+          "label": "Bild",
+          "purpose": "Profilbilder der KI-Mitarbeiter",
+          "kind": "image",
+          "provider": "openai",
+          "modelId": "gpt-image-2.5-flare",
+          "locked": false
+        },
+        {
+          "classKey": "embedding",
+          "label": "Embedding",
+          "purpose": "Vektoren für Company Brain, Innovation Brain und Memory",
+          "kind": "embedding",
+          "provider": "openai",
+          "modelId": "text-embedding-3-small",
+          "locked": true
+        }
+      ]
+    },
+    {
+      "key": "Model Pricing",
+      "name": "ModelPricing",
+      "columns": [
+        {
+          "name": "price_key",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "service_tier",
+          "type": "string"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "source_url",
+          "type": "string"
+        },
+        {
+          "name": "checked_at",
+          "type": "string"
+        },
+        {
+          "name": "source_excerpt",
+          "type": "string"
+        },
+        {
+          "name": "unit_tokens",
+          "type": "number"
+        },
+        {
+          "name": "input_usd",
+          "type": "number"
+        },
+        {
+          "name": "cached_usd",
+          "type": "number"
+        },
+        {
+          "name": "cache_write_usd",
+          "type": "number"
+        },
+        {
+          "name": "output_usd",
+          "type": "number"
+        },
+        {
+          "name": "long_input_usd",
+          "type": "number"
+        },
+        {
+          "name": "long_cached_usd",
+          "type": "number"
+        },
+        {
+          "name": "long_cache_write_usd",
+          "type": "number"
+        },
+        {
+          "name": "long_output_usd",
+          "type": "number"
+        },
+        {
+          "name": "context_threshold",
+          "type": "number"
+        }
+      ],
+      "rows": []
+    },
+    {
       "key": "Email Settings",
       "name": "Email Settings",
       "columns": [

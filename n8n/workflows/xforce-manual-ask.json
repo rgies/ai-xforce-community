@@ -157,9 +157,8 @@
       "parameters": {
         "modelId": {
           "__rl": true,
-          "value": "gpt-6-luna",
-          "mode": "list",
-          "cachedResultName": "GPT-6 Luna"
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
         },
         "responses": {
           "values": [
@@ -266,9 +265,8 @@
       "parameters": {
         "modelId": {
           "__rl": true,
-          "value": "gpt-6-luna",
-          "mode": "list",
-          "cachedResultName": "GPT-6 Luna"
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
         },
         "responses": {
           "values": [
@@ -308,7 +306,7 @@
         0
       ],
       "parameters": {
-        "content": "## 📘 XForce Manual – Ask\n**Funktion:** Beantwortet Fragen zum AI-XForce-System aus der Live-Konfiguration. Der Index aus aktiven Workflows (Name, Description, Tags; über `📘 XForce Manual - Index Get`), KI-Mitarbeitern (Rolle, Kurzprofil) und dem MCP-Katalog (Tools, Skills, Stakeholder, Experten; nur Namen, über `🔎 Capability Catalog - Get`) wird bei jeder Frage neu erzeugt. Fragt das Portal (`audience` = `portal`), kommen die Abschnitte des mitgeschickten Bedienleitfadens als Portal-Einträge (P) hinzu. GPT-6 Luna wählt bis zu drei Einträge (P/W/A/T) oder ganze Kategorien (G), deren Details nachgeladen werden (Leitfaden-Abschnitte, Sticky Notes der Workflows, Personalakten-Auszug, Tool-Beschreibungen). Namentlich genannte KI-Mitarbeiter werden immer geladen. Ein zweiter Luna-Aufruf antwortet nur aus Index und Details, für das Portal in Bedienschritten statt Tool-Parametern.\n\n**Übergabeparameter:** Eingabe `question` (Sub-Workflow) oder `chatInput` (Chat in n8n); optional `audience` (`portal` oder leer = Agent) und `portalGuide` (Markdown, Abschnitte mit `## `, max. 30000 Zeichen). Rückgabe: `output` (Antwort), `sources` (Namen der nachgeladenen Einträge).\n\n**Konfiguration:** `n8nApiBaseUrl` interne n8n-API; `indexTags` JSON-Liste der Tags, deren aktive Workflows indexiert werden (Standard `[\"xforce-core\"]`); `maxDetailItems` max. ausgewählte Einträge inkl. Gruppen (3); `maxDetailChars` Zeichenlimit je Detaileintrag bzw. je Gruppe (4000); `maxGroupEntryChars` Zeichenlimit je Beschreibung innerhalb einer Gruppe (300).\n\n**Besonderheiten:** Nur lesend. Der Bedienleitfaden gehört zum Portal und passt so zur installierten Portal-Version; ohne Portal fehlen nur die P-Einträge. Nachgeladen werden nur Workflows aus dem Index; an das Modell gehen ausschließlich Sticky-Note-Texte, keine Node-Parameter. Von KI-Mitarbeitern keine Kontaktdaten und kein Verhaltensprompt. Übersteigt eine Gruppe `maxDetailChars`, wird sie gekürzt und als gekürzt markiert. Ist der MCP-Katalog nicht vollständig verfügbar, fehlen die Tools im Index. Der Index-Sub-Workflow speichert erfolgreiche Läufe nicht, weil die n8n-API vollständige Workflows (mehrere MB) liefert.",
+        "content": "## 📘 XForce Manual – Ask\n**Funktion:** Beantwortet Fragen zum AI-XForce-System aus der Live-Konfiguration. Der Index aus aktiven Workflows (Name, Description, Tags; über `📘 XForce Manual - Index Get`), KI-Mitarbeitern (Rolle, Kurzprofil) und dem MCP-Katalog (Tools, Skills, Stakeholder, Experten; nur Namen, über `🔎 Capability Catalog - Get`) wird bei jeder Frage neu erzeugt. Fragt das Portal (`audience` = `portal`), kommen die Abschnitte des mitgeschickten Bedienleitfadens als Portal-Einträge (P) hinzu. GPT-6 Luna wählt bis zu drei Einträge (P/W/A/T) oder ganze Kategorien (G), deren Details nachgeladen werden (Leitfaden-Abschnitte, Sticky Notes der Workflows, Personalakten-Auszug, Tool-Beschreibungen). Namentlich genannte KI-Mitarbeiter werden immer geladen. Ein zweiter Luna-Aufruf antwortet nur aus Index und Details, für das Portal in Bedienschritten statt Tool-Parametern.\n\n**Übergabeparameter:** Eingabe `question` (Sub-Workflow) oder `chatInput` (Chat in n8n); optional `audience` (`portal` oder leer = Agent) und `portalGuide` (Markdown, Abschnitte mit `## `, max. 30000 Zeichen). Rückgabe: `output` (Antwort), `sources` (Namen der nachgeladenen Einträge).\n\n**Konfiguration:** `n8nApiBaseUrl` interne n8n-API; `indexTags` JSON-Liste der Tags, deren aktive Workflows indexiert werden (Standard `[\"xforce-core\"]`); `maxDetailItems` max. ausgewählte Einträge inkl. Gruppen (3); `maxDetailChars` Zeichenlimit je Detaileintrag bzw. je Gruppe (4000); `maxGroupEntryChars` Zeichenlimit je Beschreibung innerhalb einer Gruppe (300).\n\n**Besonderheiten:** Nur lesend. Der Bedienleitfaden gehört zum Portal und passt so zur installierten Portal-Version; ohne Portal fehlen nur die P-Einträge. Nachgeladen werden nur Workflows aus dem Index; an das Modell gehen ausschließlich Sticky-Note-Texte, keine Node-Parameter. Von KI-Mitarbeitern keine Kontaktdaten und kein Verhaltensprompt. Übersteigt eine Gruppe `maxDetailChars`, wird sie gekürzt und als gekürzt markiert. Ist der MCP-Katalog nicht vollständig verfügbar, fehlen die Tools im Index. Der Index-Sub-Workflow speichert erfolgreiche Läufe nicht, weil die n8n-API vollständige Workflows (mehrere MB) liefert.\n\nModelle: beide Modell-Nodes nutzen die Systemmodell-Klasse `fast` (Tabelle *System Model Classes*, gelesen in *Resolve Model Classes*, danach stellt *Restore Input* die Eingabe wieder her); ohne Tabelle gilt das Ersatzmodell gpt-6-luna.",
         "color": 7,
         "width": 760,
         "height": 360
@@ -388,6 +386,43 @@
           "schema": [],
           "value": {}
         }
+      }
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        700
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "notes": "Systemmodell-Klassen lesen (kein Modellaufruf).",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        700
+      ],
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus Configuration unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('Configuration').all();",
+        "mode": "runOnceForAllItems"
       }
     }
   ],
@@ -509,17 +544,6 @@
         ]
       ]
     },
-    "Configuration": {
-      "main": [
-        [
-          {
-            "node": "Get Workflow Index",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Get Workflow Index": {
       "main": [
         [
@@ -536,6 +560,39 @@
         [
           {
             "node": "Load Agents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Get Workflow Index",
             "type": "main",
             "index": 0
           }

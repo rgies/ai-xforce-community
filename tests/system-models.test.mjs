@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 const out = await build({ entryPoints: ["src/lib/system-models.ts"], bundle: true, write: false, platform: "node", format: "esm", alias: { "@": "./src" } });
 const { parseSystemModelsView, parseSystemModelsClient, readSystemModelsChange, usageCounts, fixedUsage, suggestClass, priceFor } =
   await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
@@ -79,4 +79,28 @@ test("classes live in n8n: admin-only route through the personnel facade, shown 
   assert.match(s, /<SystemModelsPanel /);
   assert.match(p, /Fest integrierte Modelle/);
   assert.doesNotMatch(p, /window\.confirm|alert\(/);
+});
+
+test("Kernvorlagen binden Modelle an Systemmodell-Klassen und der Installer legt die Klassen an", () => {
+  const seed = JSON.parse(readFileSync("n8n/seed/data-tables.json", "utf8"));
+  const t = seed.tables.find((x) => x.key === "System Model Classes");
+  assert.equal(t.seedKey, "classKey");
+  assert.deepEqual(t.rows.map((r) => [r.classKey, r.locked]), [["fast", false], ["reasoning", false], ["image", false], ["embedding", true]]);
+  assert.ok(seed.tables.some((x) => x.key === "Model Pricing" && x.name === "ModelPricing" && x.rows.length === 0));
+  const bound = /Resolve Model Classes'\)\.all\(\)\.find\(i => i\.json\.classKey === '(fast|reasoning|image|embedding)'\)\?\.json\.modelId \|\| '[a-z0-9.-]+'/;
+  let n = 0;
+  for (const f of readdirSync("n8n/workflows")) {
+    const w = JSON.parse(readFileSync("n8n/workflows/" + f, "utf8"));
+    const uses = w.nodes.filter((x) => bound.test(JSON.stringify(x.parameters)));
+    if (!uses.length) continue;
+    n++;
+    const resolve = w.nodes.find((x) => x.name === "Resolve Model Classes");
+    assert.ok(resolve, f + ": Resolve Model Classes fehlt");
+    assert.equal(resolve.parameters.dataTableId.value, "{{TABLE:System Model Classes}}", f);
+    assert.equal(resolve.executeOnce, true, f);
+    assert.equal(resolve.onError, "continueRegularOutput", f);
+    // Der Vorlauf ersetzt die Items nicht dauerhaft: Restore Input folgt direkt.
+    assert.deepEqual(w.connections["Resolve Model Classes"].main[0].map((c) => c.node), ["Restore Input"], f);
+  }
+  assert.ok(n >= 20, "zu wenige Vorlagen mit Systemmodellen: " + n);
 });

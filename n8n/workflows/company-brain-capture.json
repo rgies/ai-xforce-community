@@ -233,7 +233,8 @@
         416
       ],
       "parameters": {
-        "options": {}
+        "options": {},
+        "model": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'embedding')?.json.modelId || 'text-embedding-3-small' }}"
       },
       "credentials": {
         "openAiApi": {
@@ -312,6 +313,57 @@
       "parameters": {
         "jsCode": "const x=$('Parse Capture').first().json;return [{json:{...x,indexed:null}}];"
       }
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        892
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        892
+      ],
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus When Executed by Another Workflow unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('When Executed by Another Workflow').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        832
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell. Embedding ist gesperrt: ein Wechsel macht gespeicherte Vektoren unbrauchbar.",
+        "height": 260,
+        "width": 520
+      }
     }
   ],
   "connections": {
@@ -319,7 +371,7 @@
       "main": [
         [
           {
-            "node": "Configuration",
+            "node": "Resolve Model Classes",
             "type": "main",
             "index": 0
           }
@@ -448,6 +500,28 @@
         [
           {
             "node": "Return Capture Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
             "type": "main",
             "index": 0
           }

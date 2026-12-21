@@ -163,7 +163,8 @@
     },
     {
       "parameters": {
-        "options": {}
+        "options": {},
+        "model": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'embedding')?.json.modelId || 'text-embedding-3-small' }}"
       },
       "name": "OpenAI Embeddings",
       "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
@@ -263,9 +264,8 @@
       "parameters": {
         "modelId": {
           "__rl": true,
-          "value": "gpt-6-luna",
-          "mode": "list",
-          "cachedResultName": "GPT-6 Luna"
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
         },
         "responses": {
           "values": [
@@ -441,6 +441,57 @@
           "name": "Postgres account"
         }
       }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        1276
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe des Auslösers unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('When Executed by Another Workflow').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      },
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        1276
+      ]
+    },
+    {
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe des Auslösers weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
+        "height": 240,
+        "width": 520
+      },
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        1216
+      ]
     }
   ],
   "connections": {
@@ -450,17 +501,6 @@
           {
             "node": "Semantic Search",
             "type": "ai_embedding",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "When Executed by Another Workflow": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
             "index": 0
           }
         ]
@@ -640,6 +680,39 @@
         [
           {
             "node": "Rank and Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
             "type": "main",
             "index": 0
           }

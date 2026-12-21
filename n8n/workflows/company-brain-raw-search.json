@@ -71,7 +71,8 @@
     },
     {
       "parameters": {
-        "options": {}
+        "options": {},
+        "model": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'embedding')?.json.modelId || 'text-embedding-3-small' }}"
       },
       "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
       "typeVersion": 1.2,
@@ -135,6 +136,57 @@
           "name": "Postgres account"
         }
       }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        844
+      ],
+      "name": "Resolve Model Classes",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus When Executed by Another Workflow unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('When Executed by Another Workflow').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        844
+      ],
+      "name": "Restore Input"
+    },
+    {
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell. Embedding ist gesperrt: ein Wechsel macht gespeicherte Vektoren unbrauchbar.",
+        "height": 260,
+        "width": 520
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        784
+      ],
+      "name": "Systemmodelle Hinweis"
     }
   ],
   "connections": {
@@ -142,7 +194,7 @@
       "main": [
         [
           {
-            "node": "Validate Input",
+            "node": "Resolve Model Classes",
             "type": "main",
             "index": 0
           }
@@ -187,6 +239,28 @@
         [
           {
             "node": "Return Raw Brain Entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
             "type": "main",
             "index": 0
           }
