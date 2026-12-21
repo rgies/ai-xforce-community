@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 const out = await build({ entryPoints: ["src/lib/system-models.ts"], bundle: true, write: false, platform: "node", format: "esm", alias: { "@": "./src" } });
-const { parseSystemModelsView, readSystemModelsChange, usageCounts, fixedUsage, suggestClass, priceFor } =
+const { parseSystemModelsView, parseSystemModelsClient, readSystemModelsChange, usageCounts, fixedUsage, suggestClass, priceFor } =
   await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 
 const cls = (classKey, modelId, kind = "chat", locked = false) => ({ classKey, label: classKey, purpose: "", kind, provider: "openai", modelId, locked });
@@ -33,6 +33,16 @@ test("facade response is strict", () => {
     { ...view, prices: [{ modelId: "x", inputUsd: -1, outputUsd: null }] },
   ]) assert.throws(() => parseSystemModelsView(bad, "rev"));
   assert.throws(() => parseSystemModelsView(view, ""));
+});
+
+test("the browser accepts exactly what the route returns", () => {
+  // Route: json(parseSystemModelsView(facade, config.updatedAt)) – ohne version, mit connectionRevision.
+  const routeBody = JSON.parse(JSON.stringify(parseSystemModelsView(view, "rev")));
+  const v = parseSystemModelsClient(routeBody);
+  assert.equal(v.connectionRevision, "rev");
+  assert.equal(v.classes.length, 4);
+  assert.throws(() => parseSystemModelsClient({ ...routeBody, version: 1 }));
+  assert.throws(() => parseSystemModelsClient({ ...routeBody, connectionRevision: 1 }));
 });
 
 test("a change names one class, the expected and a different new model", () => {

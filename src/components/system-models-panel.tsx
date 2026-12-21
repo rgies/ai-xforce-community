@@ -4,17 +4,13 @@ import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {providerForModel,validModelId} from "@/lib/model-settings";
 import {type ProviderKeyStatus} from "@/lib/provider-keys";
-import {fixedUsage,parseSystemModelsView,priceFor,suggestClass,usageCounts,type SystemModelClass,type SystemModelsView} from "@/lib/system-models";
+import {fixedUsage,parseSystemModelsClient,priceFor,suggestClass,usageCounts,type SystemModelClass,type SystemModelsView} from "@/lib/system-models";
 import {ConfigCardHead,ConfigDrawer,SetupInfo,TablePager,clampPage,pageSlice} from "@/components/system-config-ui";
 import "./system-models.css";
 
 const usd=(v:number)=>"$"+v.toFixed(2);
 const plural=(n:number,one:string,many:string)=>n+" "+(n===1?one:many);
-function parseView(data:unknown):SystemModelsView{
- if(!data||typeof data!=="object"||!("connectionRevision" in data)||typeof data.connectionRevision!=="string")throw Error("Ungültige Antwort zu den Systemmodellen.");
- const {connectionRevision,...view}=data;
- return parseSystemModelsView(view,connectionRevision);
-}
+const parseView=parseSystemModelsClient;
 
 /** System Setup › KI-Modelle: Modellklassen der Kernprozesse außerhalb der Agenten und fest integrierte Modelle (n8n führend). */
 export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeyStatus[]|null;catalog:string[]}){
@@ -102,7 +98,7 @@ export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeySta
      <tbody>{pageSlice(shown,current).map(u=>{const s=suggestClass(view.classes,u.modelId);return <tr key={u.workflowId+"/"+u.nodeName}>
       <th scope="row"><strong title={u.workflowName}>{u.workflowName}</strong></th>
       <td data-label="Node">{u.nodeName}</td>
-      <td data-label="Modell">{u.modelId?<code className="system-models-id">{u.modelId}</code>:<span className="system-models-missing">Standard des Nodes</span>}</td>
+      <td data-label="Modell">{u.modelId?<code className="system-models-id">{u.modelId}</code>:<span className="system-models-missing">Nicht fest eingetragen</span>}</td>
       <td data-label="Passende Klasse">{s?<span className="config-badge link">{s.label}</span>:"–"}</td>
      </tr>;})}
      {!shown.length&&<tr><td colSpan={4} className="setup-table-empty">Keine Treffer.</td></tr>}</tbody>

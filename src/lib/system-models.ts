@@ -51,6 +51,13 @@ export function parseSystemModelsView(x: unknown, connectionRevision: string): S
   return { classes, usage, prices, scannedAt: x.scannedAt, connectionRevision };
 }
 
+/** Antwort der Portal-Route (geprüfte Ansicht plus connectionRevision, ohne version) im Browser erneut prüfen. */
+export function parseSystemModelsClient(data: unknown): SystemModelsView {
+  if (!object(data) || typeof data.connectionRevision !== "string" || Object.hasOwn(data, "version")) throw Error("Ungültige Antwort zu den Systemmodellen.");
+  const { connectionRevision, ...view } = data;
+  return parseSystemModelsView({ version: 1, ...view }, connectionRevision);
+}
+
 /** Änderung aus dem Browser: genau eine Klasse, mit erwartetem und neuem Modell. */
 export function readSystemModelsChange(x: unknown) {
   if (!exact(x, ["connectionRevision", "expected", "changes"]) || typeof x.connectionRevision !== "string" ||
