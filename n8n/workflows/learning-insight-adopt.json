@@ -1,0 +1,253 @@
+{
+  "name": "🧠 Learning Insight - Adopt",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Autonomy Gate}}"
+  },
+  "description": "Übernimmt eine freigegebene Hypothese des Learning Brain als Entscheidung ins Company Brain; nur über das Autonomy Gate nach Freigabe in der Nachrichtenzentrale.",
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Approved Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Approved Call": {
+      "main": [
+        [
+          {
+            "node": "Read Hypothesis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Hypothesis": {
+      "main": [
+        [
+          {
+            "node": "Prepare Capture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Capture": {
+      "main": [
+        [
+          {
+            "node": "Capture Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Mark Adopted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Adopted": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Validate Approved Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Nur nach menschlicher Freigabe über das Autonomy Gate; der freigegebene Satz ist verbindlich.\nconst j=$input.first().json;\nif(j.xforce?.approved!==true)throw Error('Nur nach Freigabe in der Nachrichtenzentrale ausführbar.');\nconst id=String(j.hypothesis_id??''),proposal=String(j.proposal??'').trim();\nif(!/^[0-9a-f-]{36}$/.test(id)||!proposal||proposal.length>600)throw Error('Ungültige Freigabedaten.');\nreturn [{json:{hypothesis_id:id,proposal}}];"
+      }
+    },
+    {
+      "name": "Read Hypothesis",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id::text AS id,status,coalesce(company_brain_id,'') AS company_brain_id FROM learning_brain_hypotheses WHERE id=$1::uuid;",
+        "options": {
+          "queryReplacement": "={{ [ $json.hypothesis_id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Prepare Capture",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const h=$input.first().json;const c=$('Validate Approved Call').first().json;\nif(!h.id)throw Error('Hypothese nicht gefunden.');\nif(h.status==='refuted')throw Error('Hypothese ist inzwischen widerlegt; nicht übernommen.');\nreturn [{json:{hypothesis_id:c.hypothesis_id,text:c.proposal,source:'Learning Brain, Hypothese '+c.hypothesis_id+' (freigegeben)',client_key:'learning-insight:'+c.hypothesis_id}}];"
+      }
+    },
+    {
+      "name": "Capture Knowledge",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Company Brain - Capture}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "={{ $json.text }}",
+            "source": "={{ $json.source }}",
+            "client_key": "={{ $json.client_key }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "client_key",
+              "displayName": "client_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Mark Adopted",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE learning_brain_hypotheses SET status='adopted',proposal=$2,company_brain_id=$3,decision='approved',decided_at=now(),updated_at=now() WHERE id=$1::uuid RETURNING id::text AS hypothesis_id,status,company_brain_id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Prepare Capture').first().json.hypothesis_id, $('Prepare Capture').first().json.text, String($json.record_id ?? $json.record?.id ?? '') ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json;if(r.status!=='adopted')throw Error('Status nicht gesetzt.');return [{json:{adopted:true,hypothesis_id:r.hypothesis_id,company_brain_id:r.company_brain_id,message:'Erkenntnis ins Company Brain übernommen.'}}];"
+      }
+    },
+    {
+      "name": "Sticky Note 30d8e980",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ],
+      "parameters": {
+        "content": "## Learning Insight – Adopt\nÜbernimmt eine Hypothese des Learning Brain als Entscheidung ins Company Brain. Aufruf nur durch das Autonomy Gate nach Freigabe in der Nachrichtenzentrale (Werkzeug `Learning_Insight_Adopt`, angelegt vom Curator).\n\n- Verbindlich ist der freigegebene Satz (`proposal` der Freigabe), nicht ein später geänderter Text.\n- Company Brain – Capture speichert idempotent über `learning-insight:<id>`; ein zweiter Lauf legt nichts doppelt an.\n- Danach Status `adopted` mit Verweis auf den Company-Brain-Eintrag.",
+        "width": 640,
+        "height": 260
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "active": false
+}
