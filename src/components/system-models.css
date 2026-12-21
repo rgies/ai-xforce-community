@@ -1,0 +1,17 @@
+/* System Setup › KI-Modelle › Systemmodelle: Tabellen- und Drawer-Grundstile stehen in system-config.css. */
+.config-card.system-models{margin-top:var(--space-4)}
+.system-models-table tbody th code{font-family:var(--font-mono);font-size:var(--text-xs);font-weight:500;color:var(--color-text-muted);margin-left:var(--space-1)}
+.system-models-id{font-family:var(--font-mono);font-weight:600;overflow-wrap:anywhere}
+.system-models-stack{display:flex;flex-direction:column;gap:.15rem}
+.system-models-stack small{color:var(--color-text-muted);font-size:var(--text-sm)}
+.system-models-missing{color:var(--color-warning)}
+.system-models-choices{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2)}
+.system-models-choices legend{padding:0 0 var(--space-2);font-weight:700}
+.system-models-choice{display:flex;align-items:center;gap:var(--space-3);min-height:56px;padding:var(--space-2) var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);cursor:pointer}
+.system-models-choice.selected{border-color:var(--color-link);background:var(--color-ai-bg);box-shadow:0 0 0 1px var(--color-link)}
+.system-models-choice input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--color-link)}
+.system-models-choice>.system-models-stack{flex:1;min-width:0}
+.system-models-usage{list-style:none;margin:0;padding:0;border:1px solid var(--color-border);border-radius:var(--radius-md)}
+.system-models-usage li{display:flex;justify-content:space-between;gap:var(--space-3);padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--color-border);font-size:var(--text-md)}
+.system-models-usage li:last-child{border-bottom:0}
+.system-models-usage small{color:var(--color-text-muted);text-align:right;overflow-wrap:anywhere}
