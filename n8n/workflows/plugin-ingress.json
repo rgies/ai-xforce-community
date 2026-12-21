@@ -1,0 +1,655 @@
+{
+  "name": "📨 Plugin Ingress",
+  "description": "Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: Nachrichten aus Plugin-Auslösern (z. B. WhatsApp) prüfen, Eingangsbeleg anlegen und den zugeordneten KI-Mitarbeiter starten; Antwort zurück an das Plugin.",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "triggerWorkflowId"
+            },
+            {
+              "name": "routeKey"
+            },
+            {
+              "name": "externalId"
+            },
+            {
+              "name": "sender"
+            },
+            {
+              "name": "text"
+            }
+          ]
+        }
+      },
+      "id": "95cd025e-cb72-42b3-af25-1b71c258375f",
+      "name": "Receive Message",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "39bdf2e4-89e7-4e63-bd81-4abc97ac03ad",
+              "name": "maxRunsPerHour",
+              "value": 120,
+              "type": "number"
+            },
+            {
+              "id": "f38b805d-b181-4b7d-861b-e8c37116dcd8",
+              "name": "maxRunsPerSender",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "6bda18be-9636-4089-b078-f0ff52a984d8",
+              "name": "maxTextChars",
+              "value": 6000,
+              "type": "number"
+            },
+            {
+              "id": "e414b525-4c0d-4d3d-89f3-f55301512c52",
+              "name": "maxAttachments",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "0c945a87-3663-4503-934e-9f6dc1beec0e",
+              "name": "maxAttachmentBytes",
+              "value": 20971520,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ee7a1ba0-c4c5-4bc9-a112-9944dad05234",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Triggers}}"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ String($('Receive Message').first().json.triggerWorkflowId || '-') }}"
+            }
+          ]
+        }
+      },
+      "id": "d906abd0-6fb8-4d42-8eb5-77f0825051be",
+      "name": "Read Triggers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "returnAll": true
+      },
+      "id": "d8a1da11-9222-4f0a-91dd-b45385a996b0",
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Allowlist}}"
+        },
+        "returnAll": true
+      },
+      "id": "b5a425e1-1232-4758-a090-46f1c4631fdc",
+      "name": "Read Allowlist",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ordnet die Nachricht über Agent Triggers (Workflow-ID des Plugin-Auslösers + routeKey) einem KI-Mitarbeiter zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\n// Plugin-Vertrag 6, Stufe 1: nur interne Absender (Whitelist-Muster +E.164, Art intern). Kanal = Auslöser-Art (Kleinbuchstaben), nie Email.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst str=v=>String(v??'').trim(),wf=str(inp.triggerWorkflowId),route=str(inp.routeKey);\nconst hit=rows('Read Triggers').filter(t=>t.workflowId===wf&&t.type!=='email'&&/^[a-z][a-z0-9-]{1,30}$/.test(String(t.type??''))&&str(t.routeKey)===route);\nif(!wf||!route||hit.length!==1)throw Error('Plugin-Eingang: Auslöser ist nicht eindeutig zugeordnet (Agent Triggers: workflowId und routeKey prüfen).');\nconst t=hit[0],memberId=Number(t.memberId),channel=String(t.type),me=rows('Read Personnel').filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nif(!Number.isSafeInteger(memberId)||me.length!==1||profile?.employeeType!=='AI')throw Error('Plugin-Eingang: Personalakte des Auslösers fehlt oder ist kein KI-Mitarbeiter.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId)};\nif(agent.workflowId!=='{{WORKFLOW:Agent Master Runtime}}'&&!/^runtime-[1-9][0-9]{0,8}$/.test(agent.workflowId))throw Error('Plugin-Eingang: Auslöser nur für KI-Mitarbeiter der gemeinsamen Runtime.');\nconst sender=str(inp.sender),externalId=str(inp.externalId),text=String(inp.text??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim();\nlet status='accepted',reason='',senderClass='unknown';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\nif(!/^\\+[1-9][0-9]{6,14}$/.test(sender))ignore('no_sender');\nelse{const ok=rows('Read Allowlist').some(r=>r.kind==='internal'&&['sender','both'].includes(r.use)&&str(r.pattern)===sender);senderClass=ok?'internal':'unknown';if(!ok)ignore('not_allowed');}\nconst files=Object.keys($('Receive Message').first().binary??{}).length;\nif(status==='accepted'&&!text&&!files)ignore('empty');\nif(t.status==='paused')ignore('paused');\nconst okId=externalId.length>=3&&externalId.length<=998&&!/[\\r\\n]/.test(externalId);\nreturn [{json:{hasMessageId:okId,params:[Number(t.id),memberId,externalId,sender.slice(0,254),senderClass,'plugin','',status,reason,c.maxRunsPerHour,c.maxRunsPerSender,channel],triggerId:Number(t.id),channel,agent,sender,text:text.slice(0,c.maxTextChars),status,reason}}];"
+      },
+      "id": "8c801a9b-21db-4509-b6bd-2fc1d423bf51",
+      "name": "Classify Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a2fc80bb-bfbb-433c-90f0-ea1aa5b49c1b",
+              "leftValue": "={{ $json.hasMessageId }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fefe4430-621c-4f47-bb9b-a6ac6b99052f",
+      "name": "Has Message Id?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH recent AS (SELECT count(*) AS n, count(*) FILTER (WHERE sender=$4) AS s FROM public.ai_xforce_ingress WHERE trigger_id=$1::int AND status<>'ignored' AND received_at>now()-interval '1 hour'),\nd AS (SELECT CASE WHEN $8<>'accepted' THEN $8 WHEN (SELECT n FROM recent)>=$10::int OR (SELECT s FROM recent)>=$11::int THEN 'ignored' ELSE $8 END AS status,\n             CASE WHEN $8<>'accepted' THEN $9 WHEN (SELECT n FROM recent)>=$10::int THEN 'rate_limit' WHEN (SELECT s FROM recent)>=$11::int THEN 'rate_limit_sender' ELSE $9 END AS reason),\nins AS (INSERT INTO public.ai_xforce_ingress (trigger_id,member_id,channel,external_id,sender,sender_class,auth,subject,status,reason)\n  SELECT $1::int,$2::int,$12,$3,$4,$5,$6,left($7,200),d.status,d.reason FROM d ON CONFLICT (trigger_id,external_id) DO NOTHING RETURNING id,status,reason)\nSELECT (SELECT id FROM ins) AS id,(SELECT status FROM ins) AS status,(SELECT reason FROM ins) AS reason,NOT EXISTS (SELECT 1 FROM ins) AS duplicate;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "id": "b1b9369f-85a5-4b5d-b43f-5af65b369610",
+      "name": "Record Receipt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1540,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r=$input.first().json??{},k=$('Classify Message').first().json;\nif(r.duplicate===true)return [{json:{status:'duplicate',reason:'already_received',ingressId:null}}];\nif(!Number(r.id))throw Error('Plugin-Eingang: Beleg konnte nicht gespeichert werden.');\nreturn [{json:{status:r.status,reason:r.reason??'',ingressId:Number(r.id)}}];"
+      },
+      "id": "bdb5e265-022e-4b26-9ed9-22e165c70d06",
+      "name": "Evaluate Receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{status:'ignored',reason:'no_message_id',ingressId:null,output:''}}];"
+      },
+      "id": "414a0f11-52ad-4eaf-a480-478542586c37",
+      "name": "No Message Id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9847650c-568d-40f3-874d-1a54cb2ac4e2",
+              "leftValue": "={{ $json.status === 'accepted' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f92592f7-f8e7-4658-914c-b227ac1571dc",
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Auftrag an die Runtime: Kopfzeile und Text sowie Anhänge, die die Runtime lesen kann (PNG, JPEG, PDF; höchstens maxAttachments, zusammen maxAttachmentBytes).\nconst c=$('Configuration').first().json,k=$('Classify Message').first().json,r=$input.first().json,src=$('Receive Message').first();\nconst read=['image/png','image/jpeg','application/pdf'],binary={},list=[];let n=0,total=0,skipped=0;\nfor(const [key,b] of Object.entries(src.binary??{}).sort(([x],[y])=>x.localeCompare(y,undefined,{numeric:true}))){\n const size=Number(String(b.fileSize??'').replace(/[^0-9.]/g,''))*(/mb/i.test(String(b.fileSize))?1048576:/kb/i.test(String(b.fileSize))?1024:1)||0;\n if(!read.includes(b.mimeType)||n>=c.maxAttachments||total+size>c.maxAttachmentBytes){skipped++;continue;}\n total+=size;binary['attachment_'+n++]=b;list.push(String(b.fileName??'Anhang').slice(0,200));}\nif(skipped)list.push(skipped+' weitere nicht übernommen');\nconst head='Eingegangene Nachricht ('+k.channel+')\\nVon: '+k.sender+(list.length?'\\nAnhänge: '+list.join(', '):'')+'\\n\\n';\nconst body=(k.text||'(kein Text)').slice(0,8000-head.length-20);\nreturn [{json:{agentName:k.agent.name,chatInput:head+body,ingressId:r.ingressId,sourceChannel:k.channel,teamId:'global'},...(n?{binary}:{})}];"
+      },
+      "id": "081b6e7d-2e9b-4567-a7df-49b3a3563ad4",
+      "name": "Build Agent Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Agent Master Runtime}}"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentName": "={{ $json.agentName }}",
+            "chatInput": "={{ $json.chatInput }}",
+            "dataInput": "={{ $json.chatInput }}",
+            "sourceChannel": "={{ $json.sourceChannel }}",
+            "teamId": "={{ $json.teamId }}",
+            "ingressId": "={{ $json.ingressId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentName",
+              "displayName": "agentName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "dataInput",
+              "displayName": "dataInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sourceChannel",
+              "displayName": "sourceChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "teamId",
+              "displayName": "teamId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "ingressId",
+              "displayName": "ingressId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "010b3177-5513-4279-9527-ad9310e56956",
+      "name": "Run Agent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2420,
+        -200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j=$('Build Agent Request').first().json,r=$input.first().json;\nreturn [{json:{status:'done',reason:'',ingressId:j.ingressId,agent:j.agentName,output:String(r.output??''),executionId:r.executionId??null}}];"
+      },
+      "id": "b692066f-8bf0-4d8a-9a02-0a9ff51c7c20",
+      "name": "Run Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_ingress SET status='failed', reason='run_failed', done_at=now() WHERE id=$1::bigint AND status IN ('accepted','processing') RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Agent Request').first().json.ingressId ] }}"
+        }
+      },
+      "id": "e9a453a3-b06e-443f-b2e3-b09ec84afcfe",
+      "name": "Mark Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2640,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Laufzeitfehler stehen am Beleg (failed), nicht als Fehler des Auslösers.\nconst j=$('Build Agent Request').first().json,marked=$input.first().json.id!==undefined;\nreturn [{json:{status:'failed',reason:'run_failed',ingressId:j.ingressId,agent:j.agentName,output:'',receiptMarked:marked}}];"
+      },
+      "id": "79b167cb-5127-4709-9c80-0df97a86dd4e",
+      "name": "Run Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i=>({json:{...i.json,output:''}}));"
+      },
+      "id": "84def665-94c8-4991-a1b9-aa0f27c4744d",
+      "name": "Not Accepted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 📨 Plugin Ingress\n**Funktion:** Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: einziger Weg, auf dem ein Plugin einen KI-Mitarbeiter startet. Gleiche Regeln wie *Email – Receive*: Auslöser aus *Agent Triggers* (Workflow-ID des aufrufenden Plugin-Auslösers + `routeKey`, Art = Kanal in Kleinbuchstaben, nie `email`), Absenderprüfung, Duplikatschutz, Mengenbremse, Eingangsbeleg in `ai_xforce_ingress`, Start der Runtime mit Kanal und `ingressId`.\n\n**Übergabeparameter:** `triggerWorkflowId` (eigene Workflow-ID des Plugin-Auslösers), `routeKey` (z. B. Telefonnummer-ID), `externalId` (Nachrichten-ID beim Anbieter), `sender` (+E.164), `text`; optional Binärdaten (PNG, JPEG, PDF). Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId, output}`; `output` ist die Antwort des KI-Mitarbeiters, die das Plugin dem Absender zustellt.\n\n**Stufe 1:** nur interne Absender (Whitelist, Art intern, Muster exakt `+E.164`); externe Absender werden protokolliert (`not_allowed`). KI-Mitarbeiter, Kanal und Absenderklasse bestimmt der Kern, nie das Plugin.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender`, `maxTextChars`, `maxAttachments`, `maxAttachmentBytes`. Regeln und SQL wie *Classify Mail*/*Record Receipt* in *Email – Receive*; beide gemeinsam pflegen. Keine gespeicherten Läufe (auch keine Fehlerläufe), Aufruf nur von Workflows desselben Besitzers.",
+        "height": 520,
+        "width": 760,
+        "color": 7
+      },
+      "id": "00b49365-e051-496a-9574-60f2a15b6f87",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -620
+      ]
+    }
+  ],
+  "connections": {
+    "Receive Message": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Triggers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Triggers": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Allowlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Allowlist": {
+      "main": [
+        [
+          {
+            "node": "Classify Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Message": {
+      "main": [
+        [
+          {
+            "node": "Has Message Id?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Message Id?": {
+      "main": [
+        [
+          {
+            "node": "Record Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Message Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Receipt": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Receipt": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Build Agent Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Agent Request": {
+      "main": [
+        [
+          {
+            "node": "Run Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Agent": {
+      "main": [
+        [
+          {
+            "node": "Run Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Failed": {
+      "main": [
+        [
+          {
+            "node": "Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

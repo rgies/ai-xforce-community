@@ -162,6 +162,10 @@
       "key": "Plugin Files"
     },
     {
+      "slug": "plugin-ingress",
+      "key": "Plugin Ingress"
+    },
+    {
       "slug": "model-image",
       "key": "Model Image"
     },

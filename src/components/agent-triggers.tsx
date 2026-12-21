@@ -17,7 +17,7 @@ const AUTHSERV_HELP = "Steht in jeder Mail, die dein Postfach empfängt, im Kopf
 export function AgentTriggers({ memberId, agentName, address, reachability, contactPerson, onLoaded }: Props) {
   const loadedRef = useRef(onLoaded); loadedRef.current = onLoaded;
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState("");
-  const [adding, setAdding] = useState<0 | 1 | 2>(0), [form, setForm] = useState({ name: "", authservId: "" }), [editing, setEditing] = useState<number | null>(null);
+  const [adding, setAdding] = useState<0 | 1 | 2 | 3>(0), [form, setForm] = useState({ name: "", authservId: "", routeKey: "" }), [editing, setEditing] = useState<number | null>(null), [ptype, setPtype] = useState("");
   const [logs, setLogs] = useState<Record<number, IngressEntry[]>>({}), [allLog, setAllLog] = useState<number | null>(null), [removing, setRemoving] = useState<AgentTrigger | null>(null);
   const loadedAt = useRef(0);
   const load = useCallback(async () => {
@@ -59,15 +59,17 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
   const ready = !!email?.available && email.readyMemberIds.includes(memberId);
   const active = data.triggers.filter(t => t.status === "active").length;
   const authOk = /^[a-z0-9.-]{1,253}$/.test(form.authservId.trim().toLowerCase());
+  // Arten aus Plugins (ab Plugin-Vertrag 6): nur Zeile mit Kennung beim Anbieter; der Workflow gehört dem Plugin.
+  const plugins = data.types.filter(t => t.type !== "email"), pt = plugins.find(t => t.type === ptype), routeKey = form.routeKey.trim(), routeOk = /^[A-Za-z0-9._:+-]{1,120}$/.test(routeKey);
 
   return <article className="panel dna-card triggers" id="agent-triggers">
     <CardHead icon="⚡" title="Auslöser" sub={data.triggers.length ? active + " aktiv · Tools bestimmen, was " + agentName + " tut, Auslöser, was " + agentName + " ohne Chat oder Auftrag startet" : "Tools bestimmen, was " + agentName + " tut, Auslöser, was " + agentName + " ohne Chat oder Auftrag startet"}
-      action={data.canManage && !adding ? <button type="button" className="secondary small" disabled={!!busy} onClick={() => { setAdding(1); setForm({ name: "", authservId: "" }); }}>＋ Auslöser hinzufügen</button> : undefined}/>
+      action={data.canManage && !adding ? <button type="button" className="secondary small" disabled={!!busy} onClick={() => { setAdding(1); setPtype(""); setForm({ name: "", authservId: "", routeKey: "" }); }}>＋ Auslöser hinzufügen</button> : undefined}/>
     {message && <p className="success" role="status">{message}</p>}{error && <p className="error" role="alert">{error}</p>}
 
     {adding === 1 && <section className="trigger-add" aria-label="Auslöser hinzufügen, Schritt 1 von 2">
       <small className="trigger-step">AUSLÖSER HINZUFÜGEN · SCHRITT 1 VON 2</small><h3>Was soll {agentName} starten?</h3>
-      {email ? <div className={"trigger-type" + (ready && !hasEmail ? "" : " off")}>
+      {email ? <div className={"trigger-type" + (ready && !hasEmail ? "" : " off") + (!ptype ? " selected" : "")} onClick={() => setPtype("")}>
         <span className="trigger-icon" aria-hidden="true">✉️</span>
         <span><strong>E-Mail-Eingang</strong><small>{hasEmail ? "Ein KI-Mitarbeiter hat in v1 genau einen E-Mail-Eingang – bereits eingerichtet."
           : ready ? "Neue Mails an " + (address || "das Postfach") + " starten " + agentName + ". Postfach mit geprüftem IMAP-Zugang vorhanden."
@@ -76,7 +78,12 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
           {!ready && !hasEmail && <a href="/dashboard/workforce#email-mitarbeiter">Zu System Setup › E-Mail ›</a>}</span>
         <span className={"plugin-chip " + (hasEmail ? "neutral" : ready ? "ok" : "warn")}>{hasEmail ? "Bereits eingerichtet" : ready ? "Verfügbar" : "Voraussetzung fehlt"}</span>
       </div> : <p className="muted">Diese Installation bietet noch keine Auslöser an (n8n-Update nötig).</p>}
-      <div className="actions"><button type="button" className="secondary" onClick={() => setAdding(0)}>Abbrechen</button><button type="button" disabled={!ready || hasEmail} onClick={() => setAdding(2)}>Weiter: Einstellungen ›</button></div>
+      {plugins.map(t => { const has = data.triggers.some(x => x.type === t.type), ok = t.available && t.readyMemberIds.includes(memberId) && !has;
+        return <button type="button" key={t.type} className={"trigger-type" + (ok ? "" : " off") + (ptype === t.type ? " selected" : "")} disabled={!ok} aria-pressed={ptype === t.type} onClick={() => setPtype(t.type)}>
+          <span className="trigger-icon" aria-hidden="true">🔌</span>
+          <span><strong>{t.label}</strong><small>{has ? "Bereits eingerichtet." : (t.plugin ? "Aus dem Plugin " + t.plugin + ". " : "") + t.requirement}</small></span>
+          <span className={"plugin-chip " + (has ? "neutral" : ok ? "ok" : "warn")}>{has ? "Bereits eingerichtet" : ok ? "Verfügbar" : "Voraussetzung fehlt"}</span></button>; })}
+      <div className="actions"><button type="button" className="secondary" onClick={() => setAdding(0)}>Abbrechen</button><button type="button" disabled={ptype ? false : !ready || hasEmail} onClick={() => setAdding(ptype ? 3 : 2)}>Weiter: Einstellungen ›</button></div>
     </section>}
 
     {adding === 2 && <form className="trigger-add" aria-label="E-Mail-Eingang einrichten" onSubmit={e => { e.preventDefault(); if (authOk) void act("create", { action: "create", memberId, type: "email", settings: { authservId: form.authservId.trim().toLowerCase() }, ...(form.name.trim() ? { name: form.name.trim() } : {}) }); }}>
@@ -93,15 +100,25 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
       <div className="actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => setAdding(1)}>‹ Zurück</button><button type="submit" disabled={!authOk || !!busy}>{busy === "create" ? "IMAP-Zugang wird geprüft …" : "Prüfen und aktivieren"}</button></div>
     </form>}
 
+    {adding === 3 && pt && <form className="trigger-add" aria-label={pt.label + " einrichten"} onSubmit={e => { e.preventDefault(); if (routeOk) void act("create", { action: "create", memberId, type: pt.type, routeKey, ...(form.name.trim() ? { name: form.name.trim() } : {}) }); }}>
+      <small className="trigger-step">AUSLÖSER HINZUFÜGEN · SCHRITT 2 VON 2</small><h3>{pt.label} für {agentName}</h3>
+      <label>{pt.routeKeyLabel || "Kennung beim Anbieter"}<input required value={form.routeKey} maxLength={120} placeholder="z. B. Telefonnummer-ID" spellCheck={false} autoCapitalize="none" autoFocus onChange={e => setForm({ ...form, routeKey: e.target.value })}/><small>Steht auf der Seite des Plugins (Plugins › Setup). Eine Kennung gehört zu genau einem KI-Mitarbeiter.</small></label>
+      <label>Name <small className="muted">optional</small><input value={form.name} maxLength={80} placeholder={pt.label} onChange={e => setForm({ ...form, name: e.target.value })}/></label>
+      <ol className="trigger-flow"><li>Nur interne Absender der Whitelist (Telefonnummer wie +4917012345678, Art intern); andere Nachrichten werden nur protokolliert.</li>
+        <li>{agentName} bearbeitet die Nachricht wie einen Auftrag; die Antwort stellt das Plugin dem Absender zu.</li>
+        <li>Alles mit Wirkung nach außen läuft über das Autonomie-Gate.</li></ol>
+      <div className="actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => setAdding(1)}>‹ Zurück</button><button type="submit" disabled={!routeOk || !!busy}>{busy === "create" ? "Wird angelegt …" : "Aktivieren"}</button></div>
+    </form>}
+
     {!adding && !data.triggers.length && <p className="muted">Kein Auslöser. {agentName} startet nur über Chat, Aufträge und Teams.</p>}
     {!adding && data.triggers.map(t => <section key={t.id} className={"trigger-card " + tone(t.status)}>
-      <div className="trigger-head"><span className="trigger-icon" aria-hidden="true">✉️</span>
-        <span><strong>{t.name || "E-Mail-Eingang"}</strong>{full(t) && <small>{t.routeKey} · Ordner INBOX</small>}</span>
+      <div className="trigger-head"><span className="trigger-icon" aria-hidden="true">{t.type === "email" ? "✉️" : "🔌"}</span>
+        <span><strong>{t.name || (t.type === "email" ? "E-Mail-Eingang" : t.type)}</strong>{full(t) && <small>{t.routeKey}{t.type === "email" ? " · Ordner INBOX" : ""}</small>}</span>
         <span className={"plugin-chip " + tone(t.status)}>{statusLabel(t.status)}</span>
         {full(t) && <small className="muted">{t.status === "error" ? t.statusDetail || "Abruf gestört" : "zuletzt geprüft " + when(t.checkedAt)}</small>}</div>
       <dl className="trigger-facts">
-        <div><dt>Wer darf auslösen</dt><dd>{senderRule(reachability)} · Erreichbarkeit {reachability === "public" ? "Public" : "Intern"}</dd></div>
-        {full(t) && <><div><dt>Mengenbremse</dt><dd>20 Läufe je Stunde, 5 je Absender</dd></div>
+        <div><dt>Wer darf auslösen</dt><dd>{t.type === "email" ? senderRule(reachability) + " · Erreichbarkeit " + (reachability === "public" ? "Public" : "Intern") : "Nur interne Absender der Whitelist"}</dd></div>
+        {full(t) && t.type === "email" && <><div><dt>Mengenbremse</dt><dd>20 Läufe je Stunde, 5 je Absender</dd></div>
           <div><dt>Freigaben an</dt><dd>{contactPerson ? "Bezugsperson: " + contactPerson : "Bezugsperson fehlt – Freigaben gehen an den Freigabeempfänger"}</dd></div>
           {data.canManage && <div><dt>authserv-id</dt><dd>{t.authservId || <span className="error">fehlt – Mails werden nur protokolliert</span>}</dd></div>}</>}
       </dl>
@@ -121,7 +138,7 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
       {data.canOperate && full(t) && editing !== t.id && <div className="actions">
         {t.status === "active" ? <button type="button" className="secondary" disabled={!!busy} onClick={() => void act("pause", { action: "pause", id: t.id })}>Pausieren</button>
           : <button type="button" className="secondary" disabled={!!busy} onClick={() => void act("resume", { action: "resume", id: t.id })}>{t.status === "error" ? "Neu verbinden" : "Fortsetzen"}</button>}
-        {data.canManage && <button type="button" className="secondary" disabled={!!busy} onClick={() => { setEditing(t.id); setForm({ name: t.name, authservId: t.authservId }); }}>Bearbeiten</button>}
+        {data.canManage && t.type === "email" && <button type="button" className="secondary" disabled={!!busy} onClick={() => { setEditing(t.id); setForm({ name: t.name, authservId: t.authservId, routeKey: "" }); }}>Bearbeiten</button>}
         {data.canManage && <button type="button" className="secondary danger" disabled={!!busy} onClick={() => setRemoving(t)}>Entfernen</button>}
       </div>}
     </section>)}
