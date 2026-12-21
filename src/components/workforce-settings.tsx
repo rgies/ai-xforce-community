@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ModelSettingsPanel } from "@/components/model-settings-panel";
+import { SystemModelsPanel } from "@/components/system-models-panel";
 import { ProviderKeysPanel } from "@/components/provider-keys-panel";
 import { MailSettingsPanel, type EmailModeState, type MailSub } from "@/components/mail-settings-panel";
 import { EmailModeHero } from "@/components/email-mode";
@@ -25,7 +26,7 @@ const TABS: { id: TabId; label: string; icon: ReactNode; text: string }[] = [
   { id: "verbindung", label: "Verbindung", icon: icons.network, text: "Webhook, Zugang und n8n-Version" },
   { id: "email", label: "E-Mail", icon: icons.mail, text: "Systemkonto, KI-Mitarbeiter und Whitelist" },
   { id: "ki-anbieter", label: "KI-Anbieter", icon: icons.chip, text: "API-Schlüssel und Anbieterzugänge" },
-  { id: "ki-modelle", label: "KI-Modelle", icon: icons.layers, text: "Freigaben und Systemstandard" },
+  { id: "ki-modelle", label: "KI-Modelle", icon: icons.layers, text: "Agenten- und Systemmodelle" },
   { id: "prozesse", label: "Prozesse", icon: icons.clock, text: "Zeitgesteuerte System-Workflows" },
 ];
 const TITLES: Record<TabId, string> = { uebersicht: "Übersicht", verbindung: "Workforce-Verbindung", email: "E-Mail", "ki-anbieter": "KI-Anbieter", "ki-modelle": "KI-Modelle", prozesse: "Prozesse" };
@@ -279,7 +280,7 @@ export function WorkforceSettings() {
 
     {panel("email", loaded && <MailSettingsPanel key={"mail-" + connectionRevision} connected={hasToken} onStatus={setMailStatus} onMode={onEmailMode} sub={mailSub} onSub={selectMail}/>)}
     {panel("ki-anbieter", loaded && hasToken ? <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders} modelsByProvider={modelsByProvider(allowedModels)}/> : needsConnection)}
-    {panel("ki-modelle", loaded && hasToken ? <ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus} onShowProviders={() => select("ki-anbieter")} onCatalog={setAllowedModels}/> : needsConnection)}
+    {panel("ki-modelle", loaded && hasToken ? <><ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus} onShowProviders={() => select("ki-anbieter")} onCatalog={setAllowedModels}/><SystemModelsPanel key={"system-" + connectionRevision} keyStatus={providers} catalog={allowedModels}/></> : needsConnection)}
     {panel("prozesse", loaded && hasToken ? <ProcessesPanel key={"processes-" + connectionRevision} onStatus={setProcessStatus}/> : needsConnection)}
 
     <p className="setup-footnote">{icons.info}Operative Einstellungen bleiben auch ohne Portal in n8n pflegbar.</p>
