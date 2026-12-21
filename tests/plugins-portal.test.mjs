@@ -35,7 +35,7 @@ test("Anfragen streng; installierte Plugins und Katalog lassen Ungültiges aus s
  assert.ok(cmp("1.10.0","1.9.9")>0&&cmp("1.0.0","1.0.0")===0&&cmp("0.9.0","1.0.0")<0);
 `));
 
-test("Plugin-Seite: drei Bausteine, Aktionen nur von der Seite selbst",()=>run(`
+test("Plugin-Seite: vier Bausteine, Aktionen nur von der Seite selbst",()=>run(`
  import {parsePluginPage as page,parsePluginAction as act} from ${lib};
  import assert from "node:assert/strict";
  const p=page({title:"Google Kalender",status:{label:"Bereit",tone:"ok"},sections:[
@@ -60,6 +60,16 @@ test("Plugin-Seite: drei Bausteine, Aktionen nur von der Seite selbst",()=>run(`
  assert.equal(sec.sections[0].fields[0].type,"secret"); assert.equal(sec.sections[0].fields[0].default,undefined,"Geheimnisse nie vorbelegen");
  assert.deepEqual(act({action:"save",values:{apiKey:"sk-1"}},sec),{action:"save",values:{apiKey:"sk-1"}});
  assert.equal(page({title:"X",sections:[{type:"status",id:"a",title:"x",items:[]},{type:"status",id:"a",title:"y",items:[]}]}),null);
+ // Mehrzeiliges Feld (bis 4000 Zeichen, vorbelegbar) und Textbaustein (z. B. Prompt-Vorschau, unverändert in Festbreitenschrift).
+ const ta=page({title:"X",sections:[{type:"form",id:"ci",title:"CI",fields:[{name:"rules",label:"Textregeln",type:"textarea",default:"Zeile 1\\n\\nZeile 2"}],submit:{label:"Speichern",action:"ci-save"}}]});
+ assert.equal(ta.sections[0].fields[0].type,"textarea"); assert.equal(ta.sections[0].fields[0].default,"Zeile 1\\n\\nZeile 2");
+ assert.deepEqual(act({action:"ci-save",values:{rules:"x".repeat(4000)}},ta),{action:"ci-save",values:{rules:"x".repeat(4000)}});
+ assert.equal(act({action:"ci-save",values:{rules:"x".repeat(4001)}},ta),null);
+ assert.equal(page({title:"X",sections:[{type:"form",id:"ci",title:"CI",fields:[{name:"rules",label:"R",type:"text",default:"x".repeat(1001)}],submit:{label:"OK",action:"save"}}]}).sections[0].fields[0].default,undefined,"einzeiliges Feld bleibt bei 1000 Zeichen");
+ const tx=page({title:"X",sections:[{type:"text",id:"preview",title:"Prompt-Vorschau",body:"  Motiv\\n\\nStil  ",monospace:true}]});
+ assert.deepEqual(tx.sections[0],{type:"text",id:"preview",title:"Prompt-Vorschau",text:undefined,links:[],body:"  Motiv\\n\\nStil  ",monospace:true});
+ assert.equal(page({title:"X",sections:[{type:"text",id:"t",title:"T",body:"x".repeat(8001)}]}),null);
+ assert.equal(page({title:"X",sections:[{type:"text",id:"t",title:"T"}]}),null);
 `));
 
 test("Menüpunkt und Routen nur für Systemadministratoren, Aufträge mit Ursprungsprüfung",()=>{
