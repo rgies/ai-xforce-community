@@ -1,0 +1,743 @@
+{
+  "name": "🖼️ Model Image",
+  "description": "Öffentliche Kernschnittstelle für Plugins: Bildmodelle der im System Setup eingerichteten Anbieter auflisten und Bilder erzeugen, optional mit Ausgangsbild, ohne Kern-Zugänge an Plugins.",
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-openai",
+              "name": "openAiModelPattern",
+              "value": "^(gpt-image|dall-e)",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gemini",
+              "name": "geminiModelPattern",
+              "value": "^(gemini-.*(image|nano-banana)|imagen-)",
+              "type": "string"
+            },
+            {
+              "id": "cfg-prompt",
+              "name": "maxPromptChars",
+              "value": 20000,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}",
+          "cachedResultName": "System Model Classes"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe des Triggers unverändert weiter (mit Binärdatei); Resolve Model Classes liefert nur die Klassen.\nreturn $('When Executed by Another Workflow').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));"
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Genau ein Auftrag: list (Bildmodelle der eingerichteten Anbieter) oder generate (ein Bild, optional mit Ausgangsbild).\n// Eingang kommt über Restore Input vom Trigger (mit Binärdatei); Configuration liefert nur Grenzen und Muster.\nconst items=$input.all();if(items.length!==1)throw Error('Model Image: genau ein Auftrag pro Aufruf.');\nconst it=items[0],j=it.json,c=$('Configuration').first().json;\n// Standard ist das Systemmodell der Klasse image (ohne Tabelle das Ersatzmodell).\nconst systemModel=$('Resolve Model Classes').all().find(i => i.json.classKey === 'image')?.json.modelId || 'gpt-image-2.5-flare';\nconst providerOf=m=>new RegExp(c.openAiModelPattern).test(m)?'openai':new RegExp(c.geminiModelPattern).test(m)?'gemini':null;\nif(!['list','generate'].includes(j.operation))throw Error('Model Image: operation muss list oder generate sein.');\nif(j.operation==='list')return [{json:{route:'list',systemModel,systemProvider:providerOf(systemModel)}}];\nconst model=j.model===undefined||j.model===null||j.model===''||j.model==='system'?systemModel:j.model;\nif(typeof model!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(model))throw Error('Model Image: ungültiges Modell.');\nconst provider=providerOf(model);\nif(!provider)throw Error('Model Image: '+model+' ist kein Bildmodell eines unterstützten Anbieters (OpenAI, Google Gemini).');\n// Prompt unverändert weitergeben (kein trim): Plugins setzen ihn exakt zusammen.\nif(typeof j.prompt!=='string'||!j.prompt.trim()||j.prompt.length>c.maxPromptChars)throw Error('Model Image: prompt fehlt oder ist länger als '+c.maxPromptChars+' Zeichen.');\nconst keys=Object.keys(it.binary||{});\nif(keys.length>1||(keys.length===1&&!it.binary.data))throw Error('Model Image: höchstens eine Binärdatei data (Ausgangsbild).');\nconst ref=keys.length===1;\nif(ref&&!/^image\\/(png|jpeg|webp)$/.test(String(it.binary.data.mimeType||'')))throw Error('Model Image: Ausgangsbild muss PNG, JPEG oder WebP sein.');\nreturn [{json:{route:provider+(ref?'-reference':''),provider,model,prompt:j.prompt},...(ref?{binary:{data:it.binary.data}}:{})}];"
+      }
+    },
+    {
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r-list",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r-openai",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "openai",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "openai"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r-openai-reference",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "openai-reference",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "openai-reference"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r-gemini",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "gemini",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "gemini"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r-gemini-reference",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "gemini-reference",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "gemini-reference"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "List OpenAI Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -300
+      ],
+      "parameters": {
+        "url": "https://api.openai.com/v1/models",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "List Gemini Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -300
+      ],
+      "parameters": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{CREDENTIAL:Google Gemini}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "name": "Format Models",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "// Bildmodelle der Anbieter, deren Schlüssel im System Setup eingerichtet sind; ein fehlender oder ungültiger Schlüssel heißt not-configured.\nconst c=$('Configuration').first().json,v=$('Validate Request').first().json;\nconst state=r=>r?.statusCode===200?'ok':[400,401,403].includes(r?.statusCode)?'not-configured':'error';\nconst oa=$('List OpenAI Models').first().json,ge=$('List Gemini Models').first().json;\nconst models=[];\nif(state(oa)==='ok')for(const m of Array.isArray(oa.body?.data)?oa.body.data:[]){\n  const id=m?.id;if(typeof id==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(id)&&new RegExp(c.openAiModelPattern).test(id))models.push({provider:'openai',modelId:id,label:id,reference:!/^dall-e-3/.test(id)});\n}\nif(state(ge)==='ok')for(const m of Array.isArray(ge.body?.models)?ge.body.models:[]){\n  const id=String(m?.name??'').replace(/^models\\//,'');\n  if(/^[A-Za-z0-9._-]{1,128}$/.test(id)&&new RegExp(c.geminiModelPattern).test(id))models.push({provider:'gemini',modelId:id,label:String(m.displayName||id).slice(0,120),reference:!/^imagen-/.test(id)});\n}\nmodels.sort((a,b)=>a.provider.localeCompare(b.provider)||a.modelId.localeCompare(b.modelId));\nreturn [{json:{version:1,systemModel:{modelId:v.systemModel,provider:v.systemProvider},providers:[{provider:'openai',status:state(oa)},{provider:'gemini',status:state(ge)}],models}}];"
+      }
+    },
+    {
+      "name": "OpenAI Generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/images/generations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, prompt: $json.prompt, n: 1 }) }}",
+        "options": {
+          "timeout": 180000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "OpenAI Generate With Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/images/edits",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "image",
+              "inputDataFieldName": "data"
+            },
+            {
+              "parameterType": "formData",
+              "name": "model",
+              "value": "={{ $json.model }}"
+            },
+            {
+              "parameterType": "formData",
+              "name": "prompt",
+              "value": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 180000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Check OpenAI Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "// OpenAI liefert das Bild als base64 (b64_json); Fehler (auch Moderation) gehen als n8n-Fehler an den Aufrufer.\nconst r=$input.first().json,v=$('Validate Request').first().json;\nconst b64=r.body?.data?.[0]?.b64_json;\nif(r.statusCode!==200||typeof b64!=='string'||!b64){\n  const msg=String(r.body?.error?.message??r.statusMessage??'').slice(0,300);\n  throw Error(r.body?.error?.code==='moderation_blocked'||/safety|moderation/i.test(msg)?'Model Image: Das Bildmodell hat die Anfrage abgelehnt.':'Model Image: OpenAI-Bildgenerierung fehlgeschlagen ('+r.statusCode+(msg?': '+msg:'')+').');\n}\nreturn [{json:{b64,provider:'openai',model:v.model}}];"
+      }
+    },
+    {
+      "name": "Convert OpenAI Image",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -40
+      ],
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "b64",
+        "options": {
+          "fileName": "image.png",
+          "mimeType": "image/png"
+        }
+      }
+    },
+    {
+      "name": "Gemini Generate",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        220
+      ],
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ 'models/' + $json.model }}"
+        },
+        "prompt": "={{ $json.prompt }}",
+        "options": {
+          "binaryPropertyOutput": "data"
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{CREDENTIAL:Google Gemini}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "name": "Gemini Generate With Image",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        400
+      ],
+      "parameters": {
+        "resource": "image",
+        "operation": "edit",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ 'models/' + $json.model }}"
+        },
+        "prompt": "={{ $json.prompt }}",
+        "images": {
+          "values": [
+            {
+              "binaryPropertyName": "data"
+            }
+          ]
+        },
+        "options": {
+          "binaryPropertyOutput": "data"
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{CREDENTIAL:Google Gemini}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "name": "Image Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Einheitliche Antwort: Binärdatei data (das Bild) und Metadaten; ohne Bild ein Fehler.\nconst r=$input.first(),v=$('Validate Request').first().json,d=r.binary?.data;\nif(!d||!/^image\\//.test(String(d.mimeType||'')))throw Error('Model Image: Das Bildmodell hat kein Bild geliefert.');\nconst ext=d.mimeType==='image/jpeg'?'jpg':d.mimeType==='image/webp'?'webp':'png';\nd.fileName='image.'+ext;\nreturn [{json:{provider:v.provider,model:v.model,mimeType:d.mimeType,fileName:d.fileName},binary:{data:d}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -760
+      ],
+      "parameters": {
+        "content": "## 🖼️ Model Image\nÖffentliche Kernschnittstelle (Plugin-Vertrag 5), über die Plugins Bilder mit den Bildmodellen der Anbieter erzeugen, die im System Setup eingerichtet sind. Plugins bekommen nie Kern-Zugänge (OpenAI, Gemini); Schlüssel und Kosten laufen über das System.\n\n### Eingaben\n- `operation`: `list` (Bildmodelle der eingerichteten Anbieter) oder `generate`\n- `model`: Modell-ID aus `list`; leer oder `system` = Systemmodell der Klasse *Bild* (Tabelle System Model Classes)\n- `prompt`: wird unverändert an das Modell gegeben\n- optional genau eine Binärdatei `data` (PNG, JPEG, WebP) als Ausgangsbild\n\n### Logik\n**Resolve Model Classes** liest das Systemmodell *Bild*, **Restore Input** gibt den Eingang weiter, **Validate Request** prüft den Auftrag und ordnet das Modell über die Muster in **Configuration** einem Anbieter zu. **Route** führt zu OpenAI (`/v1/images/generations`, mit Ausgangsbild `/v1/images/edits`) oder zu Google Gemini (Bild erzeugen bzw. bearbeiten). **Image Result** gibt die Binärdatei `data` mit `provider`, `model`, `mimeType` zurück. `list` fragt beide Anbieter nach ihren Modellen und meldet je Anbieter `ok`, `not-configured` oder `error`.\n\n### Sicherheit\nAufruf nur von Workflows desselben Besitzers (Kern und Plugins). Keine gespeicherten Executions (Prompts und Bilder). Fehler (auch Ablehnung durch das Modell) kommen als n8n-Fehler zurück.\n\n### Konfiguration\n`openAiModelPattern`, `geminiModelPattern` (welche Modell-IDs Bildmodelle sind), `maxPromptChars` im Node **Configuration**.",
+        "height": 520,
+        "width": 900
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "List OpenAI Models",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "OpenAI Generate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "OpenAI Generate With Image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Generate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Generate With Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List OpenAI Models": {
+      "main": [
+        [
+          {
+            "node": "List Gemini Models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Gemini Models": {
+      "main": [
+        [
+          {
+            "node": "Format Models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Generate": {
+      "main": [
+        [
+          {
+            "node": "Check OpenAI Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Generate With Image": {
+      "main": [
+        [
+          {
+            "node": "Check OpenAI Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check OpenAI Image": {
+      "main": [
+        [
+          {
+            "node": "Convert OpenAI Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert OpenAI Image": {
+      "main": [
+        [
+          {
+            "node": "Image Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Generate": {
+      "main": [
+        [
+          {
+            "node": "Image Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Generate With Image": {
+      "main": [
+        [
+          {
+            "node": "Image Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": [
+    {
+      "id": "3c1e7a52-9d4b-4f6e-8a20-5b7c9e1d2f31",
+      "name": "Request",
+      "nodeNames": [
+        "Configuration",
+        "Resolve Model Classes",
+        "Restore Input",
+        "Validate Request"
+      ],
+      "description": "Systemmodell Bild lesen, Auftrag prüfen, Anbieter wählen."
+    },
+    {
+      "id": "6a2d8f14-3b5c-4e7a-9f01-8c4e2b6d1a57",
+      "name": "OpenAI result",
+      "nodeNames": [
+        "Check OpenAI Image",
+        "Convert OpenAI Image"
+      ],
+      "description": "Antwort der OpenAI Images API prüfen, Bild als PNG."
+    },
+    {
+      "id": "2e8a5d71-6c3f-4b9e-a1d4-7f0b3c5e9a26",
+      "name": "Model list",
+      "nodeNames": [
+        "List OpenAI Models",
+        "List Gemini Models",
+        "Format Models"
+      ],
+      "description": "Bildmodelle je eingerichtetem Anbieter."
+    }
+  ]
+}

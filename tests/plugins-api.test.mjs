@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 3, Skills ab 3) direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 5: Skills ab 3, Plugin Files ab 4, Model Image ab 5) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ function run(name, input, nodes) {
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", pluginApi: 4, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", pluginApi: 5, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
 const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
 const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
   parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
@@ -43,7 +43,7 @@ function plan(b, { sha = hash(b), action = "install", row = null, columns = [], 
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
   run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 4", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 5", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -51,7 +51,7 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 4);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 5);
   assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
@@ -124,6 +124,11 @@ test("Abgelehnt: Prüfsumme, requires, Kernschnittstelle, Webhooks, CONFIG, Koll
   assert.match(plan(bundle({ requires: files, pluginApi: 3 })).body.error, /öffentlicher Kernbaustein/, "Plugin Files erst ab Vertrag 4");
   assert.match(plan(bundle({ requires: [...files.slice(0, 2), "WORKFLOW:Smart Files"], pluginApi: 4 })).body.error, /öffentlicher Kernbaustein/, "Smart Files nie direkt");
   assert.equal(plan(bundle({ requires: files, pluginApi: 4 })).status, 409, "Kern ohne Plugin Files in der Registry: verständlicher Konflikt");
+  // Bilder nur über Model Image und erst ab Vertrag 5.
+  const image = ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Model Image"];
+  assert.match(plan(bundle({ requires: image, pluginApi: 4 })).body.error, /öffentlicher Kernbaustein/, "Model Image erst ab Vertrag 5");
+  assert.equal(plan(bundle({ requires: image, pluginApi: 5 })).status, 409, "Kern ohne Model Image in der Registry: verständlicher Konflikt");
+  assert.match(plan(bundle({ requires: [...image.slice(0, 2), "CREDENTIAL:OpenAI"], pluginApi: 5 })).body.error, /öffentlicher Kernbaustein/, "Kern-Zugänge zu Modellanbietern nie");
   const hook = bundle(); hook.workflows[1].workflow.nodes[0].parameters.path = "ai-xforce/personnel";
   assert.match(plan(hook).body.error, /Webhook-Pfade/);
   const noAuth = bundle(); delete noAuth.workflows[1].workflow.nodes[0].parameters.authentication;
@@ -285,4 +290,17 @@ test("Skills: Katalog, Liste, Rücknahme und Entfernen samt Freigaben", () => {
   assert.equal(run("Ops Remove 1", [], { Configuration: [cfg], "Plan Request": [req], "Get Agent Tools R": [agentTools], "Get Agent Skills R": [{ statusCode: 500 }] })[0].abort, true);
   const failedSkills = run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [{ ...req, purge: false }], "Ops Remove 1": r1, "Run Remove 1": [{ statusCode: 200 }, { statusCode: 500 }] });
   assert.equal(failedSkills[0].abort, true, "Agent Skills nicht geändert: nichts löschen");
+});
+
+test("Plugin-Vertrag 5: Modelle nur über Kern-Workflows, keine Modell-Knoten und keine eigenen Zugänge zu Modellanbietern (alle Verträge)", () => {
+  for (const type of ["@n8n/n8n-nodes-langchain.lmChatOpenAi", "@n8n/n8n-nodes-langchain.openAi", "@n8n/n8n-nodes-langchain.googleGemini", "@n8n/n8n-nodes-langchain.agent", "@n8n/n8n-nodes-langchain.embeddingsOpenAi"]) {
+    const b = bundle(); b.workflows[0].workflow.nodes.push({ name: "Modell", type, parameters: {} });
+    assert.match(plan(b).body.error, /Modelle nur über Kern-Workflows/, type);
+  }
+  for (const pluginApi of [2, 5]) {
+    const own = bundle({ pluginApi }); own.credentials.push({ key: "Own", type: "openAiApi", data: { apiKey: "not-configured" } });
+    assert.match(plan(own).body.error, /Modellanbietern/, "eigener OpenAI-Zugang, Vertrag " + pluginApi);
+  }
+  const ok = bundle(); ok.workflows[0].workflow.nodes.push({ name: "Trigger", type: "@n8n/n8n-nodes-langchain.mcpTrigger", parameters: { path: "ai-xforce/plugin/demo/public/mcp" } });
+  assert.equal(plan(ok).route, "apply", "andere KI-Knoten (z. B. MCP-Trigger) bleiben erlaubt");
 });

@@ -162,6 +162,10 @@
       "key": "Plugin Files"
     },
     {
+      "slug": "model-image",
+      "key": "Model Image"
+    },
+    {
       "slug": "set-global-context",
       "key": "Set Global Context"
     },
