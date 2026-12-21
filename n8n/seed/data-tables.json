@@ -309,6 +309,11 @@
           "promptKey": "learning.ask.v2",
           "version": "2.0",
           "content": "{{FILE:prompts/learning-ask.md}}"
+        },
+        {
+          "promptKey": "learning.curation.v2",
+          "version": "2.0",
+          "content": "{{FILE:prompts/learning-curation.md}}"
         }
       ],
       "seedKey": "promptKey"

@@ -1,0 +1,786 @@
+{
+  "name": "🧠 Learning Brain - Curator",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "saveExecutionProgress": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 300
+  },
+  "description": "Bündelt Beobachtungen aus der Kernarbeit zu Hypothesen und legt reife Hypothesen als Freigabe in der Nachrichtenzentrale vor; übernommen wird nur, was ein Mensch freigibt.",
+  "connections": {
+    "Weekly Learning Review": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Curation Prompt": {
+      "main": [
+        [
+          {
+            "node": "Validate Curation Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Curator": {
+      "main": [
+        [
+          {
+            "node": "Initialize Review Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Read Latest Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Latest Review": {
+      "main": [
+        [
+          {
+            "node": "Return Latest Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Review Schema": {
+      "main": [
+        [
+          {
+            "node": "Verify Review Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Get Curation Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Curation Prompt": {
+      "main": [
+        [
+          {
+            "node": "Ensure Curation Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Curation Schema": {
+      "main": [
+        [
+          {
+            "node": "Propose Due Hypotheses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Propose Due Hypotheses": {
+      "main": [
+        [
+          {
+            "node": "Read Curation Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Curation Input": {
+      "main": [
+        [
+          {
+            "node": "Embed Texts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Texts": {
+      "main": [
+        [
+          {
+            "node": "Build Bundles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Bundles": {
+      "main": [
+        [
+          {
+            "node": "Formulate Hypothesis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formulate Hypothesis": {
+      "main": [
+        [
+          {
+            "node": "Validate Hypotheses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Hypotheses": {
+      "main": [
+        [
+          {
+            "node": "Persist and Propose",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist and Propose": {
+      "main": [
+        [
+          {
+            "node": "Return Curation Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Review Schema": {
+      "main": [
+        [
+          {
+            "node": "Prepare Test Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Test Schema": {
+      "main": [
+        [
+          {
+            "node": "Verify Curation Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "Weekly Learning Review",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Zentrale Einstellungen (Entscheidung 21.12.2026). Vorlage ab minSupport Belegen aus minSources unabhängigen Gesprächen im Fenster lookbackDays; „bestätigt“ ab validatedSupport.\n// observationsSince: Alteinträge vor dem Umbau bleiben bis zur Sichtung außen vor. similarity: Kosinus-Schwelle fürs Bündeln (0..1).\nreturn [{json:{promptKey:'learning.curation.v2',lookbackDays:90,observationsSince:'2026-12-21T18:00:00+01:00',maxObservations:400,similarity:0.55,minSupport:3,minSources:2,validatedSupport:10,maxBundlesPerRun:5,approvalTtlDays:7,embeddingModel:'text-embedding-3-small',agentName:'Learning Brain',adoptWorkflowId:'{{WORKFLOW:Learning Insight - Adopt}}'}}];"
+      }
+    },
+    {
+      "name": "Get Curation Prompt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}",
+          "cachedResultName": "Prompts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "={{ $json.promptKey }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Validate Curation Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg=$('Configuration').first().json;const rows=$input.all();\nif(rows.length!==1||rows[0].json.promptKey!==cfg.promptKey||!rows[0].json.content||!rows[0].json.version)throw Error('Curator-Prompt fehlt oder ist nicht eindeutig');\nconst c={...cfg,promptVersion:String(rows[0].json.version),curatorWorkflowId:$workflow.id};\nreturn [{json:{...c,prompt:rows[0].json.content,cfgJson:JSON.stringify(c)}}];"
+      }
+    },
+    {
+      "name": "Initialize Curator",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Initialize Review Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS learning_brain_reviews (\nid uuid PRIMARY KEY DEFAULT gen_random_uuid(),\nsnapshot_key text NOT NULL UNIQUE,\nprompt_version text NOT NULL,\nsource_ids jsonb NOT NULL CHECK(jsonb_typeof(source_ids)='array' AND jsonb_array_length(source_ids) BETWEEN 2 AND 50),\navailable_count integer NOT NULL CHECK(available_count>=jsonb_array_length(source_ids)),\nlookback_days integer NOT NULL CHECK(lookback_days BETWEEN 1 AND 365),\nfindings jsonb NOT NULL CHECK(jsonb_typeof(findings)='array' AND jsonb_array_length(findings)<=8),\ncreated_at timestamptz NOT NULL DEFAULT now()\n);\nSELECT to_regclass('learning_brain_reviews') IS NOT NULL AS ready;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        600
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Read Latest Review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        600
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT coalesce((SELECT jsonb_build_object('found',true,'review_only',true,'review_id',id,'created_at',created_at,'source_count',jsonb_array_length(source_ids),'available_count',available_count,'lookback_days',lookback_days,'source_ids',source_ids,'prompt_version',prompt_version,'findings',findings) FROM learning_brain_reviews ORDER BY created_at DESC,id DESC LIMIT 1),jsonb_build_object('found',false,'review_only',true,'reason','Noch kein Review vorhanden')) AS result;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Latest Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json.result;const x=typeof r==='string'?JSON.parse(r):r;if(x.accepted===false)throw Error('Review-Quellen nicht zugelassen');return [{json:x}];"
+      }
+    },
+    {
+      "name": "Sticky Note a6174a80",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -360
+      ],
+      "parameters": {
+        "content": "## Learning Brain Curator\nMontags 07:15. Bündelt neue Beobachtungen aus der Kernarbeit (Scout, ausdrückliche Erfassung, Plugins) und legt reife Hypothesen als Freigabe in der Nachrichtenzentrale vor. Ein Mensch entscheidet; erst „Freigeben“ schreibt den Satz über *Learning Insight - Adopt* ins Company Brain.\n\n1. *Ensure Curation Schema*: Tabelle `learning_brain_hypotheses`, Funktionen, übernimmt Entscheidungen (abgelehnt, abgelaufen, fehlgeschlagen).\n2. *Propose Due Hypotheses*: legt abgelaufene Vorschläge erneut vor.\n3. Neue Beobachtungen → Embeddings → *Build Bundles* (Code, ohne LLM): zu bestehender Hypothese oder neues Bündel ab `minSupport` aus `minSources` Gesprächen.\n4. *Formulate Hypothesis* (Klasse fast) formuliert nur und ordnet Belege/Gegenbelege zu; Schwellen prüft die Datenbank.\nAbgelehnt ohne neue Belege wird nicht erneut vorgelegt. Einstellungen in *Configuration*, Prompt `learning.curation.v2`. Alte Prüfberichte (`learning_brain_reviews`) bleiben lesbar.",
+        "color": 4,
+        "width": 1100,
+        "height": 300
+      }
+    },
+    {
+      "name": "Verify Review Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DO $test$\nDECLARE marker text:='curator-regression-'||gen_random_uuid()::text; a uuid; b uuid; payload jsonb; result jsonb; finding jsonb; seed_review uuid; seed_transfer uuid;\nBEGIN\n BEGIN\n  a:=(learning_brain_access(jsonb_build_object('action','capture','client_key','explicit:'||marker||'-a','title',marker,'observation','Synthetische Beobachtung A','insight','Test-Erkenntnis A','source','Testquelle A','evidence_status','hypothesis'))#>>'{record,id}')::uuid;\n  b:=(learning_brain_access(jsonb_build_object('action','capture','client_key','evaluation:'||marker||'-b','title',marker,'observation','Synthetische Beobachtung B','insight','Test-Erkenntnis B','source','Testquelle B','evidence_status','hypothesis'))#>>'{record,id}')::uuid;\n  INSERT INTO learning_brain_reviews(snapshot_key,prompt_version,source_ids,available_count,lookback_days,findings) VALUES(marker||'-seed','test',jsonb_build_array(a::text,b::text),2,90,'[]'::jsonb) RETURNING id INTO seed_review;\n  INSERT INTO learning_brain_transfers(review_id,prompt_version,proposals) VALUES(seed_review,'test',jsonb_build_array(jsonb_build_object('type','improvement','status','draft'))) RETURNING id INTO seed_transfer;\n  INSERT INTO learning_brain_experiments(transfer_id,proposal_index,plan,task_id,evaluation,learning_id,evaluated_at) VALUES(seed_transfer,1,'{}'::jsonb,-1,'{}'::jsonb,b,now());\n  finding:=jsonb_build_object('type','pattern','title','Testmuster','insight','Synthetische Erkenntnis','limitations','Keine reale Evidenz','next_step','Prüfen','source_ids',jsonb_build_array(a::text,b::text));\n  payload:=jsonb_build_object('snapshot_key',marker,'prompt_version','test','source_ids',jsonb_build_array(a::text,b::text),'available_count',2,'lookback_days',90,'findings',jsonb_build_array(finding));\n  EXECUTE $query$ WITH p AS (SELECT $1::jsonb AS j),\nids AS (SELECT DISTINCT value::uuid AS id FROM p CROSS JOIN LATERAL jsonb_array_elements_text(j->'source_ids')),\nchecked AS (\nSELECT j FROM p WHERE\n(SELECT count(*) FROM ids) = jsonb_array_length(j->'source_ids')\nAND (SELECT count(*) FROM ids JOIN learning_brain_records l USING(id) WHERE (l.client_key LIKE 'scout:%' OR l.client_key LIKE 'explicit:%' OR EXISTS(SELECT 1 FROM learning_brain_experiments e WHERE e.learning_id=l.id AND e.evaluated_at IS NOT NULL)))=jsonb_array_length(j->'source_ids')\nAND NOT EXISTS (\nSELECT 1 FROM jsonb_array_elements(j->'findings') f\nWHERE NOT (f->>'type' IN ('pattern','possible_duplicate','tension','evidence_gap'))\nOR jsonb_array_length(f->'source_ids') < CASE WHEN f->>'type'='evidence_gap' THEN 1 ELSE 2 END\nOR EXISTS(SELECT 1 FROM jsonb_array_elements_text(f->'source_ids') r(value) WHERE NOT EXISTS(SELECT 1 FROM ids WHERE id=r.value::uuid))\nOR (f->>'type' IN ('pattern','tension') AND (SELECT count(DISTINCT l.source) FROM jsonb_array_elements_text(f->'source_ids') r(value) JOIN learning_brain_records l ON l.id=r.value::uuid)<2)\n)\n), inserted AS (\nINSERT INTO learning_brain_reviews(snapshot_key,prompt_version,source_ids,available_count,lookback_days,findings)\nSELECT j->>'snapshot_key',j->>'prompt_version',j->'source_ids',(j->>'available_count')::int,(j->>'lookback_days')::int,j->'findings' FROM checked\nON CONFLICT(snapshot_key) DO NOTHING RETURNING id\n)\nSELECT jsonb_build_object('accepted',EXISTS(SELECT 1 FROM checked),'created',EXISTS(SELECT 1 FROM inserted),'review_id',(SELECT id FROM inserted),'review_only',true) AS result; $query$ INTO result USING payload;\n  IF result->>'accepted' IS DISTINCT FROM 'true' OR result->>'created' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Review-Persistenz fehlgeschlagen'; END IF;\n  EXECUTE $query$ WITH p AS (SELECT $1::jsonb AS j),\nids AS (SELECT DISTINCT value::uuid AS id FROM p CROSS JOIN LATERAL jsonb_array_elements_text(j->'source_ids')),\nchecked AS (\nSELECT j FROM p WHERE\n(SELECT count(*) FROM ids) = jsonb_array_length(j->'source_ids')\nAND (SELECT count(*) FROM ids JOIN learning_brain_records l USING(id) WHERE (l.client_key LIKE 'scout:%' OR l.client_key LIKE 'explicit:%' OR EXISTS(SELECT 1 FROM learning_brain_experiments e WHERE e.learning_id=l.id AND e.evaluated_at IS NOT NULL)))=jsonb_array_length(j->'source_ids')\nAND NOT EXISTS (\nSELECT 1 FROM jsonb_array_elements(j->'findings') f\nWHERE NOT (f->>'type' IN ('pattern','possible_duplicate','tension','evidence_gap'))\nOR jsonb_array_length(f->'source_ids') < CASE WHEN f->>'type'='evidence_gap' THEN 1 ELSE 2 END\nOR EXISTS(SELECT 1 FROM jsonb_array_elements_text(f->'source_ids') r(value) WHERE NOT EXISTS(SELECT 1 FROM ids WHERE id=r.value::uuid))\nOR (f->>'type' IN ('pattern','tension') AND (SELECT count(DISTINCT l.source) FROM jsonb_array_elements_text(f->'source_ids') r(value) JOIN learning_brain_records l ON l.id=r.value::uuid)<2)\n)\n), inserted AS (\nINSERT INTO learning_brain_reviews(snapshot_key,prompt_version,source_ids,available_count,lookback_days,findings)\nSELECT j->>'snapshot_key',j->>'prompt_version',j->'source_ids',(j->>'available_count')::int,(j->>'lookback_days')::int,j->'findings' FROM checked\nON CONFLICT(snapshot_key) DO NOTHING RETURNING id\n)\nSELECT jsonb_build_object('accepted',EXISTS(SELECT 1 FROM checked),'created',EXISTS(SELECT 1 FROM inserted),'review_id',(SELECT id FROM inserted),'review_only',true) AS result; $query$ INTO result USING payload;\n  IF result->>'accepted' IS DISTINCT FROM 'true' OR result->>'created' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Doppelreview nicht verhindert'; END IF;\n  EXECUTE $query$ WITH p AS (SELECT $1::jsonb AS j),\nids AS (SELECT DISTINCT value::uuid AS id FROM p CROSS JOIN LATERAL jsonb_array_elements_text(j->'source_ids')),\nchecked AS (\nSELECT j FROM p WHERE\n(SELECT count(*) FROM ids) = jsonb_array_length(j->'source_ids')\nAND (SELECT count(*) FROM ids JOIN learning_brain_records l USING(id) WHERE (l.client_key LIKE 'scout:%' OR l.client_key LIKE 'explicit:%' OR EXISTS(SELECT 1 FROM learning_brain_experiments e WHERE e.learning_id=l.id AND e.evaluated_at IS NOT NULL)))=jsonb_array_length(j->'source_ids')\nAND NOT EXISTS (\nSELECT 1 FROM jsonb_array_elements(j->'findings') f\nWHERE NOT (f->>'type' IN ('pattern','possible_duplicate','tension','evidence_gap'))\nOR jsonb_array_length(f->'source_ids') < CASE WHEN f->>'type'='evidence_gap' THEN 1 ELSE 2 END\nOR EXISTS(SELECT 1 FROM jsonb_array_elements_text(f->'source_ids') r(value) WHERE NOT EXISTS(SELECT 1 FROM ids WHERE id=r.value::uuid))\nOR (f->>'type' IN ('pattern','tension') AND (SELECT count(DISTINCT l.source) FROM jsonb_array_elements_text(f->'source_ids') r(value) JOIN learning_brain_records l ON l.id=r.value::uuid)<2)\n)\n), inserted AS (\nINSERT INTO learning_brain_reviews(snapshot_key,prompt_version,source_ids,available_count,lookback_days,findings)\nSELECT j->>'snapshot_key',j->>'prompt_version',j->'source_ids',(j->>'available_count')::int,(j->>'lookback_days')::int,j->'findings' FROM checked\nON CONFLICT(snapshot_key) DO NOTHING RETURNING id\n)\nSELECT jsonb_build_object('accepted',EXISTS(SELECT 1 FROM checked),'created',EXISTS(SELECT 1 FROM inserted),'review_id',(SELECT id FROM inserted),'review_only',true) AS result; $query$ INTO result USING (payload||jsonb_build_object('findings',jsonb_build_array(finding||jsonb_build_object('source_ids',jsonb_build_array(a::text,gen_random_uuid()::text)))));\n  IF result->>'accepted' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Fremdquelle nicht erkannt'; END IF;\n  EXECUTE $query$ WITH p AS (SELECT $1::jsonb AS j),\nids AS (SELECT DISTINCT value::uuid AS id FROM p CROSS JOIN LATERAL jsonb_array_elements_text(j->'source_ids')),\nchecked AS (\nSELECT j FROM p WHERE\n(SELECT count(*) FROM ids) = jsonb_array_length(j->'source_ids')\nAND (SELECT count(*) FROM ids JOIN learning_brain_records l USING(id) WHERE (l.client_key LIKE 'scout:%' OR l.client_key LIKE 'explicit:%' OR EXISTS(SELECT 1 FROM learning_brain_experiments e WHERE e.learning_id=l.id AND e.evaluated_at IS NOT NULL)))=jsonb_array_length(j->'source_ids')\nAND NOT EXISTS (\nSELECT 1 FROM jsonb_array_elements(j->'findings') f\nWHERE NOT (f->>'type' IN ('pattern','possible_duplicate','tension','evidence_gap'))\nOR jsonb_array_length(f->'source_ids') < CASE WHEN f->>'type'='evidence_gap' THEN 1 ELSE 2 END\nOR EXISTS(SELECT 1 FROM jsonb_array_elements_text(f->'source_ids') r(value) WHERE NOT EXISTS(SELECT 1 FROM ids WHERE id=r.value::uuid))\nOR (f->>'type' IN ('pattern','tension') AND (SELECT count(DISTINCT l.source) FROM jsonb_array_elements_text(f->'source_ids') r(value) JOIN learning_brain_records l ON l.id=r.value::uuid)<2)\n)\n), inserted AS (\nINSERT INTO learning_brain_reviews(snapshot_key,prompt_version,source_ids,available_count,lookback_days,findings)\nSELECT j->>'snapshot_key',j->>'prompt_version',j->'source_ids',(j->>'available_count')::int,(j->>'lookback_days')::int,j->'findings' FROM checked\nON CONFLICT(snapshot_key) DO NOTHING RETURNING id\n)\nSELECT jsonb_build_object('accepted',EXISTS(SELECT 1 FROM checked),'created',EXISTS(SELECT 1 FROM inserted),'review_id',(SELECT id FROM inserted),'review_only',true) AS result; $query$ INTO result USING (payload||jsonb_build_object('findings',jsonb_build_array(finding||jsonb_build_object('source_ids',jsonb_build_array(a::text)))));\n  IF result->>'accepted' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Einzelfallmuster nicht erkannt'; END IF;\n  RAISE EXCEPTION 'Regression erfolgreich, zurückrollen' USING ERRCODE='P7100';\n EXCEPTION WHEN SQLSTATE 'P7100' THEN NULL;\n END;\n IF EXISTS(SELECT 1 FROM learning_brain_records WHERE title=marker) OR EXISTS(SELECT 1 FROM learning_brain_reviews WHERE snapshot_key IN (marker,marker||'-seed')) OR EXISTS(SELECT 1 FROM learning_brain_experiments WHERE transfer_id=seed_transfer) THEN RAISE EXCEPTION 'Testdaten nicht zurückgerollt'; END IF;\nEND; $test$;\nSELECT jsonb_build_object('schema_ready',to_regclass('learning_brain_reviews') IS NOT NULL,'persist',true,'idempotency',true,'source_guard',true,'pattern_guard',true,'test_data_rolled_back',true,'scout_learnings',(SELECT count(*) FROM learning_brain_records WHERE client_key LIKE 'scout:%'),'explicit_source_guard',true,'evaluation_source_guard',true,'evaluated_learnings',(SELECT count(*) FROM learning_brain_experiments WHERE evaluated_at IS NOT NULL),'existing_reviews',(SELECT count(*) FROM learning_brain_reviews)) AS result;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        860
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        860
+      ],
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus Configuration unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('Configuration').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        780
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
+        "height": 260,
+        "width": 620
+      }
+    },
+    {
+      "name": "Ensure Curation Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {},
+        "query": "CREATE TABLE IF NOT EXISTS learning_brain_hypotheses (\n id uuid PRIMARY KEY DEFAULT gen_random_uuid(),\n statement text NOT NULL CHECK(length(btrim(statement)) BETWEEN 1 AND 600),\n proposal text NOT NULL CHECK(length(btrim(proposal)) BETWEEN 1 AND 600),\n supporting_ids uuid[] NOT NULL DEFAULT '{}',\n contradicting_ids uuid[] NOT NULL DEFAULT '{}',\n unrelated_ids uuid[] NOT NULL DEFAULT '{}',\n source_count integer NOT NULL DEFAULT 0,\n status text NOT NULL DEFAULT 'hypothesis' CHECK(status IN ('hypothesis','validated','refuted','adopted')),\n approval_id bigint,\n proposed_support integer,\n decision text CHECK(decision IN ('approved','rejected','expired','failed')),\n decision_note text,\n decided_at timestamptz,\n company_brain_id text,\n prompt_version text NOT NULL,\n created_at timestamptz NOT NULL DEFAULT now(),\n updated_at timestamptz NOT NULL DEFAULT now()\n);\nCREATE INDEX IF NOT EXISTS learning_brain_hypotheses_approval_idx ON learning_brain_hypotheses(approval_id);\n-- Unabhängige Quelle einer Beobachtung: das Gespräch (Sitzung) des ersten Logs, sonst die Quellenangabe selbst.\nCREATE OR REPLACE FUNCTION learning_brain_source_key(p_source text) RETURNS text LANGUAGE sql STABLE AS $fn$\n SELECT coalesce((SELECT nullif(a.session_id,'') FROM agent_logs a WHERE a.id=(regexp_match(p_source,'^agent_logs\\.id: ([0-9]+)'))[1]::bigint),p_source)\n$fn$;\n-- Legt eine Freigabe in der Nachrichtenzentrale an, wenn die Hypothese die Schwelle erreicht und nicht schon vorliegt oder ohne neue Belege abgelehnt wurde.\nCREATE OR REPLACE FUNCTION learning_brain_propose(p_id uuid,p_cfg jsonb) RETURNS bigint LANGUAGE plpgsql AS $fn$\nDECLARE h learning_brain_hypotheses%ROWTYPE; nsup int; ncon int; aid bigint; args jsonb; ex text; cx text;\nBEGIN\n SELECT * INTO h FROM learning_brain_hypotheses WHERE id=p_id FOR UPDATE;\n IF NOT FOUND OR h.status NOT IN ('hypothesis','validated') THEN RETURN NULL; END IF;\n nsup:=cardinality(h.supporting_ids); ncon:=cardinality(h.contradicting_ids);\n IF nsup<(p_cfg->>'minSupport')::int OR h.source_count<(p_cfg->>'minSources')::int OR nsup<=ncon THEN RETURN NULL; END IF;\n IF EXISTS(SELECT 1 FROM public.ai_xforce_approvals a WHERE a.id=h.approval_id AND (a.status IN ('approved','executing') OR (a.status='pending' AND a.expires_at>now()))) THEN RETURN NULL; END IF;\n IF h.decision='rejected' AND nsup<=coalesce(h.proposed_support,0) THEN RETURN NULL; END IF;\n SELECT string_agg('„'||left(r.observation,200)||'“',' · ' ORDER BY r.created_at DESC) INTO ex FROM (SELECT * FROM learning_brain_records WHERE id=ANY(h.supporting_ids) ORDER BY created_at DESC LIMIT 3) r;\n SELECT string_agg('„'||left(r.observation,200)||'“',' · ' ORDER BY r.created_at DESC) INTO cx FROM (SELECT * FROM learning_brain_records WHERE id=ANY(h.contradicting_ids) ORDER BY created_at DESC LIMIT 2) r;\n args:=jsonb_build_object('hypothesis_id',h.id::text,'proposal',h.proposal,'statement',h.statement,\n  'evidence',format('%s %s aus %s unabhängigen Quellen, %s %s – %s',nsup,CASE WHEN nsup=1 THEN 'Beleg' ELSE 'Belege' END,h.source_count,ncon,CASE WHEN ncon=1 THEN 'Gegenbeleg' ELSE 'Gegenbelege' END,CASE WHEN h.status='validated' THEN 'bestätigt' ELSE 'Hypothese, noch nicht bestätigt' END),\n  'examples',coalesce(ex,''),'counterexamples',coalesce(cx,''));\n INSERT INTO public.ai_xforce_approvals(tool,target,effect,args,args_hash,agent_name,agent_workflow_id,level,context,expires_at,display)\n VALUES('Learning_Insight_Adopt',p_cfg->>'adoptWorkflowId','internal',args,encode(sha256(convert_to(args::text,'UTF8')),'hex'),p_cfg->>'agentName',p_cfg->>'curatorWorkflowId',3,\n  jsonb_build_object('version',1,'agentName',p_cfg->>'agentName','callerWorkflowId',p_cfg->>'curatorWorkflowId','sourceChannel','LearningBrain',\n   'xforce',jsonb_build_object('version',1,'agentName',p_cfg->>'agentName','callerWorkflowId',p_cfg->>'curatorWorkflowId','sourceChannel','LearningBrain','approved',true)),\n  now()+make_interval(days=>(p_cfg->>'approvalTtlDays')::int),\n  jsonb_build_object('version',1,'action','eine Erkenntnis ins Company Brain übernehmen','fields',jsonb_build_array(\n   jsonb_build_object('label','Satz fürs Company Brain','path','proposal'),jsonb_build_object('label','Hypothese','path','statement'),\n   jsonb_build_object('label','Belege','path','evidence'),jsonb_build_object('label','Beispiele','path','examples'),jsonb_build_object('label','Gegenbelege','path','counterexamples'))))\n RETURNING id INTO aid;\n UPDATE learning_brain_hypotheses SET approval_id=aid,proposed_support=nsup,decision=NULL,decided_at=NULL,updated_at=now() WHERE id=h.id;\n RETURN aid;\nEND; $fn$;\n-- Übernimmt ein vom Modell geprüftes Bündel: neue Hypothese oder neue Belege zu einer bestehenden; danach Vorlage prüfen.\nCREATE OR REPLACE FUNCTION learning_brain_curate(p jsonb,p_cfg jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE h learning_brain_hypotheses%ROWTYPE; sup uuid[]; con uuid[]; unr uuid[]; allids uuid[]; nsrc int; st text; aid bigint;\nBEGIN\n sup:=ARRAY(SELECT DISTINCT value::uuid FROM jsonb_array_elements_text(coalesce(p->'supports','[]')));\n con:=ARRAY(SELECT DISTINCT value::uuid FROM jsonb_array_elements_text(coalesce(p->'contradicts','[]')));\n unr:=ARRAY(SELECT DISTINCT value::uuid FROM jsonb_array_elements_text(coalesce(p->'unrelated','[]')));\n allids:=sup||con||unr;\n IF cardinality(allids)<>(SELECT count(DISTINCT x) FROM unnest(allids) x) OR (SELECT count(*) FROM learning_brain_records WHERE id=ANY(allids))<>cardinality(allids) THEN RAISE EXCEPTION 'Ungültige oder doppelte Beobachtungen im Bündel'; END IF;\n PERFORM pg_advisory_xact_lock(hashtext('learning_brain_curate'));\n IF EXISTS(SELECT 1 FROM learning_brain_hypotheses x WHERE x.id IS DISTINCT FROM nullif(p->>'hypothesis_id','')::uuid AND (x.supporting_ids||x.contradicting_ids||x.unrelated_ids)&&allids) THEN RAISE EXCEPTION 'Beobachtung gehört bereits zu einer anderen Hypothese'; END IF;\n IF nullif(p->>'hypothesis_id','') IS NULL THEN\n  IF cardinality(sup)<2 THEN RETURN jsonb_build_object('stored',false,'reason','zu wenige Belege'); END IF;\n  INSERT INTO learning_brain_hypotheses(statement,proposal,supporting_ids,contradicting_ids,unrelated_ids,prompt_version)\n  VALUES(p->>'statement',p->>'proposal',sup,con,unr,p_cfg->>'promptVersion') RETURNING * INTO h;\n ELSE\n  UPDATE learning_brain_hypotheses SET supporting_ids=supporting_ids||sup,contradicting_ids=contradicting_ids||con,unrelated_ids=unrelated_ids||unr,\n   statement=CASE WHEN status='adopted' THEN statement ELSE p->>'statement' END,proposal=CASE WHEN status='adopted' THEN proposal ELSE p->>'proposal' END,\n   prompt_version=p_cfg->>'promptVersion',updated_at=now()\n  WHERE id=(p->>'hypothesis_id')::uuid RETURNING * INTO h;\n  IF NOT FOUND THEN RAISE EXCEPTION 'Hypothese nicht gefunden'; END IF;\n END IF;\n SELECT count(DISTINCT learning_brain_source_key(r.source)) INTO nsrc FROM learning_brain_records r WHERE r.id=ANY(h.supporting_ids);\n st:=CASE WHEN h.status='adopted' THEN 'adopted'\n  WHEN cardinality(h.contradicting_ids)>=(p_cfg->>'minSupport')::int AND cardinality(h.contradicting_ids)>=cardinality(h.supporting_ids) THEN 'refuted'\n  WHEN cardinality(h.supporting_ids)>=(p_cfg->>'validatedSupport')::int AND nsrc>=(p_cfg->>'minSources')::int THEN 'validated' ELSE 'hypothesis' END;\n UPDATE learning_brain_hypotheses SET source_count=nsrc,status=st WHERE id=h.id;\n aid:=learning_brain_propose(h.id,p_cfg);\n RETURN jsonb_build_object('stored',true,'hypothesis_id',h.id,'status',st,'supports',cardinality(h.supporting_ids),'contradicts',cardinality(h.contradicting_ids),'sources',nsrc,'approval_id',aid);\nEND; $fn$;\n\n-- Entscheidungen aus der Nachrichtenzentrale übernehmen.\nUPDATE learning_brain_hypotheses h SET decision=CASE WHEN a.status IN ('rejected','changes_requested') THEN 'rejected' WHEN a.status='failed' THEN 'failed' WHEN a.status='executed' THEN 'approved' ELSE 'expired' END,\n decision_note=CASE WHEN a.status IN ('rejected','changes_requested') THEN a.decision_note ELSE h.decision_note END,decided_at=coalesce(a.decided_at,a.expires_at),updated_at=now()\nFROM public.ai_xforce_approvals a\nWHERE a.id=h.approval_id AND h.decision IS NULL AND (a.status IN ('rejected','changes_requested','failed','executed') OR (a.status='pending' AND a.expires_at<=now()));\nSELECT true AS synced;"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Propose Due Hypotheses",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Curation Prompt').first().json.cfgJson ] }}"
+        },
+        "query": "SELECT count(*)::int AS reproposed FROM (SELECT learning_brain_propose(id,$1::jsonb) AS a FROM learning_brain_hypotheses WHERE status IN ('hypothesis','validated') AND (decision IN ('expired','failed') OR approval_id IS NULL)) x WHERE a IS NOT NULL;"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Read Curation Input",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Curation Prompt').first().json.lookbackDays, $('Validate Curation Prompt').first().json.observationsSince, $('Validate Curation Prompt').first().json.maxObservations ] }}"
+        },
+        "query": "WITH obs AS (\n SELECT r.id,r.title,left(r.observation,600) AS observation,left(r.insight,400) AS insight,r.created_at,learning_brain_source_key(r.source) AS source_key\n FROM learning_brain_records r\n WHERE (r.client_key LIKE 'scout:%' OR r.client_key LIKE 'explicit:%' OR r.client_key LIKE 'plugin:%') AND r.evidence_status IN ('observation','hypothesis')\n AND r.created_at>=greatest(now()-($1::int*interval '1 day'),$2::timestamptz)\n ORDER BY r.created_at DESC,r.id LIMIT $3::int\n), claimed AS (\n SELECT DISTINCT unnest(supporting_ids||contradicting_ids||unrelated_ids) AS id FROM learning_brain_hypotheses\n), fresh AS (\n SELECT * FROM obs WHERE id NOT IN (SELECT id FROM claimed)\n), hyp AS (\n SELECT h.id,h.statement,h.proposal,h.status,h.decision,coalesce(h.decision_note,'') AS decision_note,\n  (SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'title',r.title,'observation',left(r.observation,300))),'[]') FROM (SELECT * FROM learning_brain_records WHERE id=ANY(h.supporting_ids) ORDER BY created_at DESC LIMIT 3) r) AS examples\n FROM learning_brain_hypotheses h WHERE h.status<>'refuted'\n)\nSELECT (SELECT jsonb_agg(to_jsonb(fresh) ORDER BY created_at,id) FROM fresh) AS observations,\n coalesce((SELECT jsonb_agg(to_jsonb(hyp)) FROM hyp),'[]') AS hypotheses,\n (SELECT jsonb_agg(t ORDER BY k) FROM (SELECT 'o:'||id AS k,title||'. '||observation AS t FROM fresh UNION ALL SELECT 'h:'||id,statement FROM hyp) x) AS texts,\n (SELECT jsonb_agg(k ORDER BY k) FROM (SELECT 'o:'||id AS k FROM fresh UNION ALL SELECT 'h:'||id FROM hyp) x) AS text_keys\nWHERE EXISTS(SELECT 1 FROM fresh);\n"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Embed Texts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify({ model: $('Validate Curation Prompt').first().json.embeddingModel, input: $json.texts }) }}",
+        "method": "POST",
+        "nodeCredentialType": "openAiApi",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.openai.com/v1/embeddings"
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Build Bundles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Bündelt neue Beobachtungen per Embedding-Ähnlichkeit (ohne LLM): erst zu bestehenden Hypothesen, dann untereinander.\nconst cfg=$('Validate Curation Prompt').first().json;\nconst inp=$('Read Curation Input').first().json;\nconst p=v=>typeof v==='string'?JSON.parse(v):v;\nconst obs=p(inp.observations)||[],hyps=p(inp.hypotheses)||[],keys=p(inp.text_keys)||[];\nconst data=$input.first().json.data;\nif(!Array.isArray(data)||data.length!==keys.length)throw Error('Embeddings unvollständig');\nconst vec={};for(const d of data)vec[keys[d.index]]=d.embedding;\nconst sim=(a,b)=>{let s=0,na=0,nb=0;for(let i=0;i<a.length;i++){s+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i];}return s/Math.sqrt(na*nb);};\nconst brief=o=>({id:o.id,title:o.title,observation:o.observation,insight:o.insight});\nconst toHyp=new Map(),rest=[];\nfor(const o of obs){let best=null,bs=cfg.similarity;for(const h of hyps){const s=sim(vec['o:'+o.id],vec['h:'+h.id]);if(s>=bs){bs=s;best=h;}}\n if(best){if(!toHyp.has(best.id))toHyp.set(best.id,[]);toHyp.get(best.id).push(o);}else rest.push(o);}\n// Neue Bündel: Beobachtung kommt zum Bündel mit der höchsten mittleren Ähnlichkeit, wenn sie die Schwelle erreicht.\nconst clusters=[];\nfor(const o of rest){let best=null,bs=cfg.similarity;for(const c of clusters){const s=c.reduce((t,m)=>t+sim(vec['o:'+o.id],vec['o:'+m.id]),0)/c.length;if(s>=bs){bs=s;best=c;}}\n if(best)best.push(o);else clusters.push([o]);}\nconst bundles=[];\nfor(const [id,cands] of toHyp){const h=hyps.find(x=>x.id===id);\n bundles.push({hypothesis_id:id,size:cands.length,candidate_ids:cands.map(o=>o.id),\n  input:{hypothesis:{statement:h.statement,proposal:h.proposal,decision_note:h.decision_note||'',examples:h.examples},observations:cands.map(brief)}});}\nfor(const c of clusters){if(c.length<cfg.minSupport||new Set(c.map(o=>o.source_key)).size<cfg.minSources)continue;\n bundles.push({hypothesis_id:null,size:c.length,candidate_ids:c.map(o=>o.id),input:{hypothesis:null,observations:c.map(brief)}});}\nbundles.sort((a,b)=>b.size-a.size);\nreturn bundles.slice(0,cfg.maxBundlesPerRun).map(b=>({json:{...b,prompt:cfg.prompt,user:JSON.stringify(b.input)}}));\n"
+      }
+    },
+    {
+      "name": "Formulate Hypothesis",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "builtInTools": {},
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
+        },
+        "operation": "response",
+        "options": {
+          "maxTokens": 2000
+        },
+        "reasoning": {
+          "reasoningOptions": {
+            "effort": "low",
+            "summary": "none"
+          }
+        },
+        "resource": "text",
+        "responses": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}",
+              "role": "system",
+              "type": "text"
+            },
+            {
+              "content": "={{ $json.user }}",
+              "role": "user",
+              "type": "text"
+            }
+          ]
+        },
+        "serviceTier": "default",
+        "store": false,
+        "textFormat": {
+          "textOptions": {
+            "type": "json_object"
+          }
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "Validate Hypotheses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Prüft die Antwort des Modells je Bündel: nur IDs aus dem Bündel, keine Doppelungen, Texte begrenzt, keine Geheimnisse.\nconst bundles=$('Build Bundles').all().map(x=>x.json);\nconst bad=/(?:[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,})/i;\nreturn $input.all().map((it,i)=>{const b=bundles[i];const j=it.json;\n let raw=j.output_text??j.output?.flatMap?.(m=>m.content??[]).find?.(c=>c.type==='output_text')?.text??j.text??j.output;\n if(typeof raw==='string')raw=JSON.parse(raw.trim().replace(/^\\x60\\x60\\x60(?:json)?\\s*/i,'').replace(/\\s*\\x60\\x60\\x60$/,'').trim());\n if(!b||!raw||typeof raw!=='object')throw Error('Ungültige Kuratierung');\n const ids=new Set(b.candidate_ids);const list=k=>{const v=raw[k]??[];if(!Array.isArray(v)||v.some(x=>!ids.has(x)))throw Error('Unbekannte Beobachtung in '+k);return [...new Set(v)];};\n const supports=raw.relevant===false?[]:list('supports'),contradicts=raw.relevant===false?[]:list('contradicts');\n if(supports.some(x=>contradicts.includes(x)))throw Error('Beobachtung zugleich Beleg und Gegenbeleg');\n const unrelated=b.candidate_ids.filter(x=>!supports.includes(x)&&!contradicts.includes(x));\n const text=(k,fb)=>{const v=typeof raw[k]==='string'&&raw[k].trim()?raw[k].trim():fb;if(typeof v!=='string'||!v||v.length>600||bad.test(v))throw Error('Unzulässiger Text: '+k);return v;};\n const keep=b.hypothesis_id?b.input.hypothesis:null;\n if(!b.hypothesis_id&&supports.length<2)return {json:{skip:true,hypothesis_id:null}};\n return {json:{skip:false,hypothesis_id:b.hypothesis_id,supports,contradicts,unrelated,statement:text('statement',keep?.statement),proposal:text('proposal',keep?.proposal)}};\n}).filter(x=>!x.json.skip);\n"
+      }
+    },
+    {
+      "name": "Persist and Propose",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json), $('Validate Curation Prompt').first().json.cfgJson ] }}"
+        },
+        "query": "SELECT learning_brain_curate($1::jsonb,$2::jsonb) AS result;"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Curation Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.all().map(x=>{const v=x.json.result;return typeof v==='string'?JSON.parse(v):v;});\nreturn [{json:{bundles:r.length,stored:r.filter(x=>x.stored).length,proposed:r.filter(x=>x.approval_id).map(x=>x.approval_id),results:r}}];"
+      }
+    },
+    {
+      "name": "Prepare Test Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {},
+        "query": "{{ $('Ensure Curation Schema').params.query }}"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Verify Curation Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {},
+        "query": "DO $test$\nDECLARE marker text:='curation-regression-'||gen_random_uuid()::text; ids uuid[]:='{}'; r jsonb; aid bigint; i int;\n cfg jsonb:='{\"minSupport\":3,\"minSources\":2,\"validatedSupport\":10,\"approvalTtlDays\":7,\"adoptWorkflowId\":\"test\",\"curatorWorkflowId\":\"test\",\"agentName\":\"Learning Brain\",\"promptVersion\":\"test\"}';\nBEGIN\n BEGIN\n  FOR i IN 1..3 LOOP\n   ids:=ids||(learning_brain_access(jsonb_build_object('action','capture','client_key','explicit:'||marker||'-'||i,'title',marker,'observation','Synthetische Beobachtung '||i,'insight','Test','source','Testquelle '||least(i,2)))#>>'{record,id}')::uuid;\n  END LOOP;\n  r:=learning_brain_curate(jsonb_build_object('supports',to_jsonb(ids),'statement','Testhypothese','proposal','Testsatz.'),cfg);\n  aid:=(r->>'approval_id')::bigint;\n  IF r->>'sources'<>'2' OR aid IS NULL OR NOT EXISTS(SELECT 1 FROM ai_xforce_approvals WHERE id=aid AND tool='Learning_Insight_Adopt' AND status='pending' AND display->>'version'='1') THEN RAISE EXCEPTION 'Vorlage nicht angelegt: %',r; END IF;\n  IF learning_brain_propose((r->>'hypothesis_id')::uuid,cfg) IS NOT NULL THEN RAISE EXCEPTION 'Doppelte Vorlage'; END IF;\n  BEGIN PERFORM learning_brain_curate(jsonb_build_object('supports',to_jsonb(ids[1:2]),'statement','x','proposal','y'),cfg); RAISE EXCEPTION 'Mehrfachzuordnung nicht verhindert';\n  EXCEPTION WHEN raise_exception THEN IF SQLERRM LIKE 'Mehrfach%' THEN RAISE; END IF; END;\n  UPDATE ai_xforce_approvals SET status='rejected',decided_at=now() WHERE id=aid;\n  UPDATE learning_brain_hypotheses h SET decision='rejected',decided_at=now() FROM ai_xforce_approvals a WHERE a.id=h.approval_id AND a.id=aid;\n  IF learning_brain_propose((r->>'hypothesis_id')::uuid,cfg) IS NOT NULL THEN RAISE EXCEPTION 'Abgelehnte Hypothese ohne neue Belege erneut vorgelegt'; END IF;\n  RAISE EXCEPTION 'Regression erfolgreich, zurückrollen' USING ERRCODE='P7101';\n EXCEPTION WHEN SQLSTATE 'P7101' THEN NULL;\n END;\n IF EXISTS(SELECT 1 FROM learning_brain_records WHERE title=marker) OR EXISTS(SELECT 1 FROM learning_brain_hypotheses WHERE statement='Testhypothese') THEN RAISE EXCEPTION 'Testdaten nicht zurückgerollt'; END IF;\nEND; $test$;\nSELECT jsonb_build_object('curation_ready',true,'hypotheses',(SELECT count(*) FROM learning_brain_hypotheses),'open_proposals',(SELECT count(*) FROM learning_brain_hypotheses h JOIN ai_xforce_approvals a ON a.id=h.approval_id WHERE a.status='pending' AND a.expires_at>now())) AS result;\n"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "nodeGroups": [
+    {
+      "id": "a7f9fb5f-4f3e-4c5a-a1d7-434a6f6f4dc7",
+      "name": "Snapshot Selection",
+      "nodeNames": [
+        "Configuration",
+        "Resolve Model Classes",
+        "Restore Input",
+        "Get Curation Prompt",
+        "Validate Curation Prompt"
+      ],
+      "description": "Lädt Einstellungen, Modellklasse und Prompt."
+    },
+    {
+      "id": "198b1bd9-5c84-4cc8-b91c-8afa5313f9fd",
+      "name": "Decisions",
+      "nodeNames": [
+        "Ensure Curation Schema",
+        "Propose Due Hypotheses"
+      ],
+      "description": "Übernimmt Entscheidungen und legt Abgelaufenes erneut vor."
+    },
+    {
+      "id": "26e712eb-19be-45d9-a1e7-5c75e0a344a4",
+      "name": "Bundling",
+      "nodeNames": [
+        "Read Curation Input",
+        "Embed Texts",
+        "Build Bundles"
+      ],
+      "description": "Bündelt neue Beobachtungen ohne Sprachmodell."
+    },
+    {
+      "id": "7d1a8a28-6ebb-4725-92b8-4c6ac295d830",
+      "name": "Hypotheses",
+      "nodeNames": [
+        "Formulate Hypothesis",
+        "Validate Hypotheses",
+        "Persist and Propose",
+        "Return Curation Status"
+      ],
+      "description": "Formuliert, prüft, speichert und legt vor."
+    },
+    {
+      "id": "d372d14c-242c-4903-a0d9-4eb8813c3b3c",
+      "name": "Read Latest",
+      "nodeNames": [
+        "Read Latest Review",
+        "Return Latest Review"
+      ],
+      "description": "Liefert den letzten alten Prüfbericht intern."
+    },
+    {
+      "id": "657a09a1-7300-47c9-a753-5f05d1275652",
+      "name": "Database Setup",
+      "nodeNames": [
+        "Initialize Review Schema",
+        "Verify Review Schema",
+        "Prepare Test Schema",
+        "Verify Curation Schema"
+      ],
+      "description": "Initialisiert und testet die Speicher ohne bleibende Testdaten."
+    }
+  ],
+  "active": false
+}

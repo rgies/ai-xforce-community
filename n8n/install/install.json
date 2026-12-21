@@ -322,6 +322,14 @@
       "key": "Learning Brain Evaluate"
     },
     {
+      "slug": "learning-brain-curator",
+      "key": "Learning Brain - Curator"
+    },
+    {
+      "slug": "learning-insight-adopt",
+      "key": "Learning Insight - Adopt"
+    },
+    {
       "slug": "knowledge-workspace-api",
       "key": "Knowledge Workspace API"
     },
