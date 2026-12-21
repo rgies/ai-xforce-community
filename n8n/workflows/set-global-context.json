@@ -113,7 +113,7 @@
       "main": [
         [
           {
-            "node": "Read Operational Master",
+            "node": "Resolve Model Classes",
             "type": "main",
             "index": 0
           }
@@ -564,6 +564,28 @@
           }
         ]
       ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Read Operational Master",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "nodes": [
@@ -820,7 +842,8 @@
     },
     {
       "parameters": {
-        "options": {}
+        "options": {},
+        "model": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'embedding')?.json.modelId || 'text-embedding-3-small' }}"
       },
       "typeVersion": 1.2,
       "name": "Embeddings OpenAI - Memory Recall",
@@ -914,7 +937,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const source = $('When Executed by Another Workflow').first();\nconst items = $('Inject Agent Memory Context').all();\n\nreturn items.map((item) => {\n  const output = { json: {...item.json} };\n  if (output.json.sourceChannel === 'Email') {\n    output.json._emailReplyContext = typeof source.json?.userContext === 'string' ? source.json.userContext : '';\n  }\n\n  if (source.binary && Object.keys(source.binary).length > 0) {\n    output.binary = source.binary;\n  }\n\n\n  // Ausschließlich technische Laufzeitdaten aus verifizierter Identität und Delegationsbrücke.\n  const j=output.json;\n  j.mcpContextHeader='none';\n  delete j.imageWorkContext;delete j._teamFileRun;\n  delete j._portalFileRequests;\n  if(['PortalChat','PortalChatRestricted'].includes(j.sourceChannel)&&String(j.sessionId||'').startsWith(String(j.agentName||'')+'_portal_chat_')){\n    let requests;try{requests=JSON.parse(source.json.userContext||'null')?.portalFileRequests}catch{}\n    if(requests!==undefined){\n      if(!requests||typeof requests!=='object'||Array.isArray(requests)||Object.keys(requests).length>10||new Set(Object.values(requests)).size!==Object.keys(requests).length||Object.entries(requests).some(([k,v])=>!/^attachment_[0-9]$/.test(k)||!source.binary?.[k]||typeof v!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v)))throw Error('Smart Files: ungültige Portal-Datei-IDs.');\n      j._portalFileRequests=requests;\n    }\n  }\n  if(j.sourceChannel==='PortalChat'&&/^portal:[a-f0-9]{40}$/.test(j.portalUser?.personId||'')){\n    let m;try{m=JSON.parse(source.json.userContext||'null')?.smartTeamRun}catch{}\n    if(m){\n      const session=String(j.sessionId||''),prefix=String(j.agentName||'')+'_';\n      const bare=session.startsWith(prefix)?session.slice(prefix.length):'';\n      if(!/^[a-f0-9-]{36}$/.test(m.planId||'')||!Number.isSafeInteger(m.revision)||m.revision<1||!/^\\d{1,20}$/.test(m.workerId||'')||!Number.isInteger(m.step)||m.step<1||m.step>6||bare!=='portal_team_'+m.planId+'_'+m.step)throw Error('Smart Files: ungültiger Planmarker.');\n      j._teamFileRun={planId:m.planId,revision:m.revision,workerId:m.workerId,step:m.step,ownerId:j.portalUser.personId,teamId:j.teamId,agentId:j.agentWorkflowId};\n    }\n  }\n  const caps={{CONFIG:Image Work Tools}};\n  const allowedCapabilities=caps.filter(k=>j.capabilityPolicy?.groups?.Tools?.includes(k));\n  const ownerId=j.portalUser?.personId,agentWorkflowId=j.agentWorkflowId,teamId=j.teamId;\n  if(allowedCapabilities.length&&/^portal:[a-f0-9]{40}$/.test(ownerId||'')&&['admin','user'].includes(j.portalUser?.role)&&/^[A-Za-z0-9_-]{3,80}$/.test(agentWorkflowId||'')&&/^(global|default|[a-f0-9-]{36})$/.test(teamId||'')){\n    const session=String(j.sessionId||''),prefix=String(j.agentName||'')+'_';\n    const bare=session.startsWith(prefix)?session.slice(prefix.length):'';\n    const direct=/^portal_chat_([a-f0-9]{40})$/.exec(bare);\n    const delegated=/^team_delegate_([a-f0-9]{40})_([A-Za-z0-9_-]{3,80})$/.exec(bare);\n    let scopeId,allowedAssetIds;\n    if(j.sourceChannel==='PortalChat'&&direct)scopeId='portal:'+teamId+':'+agentWorkflowId+':'+direct[1];\n    if(j.sourceChannel==='TeamDelegation'&&delegated){\n      let marker;try{marker=JSON.parse(source.json.userContext||'null')?.smartImageDelegation}catch{}\n      const expected='portal:'+teamId+':'+delegated[2]+':'+delegated[1];\n      if(marker?.scopeId===expected&&Array.isArray(marker.assetIds)&&marker.assetIds.length<=2&&new Set(marker.assetIds).size===marker.assetIds.length&&marker.assetIds.every(x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x))&&marker.assetIds.every((x,i)=>!!source.binary?.['attachment_'+i])){\n        scopeId=expected;allowedAssetIds=marker.assetIds;\n      }\n    }\n    if(scopeId)j.imageWorkContext={authorized:true,ownerId,scopeId,teamId,agentWorkflowId,sourceChannel:j.sourceChannel,allowedCapabilities,...(allowedAssetIds?{allowedAssetIds}:{})};\n  }\n\n  return output;\n});"
+        "jsCode": "const source = $('When Executed by Another Workflow').first();\n// Ohne agentName läuft Inject Agent Memory Context nicht; dann die direkte Eingabe nutzen.\nconst items = $('Inject Agent Memory Context').isExecuted ? $('Inject Agent Memory Context').all() : $input.all();\n\nreturn items.map((item) => {\n  const output = { json: {...item.json} };\n  if (output.json.sourceChannel === 'Email') {\n    output.json._emailReplyContext = typeof source.json?.userContext === 'string' ? source.json.userContext : '';\n  }\n\n  if (source.binary && Object.keys(source.binary).length > 0) {\n    output.binary = source.binary;\n  }\n\n\n  // Ausschließlich technische Laufzeitdaten aus verifizierter Identität und Delegationsbrücke.\n  const j=output.json;\n  j.mcpContextHeader='none';\n  delete j.imageWorkContext;delete j._teamFileRun;\n  delete j._portalFileRequests;\n  if(['PortalChat','PortalChatRestricted'].includes(j.sourceChannel)&&String(j.sessionId||'').startsWith(String(j.agentName||'')+'_portal_chat_')){\n    let requests;try{requests=JSON.parse(source.json.userContext||'null')?.portalFileRequests}catch{}\n    if(requests!==undefined){\n      if(!requests||typeof requests!=='object'||Array.isArray(requests)||Object.keys(requests).length>10||new Set(Object.values(requests)).size!==Object.keys(requests).length||Object.entries(requests).some(([k,v])=>!/^attachment_[0-9]$/.test(k)||!source.binary?.[k]||typeof v!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v)))throw Error('Smart Files: ungültige Portal-Datei-IDs.');\n      j._portalFileRequests=requests;\n    }\n  }\n  if(j.sourceChannel==='PortalChat'&&/^portal:[a-f0-9]{40}$/.test(j.portalUser?.personId||'')){\n    let m;try{m=JSON.parse(source.json.userContext||'null')?.smartTeamRun}catch{}\n    if(m){\n      const session=String(j.sessionId||''),prefix=String(j.agentName||'')+'_';\n      const bare=session.startsWith(prefix)?session.slice(prefix.length):'';\n      if(!/^[a-f0-9-]{36}$/.test(m.planId||'')||!Number.isSafeInteger(m.revision)||m.revision<1||!/^\\d{1,20}$/.test(m.workerId||'')||!Number.isInteger(m.step)||m.step<1||m.step>6||bare!=='portal_team_'+m.planId+'_'+m.step)throw Error('Smart Files: ungültiger Planmarker.');\n      j._teamFileRun={planId:m.planId,revision:m.revision,workerId:m.workerId,step:m.step,ownerId:j.portalUser.personId,teamId:j.teamId,agentId:j.agentWorkflowId};\n    }\n  }\n  const caps={{CONFIG:Image Work Tools}};\n  const allowedCapabilities=caps.filter(k=>j.capabilityPolicy?.groups?.Tools?.includes(k));\n  const ownerId=j.portalUser?.personId,agentWorkflowId=j.agentWorkflowId,teamId=j.teamId;\n  if(allowedCapabilities.length&&/^portal:[a-f0-9]{40}$/.test(ownerId||'')&&['admin','user'].includes(j.portalUser?.role)&&/^[A-Za-z0-9_-]{3,80}$/.test(agentWorkflowId||'')&&/^(global|default|[a-f0-9-]{36})$/.test(teamId||'')){\n    const session=String(j.sessionId||''),prefix=String(j.agentName||'')+'_';\n    const bare=session.startsWith(prefix)?session.slice(prefix.length):'';\n    const direct=/^portal_chat_([a-f0-9]{40})$/.exec(bare);\n    const delegated=/^team_delegate_([a-f0-9]{40})_([A-Za-z0-9_-]{3,80})$/.exec(bare);\n    let scopeId,allowedAssetIds;\n    if(j.sourceChannel==='PortalChat'&&direct)scopeId='portal:'+teamId+':'+agentWorkflowId+':'+direct[1];\n    if(j.sourceChannel==='TeamDelegation'&&delegated){\n      let marker;try{marker=JSON.parse(source.json.userContext||'null')?.smartImageDelegation}catch{}\n      const expected='portal:'+teamId+':'+delegated[2]+':'+delegated[1];\n      if(marker?.scopeId===expected&&Array.isArray(marker.assetIds)&&marker.assetIds.length<=2&&new Set(marker.assetIds).size===marker.assetIds.length&&marker.assetIds.every(x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x))&&marker.assetIds.every((x,i)=>!!source.binary?.['attachment_'+i])){\n        scopeId=expected;allowedAssetIds=marker.assetIds;\n      }\n    }\n    if(scopeId)j.imageWorkContext={authorized:true,ownerId,scopeId,teamId,agentWorkflowId,sourceChannel:j.sourceChannel,allowedCapabilities,...(allowedAssetIds?{allowedAssetIds}:{})};\n  }\n\n  return output;\n});"
       },
       "typeVersion": 2,
       "name": "Restore Optional Binary",
@@ -1726,6 +1749,57 @@
           "queryReplacement": "={{ [ JSON.stringify($json.agentMemoryIds || []) ] }}"
         }
       }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "typeVersion": 1.1,
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "position": [
+        -4096,
+        796
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus When Executed by Another Workflow unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('When Executed by Another Workflow').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      },
+      "typeVersion": 2,
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        -3876,
+        796
+      ]
+    },
+    {
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell. Embedding ist gesperrt: ein Wechsel macht gespeicherte Vektoren unbrauchbar.",
+        "height": 260,
+        "width": 520
+      },
+      "typeVersion": 1,
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -4136,
+        736
+      ]
     }
   ],
   "nodeGroups": [],

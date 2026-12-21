@@ -36,7 +36,7 @@
       "main": [
         [
           {
-            "node": "Init Memory Processing State",
+            "node": "Resolve Model Classes",
             "type": "main",
             "index": 0
           }
@@ -272,6 +272,28 @@
           }
         ]
       ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Init Memory Processing State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "nodes": [
@@ -446,9 +468,8 @@
       "parameters": {
         "model": {
           "__rl": true,
-          "value": "gpt-6-luna",
-          "mode": "list",
-          "cachedResultName": "GPT-6 Luna"
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
         },
         "builtInTools": {},
         "options": {
@@ -554,7 +575,8 @@
     },
     {
       "parameters": {
-        "options": {}
+        "options": {},
+        "model": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'embedding')?.json.modelId || 'text-embedding-3-small' }}"
       },
       "typeVersion": 1.2,
       "name": "Embeddings OpenAI - Memory Store",
@@ -756,7 +778,8 @@
         1200
       ],
       "parameters": {
-        "options": {}
+        "options": {},
+        "model": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'embedding')?.json.modelId || 'text-embedding-3-small' }}"
       },
       "credentials": {
         "openAiApi": {
@@ -831,6 +854,57 @@
           "queryReplacement": "={{ [ $json.knownMemoryId, $json.createdAt, $json.importance, $json.expiresAt, $json.memoryType ] }}"
         }
       }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "typeVersion": 1.1,
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "position": [
+        896,
+        1420
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gibt die Eingabe aus Set Config unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('Set Config').all().map(it => ({ json: it.json, ...(it.binary ? { binary: it.binary } : {}), pairedItem: { item: 0 } }));",
+        "mode": "runOnceForAllItems"
+      },
+      "typeVersion": 2,
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1116,
+        1420
+      ]
+    },
+    {
+      "parameters": {
+        "color": 7,
+        "content": "### Systemmodelle\nModell-Nodes nutzen die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell. Embedding ist gesperrt: ein Wechsel macht gespeicherte Vektoren unbrauchbar.",
+        "height": 260,
+        "width": 520
+      },
+      "typeVersion": 1,
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        856,
+        1360
+      ]
     }
   ],
   "nodeGroups": [],
