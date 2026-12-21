@@ -64,18 +64,22 @@ export function compareVersions(a:string,b:string){
 // ---------- Plugin-Seite: drei generische Bausteine, Inhalt und Aktionen liefert das Plugin ----------
 export type Tone="ok"|"warn"|"error"|"neutral";
 export type StatusItem={label:string;value:string;tone?:Tone;copy?:boolean};
-export type FieldType="text"|"email"|"select"|"file"|"secret";
+export type FieldType="text"|"email"|"select"|"file"|"secret"|"textarea";
 export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number;default?:string};
 export type SectionLink={label:string;url:string};
 export type PluginSection=
   |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[]}
   |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string}}
   |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:{key:string;label:string}[];rows:{id:string;cells:Record<string,string>;tone?:Tone;status?:string}[];actions:{label:string;action:string;danger?:boolean}[]}
+  // Längerer Text zum Lesen, z. B. eine Vorschau; mit monospace unverändert (Zeilen und Leerzeichen) in Festbreitenschrift.
+  |{type:"text";id:string;title:string;text?:string;links:SectionLink[];body:string;monospace:boolean}
   // Baustein, den dieses Portal nicht kennt (neuerer Plugin-Vertrag): wird als Hinweis angezeigt, nicht als Fehler der ganzen Seite.
   |{type:"unsupported";id:string;title:string;links:SectionLink[]};
 export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sections:PluginSection[]};
 
 const KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
+// Höchstlänge je Feldwert: mehrzeilige Felder für längere Texte (z. B. Regeln, Vorlagen), sonst eine Zeile.
+const maxValue=(f:FormField)=>f.type==="file"?(f.maxBytes??16384):f.type==="textarea"?4000:1000;
 const tone=(v:unknown):Tone|undefined=>["ok","warn","error","neutral"].includes(v as string)?v as Tone:undefined;
 const text=(v:unknown,max:number)=>v===undefined?undefined:str(v,max)??undefined;
 
@@ -99,12 +103,12 @@ function parseSection(s:unknown):PluginSection|null{
     for(const f of s.fields){
       if(!isRecord(f)||typeof f.name!=="string"||!KEY.test(f.name))return null;
       // Unbekannter Feldtyp: optional → auslassen; Pflichtfeld → Formular als „neueres Portal nötig“ anzeigen.
-      if(!["text","email","select","file","secret"].includes(f.type as string)){if(f.required===true)return {type:"unsupported",id:s.id,title,links};continue;}
+      if(!["text","email","select","file","secret","textarea"].includes(f.type as string)){if(f.required===true)return {type:"unsupported",id:s.id,title,links};continue;}
       const label=str(f.label,80);if(!label)return null;
       let options:FormField["options"];
       if(f.type==="select"){if(!Array.isArray(f.options)||f.options.length>200)return null;options=[];for(const o of f.options){if(!isRecord(o)||!str(o.value,200)||!str(o.label,120))return null;options.push({value:o.value as string,label:o.label as string});}}
       const maxBytes=f.type==="file"?(Number.isSafeInteger(f.maxBytes)&&(f.maxBytes as number)>0&&(f.maxBytes as number)<=65536?f.maxBytes as number:16384):undefined;
-      const def=f.type==="file"||f.type==="secret"?undefined:text(f.default,1000);
+      const def=f.type==="file"||f.type==="secret"?undefined:text(f.default,f.type==="textarea"?4000:1000);
       if(def!==undefined&&f.type==="select"&&!options?.some(o=>o.value===def))return null;
       fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes,default:def});
     }
@@ -125,6 +129,10 @@ function parseSection(s:unknown):PluginSection|null{
     const actions:{label:string;action:string;danger?:boolean}[]=[];
     for(const a of (s.actions as unknown[])??[]){if(!isRecord(a)||!str(a.label,30)||typeof a.action!=="string"||!ACTION.test(a.action))return null;actions.push({label:a.label as string,action:a.action,danger:a.danger===true});}
     return {type:"rows",...base,columns,rows,actions};
+  }
+  if(s.type==="text"){
+    const body=str(s.body,8000);if(!body)return null;
+    return {type:"text",...base,body,monospace:s.monospace===true};
   }
   return typeof s.type==="string"&&/^[a-z][a-z0-9-]{0,39}$/.test(s.type)?{type:"unsupported",id:s.id,title,links}:null;
 }
@@ -151,7 +159,7 @@ export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string
     for(const f of form.fields){
       const x=v.values[f.name];
       if(x===undefined||x===""){if(f.required)return null;continue;}
-      if(typeof x!=="string"||x.length>(f.type==="file"?(f.maxBytes??16384):1000))return null;
+      if(typeof x!=="string"||x.length>maxValue(f))return null;
       if(f.type==="select"&&!f.options?.some(o=>o.value===x))return null;
       values[f.name]=x;
     }
