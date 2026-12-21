@@ -23,10 +23,10 @@ async function readJson(response: Response): Promise<{ version?: unknown; error?
   try { return await response.json(); } catch { return null; }
 }
 
-export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conversationId: string | null; onDelivered: () => void; onLayout: () => void }) {
+export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conversationId: string | null; onDelivered: () => void; onLayout: (force?: boolean) => void }) {
   const [data, setData] = useState<Data>(EMPTY), [error, setError] = useState("");
   const [busy, setBusy] = useState<number | null>(null), [rejecting, setRejecting] = useState<number | null>(null), [note, setNote] = useState("");
-  const active = useRef(conversationId), inFlight = useRef(false), lastLoad = useRef(0), polls = useRef(0);
+  const active = useRef(conversationId), inFlight = useRef(false), lastLoad = useRef(0), polls = useRef(0), seen = useRef(new Set<number>());
   const delivered = useRef(onDelivered), layout = useRef(onLayout);
   delivered.current = onDelivered; layout.current = onLayout;
   active.current = conversationId;
@@ -55,7 +55,7 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
 
   // Neues Gespräch: frisch laden; danach bei jedem Hinweis der Nachrichtenzentrale (Chat-Antwort, Live-Signal, Entscheidung woanders).
   useEffect(() => {
-    setData(EMPTY); setError(""); setRejecting(null); setNote(""); polls.current = 0;
+    setData(EMPTY); setError(""); setRejecting(null); setNote(""); polls.current = 0; seen.current = new Set();
     if (!conversationId) return;
     void load();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -77,7 +77,12 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
     return () => clearTimeout(timer);
   }, [working, data, conversationId, load]);
 
-  useEffect(() => { layout.current(); }, [data, error, rejecting]);
+  // Eine neue offene Freigabe holt den Verlauf ans Ende, damit die Karte sichtbar ist; sonst nur mitlaufen, wenn er schon am Ende stand.
+  useEffect(() => {
+    const fresh = data.approvals.some(a => a.status === "pending" && !seen.current.has(a.id));
+    for (const a of data.approvals) seen.current.add(a.id);
+    layout.current(fresh);
+  }, [data, error, rejecting]);
 
   async function decide(a: Approval, decision: "approve" | "reject") {
     if (busy !== null) return;
