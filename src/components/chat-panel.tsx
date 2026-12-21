@@ -360,14 +360,21 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   }, [activeConversationId]);
 
   // Am Ende bleiben, wenn der Verlauf wächst (Nachrichten, Warteanzeige, Freigabekarte).
-  function followThread() {
-    const el = threadRef.current;
-    if (!el) return;
-    if (stickToBottom.current) el.scrollTop = el.scrollHeight;
-    setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > JUMP_THRESHOLD);
+  // force: eine neue offene Freigabe in diesem Gespräch wird immer sichtbar, auch wenn der Verlauf nicht am Ende stand.
+  // Gemessen erst im nächsten Frame, damit die Höhe einer gerade eingefügten Karte schon zählt.
+  function followThread(force = false) {
+    if (force) stickToBottom.current = true;
+    const run = () => {
+      const el = threadRef.current;
+      if (!el) return;
+      if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+      setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > JUMP_THRESHOLD);
+    };
+    run();
+    requestAnimationFrame(run);
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(followThread, [messages, sending, loadingMessages]);
+  useEffect(() => followThread(), [messages, sending, loadingMessages]);
 
   // The workspace fills the visible area below the unchanged hero; history scrolls inside it.
   useEffect(() => {

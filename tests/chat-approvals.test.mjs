@@ -81,3 +81,11 @@ test("chat approvals interface: card in the thread, one call per click, never re
   assert.match(css, /overscroll-behavior:contain/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });
+
+test("chat approvals: a new open approval scrolls the thread so the card is visible", () => {
+  const card = read("src/components/chat-approvals.tsx"), panel = read("src/components/chat-panel.tsx");
+  assert.match(card, /a\.status === "pending" && !seen\.current\.has\(a\.id\)/);
+  assert.match(card, /layout\.current\(fresh\)/);
+  assert.match(panel, /function followThread\(force = false\) \{\s*if \(force\) stickToBottom\.current = true;/);
+  assert.match(panel, /requestAnimationFrame\(run\)/);
+});
