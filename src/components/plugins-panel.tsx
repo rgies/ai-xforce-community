@@ -93,7 +93,7 @@ export function PluginsPanel(){
         </div>
         <div className="plugin-card-actions">
           <span className={"plugin-chip "+(withdrawn?"error":update?"info":"ok")}>{withdrawn?"Zurückgezogen":update?"Update":"Bereit"}</span>
-          {p.hasPage&&<Link className="plugin-open" href={"/dashboard/plugins/"+p.pluginId}>Öffnen</Link>}
+          {p.hasPage&&<Link className="plugin-open" href={"/dashboard/plugins/"+p.pluginId}>Setup</Link>}
           {update&&<button type="button" disabled={!!busy} onClick={()=>setPending({kind:"update",plugin:update})}>{busy===p.pluginId?"Läuft…":"Aktualisieren"}</button>}
           <button type="button" className="secondary" disabled={!!busy} onClick={()=>setPending({kind:"repair",plugin:p})}>Reparieren</button>
           {p.previousVersion&&<button type="button" className="secondary" disabled={!!busy} onClick={()=>setPending({kind:"rollback",plugin:p})}>Vorige Version ({p.previousVersion})</button>}
