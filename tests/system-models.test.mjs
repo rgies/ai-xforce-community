@@ -85,9 +85,9 @@ test("Kernvorlagen binden Modelle an Systemmodell-Klassen und der Installer legt
   const seed = JSON.parse(readFileSync("n8n/seed/data-tables.json", "utf8"));
   const t = seed.tables.find((x) => x.key === "System Model Classes");
   assert.equal(t.seedKey, "classKey");
-  assert.deepEqual(t.rows.map((r) => [r.classKey, r.locked]), [["fast", false], ["reasoning", false], ["image", false], ["embedding", true]]);
+  assert.deepEqual(t.rows.map((r) => [r.classKey, r.locked]), [["fast", false], ["reasoning", false], ["image", false], ["embedding", true], ["transcription", false]]);
   assert.ok(seed.tables.some((x) => x.key === "Model Pricing" && x.name === "ModelPricing" && x.rows.length === 0));
-  const bound = /Resolve Model Classes'\)\.all\(\)\.find\(i => i\.json\.classKey === '(fast|reasoning|image|embedding)'\)\?\.json\.modelId \|\| '[a-z0-9.-]+'/;
+  const bound = /Resolve Model Classes'\)\.all\(\)\.find\(i => i\.json\.classKey === '(fast|reasoning|image|embedding|transcription)'\)\?\.json\.modelId \|\| '[a-z0-9.-]+'/;
   let n = 0;
   for (const f of readdirSync("n8n/workflows")) {
     const w = JSON.parse(readFileSync("n8n/workflows/" + f, "utf8"));
