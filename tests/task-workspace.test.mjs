@@ -254,3 +254,19 @@ test("task details put the result before the history and keep the instruction co
  assert.match(ui,/Noch kein Ergebnis/);
  assert.match(ui,/selected\.status==="review"&&selected\.canManage&&<button className="task-primary"/);
 });
+
+test("Review rating at acceptance: optional level and one sentence, kept in the run receipt",()=>{
+ const run=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","-e",[
+  "import {parseTaskReview,parseTaskRow,parseTaskList} from "+JSON.stringify(url)+";",
+  'const r=parseTaskReview({rating:"ok",note:"  Kunde   lobt das Layout. "});if(r.rating!=="ok"||r.note!=="Kunde lobt das Layout.")throw Error("review");',
+  'if(parseTaskReview({rating:"",note:"  "})!==null)throw Error("empty review");',
+  'for(const bad of [{rating:"meh"},{note:"x".repeat(301)},{rating:"ok",by:"x"},[],"ok"]){let rejected=false;try{parseTaskReview(bad)}catch{rejected=true}if(!rejected)throw Error("bad review "+JSON.stringify(bad));}',
+  'const row={title:"T",description:"",expectedOutcome:"",tags:"[]",assigneeType:"agent",assigneeId:"agent-a",teamContextId:"",priority:"normal",dueAt:null,id:1,revision:2,status:"done",triggerType:"manual",completionMode:"review",result:"",executionId:"",runId:"",createdAt:"2026-12-01T12:00:00Z",updatedAt:"2026-12-01T12:00:00Z",lastRunAt:null,completedAt:"2026-12-01T12:00:00Z",runHistory:JSON.stringify([{runId:"11111111-1111-4111-8111-111111111111",finishedAt:"2026-12-01T12:00:00Z",rating:"good",ratingNote:"Gut erklärt.",reviewedBy:"Robert"},{runId:"22222222-2222-4222-8222-222222222222",finishedAt:"2026-12-02T12:00:00Z",rating:"great"}])};',
+  'const t=parseTaskRow(row);if(t.runHistory[0].rating!=="good"||t.runHistory[0].ratingNote!=="Gut erklärt."||t.runHistory[0].reviewedBy!=="Robert"||t.runHistory[1].rating!=="")throw Error("receipt");',
+  'if(parseTaskList({version:1,tasks:[],nextCursor:null,automationAvailable:true,reviewRatingAvailable:true}).reviewRatingAvailable!==true||parseTaskList({version:1,tasks:[],nextCursor:null,reviewRatingAvailable:true}).reviewRatingAvailable!==false)throw Error("capability");'
+ ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
+ const s=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
+ assert.match(s,/if\(action==="complete"&&body\.review!==undefined\)\{try\{const review=parseTaskReview\(body\.review\)/);
+ const w=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ assert.match(w,/selected\.status==="review"&&selected\.canManage&&reviewRatingAvailable&&<TaskReviewInput/);
+});

@@ -10,7 +10,7 @@ import {readWorkforceConfig} from "@/lib/workforce-config";
 import {readPersonalProfile} from "@/lib/profile-store";
 import {toPersonalContext} from "@/lib/personal-context";
 import {postTaskRequest,TaskGatewayError} from "@/lib/task-gateway";
-import {parseTaskDraft,parseTaskList,parseTaskRow,parseTaskDeletion,parseTaskWorkflowDirectory,validTaskId} from "@/lib/task-contract";
+import {parseTaskDraft,parseTaskList,parseTaskRow,parseTaskDeletion,parseTaskReview,parseTaskWorkflowDirectory,validTaskId} from "@/lib/task-contract";
 import {parseTeamResponse} from "@/lib/team-contract";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
@@ -47,6 +47,7 @@ export async function POST(request:NextRequest){
     payload.id=body.id;if(action!=="detail")payload.revision=body.revision;
   }
   if(action==="create"||action==="edit"){try{const task=parseTaskDraft(body.task);if(task.assigneeType==="workflow"&&(!admin||!scoped))return reply({error:"Workflow-Aufträge erfordern Administratorrechte und eine kompatible Workforce."},403);if(scoped&&directory&&access&&!mayAssignTask(actor,task,directory.agents.map(a=>a.id),access.teams))return reply({error:"KI-Mitarbeiter, Team oder Prüfer nicht verfügbar oder nicht freigegeben."},403);payload.task=task;if(body.scheduleVersion===3||task.schedule?.frequency==="monthlyWeekday"||task.schedule?.interval!==undefined||task.schedule?.weekdays!==undefined)payload.action=action==="create"?"createV3":"editV3";else if(task.triggerType!=="manual"||task.completionMode!=="review")payload.action=action==="create"?"createV2":"editV2";}catch{return reply({error:"Auftragsfelder oder Zuordnung ungültig."},400);}}
+  if(action==="complete"&&body.review!==undefined){try{const review=parseTaskReview(body.review);if(review)payload.review=review;}catch{return reply({error:"Ungültige Bewertung."},400);}}
   if(action==="start")payload.runId=randomUUID();
   if(action==="approve"){if(!validTaskId(body.planRevision))return reply({error:"Planversion fehlt."},400);payload.planRevision=body.planRevision;}
   const value=await postTaskRequest(config,payload);
