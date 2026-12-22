@@ -16,6 +16,7 @@ const people = [
 const allow = [
   { id: 1, pattern: "*@partner.de", kind: "external", use: "sender" },
   { id: 2, pattern: "chef@firma.de", kind: "internal", use: "both" },
+  { id: 9, pattern: "admin@example.com", kind: "internal", use: "both" },
   { id: 3, pattern: "*@nurempf.de", kind: "external", use: "recipient" },
 ];
 const ar = (d) => `mx.example.com; spf=pass smtp.mailfrom=${d}; dmarc=pass (p=reject) header.from=${d}`;
@@ -30,7 +31,6 @@ function classify(m, { acc = account, per = people, input = {}, trg = [trigger] 
     "Receive Mail": [{ triggerWorkflowId: "trig-13", mail: m, ...input }],
     "Read Triggers": trg,
     "Read Account": Array.isArray(acc) ? acc : [acc], "Read Personnel": per, "Read Allowlist": allow,
-    "Read Settings": [{ id: 1, mode: 4, approvalRecipient: "Admin@Example.com" }],
   };
   const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
   return new Function("$", node("Classify Mail").parameters.jsCode)($)[0].json;

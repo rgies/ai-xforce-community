@@ -9,7 +9,7 @@ const files = readdirSync(new URL("../n8n/workflows/", import.meta.url)).filter(
 const PH = /\{\{(TABLE|WORKFLOW|CREDENTIAL|CONFIG):([^{}]+)\}\}/g;
 
 // Values the installer derives itself (ops/n8n-install.mjs: buildConfig, ensureCredentials).
-const derivedConfig = ["Email Sender", "Email Approval Recipient", "Public n8n URL", "Internal n8n URL", "Company Name", "Company Description", "Team Mission",
+const derivedConfig = ["Email Sender", "Owner Email", "Public n8n URL", "Internal n8n URL", "Company Name", "Company Description", "Team Mission",
   "Owner Email Aliases", "Owner Phone Aliases", "Owner Person ID", "Default Model", "Allowed Models",
   "Model Descriptions", "MCP Path Tools", "MCP Path Skills", "MCP Path Stakeholder", "MCP Path Experts"];
 const credentials = ["SMTP", "OpenAI Admin", "Portal PostgreSQL", "OpenAI", "Google Gemini", "Anthropic", "Portal Header Auth", "Internal Agent Webhook Auth",

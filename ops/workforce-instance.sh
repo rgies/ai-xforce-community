@@ -394,8 +394,7 @@ PY
     # Absender und Modus liegen in der Datentabelle „Email Settings“ (fachlich führend, ohne Portal pflegbar).
     # Fehlt sie noch (Installation vor dem Update), legt der Installer sie mit dieser Adresse an.
     if [[ -z "$(json_get "$DIR/instance.state.json" ".get('tables',{}).get('Email Settings','')")" ]]; then run_installer; fi
-    recipient=$(N8N="http://127.0.0.1:$port/api/v1" KEY="$api" FROM="$from" TABLE="$(json_get "$DIR/instance.state.json" "['tables']['Email Settings']")" \
-      RECIPIENT="$(json_get "$DIR/instance.json" ".get('emailApprovalRecipient') or d['ownerEmail']")" python3 - <<'PY'
+    N8N="http://127.0.0.1:$port/api/v1" KEY="$api" FROM="$from" TABLE="$(json_get "$DIR/instance.state.json" "['tables']['Email Settings']")" python3 - <<'PY' || die "Absender konnte nicht in Email Settings gespeichert werden."
 import json,os,sys,urllib.request
 base,key,table=os.environ["N8N"],os.environ["KEY"],os.environ["TABLE"]
 def call(method,path,body=None):
@@ -405,11 +404,9 @@ def call(method,path,body=None):
 rows=call("GET",f"/data-tables/{table}/rows?limit=10").get("data",[])
 if len(rows)>1: sys.exit("Tabelle Email Settings hat mehr als eine Zeile; bitte in n8n bereinigen.")
 if rows: call("PATCH",f"/data-tables/{table}/rows/update",{"filter":{"type":"and","filters":[{"columnName":"id","condition":"eq","value":rows[0]["id"]}]},"data":{"senderEmail":os.environ["FROM"]}})
-else: call("POST",f"/data-tables/{table}/rows",{"data":[{"mode":2,"senderEmail":os.environ["FROM"],"approvalRecipient":os.environ["RECIPIENT"]}],"returnType":"count"})
-print((rows[0].get("approvalRecipient") if rows else os.environ["RECIPIENT"]) or "nicht gesetzt (in der Tabelle Email Settings eintragen)")
+else: call("POST",f"/data-tables/{table}/rows",{"data":[{"mode":2,"senderEmail":os.environ["FROM"]}],"returnType":"count"})
 PY
-) || die "Absender konnte nicht in Email Settings gespeichert werden."
-    log "SMTP gesetzt. Empfänger der Agenten-Mails: $recipient (Tabelle Email Settings; Modus unverändert)"
+    log "SMTP gesetzt (Absender in Tabelle Email Settings; Modus unverändert)."
     ;;
   status) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; compose ps;;
   reset) reset;;

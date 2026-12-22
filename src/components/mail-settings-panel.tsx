@@ -22,7 +22,7 @@ const draftOf=(s:Status|null):Draft=>({host:s?.host??"",port:String(s?.port??587
 
 /** System Setup › E-Mail: Systemkonto des Portals (Passwort vergessen, Testmail), E-Mail der KI-Mitarbeiter und Whitelist.
  *  Gespeichert wird nur nach erfolgreicher SMTP-Anmeldung. */
-export type EmailModeState={mode:AgentMailMode;ready:ModeReadiness|null;recipient:string};
+export type EmailModeState={mode:AgentMailMode;ready:ModeReadiness|null};
 
 export function MailSettingsPanel({connected,onStatus,onMode,sub="systemkonto",onSub}:{connected:boolean;onStatus?:(status:SectionStatus)=>void;onMode?:(state:EmailModeState|null,error:string)=>void;sub?:MailSub;onSub?:(sub:MailSub)=>void}){
   const [status,setStatus]=useState<Status|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState<""|"save"|"test">("");
@@ -64,7 +64,7 @@ export function MailSettingsPanel({connected,onStatus,onMode,sub="systemkonto",o
       :agents.mode===1?"Modus 1 · Kein Versand":"Modus "+agents.mode+(readiness?" · "+readiness.label:"");
     onStatus?.({state:status.source==="portal"?"ok":status.source==="env"?"info":"warn",badge,detail});
   },[status,error,connected,agents,agentsError,mailboxes,readiness,onStatus]);
-  useEffect(()=>{onMode?.(agents?{mode:agents.mode,ready:readiness,recipient:agents.approvalRecipient}:null,connected?agentsError:"");},[agents,readiness,agentsError,connected,onMode]);
+  useEffect(()=>{onMode?.(agents?{mode:agents.mode,ready:readiness}:null,connected?agentsError:"");},[agents,readiness,agentsError,connected,onMode]);
 
   async function post(body:object,kind:"save"|"test"){
     setBusy(kind);setError("");setMessage("");
@@ -107,9 +107,9 @@ export function MailSettingsPanel({connected,onStatus,onMode,sub="systemkonto",o
   const agentsLabel=agents?.mode===4?"Postfächer":agents?.mode===3?"Absenderadressen":"KI-Mitarbeiter";
   return <div className="stack">
     {connected&&(agents?<>
-      <EmailModeHero mode={agents.mode} ready={readiness} recipient={agents.approvalRecipient} onChange={()=>{setAgentError("");setModeDrawer(agents.mode);}}/>
+      <EmailModeHero mode={agents.mode} ready={readiness} onChange={()=>{setAgentError("");setModeDrawer(agents.mode);}}/>
       <EmailModeTiles mode={agents.mode} disabled={!!agentBusy} onPick={m=>{setAgentError("");setModeDrawer(m);}}/>
-      <EmailModeRules mode={agents.mode} recipient={agents.approvalRecipient}/>
+      <EmailModeRules mode={agents.mode}/>
       {agentMessage&&<p role="status" className="success">{agentMessage}</p>}
     </>:<section className="config-card"><ConfigCardHead title="E-Mail-Modus" text="Betriebsmodus der KI-Mitarbeiter"/><p className="config-note">{agentsError||"Wird geladen…"}</p></section>)}
     {connected&&<SetupSegments label="E-Mail-Bereiche" active={current} onSelect={id=>onSub?.(id as MailSub)}
@@ -165,7 +165,7 @@ export function MailSettingsPanel({connected,onStatus,onMode,sub="systemkonto",o
           {agents.smtp?.checkedAt&&<div><dt>Zugang zuletzt gesetzt</dt><dd>{when(agents.smtp.checkedAt)}</dd></div>}
         </dl>}
         {agents.mode===1&&!agents.senderEmail&&<p className="config-warning">Absender nicht gesetzt – nötig, sobald der Versand aktiv ist.</p>}
-        {agents.mode===2&&<div className="config-card-foot"><button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>void agentPost({action:"test"},"test")}>{agentBusy==="test"?"Wird gesendet…":"Testmail über n8n"}</button></div>}
+        {agents.mode===2&&<div className="config-card-foot"><button type="button" className="secondary" disabled={!!agentBusy} onClick={()=>void agentPost({action:"test"},"test")}>{agentBusy==="test"?"Wird gesendet…":"Testmail über n8n an mich"}</button></div>}
       </section>}
       {agents&&smtpDiffers&&agents.mode!==4&&<p className="config-warning">Der Zugang in n8n weicht vom Systemkonto des Portals ab. „Bearbeiten“ im Systemkonto mit Häkchen „Auch für E-Mails der KI-Mitarbeiter“ gleicht beide an.</p>}
       {agentError&&modeDrawer===null&&<p role="alert" className="error">KI-Mitarbeiter: {agentError}</p>}
@@ -177,8 +177,8 @@ export function MailSettingsPanel({connected,onStatus,onMode,sub="systemkonto",o
         <p className="config-note">{!agents?(agentsError||"Wird geladen…"):"Die Whitelist gilt ab Modus 2. Im Modus 1 senden und empfangen KI-Mitarbeiter keine E-Mails."}</p>
         {agents&&<div className="config-card-foot"><button type="button" className="secondary" onClick={()=>setModeDrawer(2)}>E-Mail-Modus ändern</button></div>}</section>}
     </div>}
-    {agents&&modeDrawer!==null&&<EmailModeDrawer current={agents.mode} initial={modeDrawer} recipient={agents.approvalRecipient} busy={agentBusy==="save"} error={agentError}
-      onClose={()=>setModeDrawer(null)} onSave={(mode,approvalRecipient)=>void agentPost({action:"set",mode,approvalRecipient},"save")}
+    {agents&&modeDrawer!==null&&<EmailModeDrawer current={agents.mode} initial={modeDrawer} busy={agentBusy==="save"} error={agentError}
+      onClose={()=>setModeDrawer(null)} onSave={mode=>void agentPost({action:"set",mode},"save")}
       extra={m=>m===4&&mailboxes?<p>{mailboxes.ready} von {mailboxes.total} Postfächern sind bereit; die übrigen KI-Mitarbeiter senden nicht.</p>
         :m===3&&senders?.some(r=>!r.email)?<p>{senders.filter(r=>!r.email).length} KI-Mitarbeiter ohne Adresse in der Personalakte senden nicht.</p>:null}/>}
     {confirmationDialog}

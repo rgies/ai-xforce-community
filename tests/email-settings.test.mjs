@@ -12,25 +12,26 @@ function validate(rows, input = {}, accounts = []) {
   const cfg = {
     callerWorkflowId: "runtime-1", toEmail: "", subject: "Hallo", html: "<p>Text</p>", attachmentIds: "",
     maxSubjectChars: 200, maxHtmlChars: 200000, maxAttachments: 3, fileContext: "null",
-    runtimeMailContext: JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena" }),
+    runtimeMailContext: JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", personEmail: "robin@example.com" }),
     ...input,
   };
   const $ = (n) => n === "Configuration" ? { first: () => ({ json: cfg }) } : { all: () => (n === "Read Email Accounts" ? accounts : rows).map((json) => ({ json })) };
   return new Function("$", node("Validate Request").parameters.jsCode)($)[0].json;
 }
-const row = { id: 1, mode: 2, senderEmail: "system@example.com", approvalRecipient: "admin@example.com" };
+const row = { id: 1, mode: 2, senderEmail: "system@example.com" };
 
 test("Email Settings is a seeded single-row table, filled only while empty", () => {
   const t = seed.tables.find((x) => x.key === "Email Settings");
   assert.ok(t);
-  assert.deepEqual(t.columns.map((c) => `${c.name}:${c.type}`), ["mode:number", "senderEmail:string", "approvalRecipient:string", "smtpHost:string", "smtpPort:number", "smtpUser:string", "smtpCheckedAt:string"]);
+  assert.deepEqual(t.columns.map((c) => `${c.name}:${c.type}`), ["mode:number", "senderEmail:string", "smtpHost:string", "smtpPort:number", "smtpUser:string", "smtpCheckedAt:string"]);
   assert.equal(t.seedKey, undefined, "without seedKey the installer seeds only an empty table and never overwrites");
-  assert.deepEqual(t.rows, [{ mode: 2, senderEmail: "{{CONFIG:Email Sender}}", approvalRecipient: "{{CONFIG:Email Approval Recipient}}" }]);
+  assert.deepEqual(t.rows, [{ mode: 2, senderEmail: "{{CONFIG:Email Sender}}" }]);
+  assert.deepEqual(t.retiredColumns, ["approvalRecipient"]);
 });
 
-test("Email - Send reads sender, recipient and mode from the table at send time", () => {
+test("Email - Send reads sender and mode from the table at send time", () => {
   const raw = text("n8n/workflows/email-send.json");
-  assert.doesNotMatch(raw, /CONFIG:Email (Sender|Approval Recipient)/);
+  assert.doesNotMatch(raw, /CONFIG:Email Sender|approvalRecipient/);
   const read = node("Read Email Settings");
   assert.equal(read.parameters.dataTableId.value, "{{TABLE:Email Settings}}");
   assert.equal(read.executeOnce, true);
@@ -45,7 +46,7 @@ test("mode 2 sends with the system address and needs no agent address", () => {
   const v = validate([row]);
   assert.equal(v.valid, true);
   assert.equal(v.fromEmail, '"Lena" <system@example.com>');
-  assert.equal(v.toEmail, "admin@example.com");
+  assert.equal(v.toEmail, "robin@example.com", "goes to the person who asked");
 });
 
 test("mode 1, unsupported modes and missing or ambiguous settings are rejected", () => {
@@ -128,18 +129,19 @@ test("Email Settings API plans list, test and set and never stores the password 
   assert.equal(wf.settings.saveDataErrorExecution, "none");
   assert.equal(n("POST Email Settings").parameters.path, "ai-xforce/email-settings");
   let people = [];
-  const plan = (body, rows = [{ id: 3, mode: 2, senderEmail: "system@example.com", approvalRecipient: "admin@example.com" }]) => {
+  const plan = (body, rows = [{ id: 3, mode: 2, senderEmail: "system@example.com" }]) => {
     const data = { "POST Email Settings": [{ body }], "Read Settings": rows, "Read Personnel": people };
     const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
     return new Function("$", n("Plan Request").parameters.jsCode)($)[0].json;
   };
   assert.equal(plan({ action: "list" }).route, "list");
   assert.equal(plan({ action: "list" }, []).status, 409);
-  assert.equal(plan({ action: "test" }).to, "admin@example.com");
+  assert.equal(plan({ action: "test", to: "robin@example.com" }).to, "robin@example.com");
+  for (const to of [undefined, "", "x", 5]) assert.equal(plan({ action: "test", to }).status, 400);
   assert.equal(plan({ action: "set", mode: 3 }).next.mode, 3);
   assert.equal(plan({ action: "set", mode: 5 }).status, 422);
   assert.equal(plan({ action: "set", foo: 1 }).status, 400);
-  assert.equal(plan({ action: "set", approvalRecipient: "x" }).status, 400);
+  assert.equal(plan({ action: "set", approvalRecipient: "a@example.com" }).status, 400);
   const s = plan({ action: "set", mode: 1, senderEmail: "a@example.com", smtp: { host: "smtp.example.com", port: 465, user: "u", password: "geheim" } });
   assert.equal(s.route, "set");
   assert.equal(s.credentialChange, true);
@@ -153,10 +155,11 @@ test("Email Settings API plans list, test and set and never stores the password 
 
 test("portal contract: agent mail parsing and requests", async () => {
   const { parseAgentMailStatus, parseAgentMailRequest } = await import("../src/lib/agent-mail.ts");
-  assert.equal(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "a@example.com", approvalRecipient: "b@example.com", smtp: null })?.mode, 2);
-  assert.equal(parseAgentMailStatus({ version: 1, mode: 5, senderEmail: "", approvalRecipient: "", smtp: null }), null);
-  assert.equal(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "", approvalRecipient: "", smtp: { host: "h", port: 70000, user: "u" } }), null);
-  assert.deepEqual(parseAgentMailRequest({ action: "set", mode: 1, approvalRecipient: " b@example.com " }), { action: "set", mode: 1, approvalRecipient: "b@example.com" });
+  assert.equal(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "a@example.com", smtp: null })?.mode, 2);
+  assert.equal(parseAgentMailStatus({ version: 1, mode: 5, senderEmail: "", smtp: null }), null);
+  assert.equal(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "", smtp: { host: "h", port: 70000, user: "u" } }), null);
+  assert.deepEqual(parseAgentMailRequest({ action: "set", mode: 1 }), { action: "set", mode: 1 });
+  assert.equal(parseAgentMailRequest({ action: "test", to: "x@example.com" }), null, "the browser never chooses the recipient of a test mail");
   assert.equal(parseAgentMailRequest({ action: "set", mode: 3 })?.mode, 3);
   assert.equal(parseAgentMailRequest({ action: "set", mode: 5 }), null);
   assert.equal(parseAgentMailRequest({ action: "set", smtp: {} }), null, "SMTP only via the system account route");
@@ -166,14 +169,14 @@ test("portal contract: agent mail parsing and requests", async () => {
 });
 
 test("mode 4 sends through the agent's own mailbox credential, set only from the verified identity", () => {
-  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", memberId: 13, email: "lena@example.com" });
+  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", personEmail: "robin@example.com", memberId: 13, email: "lena@example.com" });
   const m4 = { ...row, mode: 4 };
   const box = { id: 1, memberId: 13, address: "lena@example.com", smtpCredentialId: "AbC123xyz" };
   const v = validate([m4], { runtimeMailContext: ctx }, [box]);
   assert.equal(v.valid, true);
   assert.equal(v.mailbox, true);
   assert.equal(v.fromEmail, '"Lena" <lena@example.com>');
-  assert.equal(v.toEmail, "admin@example.com");
+  assert.equal(v.toEmail, "robin@example.com");
   const tpl = JSON.parse(v.mailboxWorkflow);
   assert.equal(tpl.nodes.find((n) => n.type === "n8n-nodes-base.emailSend").credentials.smtp.id, "AbC123xyz");
   assert.equal(JSON.stringify(tpl).includes("password"), false);
@@ -248,7 +251,7 @@ test("portal contract mode 4: mailbox list, requests without password echo, AI p
 });
 
 test("mode 3 sends through the system account with the address from the personnel file", () => {
-  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", memberId: 13, email: "lena@example.com" });
+  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", personEmail: "robin@example.com", memberId: 13, email: "lena@example.com" });
   const v = validate([{ ...row, mode: 3, senderEmail: "" }], { runtimeMailContext: ctx });
   assert.equal(v.valid, true);
   assert.equal(v.mailbox, undefined, "mode 3 uses the system credential, no inline mailbox");
@@ -259,7 +262,7 @@ test("mode 3 sends through the system account with the address from the personne
 
 test("attachments come only from the Smart Files context of the current chat session", () => {
   const hex = "a".repeat(40), person = "portal:" + "b".repeat(40), id = "11111111-2222-3333-4444-555555555555";
-  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", teamId: "global", personId: person, sessionId: "portal_chat_" + hex });
+  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", personEmail: "robin@example.com", teamId: "global", personId: person, sessionId: "portal_chat_" + hex });
   const files = { available: true, ownerId: person, scopeId: "portal:global:runtime-1:" + hex, assets: [{ assetId: id, status: "ready" }] };
   const v = validate([row], { runtimeMailContext: ctx, attachmentIds: "asset:" + id.toUpperCase(), fileContext: JSON.stringify(files) });
   assert.equal(v.valid, true);
@@ -282,7 +285,7 @@ test("Email - Send resolves attachments via Smart Files and attaches them in eve
   assert.deepEqual(send.connections["Collect Attachments"].main[0].map((c) => c.node), ["Own Mailbox?"]);
   assert.equal(node("Resolve Attachments").parameters.workflowId.value, "{{WORKFLOW:Smart Files}}");
   assert.equal(node("Send Email").parameters.options.fileAttachments, "={{ $json.attachmentFields || '' }}");
-  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", memberId: 13, email: "lena@example.com" });
+  const ctx = JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", personEmail: "robin@example.com", memberId: 13, email: "lena@example.com" });
   const tpl = JSON.parse(validate([{ ...row, mode: 4 }], { runtimeMailContext: ctx }, [{ memberId: 13, address: "lena@example.com", smtpCredentialId: "AbC1" }]).mailboxWorkflow);
   assert.equal(tpl.nodes[1].parameters.options.fileAttachments, "={{ $json.attachmentFields || '' }}");
   assert.match(text("n8n/install/install.json"), /"Smart Files Caller IDs 1": "[^"]*\{\{WORKFLOW:Email Send\}\}/);
@@ -293,18 +296,18 @@ test("Email Settings API checks a mode 3 sender address and keeps only status an
   const n = (name) => wf.nodes.find((x) => x.name === name);
   const people = [{ memberId: 13, name: "Lena", email: "lena@example.com", profile: JSON.stringify({ employeeType: "AI" }) }];
   const plan = (body, persons = people) => {
-    const data = { "POST Email Settings": [{ body }], "Read Settings": [{ id: 3, mode: 3, senderEmail: "", approvalRecipient: "admin@example.com" }], "Read Personnel": persons };
+    const data = { "POST Email Settings": [{ body }], "Read Settings": [{ id: 3, mode: 3, senderEmail: "" }], "Read Personnel": persons };
     const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
     return new Function("$", n("Plan Request").parameters.jsCode)($)[0].json;
   };
-  const p = plan({ action: "test", memberId: 13 });
+  const to = "robin@example.com", p = plan({ action: "test", memberId: 13, to });
   assert.equal(p.from, '"Lena" <lena@example.com>');
-  assert.equal(p.to, "admin@example.com");
+  assert.equal(p.to, to);
   assert.deepEqual(p.check, { memberId: 13, address: "lena@example.com" });
-  assert.equal(plan({ action: "test", memberId: 13 }, []).status, 409);
-  assert.equal(plan({ action: "test", memberId: 13 }, [{ ...people[0], email: "Lena@x.de" }]).status, 409);
-  assert.equal(plan({ action: "test", memberId: "13" }).status, 400);
-  assert.equal(plan({ action: "test" }).status, 409, "system test still needs the system sender");
+  assert.equal(plan({ action: "test", memberId: 13, to }, []).status, 409);
+  assert.equal(plan({ action: "test", memberId: 13, to }, [{ ...people[0], email: "Lena@x.de" }]).status, 409);
+  assert.equal(plan({ action: "test", memberId: "13", to }).status, 400);
+  assert.equal(plan({ action: "test", to }).status, 409, "system test still needs the system sender");
   const evaluate = (result) => {
     const $ = (k) => ({ first: () => ({ json: p }) });
     return new Function("$", "$input", n("Evaluate Test").parameters.jsCode)($, { first: () => ({ json: result }) })[0].json;
@@ -323,10 +326,10 @@ test("Email Settings API checks a mode 3 sender address and keeps only status an
 test("portal contract mode 3: sender checks only count for the address they were made with", async () => {
   const { parseAgentMailStatus, parseAgentMailRequest, senderRows } = await import("../src/lib/agent-mail.ts");
   const check = { memberId: 13, address: "lena@example.com", status: "rejected", detail: "SMTP 553", checkedAt: "2026-12-13T10:00:00.000Z" };
-  const st = parseAgentMailStatus({ version: 1, mode: 3, senderEmail: "", approvalRecipient: "a@example.com", smtp: null, senderChecks: [check] });
+  const st = parseAgentMailStatus({ version: 1, mode: 3, senderEmail: "", smtp: null, senderChecks: [check] });
   assert.deepEqual(st?.senderChecks, [check]);
-  assert.deepEqual(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "", approvalRecipient: "", smtp: null })?.senderChecks, []);
-  assert.equal(parseAgentMailStatus({ version: 1, mode: 3, senderEmail: "", approvalRecipient: "", smtp: null, senderChecks: [{ ...check, status: "ok" }] }), null);
+  assert.deepEqual(parseAgentMailStatus({ version: 1, mode: 2, senderEmail: "", smtp: null })?.senderChecks, []);
+  assert.equal(parseAgentMailStatus({ version: 1, mode: 3, senderEmail: "", smtp: null, senderChecks: [{ ...check, status: "ok" }] }), null);
   assert.deepEqual(parseAgentMailRequest({ action: "test", memberId: 13 }), { action: "test", memberId: 13 });
   assert.equal(parseAgentMailRequest({ action: "test", memberId: "13" }), null);
   assert.equal(parseAgentMailRequest({ action: "test", memberId: 13, smtp: {} }), null);
@@ -340,7 +343,7 @@ test("portal contract mode 3: sender checks only count for the address they were
   const mode = text("src/components/email-mode.tsx");
   for (const m of [1, 2, 3, 4]) assert.match(mode, new RegExp("\\n  " + m + ":\\{title:"));
   assert.match(text("src/components/mail-settings-panel.tsx"), /<EmailModeHero mode=\{agents\.mode\}/);
-  assert.match(text("src/components/mail-settings-panel.tsx"), /agentPost\(\{action:"set",mode,approvalRecipient\},"save"\)/);
+  assert.match(text("src/components/mail-settings-panel.tsx"), /agentPost\(\{action:"set",mode\},"save"\)/);
   // Stand der Einrichtung als Effekt-Abhängigkeit muss stabil sein, sonst Render-Schleife mit der Übersicht.
   assert.match(text("src/components/mail-settings-panel.tsx"), /const readiness=useMemo\(\(\)=>readinessOf\(agents,senders,mailboxes\),\[agents,senders,mailboxes\]\)/);
   assert.match(text("src/components/workforce-settings.tsx"), /<EmailModeHero compact mode=\{emailMode\.state\.mode\}/);
@@ -357,7 +360,7 @@ test("Email Allowlist API: exact patterns, internal kind, check without subdomai
     { id: 3, pattern: "*@beispiel-gmbh.de", kind: "internal", use: "both", note: "" },
   ];
   const plan = (body) => {
-    const data = { "POST Email Allowlist": [{ body }], "Read Allowlist": rows, "Read Settings": [{ mode: 3, approvalRecipient: "Admin@Example.com" }] };
+    const data = { "POST Email Allowlist": [{ body }], "Read Allowlist": rows };
     const $ = (k) => ({ first: () => ({ json: data[k][0] }), all: () => data[k].map((json) => ({ json })) });
     return new Function("$", n("Plan Request").parameters.jsCode)($)[0].json;
   };
@@ -366,7 +369,7 @@ test("Email Allowlist API: exact patterns, internal kind, check without subdomai
   assert.equal(check("max@service.kunde.de").sender, false, "no subdomains");
   assert.equal(check("anna+x@lieferant.com").recipient, false, "plus address is no hit");
   assert.deepEqual([check("anna@lieferant.com").sender, check("anna@lieferant.com").recipient], [false, true]);
-  assert.equal(check("admin@example.com").internal, true, "approval recipient is always internal");
+  assert.equal(check("admin@example.com").internal, false, "only whitelist entries count as internal");
   assert.equal(check("eva@beispiel-gmbh.de").internal, true);
   assert.equal(plan({ action: "check", address: "kein-mail" }).status, 400);
   assert.equal(plan({ action: "list" }).body.entries.length, 3);

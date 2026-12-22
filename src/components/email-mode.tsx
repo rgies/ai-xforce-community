@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState,type CSSProperties,type ReactNode} from "react";
-import {validAddress,type AgentMailMode} from "@/lib/agent-mail";
+import type {AgentMailMode} from "@/lib/agent-mail";
 import {ConfigDrawer} from "@/components/system-config-ui";
 import "./email-mode.css";
 
@@ -35,14 +35,14 @@ export function ModeRing({mode,size=96}:{mode:AgentMailMode;size?:number}){
 }
 
 /** Kopf des Modus: im Reiter E-Mail mit „Modus ändern“, in der Übersicht kompakt als Sprung in den Reiter. */
-export function EmailModeHero({mode,ready,recipient,onChange,onOpen,compact=false}:{mode:AgentMailMode;ready:ModeReadiness|null;recipient:string;onChange?:()=>void;onOpen?:()=>void;compact?:boolean}){
+export function EmailModeHero({mode,ready,onChange,onOpen,compact=false}:{mode:AgentMailMode;ready:ModeReadiness|null;onChange?:()=>void;onOpen?:()=>void;compact?:boolean}){
   const info=EMAIL_MODES[mode];
   const body=<>
     <ModeRing mode={mode} size={compact?72:96}/>
     <span className="email-mode-hero-text">
       <span className="email-mode-eyebrow">E-Mail-Modus · M{mode} / 4{compact?"":" · gilt für alle KI-Mitarbeiter"}</span>
       <strong>{info.title}</strong>
-      <small>{compact?"Gilt für alle KI-Mitarbeiter · Freigabeempfänger "+(recipient||"nicht gesetzt"):info.text}</small>
+      <small>{compact?"Gilt für alle KI-Mitarbeiter":info.text}</small>
     </span>
     <span className="email-mode-hero-side">
       {ready&&<span className={"email-mode-ready"+(ready.ok?" ok":"")}>{ready.label}</span>}
@@ -68,24 +68,24 @@ export function EmailModeTiles({mode,onPick,disabled}:{mode:AgentMailMode;onPick
 }
 
 /** „Was in Modus X gilt“: Wirkung des Modus in vier Zeilen; wer ohne Freigabe senden darf, regelt die Autonomiestufe. */
-export function EmailModeRules({mode,recipient}:{mode:AgentMailMode;recipient:string}){
+export function EmailModeRules({mode}:{mode:AgentMailMode}){
   return <section className="config-card">
-    <div className="email-mode-rules-head"><h2>Was in Modus {mode} gilt</h2><span>Freigabeempfänger: {recipient||"nicht gesetzt"}</span></div>
+    <div className="email-mode-rules-head"><h2>Was in Modus {mode} gilt</h2></div>
     <div className="email-mode-rules">{EMAIL_MODES[mode].rules.map(([label,value,tone])=><div key={label}><span>{label}</span><span className="email-mode-effect" data-effect={tone}>{value}</span></div>)}</div>
-    <p className="config-note">Wer was ohne Freigabe senden darf, regelt die Autonomiestufe des KI-Mitarbeiters; der Modus legt fest, ob und worüber gesendet wird.</p>
+    <p className="config-note">Wer was ohne Freigabe senden darf, regelt die Autonomiestufe des KI-Mitarbeiters; der Modus legt fest, ob und worüber gesendet wird. „Schick mir das per E-Mail“ geht immer an die Anmeldeadresse der Person, die den Auftrag gibt.</p>
   </section>;
 }
 
-/** Seitenpanel „E-Mail-Modus ändern“: zeigt vor dem Speichern, was sich ändert. Speichern geht nur mit gültigem Freigabeempfänger. */
-export function EmailModeDrawer({current,initial,recipient,busy,error,onSave,onClose,extra}:{current:AgentMailMode;initial:AgentMailMode;recipient:string;busy:boolean;error:string;
-  onSave:(mode:AgentMailMode,recipient:string)=>void;onClose:()=>void;extra?:(mode:AgentMailMode)=>ReactNode}){
-  const [mode,setMode]=useState<AgentMailMode>(initial),[to,setTo]=useState(recipient);
+/** Seitenpanel „E-Mail-Modus ändern“: zeigt vor dem Speichern, was sich ändert. */
+export function EmailModeDrawer({current,initial,busy,error,onSave,onClose,extra}:{current:AgentMailMode;initial:AgentMailMode;busy:boolean;error:string;
+  onSave:(mode:AgentMailMode)=>void;onClose:()=>void;extra?:(mode:AgentMailMode)=>ReactNode}){
+  const [mode,setMode]=useState<AgentMailMode>(initial);
   useEffect(()=>{setMode(initial);},[initial]);
-  const changed=mode!==current||to.trim()!==recipient,valid=validAddress(to.trim());
+  const changed=mode!==current;
   return <ConfigDrawer id="email-mode-drawer-title" title="E-Mail-Modus ändern" subtitle="Gilt sofort für alle KI-Mitarbeiter, auch für bereits freigegebene E-Mails." onClose={()=>{if(!busy)onClose();}}
     footer={<><button type="button" className="secondary" disabled={busy} onClick={onClose}>Abbrechen</button>
-      <button type="submit" form="email-mode-form" disabled={!changed||!valid||busy}>{busy?"Wird gespeichert…":mode!==current?"M"+mode+" aktivieren":"Speichern"}</button></>}>
-    <form id="email-mode-form" className="stack" onSubmit={e=>{e.preventDefault();if(changed&&valid&&!busy)onSave(mode,to.trim());}}>
+      <button type="submit" form="email-mode-form" disabled={!changed||busy}>{busy?"Wird gespeichert…":changed?"M"+mode+" aktivieren":"Speichern"}</button></>}>
+    <form id="email-mode-form" className="stack" onSubmit={e=>{e.preventDefault();if(changed&&!busy)onSave(mode);}}>
       <fieldset className="email-mode-options"><legend className="chat-visually-hidden">E-Mail-Modus</legend>
         {MODES.map(m=><label key={m} className={m===mode?"selected":undefined}>
           <input type="radio" name="email-mode" checked={m===mode} onChange={()=>setMode(m)}/>
@@ -97,7 +97,6 @@ export function EmailModeDrawer({current,initial,recipient,busy,error,onSave,onC
         <p>{EMAIL_MODES[mode].consequence}</p>
         {extra?.(mode)}
       </section>}
-      <label>Freigabeempfänger<input type="email" required value={to} onChange={e=>setTo(e.target.value)}/></label>
       <p className="config-note">Wer was ohne Freigabe senden darf, regelt weiter die Autonomiestufe des KI-Mitarbeiters.</p>
       {error&&<p role="alert" className="error">{error}</p>}
     </form>

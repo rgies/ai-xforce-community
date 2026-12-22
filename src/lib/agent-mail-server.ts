@@ -4,7 +4,7 @@ import { parseAgentMailStatus, parseMailAccounts, type AccountRequest, type Agen
 export class AgentMailError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 /** Ruft die n8n-Fassade `email-settings-api` auf (Pfad neben dem Verzeichnis-Webhook). Passwörter werden nie protokolliert. */
-export async function callAgentMail(req: { action: "list" } | AgentMailTest | AgentMailSet): Promise<{ status: AgentMailStatus | null; message?: string; ok?: boolean }> {
+export async function callAgentMail(req: { action: "list" } | (AgentMailTest & { to: string }) | AgentMailSet): Promise<{ status: AgentMailStatus | null; message?: string; ok?: boolean }> {
   const config = readWorkforceConfig();
   if (!config) throw new AgentMailError(503, "AI-Workforce nicht verbunden.");
   const url = new URL(config.directoryUrl);

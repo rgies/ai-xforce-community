@@ -12,7 +12,7 @@ const empty: Draft = { pattern: "", kind: "external", use: "both", note: "" };
 
 /** System Setup › E-Mail › Whitelist: wer KI-Mitarbeiter per E-Mail beauftragen darf und an wen nach außen geschrieben werden darf. */
 export function EmailAllowlist() {
-  const [list, setList] = useState<{ approvalRecipient: string; entries: AllowlistEntry[] } | null>(null);
+  const [list, setList] = useState<{ entries: AllowlistEntry[] } | null>(null);
   const [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null), [removing, setRemoving] = useState<AllowlistEntry | null>(null);
   const [probe, setProbe] = useState(""), [check, setCheck] = useState<AllowlistCheck | null>(null);
@@ -35,7 +35,7 @@ export function EmailAllowlist() {
       const body = await res.json();
       if (!res.ok) throw Error(body.error || "Nicht bestätigt.");
       if (body.check) setCheck(body.check);
-      else { setList({ approvalRecipient: body.approvalRecipient, entries: body.entries }); setMessage(body.message || "Gespeichert."); setDraft(null); }
+      else { setList({ entries: body.entries }); setMessage(body.message || "Gespeichert."); setDraft(null); }
     } catch (e) { setError(e instanceof Error ? e.message : "Nicht bestätigt."); } finally { setBusy(""); }
   }
 
@@ -54,14 +54,14 @@ export function EmailAllowlist() {
       <ConfigCardHead title="Whitelist" text="Erlaubte Absender und Empfänger"
         aside={list && <button type="button" disabled={!!busy} onClick={() => { setDraft(empty); setMessage(""); setError(""); }}>＋ Eintrag</button>} />
       {!list ? <p className="config-note">{error || "Wird geladen…"}</p> : <>
-        <p className="config-note">Absender, die KI-Mitarbeiter per E-Mail beauftragen dürfen, und Empfänger, an die nach außen geschrieben werden darf. Intern gilt wie ein Portal-Benutzer; extern nur bei KI-Mitarbeitern mit Erreichbarkeit Public.{list.approvalRecipient && <> Immer intern: Freigabeempfänger {list.approvalRecipient}.</>}</p>
+        <p className="config-note">Absender, die KI-Mitarbeiter per E-Mail beauftragen dürfen, und Empfänger, an die nach außen geschrieben werden darf. Intern gilt wie ein Portal-Benutzer; extern nur bei KI-Mitarbeitern mit Erreichbarkeit Public.</p>
         <TableToolbar query={query} onQuery={v => { setQuery(v); setPage(0); }} placeholder="Muster oder Notiz suchen…" filter={kind} onFilter={v => { setKind(v); setPage(0); }}
           options={[{ value: "all", label: "Alle Typen" }, { value: "internal", label: "Intern" }, { value: "external", label: "Extern" }]} />
         <div className="setup-table-wrap"><table className="setup-table"><thead><tr><th scope="col">Muster</th><th scope="col">Art</th><th scope="col">Verwendung</th><th scope="col">Aktionen</th></tr></thead>
           <tbody>{pageSlice(visible, current).map(e => <tr key={e.id}><th scope="row"><strong>{e.pattern}</strong><small>{e.note || "Keine Notiz"}</small></th>
             <td data-label="Art"><span className={"config-badge " + (e.kind === "internal" ? "ok" : "link")}>{KIND[e.kind]}</span></td><td data-label="Verwendung">{USE[e.use]}</td>
             <td data-label="Aktionen"><div className="setup-actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => { setDraft({ id: e.id, pattern: e.pattern, kind: e.kind, use: e.use, note: e.note }); setMessage(""); }}>Bearbeiten</button><button type="button" className="secondary danger" disabled={!!busy} onClick={() => setRemoving(e)}>Entfernen</button></div></td></tr>)}
-            {!visible.length && <tr><td colSpan={4} className="setup-table-empty">{list.entries.length ? "Keine Treffer." : "Noch keine Einträge. Ohne Whitelist dürfen nur Portal-Benutzer und der Freigabeempfänger KI-Mitarbeiter per E-Mail beauftragen."}</td></tr>}
+            {!visible.length && <tr><td colSpan={4} className="setup-table-empty">{list.entries.length ? "Keine Treffer." : "Noch keine Einträge. Ohne Einträge kann niemand KI-Mitarbeiter per E-Mail beauftragen."}</td></tr>}
           </tbody></table></div>
         {visible.length > 0 && <TablePager page={current} total={visible.length} noun={visible.length === 1 ? "Eintrag" : "Einträgen"} onPage={setPage} />}
         <div className="config-card-foot">

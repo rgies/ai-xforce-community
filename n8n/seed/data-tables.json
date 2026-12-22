@@ -520,6 +520,9 @@
     {
       "key": "Email Settings",
       "name": "Email Settings",
+      "retiredColumns": [
+        "approvalRecipient"
+      ],
       "columns": [
         {
           "name": "mode",
@@ -527,10 +530,6 @@
         },
         {
           "name": "senderEmail",
-          "type": "string"
-        },
-        {
-          "name": "approvalRecipient",
           "type": "string"
         },
         {
@@ -553,8 +552,7 @@
       "rows": [
         {
           "mode": 2,
-          "senderEmail": "{{CONFIG:Email Sender}}",
-          "approvalRecipient": "{{CONFIG:Email Approval Recipient}}"
+          "senderEmail": "{{CONFIG:Email Sender}}"
         }
       ]
     },
@@ -671,7 +669,14 @@
           "type": "string"
         }
       ],
-      "rows": []
+      "rows": [
+        {
+          "pattern": "{{CONFIG:Owner Email}}",
+          "kind": "internal",
+          "use": "both",
+          "note": "Administrator"
+        }
+      ]
     },
     {
       "key": "Agent Triggers",

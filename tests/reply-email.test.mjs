@@ -1,4 +1,4 @@
-// Email_Reply: Katalog-Werkzeug für Antworten in E-Mail-Läufen (Agent Tools → Gate → Context Access → Email Send); Empfänger nur aus Beleg, Freigabeempfänger oder Whitelist.
+// Email_Reply: Katalog-Werkzeug für Antworten in E-Mail-Läufen (Agent Tools → Gate → Context Access → Email Send); Empfänger nur aus Beleg oder Whitelist.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ const node = (wf, name) => wf.nodes.find((n) => n.name === name);
 const ctx = (extra = {}) => JSON.stringify({ sourceChannel: "Email", teamId: "global", ingressId: 7, memberId: 21, agentName: "Eva", email: "eva@example.com", workflowId: "runtime-21", ...extra });
 function validate(input = {}, { ingress = [{ id: 7, member_id: 21, sender: "Anna@Kunde.de", status: "processing", fresh: true }], allow = [], mode = 2 } = {}) {
   const cfg = { callerWorkflowId: "runtime-21", toEmail: "", subject: "Re: Termin", html: "<p>Dienstag passt.</p>", attachmentIds: "", maxSubjectChars: 200, maxHtmlChars: 200000, maxAttachments: 3, fileContext: "null", runtimeMailContext: ctx(), recipientType: "reply", ...input };
-  const data = { Configuration: [cfg], "Read Email Settings": [{ id: 1, mode, senderEmail: "system@example.com", approvalRecipient: "admin@example.com" }], "Read Email Accounts": [], "Read Ingress": ingress, "Read Allowlist": allow };
+  const data = { Configuration: [cfg], "Read Email Settings": [{ id: 1, mode, senderEmail: "system@example.com" }], "Read Email Accounts": [], "Read Ingress": ingress, "Read Allowlist": allow };
   const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
   return new Function("$", node(send, "Validate Request").parameters.jsCode)($)[0].json;
 }
@@ -24,9 +24,8 @@ test("Email Send: reply goes only to the sender of this agent's receipt", () => 
   assert.match(validate({ attachmentIds: "11111111-2222-3333-4444-555555555555" }).error, /Anhänge/);
 });
 
-test("Email Send: internal and whitelist recipients in e-mail runs", () => {
-  assert.equal(validate({ recipientType: "internal" }).toEmail, "admin@example.com");
-  assert.equal(validate({ recipientType: "internal", toEmail: "x@y.de" }).valid, false);
+test("Email Send: whitelist recipients in e-mail runs", () => {
+  assert.match(validate({ recipientType: "internal" }).error, /Empfängertyp/, "no general internal recipient any more");
   const allow = [{ id: 1, pattern: "*@partner.de", use: "recipient" }, { id: 2, pattern: "chef@firma.de", use: "sender" }];
   assert.equal(validate({ recipientType: "whitelist", toEmail: "Max@Partner.de" }, { allow }).toEmail, "max@partner.de");
   assert.equal(validate({ recipientType: "whitelist", toEmail: "chef@firma.de" }, { allow }).valid, false, "sender-only entries are no recipients");
@@ -38,8 +37,8 @@ test("Email Send: internal and whitelist recipients in e-mail runs", () => {
 });
 
 test("Email Send: portal chat unchanged and callable by runtime, gate and Context Access", () => {
-  const portal = validate({ recipientType: "", runtimeMailContext: JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-21", agentName: "Eva" }) });
-  assert.equal(portal.valid, true); assert.equal(portal.toEmail, "admin@example.com");
+  const portal = validate({ recipientType: "", runtimeMailContext: JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-21", agentName: "Eva", personEmail: "robin@example.com" }) });
+  assert.equal(portal.valid, true); assert.equal(portal.toEmail, "robin@example.com");
   assert.equal(send.settings.callerIds, "{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Autonomy Gate}},{{WORKFLOW:Agent Tools - Context Access}}");
   assert.match(node(send, "Read Ingress").parameters.query, /channel = 'Email'/);
 });
@@ -49,7 +48,7 @@ test("Agent Tools: Email_Reply is a catalog tool through gate and Context Access
   assert.equal(node(tools, "Email_Reply").parameters.workflowId.value, "{{WORKFLOW:Autonomy Gate}}");
   assert.equal(v.tool, "Email_Reply");
   assert.equal(v.target, "{{WORKFLOW:Agent Tools - Context Access}}");
-  assert.deepEqual(JSON.parse(v.effect), { field: "recipientType", map: { internal: "internal", reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
+  assert.deepEqual(JSON.parse(v.effect), { field: "recipientType", map: { reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
   const call = (vals) => new Function("$fromAI", "return " + v.args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
   const r = call({ subject: "Re: Termin", html: "<p>Gern</p>" });
   assert.deepEqual({ ...r, payload: JSON.parse(r.payload) }, { tool: "Email_Reply", recipientType: "reply", toEmail: "", payload: { recipientType: "reply", toEmail: "", subject: "Re: Termin", html: "<p>Gern</p>" } });
@@ -81,7 +80,8 @@ test("Context Access: Email_Reply only in runtime e-mail runs, recipient context
   assert.throws(() => prep(ctx, []), /Berechtigung oder Kontext/, "claimed receipt required");
   assert.throws(() => prep({ ...ctx, callerWorkflowId: "runtime-22" }, undefined, c, [{ ...row, workflowId: "runtime-22" }]), /Berechtigung oder Kontext/, "receipt of another agent");
   assert.throws(() => prep(ctx, undefined, c, [{ ...row, tools: '["Office_File_Create"]' }]), /Berechtigung oder Kontext/, "not granted");
-  assert.equal(prep(ctx, undefined, cfg("Email_Reply", { recipientType: "internal", toEmail: "x@y.de", subject: "s", html: "h" })).toEmail, "", "only whitelist takes an address");
+  assert.equal(prep(ctx, undefined, cfg("Email_Reply", { recipientType: "reply", toEmail: "x@y.de", subject: "s", html: "h" })).toEmail, "", "only whitelist takes an address");
+  assert.throws(() => prep(ctx, undefined, cfg("Email_Reply", { recipientType: "internal", toEmail: "", subject: "s", html: "h" })), /Berechtigung oder Kontext/);
   const q = node(access, "Read Email Receipt").parameters.query;
   assert.match(q, /\$1::text = 'Email_Reply' AND channel = 'Email' AND member_id = \$2::int AND sender = \$3::text AND \(status = 'processing' OR \(\$4::text = 'approved' AND status = 'done' AND received_at > now\(\) - interval '7 days'\)\)/);
   // Freigegebene Antwort läuft nach Ende des E-Mail-Laufs: abgeschlossener Beleg nur mit xforce.approved aus der Freigabe.
