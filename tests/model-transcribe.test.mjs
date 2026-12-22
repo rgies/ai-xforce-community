@@ -46,6 +46,21 @@ test("Model Transcribe: Systemmodell, Formate mit Dateiendung, Größe und Model
 test("Model Transcribe: Ergebnis als Text, Fehler als n8n-Fehler", async () => {
   const v = [{ json: { provider: "openai", model: "gpt-transcribe", bytes: 1000 } }];
   const ok = (await run("Transcription Result", [{ json: { statusCode: 200, body: { text: " Hallo Eva ", languages: ["de"] } } }], { "Validate Request": v }))[0].json;
-  assert.deepEqual(ok, { text: "Hallo Eva", provider: "openai", model: "gpt-transcribe", languages: ["de"], bytes: 1000 });
+  assert.deepEqual(ok, { text: "Hallo Eva", provider: "openai", model: "gpt-transcribe", languages: ["de"], bytes: 1000, usage: null });
   await assert.rejects(run("Transcription Result", [{ json: { statusCode: 400, body: { error: { message: "Invalid file format" } } } }], { "Validate Request": v }), /fehlgeschlagen \(400: Invalid file format\)/);
+});
+
+test("Review: Modellmuster ohne diarize, Klassenwechsel nur auf Transkriptionsmodelle, usage zurück", async () => {
+  const re = new RegExp(cfg.openAiModelPattern);
+  for (const ok of ["gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"]) assert.ok(re.test(ok), ok);
+  for (const bad of ["gpt-4o-transcribe-diarize", "whisper-2x", "gpt-6-luna"]) assert.ok(!re.test(bad), bad);
+  const pa = read("n8n/workflows/personnel-api.json").nodes.find((n) => n.name === "Plan System Model Change").parameters.jsCode;
+  const plan = (modelId, kind = "transcription") => new Function("$", "$input", pa)(() => ({ first: () => ({ json: { body: { action: "publishSystemModels", expected: { classKey: "transcription", modelId: "gpt-transcribe" }, changes: { classKey: "transcription", modelId } } } }) }), { all: () => [{ json: { id: 5, classKey: "transcription", kind, modelId: "gpt-transcribe", locked: false } }] })[0].json;
+  assert.equal(plan("gpt-6-luna").status, 400);
+  assert.equal(plan("whisper-1").classWrite, true);
+  assert.equal(plan("gpt-6-luna", "chat").classWrite, true, "andere Arten unverändert");
+  const ogg = (await validate({ operation: "transcribe" }, { data: { mimeType: "application/octet-stream", fileName: "voice.oga" } }))[0];
+  assert.equal(ogg.binary.data.fileName, "audio.ogg");
+  const r = (await run("Transcription Result", [{ json: { statusCode: 200, body: { text: "x", usage: { type: "duration", seconds: 4 } } } }], { "Validate Request": [{ json: { provider: "openai", model: "gpt-transcribe", bytes: 1 } }] }))[0].json;
+  assert.deepEqual(r.usage, { type: "duration", seconds: 4 });
 });
