@@ -17,7 +17,7 @@ async function request(kind:PersonaKind,config:WorkforceConfig,body?:Stakeholder
  let data;try{data=JSON.parse(raw);}catch{throw new ApiError(502,"Ungültige Persona-Antwort.");}
  if(!response.ok){
   const msg=typeof data?.error==="string"?data.error:"";
-  const allowed=["Stakeholder ist noch in Agentenfreigaben enthalten:","Bitte eine Persona-Beschreibung","Workflow-Version hat sich geändert.","Workflow hat unveröffentlichte Änderungen","Aktive Stakeholder-Version hat sich geändert.","Mindestens eine Stakeholder-Vorlage","Name oder MCP-Tool-Name bereits vorhanden.","Stakeholder hat zusätzliche Verbindungen","Stakeholder hat weitere eingehende Verbindungen","Verzeichnis beschäftigt","Verzeichnissperre nicht bestätigt","Agentenfreigaben nicht eindeutig","Stakeholder nicht gefunden.","Kommt aus einem Plugin"];
+  const allowed=["Stakeholder ist noch in Agentenfreigaben enthalten:","Bitte eine Persona-Beschreibung","Workflow-Version hat sich geändert.","Workflow hat unveröffentlichte Änderungen","Aktive Stakeholder-Version hat sich geändert.","Mindestens eine Stakeholder-Vorlage","Name oder MCP-Tool-Name bereits vorhanden.","Stakeholder hat zusätzliche Verbindungen","Stakeholder hat weitere eingehende Verbindungen","Verzeichnis beschäftigt","Verzeichnissperre nicht bestätigt","Agentenfreigaben nicht eindeutig","Stakeholder nicht gefunden.","Sprachmodell","Kommt aus einem Plugin"];
   const safe=allowed.some(prefix=>msg.startsWith(expert?prefix.replace(/Stakeholder/g,"Experten"):prefix))?msg.slice(0,600):"Persona-Anfrage nicht eindeutig bestätigt. Bitte Stand prüfen.";
   throw new ApiError([400,404,409].includes(response.status)?response.status:502,safe);
  }
@@ -50,6 +50,11 @@ export function personaManagementRoutes(kind:PersonaKind){
   if(input.action!=="generate"&&input.action!=="create"&&!catalog.stakeholders.some(s=>s.id===input.id))return json({error:"Persona nicht gefunden."},404);
   if(input.action==="create"){const limit=await checkPortalLimit(kind,ownCount(catalog));if(limit)return json({error:limit},409);}
   if((input.action==="update"||input.action==="delete")&&catalog.stakeholders.find(s=>s.id===input.id)?.plugin)return json({error:"Kommt aus einem Plugin und ist nur lesbar. Für Anpassungen eine eigene Kopie anlegen."},409);
+  if((input.action==="create"||input.action==="update")&&input.draft.modelId!==undefined){
+   if(!catalog.models)return json({error:"Die verbundene n8n-Fassade unterstützt die Modellauswahl noch nicht."},409);
+   const current=input.action==="update"?catalog.stakeholders.find(s=>s.id===input.id)?.modelId:null;
+   if(input.draft.modelId!==current&&!catalog.models.allowedModelIds.includes(input.draft.modelId))return json({error:"Sprachmodell ist nicht freigegeben. Bitte Profil neu laden."},409);
+  }
   const result=confirmStakeholderResult(await request(kind,c,input),input,maxPrompt);
   if(input.action==="create"||input.action==="update"||input.action==="delete"){
    const after=parseStakeholderCatalog(await request(kind,c),maxPrompt);
