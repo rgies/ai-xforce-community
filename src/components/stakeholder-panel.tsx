@@ -25,7 +25,8 @@ export function StakeholderPanel({initial,onEditState,kind="stakeholders"}:{init
  const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
  const original=editor?.id?catalog.stakeholders.find(s=>s.id===editor.id):undefined;
  const dirty=!!editor&&(!original||editor.draft.description!==original.description||editor.draft.systemPrompt!==original.systemPrompt||editor.draft.name!==original.name||(editor.draft.modelId??null)!==original.modelId);
- useEffect(()=>{onEditState(dirty||!!test||!!brief,busy||confirmationOpen);return()=>onEditState(false,false);},[dirty,test,brief,busy,confirmationOpen,onEditState]);
+ // Eine Testfrage ist kein Entwurf: Schließen oder Wechseln fragt nur bei Editor-Änderungen nach.
+ useEffect(()=>{onEditState(dirty||!!brief,busy||confirmationOpen);return()=>onEditState(false,false);},[dirty,brief,busy,confirmationOpen,onEditState]);
  useEffect(()=>{if(!dirty&&!brief)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty,brief]);
  useEffect(()=>{if(editor)editorRef.current?.scrollIntoView({block:"start",behavior:"auto"});},[editor?.id,!!editor]);
  useEffect(()=>{if(test)testRef.current?.scrollIntoView({block:"start",behavior:"auto"});},[test?.stakeholder.id]);
@@ -46,7 +47,7 @@ export function StakeholderPanel({initial,onEditState,kind="stakeholders"}:{init
  useEffect(()=>{void refresh();},[]);
  useEffect(()=>{function sync(){if(shouldAutoSync({now:Date.now(),lastAttempt:lastAttempt.current,visible:document.visibilityState==="visible",blocked:lock.current||!!editor||!!test||confirmationOpen||recovery||denied}))void refresh();}window.addEventListener("focus",sync);document.addEventListener("visibilitychange",sync);return()=>{window.removeEventListener("focus",sync);document.removeEventListener("visibilitychange",sync);};},[editor,test,confirmationOpen,recovery,denied]);
  function clear(){setEditor(null);setTest(null);setBrief("");}
- function switchEditor(next:()=>void){if(lock.current||confirmationOpen)return;if(dirty||brief||test?.prompt)confirmAction({title:"Entwurf verwerfen?",description:"Deine ungespeicherten Eingaben gehen verloren.",confirmLabel:"Verwerfen",danger:true,onConfirm:()=>{clear();next();}});else{clear();next();}}
+ function switchEditor(next:()=>void){if(lock.current||confirmationOpen)return;if(dirty||brief)confirmAction({title:"Entwurf verwerfen?",description:"Deine ungespeicherten Eingaben gehen verloren.",confirmLabel:"Verwerfen",danger:true,onConfirm:()=>{clear();next();}});else{clear();next();}}
  function edit(s?:Stakeholder){switchEditor(()=>{setNotice("");setError("");setEditor({id:s?.id??null,version:catalog.workflowVersion,draft:s?{name:s.name,description:s.description,systemPrompt:s.systemPrompt,...(s.modelId?{modelId:s.modelId}:{})}:{...empty(),...newModel()}});});}
  const newModel=()=>catalog.models?{modelId:catalog.models.defaultModelId}:{};
  // Einträge aus Plugins sind nur lesbar; eine eigene Kopie ist ein normaler Eintrag (zählt beim Limit).
