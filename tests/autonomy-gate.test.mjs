@@ -124,13 +124,19 @@ test("every tool node of the MCP server goes through the gate and declares targe
   const effect = Object.fromEntries(nodes.map((n) => [n.parameters.workflowInputs.value.tool, n.parameters.workflowInputs.value.effect]));
   // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (assignments=true) liest nur, Anlegen ändert.
   const create = JSON.parse(effect.Task_Create);
-  assert.deepEqual(create, { field: "mode", map: { directory: "read" }, default: "internal" });
+  assert.deepEqual(create, { field: "mode", map: { directory: "read", propose: "proposal" }, default: "internal" });
   assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminders: "read", Email_Reply: effect.Email_Reply });
   assert.deepEqual(JSON.parse(effect.Email_Reply), { field: "recipientType", map: { reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
   const call = (vals) => new Function("$fromAI", "return " + args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
   assert.deepEqual(call({ assignments: true, task: "{}" }), { tool: "Task_Create", payload: '{"assignments":true}', mode: "directory" });
   assert.deepEqual(call({ assignments: false, task: '{"title":"T","dueAt":null}' }), { tool: "Task_Create", payload: '{"task":{"title":"T","dueAt":null}}', mode: "write" });
+  // Vorschlag: auf Wunsch des Agenten oder immer bei Teamaufträgen; Begründung nur dort.
+  assert.deepEqual(call({ propose: true, reason: " Passt. ", task: '{"title":"T"}' }), { tool: "Task_Create", payload: '{"task":{"title":"T"}}', mode: "propose", reason: "Passt." });
+  assert.equal(call({ propose: false, task: '{"title":"T","assigneeType":"team"}' }).mode, "propose");
+  assert.equal(call({ propose: false, reason: "x", task: '{"title":"T","assigneeType":"agent"}' }).reason, undefined);
+  assert.equal(call({ propose: true, assignments: true, task: "{}" }).mode, "directory");
+  assert.equal(call({ propose: false, task: "kein JSON" }).mode, "write");
   // n8n-Ausdrücke: catch ohne Parameter in inneren Funktionen bricht den Ausdrucksparser („null does not match type Pattern“).
   for (const n of nodes) assert.doesNotMatch(n.parameters.workflowInputs.value.args, /catch\s*\{/, n.name);
   // Verständliche Anzeige: statisch am Werkzeug deklariert, nur für die Freigabeseite.
@@ -144,6 +150,31 @@ test("every tool node of the MCP server goes through the gate and declares targe
     assert.ok(node.parameters.workflowInputs.schema.some((c) => c.id === "display"), name);
   }
   for (const a of [false, "true", 1, undefined]) assert.equal(call({ assignments: a, task: '{"title":"x"}' }).mode, "write", String(a));
+});
+
+test("proposal: a human in the portal chat always decides, on every level; elsewhere it is refused", () => {
+  const v = run(code(gate, "Validate Call"), [{ tool: "Tool_A", target: "wfTarget1", effect: JSON.stringify({ field: "mode", map: { propose: "proposal" }, default: "internal" }), args: { mode: "propose" }, mcpContextHeader: "", maxArgsChars: 1000 }])[0];
+  assert.equal(v.effect, "internal"); assert.equal(v.proposal, true);
+  const human = { type: "human", personId: ME, displayName: "Robin" };
+  const decideProposal = (context, extra = {}) => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call("internal"), proposal: true }], "Resolve Context": [{ context, triggerSenderClass: "internal" }], "Read Agent Personnel": [person(extra)] })[0];
+  for (const autonomy of [1, 2, 3, 4, 5, null]) {
+    const r = decideProposal(ctx({ sourceChannel: "PortalChat", userContext: human }), { autonomy });
+    assert.equal(r.route, "approval", "Stufe " + autonomy); assert.equal(r.params[4], "internal"); assert.equal(r.params[10], ME);
+  }
+  for (const c of [{ sourceChannel: "Email", userContext: human }, { sourceChannel: "PortalChat" }, { sourceChannel: "PortalChat", userContext: { type: "agent", personId: ME } }, { sourceChannel: "PortalChat", userContext: { type: "human", personId: "robin" } }])
+    assert.equal(decideProposal(ctx(c), { autonomy: 5 }).route, "blocked", JSON.stringify(c));
+  // Zuordnung in der Personalakte bleibt Voraussetzung.
+  assert.equal(decideProposal(ctx({ sourceChannel: "PortalChat", userContext: human }), { tools: "[]" }).route, "blocked");
+  // Angenommene und ohne Notiz abgelehnte Vorschläge starten keinen weiteren Agentenlauf.
+  const claim = read("n8n/workflows/autonomy-continue.json").nodes.find((n) => n.name === "Claim Approval").parameters.query;
+  assert.match(claim, /AND NOT \(tool='Task_Create' AND args->>'mode'='propose' AND \(status='executed' OR \(status='rejected' AND COALESCE\(btrim\(decision_note\),''\)=''\)\)\)/);
+});
+
+test("rejected proposal with a note: the agent may adjust it once; other rejections stay final", () => {
+  const js = code(read("n8n/workflows/autonomy-continue.json"), "Build Continuation");
+  const text = (extra) => run(js, [{ id: 7, agent_name: "Alex", tool: "Task_Create", mode: "propose", status: "rejected", decision_note: "lieber als Team", context: { sessionId: "Alex_portal_chat_" + "a".repeat(40), callerWorkflowId: "runtime-1", userContext: {} }, ...extra }], { Configuration: [{ runtimeWorkflowId: "rt", resultMaxChars: 1000 }] })[0].chatInput;
+  assert.match(text({}), /genau einmal erneut mit propose=true/); assert.match(text({}), /lieber als Team/);
+  assert.match(text({ mode: "write" }), /frage dieselbe Aktion nicht erneut an/);
 });
 
 test("only the MCP server and the approvals API may call the gate; agents cannot set a task level", () => {

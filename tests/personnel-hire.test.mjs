@@ -72,3 +72,14 @@ test("KI-Helfer: Vorschlag je Abschnitt strikt geprüft und nur in den Entwurf g
  assert.match(pv,/action=\{ai\("responsibility"\)\}/);assert.match(pv,/const ai=\(topic:SuggestTopic\)=>writeEnabled&&/);
  assert.match(api,/action==="suggestPersonnelField"/);assert.match(api,/if\(!state\.writeEnabled\)return json/);
 });
+
+test("KI-Entwurf: Task_Create ist vorausgewählt, bleibt abwählbar und fehlt ohne Katalogeintrag",()=>{
+ const js=JSON.parse(readFileSync("n8n/workflows/personnel-draft.json","utf8")).nodes.find(n=>n.name==="Validate Draft").parameters.jsCode;
+ const run=(capabilities,ctx={})=>{const r=new Function("$","$json",js)(()=>({first:()=>({json:{reserved:[],catalog:{Tools:["Task_Create","Web_Search",...Array.from({length:20},(_,i)=>"T"+i)],Skills:[],Stakeholder:[],Experts:[]},teamIds:[],requestedTeam:"",usedColors:[],previousCapabilities:null,...ctx}})}),{output:[{content:[{text:JSON.stringify({...draft,teamId:"",capabilities})}]}]})[0].json;assert.equal(r.status,200,JSON.stringify(r.body));return r.body.draft.capabilities;};
+ const web={group:"Tools",name:"Web_Search",reason:"",selected:true},task=c=>c.filter(x=>x.name==="Task_Create");
+ assert.deepEqual(run([web]).map(c=>[c.name,c.selected]),[["Task_Create",true],["Web_Search",true]]);
+ assert.deepEqual(task(run([web,{group:"Tools",name:"Task_Create",reason:"Plant",selected:false}])),[{group:"Tools",name:"Task_Create",reason:"Plant",selected:true}]);
+ assert.equal(task(run([web],{previousCapabilities:[{group:"Tools",name:"Task_Create",reason:"",selected:false}]}))[0].selected,false);
+ assert.equal(task(run([web],{catalog:{Tools:["Web_Search"],Skills:[],Stakeholder:[],Experts:[]}})).length,0);
+ assert.equal(run(Array.from({length:15},(_,i)=>({group:"Tools",name:"T"+i,reason:"",selected:true}))).length,15);
+});

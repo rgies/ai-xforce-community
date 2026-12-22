@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssetValue } from "@/components/inbox";
 import {
-  approvalReason, approvalTitle, argEntries, displayFields, effectLabel, INBOX_EVENT, parseChatApprovals, statusLabel, type Approval,
+  approvalReason, approvalTitle, argEntries, displayFields, effectLabel, INBOX_EVENT, isTaskProposal, parseChatApprovals, statusLabel, type Approval,
 } from "@/lib/approval-policy";
 import "./chat-approvals.css";
 
@@ -107,10 +107,10 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
   return <div className="chat-approvals">
     {data.approvals.map(a => {
       const fields = displayFields(a, data.names, fullDate) ?? argEntries(a.args).map(e => ({ label: e.key, value: e.value, long: e.long }));
-      const open = a.status === "pending";
-      return <section key={a.id} className="chat-approval" data-effect={a.effect} data-status={a.status} aria-label={"Freigabe Nr. " + a.id}>
+      const open = a.status === "pending", proposal = isTaskProposal(a);
+      return <section key={a.id} className="chat-approval" data-effect={a.effect} data-status={a.status} aria-label={(proposal ? "Auftragsvorschlag Nr. " : "Freigabe Nr. ") + a.id}>
         <header className="chat-approval-head">
-          <span className="chat-approval-eyebrow">{open ? "Freigabe nötig" : "Freigabe"} · {effectLabel[a.effect]}</span>
+          <span className="chat-approval-eyebrow">{proposal ? "Auftragsvorschlag" : (open ? "Freigabe nötig" : "Freigabe") + " · " + effectLabel[a.effect]}</span>
           <Link className="chat-approval-link" href={"/dashboard/inbox/approvals/" + a.id}>Details</Link>
         </header>
         <strong className="chat-approval-title">{approvalTitle(a)}</strong>
@@ -123,11 +123,11 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
           {a.status === "executing" && <small> · Ausgang noch nicht bestätigt, wird nicht automatisch wiederholt</small>}
         </p>
         {open && a.canDecide && rejecting !== a.id && <div className="chat-approval-actions">
-          <button type="button" disabled={busy !== null} onClick={() => void decide(a, "approve")}>{busy === a.id ? "Wird freigegeben …" : "Freigeben"}</button>
+          <button type="button" disabled={busy !== null} onClick={() => void decide(a, "approve")}>{busy === a.id ? (proposal ? "Wird angelegt …" : "Wird freigegeben …") : proposal ? "Auftrag anlegen" : "Freigeben"}</button>
           <button type="button" className="secondary" disabled={busy !== null} onClick={() => { setRejecting(a.id); setNote(""); }}>Ablehnen</button>
         </div>}
         {open && a.canDecide && rejecting === a.id && <form className="chat-approval-reject" onSubmit={e => { e.preventDefault(); void decide(a, "reject"); }}>
-          <label>Grund (freiwillig)<textarea rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder="Wird an der Freigabe festgehalten." autoFocus /></label>
+          <label>Grund (freiwillig)<textarea rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={proposal ? "Was soll anders sein? Dann schlägt " + a.agentName + " es neu vor." : "Wird an der Freigabe festgehalten."} autoFocus /></label>
           <div className="chat-approval-actions">
             <button className="chat-approval-danger" disabled={busy !== null}>{busy === a.id ? "Wird abgelehnt …" : "Ablehnen"}</button>
             <button type="button" className="secondary" disabled={busy !== null} onClick={() => setRejecting(null)}>Zurück</button>

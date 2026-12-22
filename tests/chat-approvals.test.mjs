@@ -89,3 +89,22 @@ test("chat approvals: a new open approval scrolls the thread so the card is visi
   assert.match(panel, /function followThread\(force = false\) \{\s*if \(force\) stickToBottom\.current = true;/);
   assert.match(panel, /requestAnimationFrame\(run\)/);
 });
+
+test("task proposal: own wording, link to the created task, no other tool can pose as proposal", () => run(`
+  import {parseApproval as one,approvalReason,approvalOutcomeText,createdTaskId,displayFields,isTaskProposal} from ${JSON.stringify(policy)};
+  import assert from "node:assert/strict";
+  const display=${JSON.stringify(JSON.parse(JSON.parse(read("n8n/workflows/agent-tools.json")).nodes.find(n => n.name === "Task_Create").parameters.workflowInputs.value.display))};
+  const payload=JSON.stringify({task:{title:"Webinar",description:"Plane es",assigneeType:"team",assigneeId:"default"}});
+  const base={id:9,status:"pending",tool:"Task_Create",effect:"internal",args:{tool:"Task_Create",mode:"propose",reason:"Konzept, Text und Seite.",payload},agentName:"Marc",level:5,requestedByMe:true,canDecide:true,forMe:true,display};
+  const a=one(base);
+  assert.equal(isTaskProposal(a),true);
+  assert.match(approvalReason(a),/^Vorschlag von Marc\\./);
+  assert.deepEqual(displayFields(a,{default:"Marketing"},x=>x).map(f=>[f.label,f.value]),[["Titel","Webinar"],["Begründung","Konzept, Text und Seite."],["Anweisung","Plane es"],["Art","Teamauftrag"],["Zuständig","Marketing"]]);
+  const done=one({...base,status:"executed",result:[{ok:true,task:{id:42}}]});
+  assert.equal(createdTaskId(done),42);
+  assert.equal(approvalOutcomeText(done),"**Ausgeführt:** einen Auftrag anlegen – Webinar · [Auftrag öffnen](/dashboard/tasks?task=42) · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
+  for(const result of [null,[{ok:false,task:{id:42}}],[{ok:true,task:{id:"42"}}],{truncated:true}])assert.equal(createdTaskId(one({...base,status:"executed",result})),null);
+  assert.equal(isTaskProposal(one({...base,args:{mode:"write",payload}})),false);
+  assert.equal(isTaskProposal(one({...base,tool:"LinkedIn_Post"})),false);
+  assert.equal(isTaskProposal(one({...base,effect:"external"})),false);
+`));
