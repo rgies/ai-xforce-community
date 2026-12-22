@@ -103,12 +103,18 @@ export function approvalOutcomeText(a: Approval): string | null {
   const subject = what + (hint ? " – " + hint : "");
   const link = "[Freigabe Nr. " + a.id + "](/dashboard/inbox/approvals/" + a.id + ")";
   switch (a.status) {
-    case "executed": return "**Ausgeführt:** " + subject + " · " + link;
+    case "executed": { const task = createdTaskId(a); return "**Ausgeführt:** " + subject + (task ? " · [Auftrag öffnen](/dashboard/tasks?task=" + task + ")" : "") + " · " + link; }
     case "failed": return "**Nicht ausgeführt:** " + subject + " · Fehler: " + failureMessage(a.result) + " · " + link;
     case "rejected": return "**Abgelehnt:** " + subject + " · nicht ausgeführt" + (a.note ? " · Grund: " + a.note : "") + " · " + link;
     case "expired": return "**Abgelaufen:** " + subject + " · nicht ausgeführt · " + link;
     default: return null;
   }
+}
+/** Nummer des Auftrags, den eine ausgeführte Freigabe von `Task_Create` angelegt hat; sonst null. */
+export function createdTaskId(a: Pick<Approval, "tool" | "status" | "result">): number | null {
+  if (a.tool !== "Task_Create" || a.status !== "executed") return null;
+  const r = obj(Array.isArray(a.result) ? a.result[0] : a.result), id = obj(r.task).id;
+  return r.ok === true && Number.isSafeInteger(id) && (id as number) > 0 ? id as number : null;
 }
 /** Fehlertext eines Ergebnisses für Menschen. */
 export function failureMessage(v: unknown): string {
@@ -142,8 +148,11 @@ export const statusLabel: Record<ApprovalStatus, string> = {
   pending: "Wartet auf Entscheidung", expired: "Abgelaufen", approved: "Freigegeben", executing: "Wird ausgeführt",
   executed: "Ausgeführt", failed: "Ausführung fehlgeschlagen", rejected: "Abgelehnt", changes_requested: "Änderung verlangt",
 };
+/** Auftragsvorschlag eines KI-Mitarbeiters: braucht auf jeder Autonomiestufe eine Zustimmung. Nur dieses Werkzeug, damit kein anderes eine Freigabe als Vorschlag ausgibt. */
+export const isTaskProposal = (a: Pick<Approval, "tool" | "effect" | "args">): boolean => a.tool === "Task_Create" && a.effect === "internal" && a.args.mode === "propose";
 /** Warum braucht diese Aktion eine Freigabe? Ein ganzer Satz für Menschen, die Stufe in Klammern. */
-export function approvalReason(a: Pick<Approval, "agentName" | "level" | "effect">): string {
+export function approvalReason(a: Pick<Approval, "agentName" | "level" | "effect" | "tool" | "args">): string {
+  if (isTaskProposal(a)) return "Vorschlag von " + a.agentName + ". Der Auftrag wird erst angelegt, wenn du ihn annimmst. Ohne Zeitplan startest du ihn danach unter Aufträge.";
   const what = a.effect === "external" ? "Aktionen mit Wirkung nach außen" : a.effect === "internal" ? "Änderungen im System" : "diese Aktion";
   return a.agentName + " darf " + what + " nur mit Zustimmung ausführen" + (a.level ? " (Autonomiestufe " + a.level + " „" + levelName[a.level] + "“)." : ".");
 }

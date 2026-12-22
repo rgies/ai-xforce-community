@@ -34,7 +34,8 @@ Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
 - Menschen im Chat: Im Empfänger-Menü unter *Menschen* oder per @Name holst du andere Portal-Benutzer ins Gespräch (Menschen mit gemeinsamem Team; Administratoren erreichen alle). Das Gespräch erscheint dann auch in ihrer Liste, mit allen Funktionen. *Alle im Gespräch* schreibt nur den Menschen; mit @Name eines KI-Mitarbeiters antwortet er für alle sichtbar und kennt, was ihr seit seiner letzten Antwort geschrieben habt. Gemeinsame Gespräche zeigen unter dem Titel, mit wem du schreibst, und einen Zähler für Ungelesenes; neue Nachrichten erscheinen auch in den Nachrichten oben rechts. Wer ein Gespräch nicht begonnen hat, kann es über das Menü *Verlassen*.
 - Fährst du mit der Maus über eine Nachricht, erscheint neben der Uhrzeit ein Kopieren-Symbol; ein Klick kopiert den Nachrichtentext (Antworten mit Formatierung als Markdown), kurz bestätigt durch *Kopiert*. Auf dem Smartphone ist das Symbol dauerhaft dezent sichtbar.
 - Läuft eine Antwort lange oder bricht ab, wird nichts automatisch erneut gesendet. Prüfe zuerst den Verlauf, bevor du die Nachricht noch einmal schickst.
-- Du kannst einen KI-Mitarbeiter im Chat auch bitten, einen Auftrag für dich anzulegen; er nutzt dafür seine Werkzeuge, sofern sie in seiner Personalakte freigegeben sind.
+- Du kannst einen KI-Mitarbeiter im Chat bitten, einen Auftrag anzulegen; er braucht dafür das Werkzeug „Task Create“ in seiner Personalakte.
+- Passt eine Arbeit besser in einen Auftrag, schlägt er ihn selbst vor (Karte *Auftragsvorschlag*): *Auftrag anlegen* oder *Ablehnen*; mit Grund, etwa „lieber als Team“, passt er ihn an.
 
 ## Ein Team im Chat ansprechen
 Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @Team (das gewählte Team) oder @alle (alle deine Teams). Dann antwortet der KI-Mitarbeiter, der fachlich am besten passt.
@@ -42,7 +43,7 @@ Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @
 - Folgefragen gehen an denselben KI-Mitarbeiter. Neu gewählt wird erst, wenn du wieder ein Team ansprichst.
 - Beginnt deine Nachricht mit dem Namen eines KI-Mitarbeiters im Team (etwa „Rudi, …“), antwortet er direkt.
 - In gemeinsamen Gesprächen stehen nur Teams zur Wahl, die alle Menschen darin nutzen dürfen; @alle nur, wenn alle Administratoren sind.
-- Aufträge für ein Team legst du unter *Aufträge* an. Im Chat kann ein KI-Mitarbeiter auf deine Bitte einen Auftrag anlegen und bestätigt das; verfolgt wird er nur dort.
+- Aufträge für ein Team legst du unter *Aufträge* an. Im Chat kann ein KI-Mitarbeiter ihn vorschlagen.
 - *Andere fragen* übernimmt deine Frage gleich ins Eingabefeld; du schickst sie mit Enter an den anderen KI-Mitarbeiter.
 - Ältere Gespräche können noch eine Plankarte eines früheren Team-Plans zeigen; sie ist nur noch lesbar.
 
