@@ -106,3 +106,10 @@ test("Profil: Visuelle Identität steht als eigene Rasterzelle rechts neben KI-M
   const role = preview.indexOf('id="profile-role"');
   assert.ok(runtime > 0 && identity > runtime && identity < role, "IdentityEditor folgt direkt auf KI-Modell im profile-top-grid");
 });
+
+test("Fähigkeiten: tiles are visible while loading and the read-only fallback waits for the result", () => {
+  const preview = text("src/components/personnel-preview.tsx");
+  assert.match(preview, /capsPending=!!p\?\.workflowId&&!caps&&!detailError;/);
+  assert.match(preview, /capTiles=[^;]*capsPending&&admin&&p\?\.capabilityCounts/, "Kachelzeile nutzt die Anzahlen der Personalakte");
+  assert.match(preview, /!capsPending&&!capTiles&&<AgentTriggers /, "Auslöser unter der Nur-lesen-Ansicht erst nach dem Laden");
+});

@@ -19,6 +19,11 @@ function csv(text:string):Record<string,string>[] {
 }
 const isObject=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const strings=(x:unknown):x is string[]=>Array.isArray(x)&&x.every(v=>typeof v==="string");
+// Die Portal-API liefert dem Browser nur die abgeleiteten Anzahlen, nicht die Freigabekonfiguration selbst.
+function parseCapabilityCounts(v:unknown):CapabilityCounts|undefined{
+  const keys=["Tools","Skills","Experts","Stakeholder"] as const;
+  return isObject(v)&&keys.every(k=>Number.isInteger(v[k])&&(v[k] as number)>=0)?Object.fromEntries(keys.map(k=>[k,v[k]])) as CapabilityCounts:undefined;
+}
 export function parsePersonnel(raw:string):Personnel[]{
   if(raw.length>8_000_000)throw Error("Importdatei zu groß.");
   const text=raw.replace(/^\uFEFF/,"").trim();const input:unknown=/^[\[{]/.test(text)?JSON.parse(text):csv(text);
@@ -45,7 +50,7 @@ export function parsePersonnel(raw:string):Personnel[]{
     if(r.reachability!==undefined&&(p.employeeType!=="AI"||!["internal","public"].includes(r.reachability as string)))throw Error("Ungültige Erreichbarkeit.");
     if(r.autonomy!==undefined&&(p.employeeType!=="AI"||!(r.autonomy===null||validAutonomy(r.autonomy))))throw Error("Ungültige Autonomiestufe.");
     const policy=r.capabilityPolicy,groups=isObject(policy)&&isObject(policy.groups)?policy.groups:null;
-    const capabilityCounts=groups&&(["Tools","Skills","Experts","Stakeholder"] as const).every(k=>strings(groups[k]))?Object.fromEntries((["Tools","Skills","Experts","Stakeholder"] as const).map(k=>[k,(groups[k] as string[]).length])) as CapabilityCounts:undefined;
+    const capabilityCounts=groups&&(["Tools","Skills","Experts","Stakeholder"] as const).every(k=>strings(groups[k]))?Object.fromEntries((["Tools","Skills","Experts","Stakeholder"] as const).map(k=>[k,(groups[k] as string[]).length])) as CapabilityCounts:parseCapabilityCounts(r.capabilityCounts);
     return {...(capabilityCounts?{capabilityCounts}:{}),...(r.autonomy!==undefined?{autonomy:r.autonomy as number|null}:{}),...(r.contactPersonId!==undefined?{contactPersonId:r.contactPersonId as string|null}:{}),...(r.reachability!==undefined?{reachability:r.reachability as "internal"|"public"}:{}),...(model!==undefined?{modelConfiguration:model}:{}),...(modelDescriptions!==undefined?{modelDescriptions}:{}),...(mail!==undefined?{mailConfiguration:mail}:{}),memberId:r.memberId,workflowId:r.workflowId,teamIds,profile:Object.fromEntries(fields.map(([k])=>[k,p[k]])),dna:normalizeDna(r.dna===undefined?null:r.dna),responsibility:r.responsibility,behavior:r.behavior,capabilities:r.capabilities,integratedTools:r.integratedTools,workflowVersion:r.workflowVersion,promptKey:r.promptKey,promptSuffix:typeof r.promptSuffix==="string"?r.promptSuffix:"",masterVersion:r.masterVersion,sourceVersion:r.sourceVersion,version:r.version} as Personnel;
   });
   if(new Set(result.map(r=>r.memberId)).size!==result.length)throw Error("Doppelte Personalakten-ID.");
