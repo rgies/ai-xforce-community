@@ -88,7 +88,7 @@ export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeySta
    </>}
   </section>
   {view&&<section className="config-card system-models">
-   <ConfigCardHead title="Fest eingetragene Modelle" text="Modell-Nodes außerhalb der Agenten, die noch eine eigene Modell-ID tragen statt einer Klasse"
+   <ConfigCardHead title="Fest eingetragene Modelle" text="Modell-Nodes außerhalb der Agenten, die noch eine eigene Modell-ID tragen statt einer Klasse. Modelle von Experten und Stakeholdern änderst du unter Teams."
     aside={<span className={"config-badge "+(fixed.length?"warn":"ok")}>{fixed.length?fixed.length+" offen":"Keine"}</span>}/>
    {fixed.length>0?<>
     <div className="setup-toolbar"><label className="setup-search"><span className="chat-visually-hidden">Workflow oder Modell suchen</span>
