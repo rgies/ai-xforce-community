@@ -96,7 +96,7 @@ function buildConfig() {
     "MCP Path Stakeholder": state.config["MCP Path Stakeholder"] ?? randomUUID(),
     "MCP Path Experts": state.config["MCP Path Experts"] ?? randomUUID(),
     "Email Sender": inst.emailSender ?? "",
-    "Email Approval Recipient": inst.emailApprovalRecipient ?? inst.ownerEmail,
+    "Owner Email": String(inst.ownerEmail ?? "").trim().toLowerCase(),
   };
   Object.assign(c, manifest.config);           // fixed neutral values (may contain placeholders)
   Object.assign(c, inst.config ?? {});          // explicit per-instance overrides
@@ -199,6 +199,7 @@ async function ensureTables(ctx) {
   }
   await migratePersonnelProfiles(ctx);
   if (added.includes("Personnel.autonomy")) await keepExistingAutonomy(ctx);
+  await keepInternalSender(ctx);
   // Seed rows: tables with a seedKey get every missing key; others only when empty.
   for (const t of seed.tables) {
     if (!t.rows.length) continue;
@@ -236,6 +237,20 @@ async function keepExistingAutonomy(ctx) {
   const rows = (await listAll(`/data-tables/${id}/rows?limit=250`)).filter((r) => r.autonomy === null || r.autonomy === undefined);
   for (const r of rows) await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "id", condition: "eq", value: r.id }] }, data: { autonomy: 4 } });
   if (rows.length) log(`  ~ Personnel: ${rows.length} bestehende(r) KI-Mitarbeiter auf Autonomiestufe 4`);
+}
+
+// Der frühere Freigabeempfänger (Email Settings.approvalRecipient, ausgemustert) galt ohne Eintrag als interner
+// Absender. Damit er KI-Mitarbeiter weiter per E-Mail beauftragen darf, steht er jetzt in der Whitelist.
+// Läuft nur, solange die alte Spalte noch gefüllt ist; vorhandene Einträge bleiben unverändert.
+async function keepInternalSender(ctx) {
+  if (dryRun) return;
+  const old = await listAll(`/data-tables/${ctx.tables["Email Settings"]}/rows?limit=250`);
+  const pattern = old.length === 1 ? String(old[0].approvalRecipient ?? "").trim().toLowerCase() : "";
+  if (!/^[^@\s]+@[^@\s]+$/.test(pattern)) return;
+  const id = ctx.tables["Email Allowlist"];
+  if ((await listAll(`/data-tables/${id}/rows?limit=250`)).some((r) => String(r.pattern).toLowerCase() === pattern)) return;
+  await api("POST", `/data-tables/${id}/rows`, { data: [{ pattern, kind: "internal", use: "both", note: "Früherer Freigabeempfänger" }], returnType: "count" });
+  log("  ~ Email Allowlist: früherer Freigabeempfänger als intern übernommen");
 }
 
 // Seed tables may name retiredColumns. They are dropped only after the new workflows are

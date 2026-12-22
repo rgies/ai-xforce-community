@@ -1,15 +1,15 @@
-/** Vertrag mit der n8n-Fassade `email-settings-api`: Betriebsmodus, Absender und Empfänger der
+/** Vertrag mit der n8n-Fassade `email-settings-api`: Betriebsmodus und Absender der
  *  KI-Mitarbeiter-Mails sowie Stand des SMTP-Zugangs. Antworten tragen nie ein Passwort. */
 export type AgentMailMode = 1 | 2 | 3 | 4;
 export type AgentMailStatus = {
-  mode: AgentMailMode; senderEmail: string; approvalRecipient: string;
+  mode: AgentMailMode; senderEmail: string;
   smtp: { host: string; port: number | null; user: string; checkedAt: string | null } | null;
   /** Modus 3: letzte „Senden als“-Prüfung je Adresse (nur Status und SMTP-Code). */
   senderChecks: SenderCheck[];
 };
 export type SenderCheck = { memberId: number; address: string; status: "accepted" | "rejected"; detail: string; checkedAt: string | null };
 export type SenderRow = { memberId: number; name: string; email: string; check: SenderCheck | null };
-export type AgentMailSet = { action: "set"; mode?: AgentMailMode; approvalRecipient?: string; senderEmail?: string;
+export type AgentMailSet = { action: "set"; mode?: AgentMailMode; senderEmail?: string;
   smtp?: { host: string; port: number; user: string; password: string } };
 
 const MAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
@@ -17,11 +17,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const str = (v: unknown, max = 254) => typeof v === "string" && v.length <= max ? v : null;
 
 export const validAddress = (v: string) => v.length <= 254 && MAIL.test(v);
+/** Anmeldeadresse für den geprüften Personenkontext an n8n: Ziel von „schick mir das per E-Mail“. */
+export const contextEmail = (v: unknown): { email?: string } => typeof v === "string" && validAddress(v.trim()) ? { email: v.trim() } : {};
 
 export function parseAgentMailStatus(v: unknown): AgentMailStatus | null {
   if (!isRecord(v) || v.version !== 1 || ![1, 2, 3, 4].includes(v.mode as number)) return null;
-  const senderEmail = str(v.senderEmail), approvalRecipient = str(v.approvalRecipient);
-  if (senderEmail === null || approvalRecipient === null) return null;
+  const senderEmail = str(v.senderEmail);
+  if (senderEmail === null) return null;
   let smtp: AgentMailStatus["smtp"] = null;
   if (v.smtp !== null && v.smtp !== undefined) {
     const s = v.smtp;
@@ -39,12 +41,12 @@ export function parseAgentMailStatus(v: unknown): AgentMailStatus | null {
       senderChecks.push({ memberId: c.memberId as number, address: c.address as string, status: c.status as SenderCheck["status"], detail: c.detail as string, checkedAt: c.checkedAt as string | null });
     }
   }
-  return { mode: v.mode as AgentMailMode, senderEmail, approvalRecipient, smtp, senderChecks };
+  return { mode: v.mode as AgentMailMode, senderEmail, smtp, senderChecks };
 }
 
 export type AgentMailTest = { action: "test"; memberId?: number };
 
-/** Modus und Freigabeempfänger sind aus der Oberfläche änderbar; das SMTP-Konto kommt über das Systemkonto.
+/** Der Modus ist aus der Oberfläche änderbar; das SMTP-Konto kommt über das Systemkonto.
  *  `test` ohne `memberId` prüft das Systemkonto, mit `memberId` „Senden als“ (Modus 3). */
 export function parseAgentMailRequest(v: unknown): { action: "list" } | AgentMailTest | AgentMailSet | null {
   if (!isRecord(v)) return null;
@@ -53,15 +55,10 @@ export function parseAgentMailRequest(v: unknown): { action: "list" } | AgentMai
     if (Object.keys(v).length === 1) return { action: "test" };
     return Object.keys(v).length === 2 && Number.isSafeInteger(v.memberId) && (v.memberId as number) > 0 ? { action: "test", memberId: v.memberId as number } : null;
   }
-  if (v.action !== "set" || Object.keys(v).some(k => !["action", "mode", "approvalRecipient"].includes(k))) return null;
+  if (v.action !== "set" || Object.keys(v).some(k => !["action", "mode"].includes(k))) return null;
   const out: AgentMailSet = { action: "set" };
   if (v.mode !== undefined) { if (![1, 2, 3, 4].includes(v.mode as number)) return null; out.mode = v.mode as AgentMailMode; }
-  if (v.approvalRecipient !== undefined) {
-    const r = typeof v.approvalRecipient === "string" ? v.approvalRecipient.trim() : "";
-    if (!validAddress(r)) return null;
-    out.approvalRecipient = r;
-  }
-  return out.mode === undefined && out.approvalRecipient === undefined ? null : out;
+  return out.mode === undefined ? null : out;
 }
 
 /** Modus 4: Postfach je KI-Mitarbeiter (Fassade `email-accounts-api`). Antworten tragen nie ein Passwort. */

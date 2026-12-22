@@ -4,7 +4,7 @@ import type {SenderRow} from "@/lib/agent-mail";
 
 const when=(iso:string|null)=>iso?new Date(iso).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"";
 
-/** Modus 3: je KI-Mitarbeiter eine echte Testmail im Namen seiner Adresse über das Systemkonto an den Freigabeempfänger. */
+/** Modus 3: je KI-Mitarbeiter eine echte Testmail im Namen seiner Adresse über das Systemkonto an die angemeldete Person. */
 export function SenderChecks({rows,onChecked}:{rows:SenderRow[];onChecked:()=>void}){
   const [busy,setBusy]=useState<number|"all"|null>(null),[error,setError]=useState(""),[message,setMessage]=useState("");
   async function check(memberId:number):Promise<string>{
@@ -25,7 +25,7 @@ export function SenderChecks({rows,onChecked}:{rows:SenderRow[];onChecked:()=>vo
     <div className="provider-key-head"><strong>Absenderadressen in Modus 3</strong>
       {ready.length>1&&<button type="button" className="secondary" disabled={busy!==null} onClick={()=>void run(ready.map(r=>r.memberId),"all")}>{busy==="all"?"Wird geprüft…":"Alle Absender prüfen"}</button>}
     </div>
-    <p className="provider-key-meta">Je Prüfung geht eine Testmail im Namen der Adresse an den Freigabeempfänger. „Angenommen“ heißt: Der Server erlaubt das Senden. Ob er den Absender umschreibt, siehst du nur in der Testmail.</p>
+    <p className="provider-key-meta">Je Prüfung geht eine Testmail im Namen der Adresse an dich. „Angenommen“ heißt: Der Server erlaubt das Senden. Ob er den Absender umschreibt, siehst du nur in der Testmail.</p>
     <div className="setup-table-wrap"><table className="setup-table">
       <thead><tr><th scope="col">KI-Mitarbeiter</th><th scope="col">Adresse (Personalakte)</th><th scope="col">Prüfung „Senden als“</th><th scope="col">Aktionen</th></tr></thead>
       <tbody>{rows.map(r=><tr key={r.memberId}>

@@ -101,11 +101,11 @@ export function parseAllowlistRequest(v:unknown):AllowlistRequest|null{
   if(v.id!==undefined&&!ID(v.id))return null;
   return {action:"set",pattern,kind:v.kind as "internal"|"external",use:v.use as "sender"|"recipient"|"both",note,...(v.id!==undefined?{id:v.id as number}:{})};
 }
-export function parseAllowlist(v:unknown):{approvalRecipient:string;entries:AllowlistEntry[]}|null{
+export function parseAllowlist(v:unknown):{entries:AllowlistEntry[]}|null{
   if(!isRecord(v)||v.version!==1||!Array.isArray(v.entries))return null;
   const entries=v.entries.slice(0,1000).filter(isRecord).filter(e=>ID(e.id)&&typeof e.pattern==="string"&&["internal","external"].includes(e.kind as string)&&["sender","recipient","both"].includes(e.use as string))
     .map(e=>({id:e.id as number,pattern:str(e.pattern,254),kind:e.kind as AllowlistEntry["kind"],use:e.use as AllowlistEntry["use"],note:str(e.note,200)}));
-  return {approvalRecipient:str(v.approvalRecipient,254),entries};
+  return {entries};
 }
 export type AllowlistCheck={address:string;internal:boolean;sender:boolean;recipient:boolean;matches:string[]};
 export function parseAllowlistCheck(v:unknown):AllowlistCheck|null{

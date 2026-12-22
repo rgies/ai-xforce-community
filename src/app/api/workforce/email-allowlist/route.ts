@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       let added = 0;
       for (const email of users) {
         const r = parseAllowlistRequest({ action: "set", pattern: email, kind: "internal", use: "both", note: "Portal-Benutzer" });
-        if (!r || known.has(email) || email === current.approvalRecipient) continue;
+        if (!r || known.has(email)) continue;
         await callFacade("email-allowlist", r, true); added++;
       }
       const list = parseAllowlist(await callFacade("email-allowlist", { action: "list" }, false));

@@ -301,7 +301,7 @@ function SetupOverview({ statuses, providers, onSelect, emailMode }: { statuses:
       <span><strong>{banner.title}</strong><small>{banner.text}</small></span>
       {icons.chevron}
     </button>}
-    {emailMode?.state && <EmailModeHero compact mode={emailMode.state.mode} ready={emailMode.state.ready} recipient={emailMode.state.recipient} onOpen={() => onSelect("email")} />}
+    {emailMode?.state && <EmailModeHero compact mode={emailMode.state.mode} ready={emailMode.state.ready} onOpen={() => onSelect("email")} />}
     {emailMode && !emailMode.state && emailMode.error && <p className="config-warning">E-Mail-Modus nicht verfügbar: {emailMode.error}</p>}
     <section className="config-card setup-overview" aria-label="Bereiche">
       {TABS.filter((t): t is typeof t & { id: Exclude<TabId, "uebersicht"> } => t.id !== "uebersicht").map(t => {

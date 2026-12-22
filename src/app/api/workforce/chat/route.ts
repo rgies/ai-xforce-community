@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { ChatUploadError, readChatRequest, isMultipartChat, acquireChatUpload } from "@/lib/chat-attachment-input";
 import { readPersonalProfile } from "@/lib/profile-store";
 import { toPersonalContext } from "@/lib/personal-context";
+import { contextEmail } from "@/lib/agent-mail";
 import { getAuth } from "@/lib/auth";
 import { validExecutionTeamId } from "@/lib/team-contract";
 import { getDirectoryAccess } from "@/lib/agent-access";
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest) {
       role: isAdministrator(session.user.role) ? "admin" as const : "user" as const,
       type: "human" as const,
       channel: "PortalChat" as const,
+      ...contextEmail(session.user.email),
       personalContext:toPersonalContext(await readPersonalProfile(userId,session.user.name)),
     };
     // Trust by Design: the authenticated role is identity/administration context, not an agent capability.

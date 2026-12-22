@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {createHash,randomUUID} from "node:crypto";
+import { contextEmail } from "@/lib/agent-mail";
 import {getAuth} from "@/lib/auth";
 import {isAdministrator} from "@/lib/agent-access-policy";
 import {createWorkforceGateway} from "@/lib/workforce-gateway";
@@ -32,7 +33,7 @@ export async function POST(request:NextRequest){
   if(action==="workflowDirectory"&&!admin)return reply({error:"Administratorrechte erforderlich."},403);
   const config=readWorkforceConfig();if(!config)return reply({error:"AI-Workforce nicht verbunden."},503);
   const userId=session.user.id;
-  const userContext={personId:"portal:"+createHash("sha256").update(userId).digest("hex").slice(0,40),displayName:session.user.name.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Benutzer",role:admin?"admin" as const:"user" as const,type:"human",channel:"PortalChat",...(["create","edit","start","approve"].includes(action)?{personalContext:toPersonalContext(await readPersonalProfile(userId,session.user.name))}:{})};
+  const userContext={personId:"portal:"+createHash("sha256").update(userId).digest("hex").slice(0,40),displayName:session.user.name.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Benutzer",role:admin?"admin" as const:"user" as const,type:"human",channel:"PortalChat",...contextEmail(session.user.email),...(["create","edit","start","approve"].includes(action)?{personalContext:toPersonalContext(await readPersonalProfile(userId,session.user.name))}:{})};
   // A legacy facade is admin-only and owner-isolated. Normal users require a confirmed capability.
   const directory=await createWorkforceGateway(config).getDirectory().catch(()=>null);
   const scoped=directory?.taskAccessVersion===1;

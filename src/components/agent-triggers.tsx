@@ -119,7 +119,7 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
       <dl className="trigger-facts">
         <div><dt>Wer darf auslösen</dt><dd>{t.type === "email" ? senderRule(reachability) + " · Erreichbarkeit " + (reachability === "public" ? "Public" : "Intern") : "Nur interne Absender der Whitelist"}</dd></div>
         {full(t) && t.type === "email" && <><div><dt>Mengenbremse</dt><dd>20 Läufe je Stunde, 5 je Absender</dd></div>
-          <div><dt>Freigaben an</dt><dd>{contactPerson ? "Bezugsperson: " + contactPerson : "Bezugsperson fehlt – Freigaben gehen an den Freigabeempfänger"}</dd></div>
+          <div><dt>Freigaben an</dt><dd>{contactPerson ? "Bezugsperson: " + contactPerson : "Bezugsperson fehlt – Freigaben gehen an Administratoren und Systembetreuer"}</dd></div>
           {data.canManage && <div><dt>authserv-id</dt><dd>{t.authservId || <span className="error">fehlt – Mails werden nur protokolliert</span>}</dd></div>}</>}
       </dl>
       {editing === t.id && full(t) && <form className="trigger-edit" onSubmit={e => { e.preventDefault(); if (authOk) void act("update", { action: "update", id: t.id, name: form.name.trim() || "E-Mail-Eingang", settings: { authservId: form.authservId.trim().toLowerCase() } }); }}>

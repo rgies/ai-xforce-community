@@ -50,7 +50,7 @@ git -C /opt/ai-xforce-community pull
 bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 ```
 
-`update` holt das aktuelle Portal-Image, startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten (außer Spalten, die der Kern ausmustert: `retiredColumns` in `n8n/seed/data-tables.json`, derzeit `Personnel.belbin`; sie werden nach dem Veröffentlichen der Workflows entfernt), ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
+`update` holt das aktuelle Portal-Image, startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten (außer Spalten, die der Kern ausmustert: `retiredColumns` in `n8n/seed/data-tables.json`, derzeit u. a. `Personnel.belbin` und `Email Settings.approvalRecipient`; sie werden nach dem Veröffentlichen der Workflows entfernt), ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
 ## Zurücksetzen
 
@@ -62,7 +62,7 @@ Setzt eine Installation auf den Zustand direkt nach `create` zurück, etwa nach 
 
 ## E-Mail
 
-KI-Mitarbeiter können E-Mails über einen SMTP-Zugang pro Installation senden. Empfänger ist immer der Freigabeempfänger der Installation (Standard: `--admin-email`); der Agent kann ihn nicht wählen. Absender ist die angegebene Adresse mit dem Namen des KI-Mitarbeiters.
+KI-Mitarbeiter können E-Mails über einen SMTP-Zugang pro Installation senden. Empfänger ist immer die Person, die den Auftrag gibt, mit ihrer Anmeldeadresse im Portal; der Agent kann ihn nicht wählen. Ohne bekannte Adresse wird nichts gesendet. Geplante Aufgaben nutzen die Adresse, die beim Speichern der Aufgabe galt. Absender ist die angegebene Adresse mit dem Namen des KI-Mitarbeiters.
 
 ```bash
 bash /opt/ai-xforce-community/ops/workforce-instance.sh smtp ws1
@@ -70,7 +70,7 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh smtp ws1
 
 Fragt Server, Port, Benutzer, Passwort (verdeckt) und Absenderadresse ab. Das Passwort geht nur ins n8n-Credential „AI-XForce SMTP“, die Absenderadresse in die Datentabelle **Email Settings**. Fehlt die Tabelle noch (Installation vor diesem Update), legt der Befehl sie über den Installer an.
 
-**Email Settings** (genau eine Zeile, fachlich führend, auch ohne Portal in n8n pflegbar): `mode` (1 = kein Versand, 2 = Versand über das Systemkonto, 3 = Systemkonto mit Absender aus der Personalakte, 4 = eigenes Postfach je KI-Mitarbeiter, Tabelle *Email Accounts*), `senderEmail` (Absenderadresse), `approvalRecipient` (Empfänger). Der Installer befüllt die Tabelle nur, solange sie leer ist, mit `emailSender` und `emailApprovalRecipient` (bzw. Admin-Adresse) aus `instance.json`; `update` überschreibt sie nicht mehr. `smtp` ändert nur die Absenderadresse, nie den Modus. *Email - Send* liest Modus und Adressen bei jedem Versand. Das Werkzeug *Send email* gibt es nur im Admin-Chat: in Modus 2 für jeden KI-Mitarbeiter (Absender ist die Systemadresse), in Modus 3 und 4 nur mit eigener Adresse in der Personalakte, in Modus 1 für niemanden. Modus-3-Prüfungen „Senden als“ stehen in *Email Sender Checks* (nur Status und SMTP-Code). Eine E-Mail-Adresse in der Personalakte sperrt das Entlassen nur in Modus 4. Anhänge (höchstens drei Dateien aus dem aktuellen Chat, zusammen 20 MiB) holt *Email - Send* über Smart Files. Ohne SMTP meldet das Werkzeug „nicht eingerichtet“.
+**Email Settings** (genau eine Zeile, fachlich führend, auch ohne Portal in n8n pflegbar): `mode` (1 = kein Versand, 2 = Versand über das Systemkonto, 3 = Systemkonto mit Absender aus der Personalakte, 4 = eigenes Postfach je KI-Mitarbeiter, Tabelle *Email Accounts*), `senderEmail` (Absenderadresse). Der Installer befüllt die Tabelle nur, solange sie leer ist, mit `emailSender` aus `instance.json`; `update` überschreibt sie nicht mehr. `smtp` ändert nur die Absenderadresse, nie den Modus. *Email - Send* liest Modus und Absender bei jedem Versand. Die frühere Spalte `approvalRecipient` (Freigabeempfänger) entfernt `update`; ein gefüllter Wert steht danach als interner Eintrag in *Email Allowlist*, `emailApprovalRecipient` in `instance.json` hat keine Wirkung mehr. Das Werkzeug *Send email* gibt es nur im Admin-Chat: in Modus 2 für jeden KI-Mitarbeiter (Absender ist die Systemadresse), in Modus 3 und 4 nur mit eigener Adresse in der Personalakte, in Modus 1 für niemanden. Modus-3-Prüfungen „Senden als“ stehen in *Email Sender Checks* (nur Status und SMTP-Code). Eine E-Mail-Adresse in der Personalakte sperrt das Entlassen nur in Modus 4. Anhänge (höchstens drei Dateien aus dem aktuellen Chat, zusammen 20 MiB) holt *Email - Send* über Smart Files. Ohne SMTP meldet das Werkzeug „nicht eingerichtet“.
 
 ## Prüfen
 
