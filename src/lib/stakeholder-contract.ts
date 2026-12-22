@@ -49,10 +49,19 @@ export function parseStakeholderCatalog(x:unknown,maxPrompt=40000):StakeholderCa
  const writeEnabled=x.writeEnabled&&x.workflowVersion===x.activeVersion;
  return {version:1,workflowVersion:x.workflowVersion,activeVersion:x.activeVersion,active:true,writeEnabled,capabilities:{create:writeEnabled&&c.create===true,update:writeEnabled&&c.update===true,delete:writeEnabled&&c.delete===true,generate:c.generate===true,test:c.test===true&&x.workflowVersion===x.activeVersion},stakeholders,models:parseModels(x.models)};
 }
+/** n8n liefert Agent-Werkzeuge über MCP als JSON-Text `[{"output":"…"}]`; angezeigt wird nur der Antworttext. */
+export function personaAnswer(raw:string):string{
+ try{
+  const data:unknown=JSON.parse(raw),items=Array.isArray(data)?data:[data];
+  const texts=items.map(x=>obj(x)&&typeof x.output==="string"?x.output.trim():"");
+  if(texts.length&&texts.every(Boolean))return texts.join("\n\n");
+ }catch{/* Klartext, z. B. Skills */}
+ return raw;
+}
 export function confirmStakeholderResult(x:unknown,request:StakeholderRequest,maxPrompt=40000){
  if(!obj(x)||x.version!==1||x.ok!==true)throw Error("Stakeholder-Antwort nicht eindeutig bestätigt.");
  if(request.action==="generate")return {version:1,ok:true,draft:normalizeStakeholderDraft(x.draft,maxPrompt)};
- if(request.action==="test"){if(x.id!==request.id||!plain(x.response,200000))throw Error("Testantwort nicht eindeutig bestätigt.");return {version:1,ok:true,id:request.id,response:x.response};}
+ if(request.action==="test"){if(x.id!==request.id||!plain(x.response,200000))throw Error("Testantwort nicht eindeutig bestätigt.");return {version:1,ok:true,id:request.id,response:personaAnswer(x.response)};}
  if(!version(x.workflowVersion)||x.activeVersion!==x.workflowVersion||typeof x.changed!=="boolean"||(request.action!=="update"&&!x.changed)||(!x.changed&&x.workflowVersion!==request.expectedVersion)||(x.changed&&x.workflowVersion===request.expectedVersion))throw Error("Workflow-Änderung nicht eindeutig bestätigt.");
  const stakeholder=parseStakeholder(x.stakeholder,maxPrompt);
  if((request.action==="create"||request.action==="update")&&request.draft.modelId!==undefined&&stakeholder.modelId!==request.draft.modelId)throw Error("Sprachmodell nicht eindeutig bestätigt.");

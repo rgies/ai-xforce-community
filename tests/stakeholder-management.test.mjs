@@ -89,3 +89,11 @@ test("Vorlage: Rücklesen vergleicht Zugänge nach ID, nicht nach dem von n8n ge
  assert.equal(check(c=>{c.name="Anderer Name";}),true);
  assert.equal(check(c=>{c.id="fremd";}),false);
 });
+test("Testantwort: n8n-Hülle wird entfernt, Klartext und Unbekanntes bleiben unverändert",()=>{
+ const request={action:"test",id,expectedVersion:"v1",prompt:"Frage"};
+ const answer=response=>confirmStakeholderResult({version:1,ok:true,id,response},request).response;
+ assert.equal(answer(JSON.stringify([{output:"## Titel\n\n- **Punkt** ([Quelle](https://example.com))"}])),"## Titel\n\n- **Punkt** ([Quelle](https://example.com))");
+ assert.equal(answer('{"output":"Hallo"}'),"Hallo");
+ for(const raw of ["# Skill: Test\nText",'[{"output":""}]','[{"foo":"bar"}]',"[]","42"])assert.equal(answer(raw),raw);
+ assert.match(readFileSync("src/components/stakeholder-panel.tsx","utf8"),/<ChatMarkdown text=\{test\.response\}\/>/);
+});
