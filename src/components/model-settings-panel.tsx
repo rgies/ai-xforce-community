@@ -1,9 +1,10 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
-import {parseModelSettingsView,sameModelSettings,validModelId,validModelDescription,providerForModel,providerLabel,modelIdPrefixHint,descriptionForModel,type ModelProvider,type ModelSettings,type ModelSettingsView} from "@/lib/model-settings";
+import {parseModelSettingsView,sameModelSettings,validModelId,validModelDescription,providerForModel,providerLabel,descriptionForModel,type ModelProvider,type ModelSettings,type ModelSettingsView} from "@/lib/model-settings";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {ConfigCardHead,ConfigDrawer,SetupInfo,icons,type SectionStatus} from "@/components/system-config-ui";
+import {ProviderModelPicker} from "@/components/provider-model-picker";
 import {keyProviderForModel,providerKeyInfo,type ProviderKeyStatus} from "@/lib/provider-keys";
 
 function parseView(data:unknown):ModelSettingsView{
@@ -37,15 +38,13 @@ export function ModelSettingsPanel({keyStatus,onStatus,onShowProviders,onCatalog
  const used=base?.usedModelIds??[];
  const providers=base?.supportedProviders??["openai"];
  const hasDescriptions=base?.version===2;
- const canAdd=validModelId(newId.trim())&&providerForModel(newId.trim())===newProvider&&providers.includes(newProvider)&&!!draft&&!draft.allowedModelIds.includes(newId.trim())&&draft.allowedModelIds.length<100;
  const missing=draft?used.filter(id=>!draft.allowedModelIds.includes(id)):[];
 useEffect(()=>{onCatalog?.(base?.allowedModelIds??[]);},[base,onCatalog]);
  useEffect(()=>{onStatus?.(base?{state:"info",badge:base.allowedModelIds.length+" freigegeben",detail:base.defaultModelId}:uncertain?{state:"warn",badge:"Nicht verfügbar",detail:"Modellkatalog nicht lesbar"}:{state:"pending",detail:"Wird geladen…"});},[base,uncertain,onStatus]);
  function close(){if(saving)return;if(dirty||newId.trim())confirmAction({title:"Änderungen verwerfen?",description:"Die Modellkonfiguration wurde noch nicht gespeichert.",confirmLabel:"Verwerfen",onConfirm:()=>{if(base)setDraft(settings(base));setNewId("");setOpen(false);}});else setOpen(false);}
  const unconfirmed=base&&keyStatus?[...new Set(base.allowedModelIds.map(id=>keyProviderForModel(providerForModel(id))))].map(id=>keyStatus.find(p=>p.provider===id)).filter((p):p is ProviderKeyStatus=>!!p&&p.status!=="ok"):[];
- function add(){
-  if(!draft||disabled)return;const id=newId.trim();
-  if(!canAdd)return;
+ function add(id:string){
+  if(!draft||disabled||!validModelId(id)||!providers.includes(providerForModel(id))||draft.allowedModelIds.includes(id)||draft.allowedModelIds.length>=100)return;
   setDraft({...draft,allowedModelIds:[...draft.allowedModelIds,id]});setNewId("");setMessage("");
  }
  function remove(id:string){if(!draft||disabled||id===draft.defaultModelId||used.includes(id))return;const modelDescriptions=Object.fromEntries(Object.entries(draft.modelDescriptions??{}).filter(([key])=>key!==id));setDraft({...draft,allowedModelIds:draft.allowedModelIds.filter(x=>x!==id),...(hasDescriptions?{modelDescriptions}:{})});setMessage("");}
@@ -93,10 +92,9 @@ useEffect(()=>{onCatalog?.(base?.allowedModelIds??[]);},[base,onCatalog]);
     <button type="button" className="secondary" disabled={disabled||id===draft.defaultModelId||used.includes(id)} title={id===draft.defaultModelId?"Zuerst einen anderen Standard wählen":used.includes(id)?"In einer Personalakte zugewiesen":"Modell aus Freigabeliste entfernen"} onClick={()=>remove(id)}>Entfernen</button>
    </div>{hasDescriptions&&<label>Beschreibung<textarea rows={2} maxLength={400} value={descriptionForModel(draft.modelDescriptions,id)} placeholder="z. B. Günstiges Modell, gut geeignet für einfache Aufgaben" disabled={disabled} onChange={e=>describe(id,e.target.value)}/></label>}</div>)}</div>
    {hasDescriptions&&<label>Anbieter für neues Modell<select value={newProvider} disabled={disabled} onChange={e=>{setNewProvider(e.target.value as ModelProvider);setNewId("");}}>{providers.map(p=><option key={p} value={p}>{providerLabel(p as ModelProvider)}</option>)}</select></label>}
-   <label>Modell-ID hinzufügen<input value={newId} maxLength={128} disabled={disabled} placeholder={"z. B. "+modelIdPrefixHint(newProvider)} onChange={e=>setNewId(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add();}}}/></label>
-   <div className="actions"><button type="button" className="secondary" disabled={disabled||!canAdd} onClick={add}>Modell hinzufügen</button></div>
-   {newId.trim()&&validModelId(newId.trim())&&providerForModel(newId.trim())!==newProvider&&<p className="error">Gemini-IDs beginnen mit gemini-, Claude-IDs mit claude-; bitte den passenden Anbieter wählen.</p>}
-   <small className="muted">Die Modell-ID muss zum angeschlossenen Anbieter und seinen n8n-Credentials passen. Beschreibungen dienen nur der Auswahlhilfe. Die Freigabe prüft keine Provider-Verfügbarkeit und startet keinen kostenpflichtigen Test. Gemini- und Claude-Kosten sind derzeit nicht vollständig berechenbar.</small>
+   <ProviderModelPicker provider={newProvider} value={newId} onChange={setNewId} onAdd={add} allowed={draft.allowedModelIds} disabled={disabled} full={draft.allowedModelIds.length>=100}/>
+   {dirty&&!!newId.trim()&&<p className="muted">Zum Speichern das Modell hinzufügen oder das Suchfeld leeren.</p>}
+   <small className="muted">Die Liste zeigt die Textmodelle, die für den hinterlegten Schlüssel verfügbar sind; ob ein Modell mit Werkzeugen gut arbeitet, zeigt erst ein Testauftrag. Bildmodelle wählst du im Plugin Bildgenerator. Beschreibungen dienen nur der Auswahlhilfe. Gemini- und Claude-Kosten sind derzeit nicht vollständig berechenbar.</small>
    {!!missing.length&&<p role="alert" className="error">Noch zugewiesene Modelle fehlen in der Freigabeliste: {missing.join(", ")}. Bitte ergänzen oder die Personalakten korrigieren.</p>}
   </>}
   {error&&<p role="alert" className="error">{error}</p>}
