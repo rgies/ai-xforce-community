@@ -31,7 +31,13 @@ export function capabilityMatchesQuery(name:string,group:string,query:string,lab
  const fold=(s:string)=>s.normalize("NFC").toLocaleLowerCase("de");
  return fold(capabilityDisplayLabel(name,group,labels)).includes(fold(query.trim()))||fold(name.replaceAll("_"," ")).includes(fold(query.trim()));
 }
-const protectedMcpTools=new Set(["Agent_History_Search","Internal_Message_Send","Company_Brain_Knowledge_Push"]);
+const protectedMcpTools=new Set(["Agent_History_Search","Internal_Message_Send"]);
+/** Fest im Agenten verbundene Werkzeuge in Alltagssprache; auch Namen älterer n8n-Stände. */
+const emailAbility="E-Mails an die auftraggebende Person senden (wenn E-Mail eingerichtet ist)";
+const basicAbility=new Map([["Agent_History_Search","Eigene Gesprächshistorie durchsuchen"],["Internal_Message_Send","Andere KI-Mitarbeiter anschreiben"],["Email_Send",emailAbility],["Send_email",emailAbility],["Company_Brain_Ask","Firmenwissen nachschlagen"],["Company_Brain_Knowledge_Push","Firmenwissen speichern"]]);
+export function basicAbilities(tools:readonly {name:string}[]):string{
+ return [...new Set(tools.map(t=>basicAbility.get(t.name.replaceAll(" ","_"))??t.name.replaceAll("_"," ")))].join(" · ");
+}
 const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const exact=(x:unknown,keys:readonly string[]):x is Record<string,unknown>=>object(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const limits:Record<EditableField,number>={jobTitle:120,summary:1000,image:1400000,color:40,symbol:16,phone:16,contactPerson:120,language:50,timezone:80,mission:1000};

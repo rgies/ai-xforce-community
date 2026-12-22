@@ -125,7 +125,7 @@ test("every tool node of the MCP server goes through the gate and declares targe
   // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (assignments=true) liest nur, Anlegen ändert.
   const create = JSON.parse(effect.Task_Create);
   assert.deepEqual(create, { field: "mode", map: { directory: "read", propose: "proposal" }, default: "internal" });
-  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminders: "read", Email_Reply: effect.Email_Reply });
+  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminder_Manage: "read", Email_Reply: effect.Email_Reply, Company_Brain_Ask: "read", Company_Brain_Capture: "internal", Innovation_Brain_Ask: "read", Innovation_Brain_Get: "read", Innovation_Brain_Capture: "internal" });
   assert.deepEqual(JSON.parse(effect.Email_Reply), { field: "recipientType", map: { reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
   const call = (vals) => new Function("$fromAI", "return " + args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));

@@ -7,12 +7,15 @@
   "stakeholders": [],
   "knowledgeSeed": [],
   "coreTools": [
-    "Company Brain Ask",
-    "Company Brain Knowledge Push",
     "Agent History Search",
     "Internal Message Send"
   ],
   "optionalTools": [
+    "Company_Brain_Ask",
+    "Company_Brain_Capture",
+    "Innovation_Brain_Ask",
+    "Innovation_Brain_Get",
+    "Innovation_Brain_Capture",
     "Task_Create",
     "Task_Search",
     "Task_Update",
@@ -34,6 +37,6 @@
   ],
   "scope": "Target allowlist, not proof of installed capabilities; enable only after bindings and tests. External GPT Workforce MCP excluded. SMTP only.",
   "conditionalDirectTools": [
-    "Send email"
+    "Email_Send"
   ]
 }

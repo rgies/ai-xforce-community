@@ -1,7 +1,7 @@
 /**
  * Erinnerungen in der Nachrichtenzentrale: reine Regeln ohne Imports (testbar mit node --experimental-strip-types).
  * Fachlich führend ist die Reminders API in n8n (Pfad `reminders`); angelegt werden Erinnerungen von KI-Mitarbeitern
- * über das Werkzeug `Reminders`. Erinnerungen sind persönlich: Jede Person sieht und erledigt nur ihre eigenen.
+ * über das Werkzeug `Reminder_Manage`. Erinnerungen sind persönlich: Jede Person sieht und erledigt nur ihre eigenen.
  */
 export type Reminder = { id: number; text: string; dueAt: string; agentName: string | null; due: boolean };
 /** Ausschnitt aus `InboxMessage` (approval-policy), damit diese Datei ohne Imports testbar bleibt. */

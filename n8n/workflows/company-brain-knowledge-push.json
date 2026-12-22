@@ -424,6 +424,10 @@
             },
             {
               "name": "triggerRun"
+            },
+            {
+              "name": "xforce",
+              "type": "object"
             }
           ]
         }
@@ -443,7 +447,7 @@
             {
               "id": "19453eeb-74f6-48bd-a662-78296a33fd69",
               "name": "chatInput",
-              "value": "=## AUFNAHMEART\nDringendes Agenten-Update\n\n## AGENT\n{{ $('UrgentAgentKnowledge').item.json.agentName }}\n\n## AUFTRAGGEBER\n{{ $('UrgentAgentKnowledge').item.json.requestedBy ? $('UrgentAgentKnowledge').item.json.requestedBy + ' (verifizierte Person, ausdrückliche Bitte)' : 'keiner' }}\n\n## WISSEN\n{{ $('UrgentAgentKnowledge').item.json.knowledge }}\n\n## QUELLENHINWEIS\nWenn der Inhalt nach den zentralen Company-Brain-Regeln speicherwürdig ist, verwende als Quelle \"Update von {{ $('UrgentAgentKnowledge').item.json.agentName }}{{ $('UrgentAgentKnowledge').item.json.requestedBy ? ' im Auftrag von ' + $('UrgentAgentKnowledge').item.json.requestedBy : '' }}\". Die Dringlichkeit allein ist kein Kriterium für dauerhafte Speicherung.",
+              "value": "=## AUFNAHMEART\nDringendes Agenten-Update\n\n## AGENT\n{{ $('Check Trigger Run').first().json.agentName }}\n\n## AUFTRAGGEBER\n{{ $('Check Trigger Run').first().json.requestedBy ? $('Check Trigger Run').first().json.requestedBy + ' (verifizierte Person, ausdrückliche Bitte)' : 'keiner' }}\n\n## WISSEN\n{{ $('Check Trigger Run').first().json.knowledge }}\n\n## QUELLENHINWEIS\nWenn der Inhalt nach den zentralen Company-Brain-Regeln speicherwürdig ist, verwende als Quelle \"Update von {{ $('Check Trigger Run').first().json.agentName }}{{ $('Check Trigger Run').first().json.requestedBy ? ' im Auftrag von ' + $('Check Trigger Run').first().json.requestedBy : '' }}\". Die Dringlichkeit allein ist kein Kriterium für dauerhafte Speicherung.",
               "type": "string"
             }
           ]
@@ -570,7 +574,7 @@
     },
     {
       "parameters": {
-        "content": "## 🧠 Company Brain - Knowledge Push\n\n**Funktion:** Nimmt Wissen eines KI-Mitarbeiters entgegen, lässt es vom Prompt `brain.ingestion` gegen die Company-Brain-Regeln prüfen und speichert jeden freigabefähigen Fakt in `wiki_entries`. Ein sehr ähnlicher vorhandener Eintrag wird zusammengeführt und ersetzt.\n\n**Übergabeparameter:** `knowledge`, `agentName`, `teamId`. Rückgabe: gespeicherte Einträge oder `status=skipped`.\n\n**Konfiguration:** Ähnlichkeitsschwelle 0,3 im Knoten „If“; Prompt `brain.ingestion` in der Datentabelle Prompts.\n\n**Besonderheiten:** Aus jedem Kontext schreibbar, auch aus Teamkontexten: Maßstab ist, ob das Wissen firmenspezifisch und für alle Mitarbeitenden wertvoll ist. Benötigt PostgreSQL mit pgvector.\n\n**Systemmodelle:** Modell-Nodes nutzen die Klassen der Tabelle *System Model Classes* (Wissensprüfung `reasoning`, Abgleich `fast`, Embeddings `embedding`), gelesen in *Resolve Model Classes*; *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
+        "content": "## 🧠 Company Brain - Knowledge Push\n\n**Funktion:** Nimmt Wissen eines KI-Mitarbeiters entgegen, lässt es vom Prompt `brain.ingestion` gegen die Company-Brain-Regeln prüfen und speichert jeden freigabefähigen Fakt in `wiki_entries`. Ein sehr ähnlicher vorhandener Eintrag wird zusammengeführt und ersetzt.\n\n**Übergabeparameter:** `knowledge`; KI-Mitarbeiter und Auftraggeber aus dem geprüften Kontext `xforce` (Aufruf als Katalog-Werkzeug `Company_Brain_Capture` über das Autonomy Gate). Direkte Aufrufer übergeben stattdessen `agentName`, `teamId`, `requestedBy`, `triggerRun`. Rückgabe: gespeicherte Einträge oder `status=skipped`.\n\n**Konfiguration:** Ähnlichkeitsschwelle 0,3 im Knoten „If“; Prompt `brain.ingestion` in der Datentabelle Prompts.\n\n**Besonderheiten:** Aus jedem Kontext schreibbar, auch aus Teamkontexten: Maßstab ist, ob das Wissen firmenspezifisch und für alle Mitarbeitenden wertvoll ist. Benötigt PostgreSQL mit pgvector.\n\n**Systemmodelle:** Modell-Nodes nutzen die Klassen der Tabelle *System Model Classes* (Wissensprüfung `reasoning`, Abgleich `fast`, Embeddings `embedding`), gelesen in *Resolve Model Classes*; *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
         "height": 520,
         "width": 560,
         "color": 7
@@ -585,7 +589,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Läufe aus Auslösern (die Runtime setzt triggerRun fest, das Modell kann es nicht wählen): Werkzeug gesperrt.\nif(String($('UrgentAgentKnowledge').first().json.triggerRun??'')==='true')throw Error('In Läufen aus Auslösern (z. B. eingehende E-Mail) nicht verfügbar.');\nreturn $input.all();"
+        "jsCode": "// Läufe aus Auslösern (E-Mail, Plugin-Kanäle): Werkzeug gesperrt. Identität und Auftraggeber kommen bei Aufrufen über das Autonomy Gate nur aus dem geprüften Kontext (xforce), nie vom Modell.\nconst i=$('UrgentAgentKnowledge').first().json;\nlet x=i.xforce;if(typeof x==='string'){try{x=JSON.parse(x)}catch{x=null}}\nx=x&&typeof x==='object'&&x.version===1?x:null;\nif(String(i.triggerRun??'')==='true'||/^(Email|[a-z][a-z0-9-]{1,30})$/.test(String(x?.sourceChannel??'')))throw Error('In Läufen aus Auslösern (z. B. eingehende E-Mail) nicht verfügbar.');\nconst u=x?.userContext;\nreturn [{json:{knowledge:String(i.knowledge??''),agentName:String((x?x.agentName:i.agentName)??''),teamId:String(i.teamId??''),requestedBy:x?(u?.type==='human'?String(u.displayName??''):''):String(i.requestedBy??'')},pairedItem:{item:0}}];"
       },
       "name": "Check Trigger Run",
       "type": "n8n-nodes-base.code",

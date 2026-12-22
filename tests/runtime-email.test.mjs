@@ -50,10 +50,10 @@ assert.throws(() => prep({ ...ctx, personId: "portal:" + "a".repeat(40) + ":admi
 
 // Return Result: restricted enabled tools
 const rres = run("Return Result", { "Prepare Agent": [{ json: { ...p, configuredCapabilities: ctx.capabilityPolicy.groups } }], "Resolve Agent Identity": [{ json: r }], "Write Agent Log": [{ json: { id: 5, agent_name: "Eva", workflow_id: "runtime-21", workflow_execution_id: "4711", team_id: "global" } }], "AI Agent": [{ json: { output: "ok" } }], "Smart Chat Memory": [{ json: { smartChatMemory: {} } }] }, [{ json: { id: 1 } }]);
-assert.deepEqual(rres[0].json.enabledTools, ["Company_Brain_Ask", "Calendar_Read"], "no fixed reply tool; Email_Reply comes from the catalog");
+assert.deepEqual(rres[0].json.enabledTools, ["Calendar_Read"], "no fixed reply tool; Email_Reply comes from the catalog");
 
 // tool descriptions and MCP filters
-for (const t of ["Agent History Search", "Internal Message Send", "Company Brain Knowledge Push"]) {
+for (const t of ["Agent History Search", "Internal Message Send"]) {
   const d = N[t].parameters.description; assert.ok(d.startsWith("={{"));
   const expr = d.slice(3, -2);
   const $ = (k) => ({ first: () => ({ json: { emailRun: k === "Prepare Agent" ? true : undefined } }) });
@@ -62,9 +62,10 @@ for (const t of ["Agent History Search", "Internal Message Send", "Company Brain
   assert.ok(new Function("$", "return " + expr)($2).length > 100, t + " keeps its description outside email");
 }
 const tools = N.Tools.parameters.includeTools.slice(3, -2);
-const sys = (ch) => () => ({ first: () => ({ json: { sourceChannel: ch, capabilityPolicy: { groups: { Tools: ["Task_Create", "Calendar_Read", "Company_Brain_Ask", "Email_Reply"] } } } }) });
-assert.deepEqual(new Function("$", "return " + tools)(sys("Email")), ["Calendar_Read", "Email_Reply"]);
-assert.deepEqual(new Function("$", "return " + tools)(sys("PortalChat")), ["Task_Create", "Calendar_Read"], "Email_Reply only in e-mail runs");
+const sys = (ch) => () => ({ first: () => ({ json: { sourceChannel: ch, capabilityPolicy: { groups: { Tools: ["Task_Create", "Calendar_Read", "Company_Brain_Ask", "Company_Brain_Capture", "Email_Reply"] } } } }) });
+assert.deepEqual(new Function("$", "return " + tools)(sys("Email")), ["Calendar_Read", "Company_Brain_Ask", "Email_Reply"]);
+assert.deepEqual(new Function("$", "return " + tools)(sys("whatsapp")), ["Calendar_Read", "Company_Brain_Ask"], "no company knowledge is written in trigger runs");
+assert.deepEqual(new Function("$", "return " + tools)(sys("PortalChat")), ["Task_Create", "Calendar_Read", "Company_Brain_Ask", "Company_Brain_Capture"], "Email_Reply only in e-mail runs");
 const st = N.Stakeholder.parameters.includeTools.slice(3, -2);
 const sys2 = (ch) => () => ({ first: () => ({ json: { sourceChannel: ch, capabilityPolicy: { groups: { Stakeholder: ["Ask_Anna"] } } } }) });
 assert.deepEqual(new Function("$", "return " + st)(sys2("Email")), ["Capability_Status"]);
@@ -81,7 +82,7 @@ for (const [f,node] of [["internal-talk","Check Trigger Run"],["agent-history-se
  assert.ok(t.parameters.workflowInputs.values.some(v=>v.name==="triggerRun"));
 }
 const rt=JSON.parse(readFileSync(new URL("../n8n/workflows/agent-master-runtime.json",import.meta.url),"utf8"));
-for(const t of ["Agent History Search","Internal Message Send","Company Brain Knowledge Push"]){const e=rt.nodes.find(n=>n.name===t).parameters.workflowInputs.value.triggerRun.slice(3,-2);
+for(const t of ["Agent History Search","Internal Message Send"]){const e=rt.nodes.find(n=>n.name===t).parameters.workflowInputs.value.triggerRun.slice(3,-2);
  assert.equal(new Function("$","return "+e)(()=>({first:()=>({json:{emailRun:true}})})),"true");assert.equal(new Function("$","return "+e)(()=>({first:()=>({json:{emailRun:false}})})),"false");}
 const kp=JSON.parse(readFileSync(new URL("../n8n/workflows/company-brain-knowledge-push.json",import.meta.url),"utf8"));
 // Vor der Prüfung liegt nur der Systemmodelle-Vorlauf (liest die Klassen, gibt die Eingabe unverändert weiter).

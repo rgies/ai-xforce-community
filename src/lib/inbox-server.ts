@@ -58,7 +58,7 @@ async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partia
         context: r.pending ? (r.pending.packageId ? r.pending.packageId + " · " : "") + (r.pending.text || pendingTitle[r.pending.kind]) : "" })));
     }),
     taskInbox(user, ctx.config),
-    // Eigene fällige Erinnerungen (Werkzeug `Reminders`); fehlt die Reminders API, liefert die Quelle nichts.
+    // Eigene fällige Erinnerungen (Werkzeug `Reminder_Manage`); fehlt die Reminders API, liefert die Quelle nichts.
     postReminderRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(v => reminderMessages(parseReminderList(v)) as InboxMessage[])
       .catch(error => { if (error instanceof ReminderGatewayError && error.unavailable) return [] as InboxMessage[]; throw error; }),
   ]);

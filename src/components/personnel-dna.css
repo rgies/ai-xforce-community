@@ -148,7 +148,6 @@
 .dna-card input,.dna-card textarea,.dna-card select{font-weight:400}
 .dna-card label small.muted{font-weight:400}
 .dna-symbol .link-button{font-size:var(--text-sm);padding:.3rem .4rem}
-.capability-fix{display:flex;align-items:center;gap:var(--space-2);flex:none}
 /* KI-Helfer: AI-XForce Generate Button oben rechts einer bearbeitbaren Karte */
 .dna-card-actions{display:inline-flex;align-items:center;gap:var(--space-1)}
 .ai-suggest{position:relative;display:inline-flex;align-items:center;gap:var(--space-1);flex-wrap:wrap;justify-content:flex-end}

@@ -38,3 +38,12 @@ test("Unbekannter Runtime-Filter wird weiterhin abgelehnt", () => {
   node.parameters.includeTools = node.parameters.includeTools.replace("t!=='Email_Reply'", "t!=='Something_Else'");
   assert.equal(check({ workflow: changed }).status, 409);
 });
+
+test("Company Brain im Katalog; bei fest verbundenen Werkzeugen (eigener Workflow, ältere Runtime) nicht doppelt", () => {
+  assert.equal(check({ tools: ["Company_Brain_Ask", "Company_Brain_Capture"] }).status, 200);
+  const fin = personnel.nodes.find((n) => n.name === "Finalize Capability Request").parameters.jsCode;
+  const catalog = { version: 1, complete: true, groups: { Tools: ["Company_Brain_Ask", "Web_Search"], Skills: [], Stakeholder: [], Experts: [] } };
+  const tools = (integratedTools) => new Function("$", "$input", fin)((n) => ({ first: () => ({ json: n === "Format Personnel" ? { expectedVersion: "1.0" } : { capabilityChange: false, body: { integratedTools, mcpTaskToolsAvailable: true } } }) }), { first: () => ({ json: catalog }) })[0].json.body.catalog.Tools;
+  assert.deepEqual(tools([{ id: "1", name: "Agent History Search" }]), ["Company_Brain_Ask", "Web_Search"]);
+  assert.deepEqual(tools([{ id: "1", name: "Company Brain Ask" }]), ["Web_Search"]);
+});

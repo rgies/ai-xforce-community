@@ -83,3 +83,10 @@ test("KI-Entwurf: Task_Create ist vorausgewählt, bleibt abwählbar und fehlt oh
  assert.equal(task(run([web],{catalog:{Tools:["Web_Search"],Skills:[],Stakeholder:[],Experts:[]}})).length,0);
  assert.equal(run(Array.from({length:15},(_,i)=>({group:"Tools",name:"T"+i,reason:"",selected:true}))).length,15);
 });
+
+test("Neue KI-Mitarbeiter schlagen Firmenwissen nach; Speichern bleibt eine bewusste Freigabe",()=>{
+ const js=n=>JSON.parse(readFileSync("n8n/workflows/"+n[0]+".json","utf8")).nodes.find(x=>x.name===n[1]).parameters.jsCode;
+ const caps=new Function("$","$json",js(["personnel-draft","Validate Draft"]))(()=>({first:()=>({json:{reserved:[],catalog:{Tools:["Company_Brain_Ask","Company_Brain_Capture","Task_Create"],Skills:[],Stakeholder:[],Experts:[]},teamIds:[],requestedTeam:"",usedColors:[],previousCapabilities:[{group:"Tools",name:"Company_Brain_Ask",selected:false}]}})}),{output:[{content:[{text:JSON.stringify({...draft,teamId:"",capabilities:[]})}]}]})[0].json.body.draft.capabilities;
+ assert.deepEqual(caps.map(c=>[c.name,c.selected]),[["Task_Create",true],["Company_Brain_Ask",false]]);
+ assert.match(js(["runtime-personnel-create","Prepare Personnel"]),/x\?x\.capabilities:\{Tools:\['Company_Brain_Ask'\],Skills:\[\]/);
+});
