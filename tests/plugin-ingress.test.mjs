@@ -44,9 +44,11 @@ test("Plugin Ingress: Beleg mit Kanal, Auftrag an die Runtime und Antwort zurüc
   assert.match(q, /SELECT \$1::int,\$2::int,\$12,\$3/); assert.doesNotMatch(q, /'Email'/);
   const k = classify();
   const b = run(ing, "Build Agent Request", { Configuration: [cfg], "Classify Message": [{ json: k }], "Receive Message": [{ json: {}, binary: { a: { mimeType: "image/png", fileName: "x.png", fileSize: "10 kB" }, b: { mimeType: "audio/ogg" } } }] }, [{ json: { ingressId: 5 } }])[0];
-  assert.equal(b.json.sourceChannel, "whatsapp"); assert.equal(b.json.ingressId, 5); assert.ok(b.binary.attachment_0); assert.equal(Object.keys(b.binary).length, 1);
-  assert.match(b.json.chatInput, /^Eingegangene Nachricht \(whatsapp\)\nVon: \+4917012345678\nAnhänge: x\.png, 1 weitere nicht übernommen\n\nHallo Eva$/);
-  const done = run(ing, "Run Done", { "Build Agent Request": [{ json: b.json }] }, [{ json: { output: "Hallo Robert", executionId: "9" } }])[0].json;
+  assert.equal(b.json.sourceChannel, "whatsapp"); assert.equal(b.json.ingressId, 5); assert.ok(b.binary.attachment_0); assert.equal(Object.keys(b.binary).length, 1); assert.equal(b.json.hasAudio, false);
+  const fin = run(ing, "Finish Agent Request", { "Build Agent Request": [b], "Transcribe Audio": undefined }, [])[0];
+  assert.ok(fin.binary.attachment_0);
+  assert.match(fin.json.chatInput, /^Eingegangene Nachricht \(whatsapp\)\nVon: \+4917012345678\nAnhänge: x\.png, 1 weitere nicht übernommen\n\nHallo Eva$/);
+  const done = run(ing, "Run Done", { "Finish Agent Request": [{ json: fin.json }] }, [{ json: { output: "Hallo Robert", executionId: "9" } }])[0].json;
   assert.equal(done.status, "done"); assert.equal(done.output, "Hallo Robert");
   assert.equal(ing.settings.saveDataErrorExecution, "none"); assert.equal(ing.settings.saveDataSuccessExecution, "none"); assert.equal(ing.settings.callerPolicy, "workflowsFromSameOwner");
   assert.equal(node(ing, "Run Agent").parameters.workflowId.value, "{{WORKFLOW:Agent Master Runtime}}");
@@ -84,4 +86,20 @@ test("Autonomy Gate: Plugin-Kanäle sind Auslöserläufe, Absenderklasse aus dem
   const q = node(gate, "Resolve Context").parameters.query;
   assert.match(q, /i\.channel=c\.context->>'sourceChannel'/); assert.match(q, /_dialog_\[a-z0-9-\]\+_\(\.\+\)\$/);
   assert.match(node(gate, "Decide").parameters.jsCode, /const triggerRun=\(ctx\.sourceChannel==='Email'\|\|\/\^\[a-z\]\[a-z0-9-\]\{1,30\}\$\/\.test/);
+});
+
+test("Plugin Ingress: Sprachnachricht erst nach den Prüfungen transkribieren, nur Audio an Model Transcribe", () => {
+  const k = classify(msg({ text: "" }));
+  const src = { json: {}, binary: { audio: { mimeType: "audio/ogg" }, a: { mimeType: "image/jpeg", fileName: "p.jpg", fileSize: "1 kB" } } };
+  assert.equal(classify(msg({ text: "" })).status, "ignored", "ohne Binärdaten im Test leer");
+  const b = run(ing, "Build Agent Request", { Configuration: [cfg], "Classify Message": [{ json: { ...k, status: "accepted" } }], "Receive Message": [src] }, [{ json: { ingressId: 6 } }])[0];
+  assert.equal(b.json.hasAudio, true); assert.ok(b.binary.data && b.binary.attachment_0);
+  const a = run(ing, "Audio Only", {}, [b])[0];
+  assert.deepEqual(Object.keys(a.binary), ["data"]); assert.equal(a.json.operation, "transcribe");
+  const fin = (t) => run(ing, "Finish Agent Request", { "Build Agent Request": [b], "Transcribe Audio": t ? [{ json: t }] : undefined }, [])[0];
+  const f = fin({ text: "Bitte ruf mich an" });
+  assert.match(f.json.chatInput, /\n\n\[Sprachnachricht\] Bitte ruf mich an$/); assert.deepEqual(Object.keys(f.binary), ["attachment_0"]);
+  assert.match(fin({ error: { message: "x" } }).json.chatInput, /Sprachnachricht, nicht verständlich/);
+  assert.equal(node(ing, "Transcribe Audio").parameters.workflowId.value, "{{WORKFLOW:Model Transcribe}}");
+  assert.deepEqual(ing.connections["Accepted?"].main[0].map((c) => c.node), ["Build Agent Request"]);
 });

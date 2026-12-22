@@ -321,4 +321,8 @@ test("Plugin-Vertrag 6: Auslöser nur mit Plugin Ingress, im Namensraum des Plug
   assert.match(plan(b({ triggers: [t(), t()] })).body.error, /Auslöser/, "doppelte Art");
   assert.equal(plan(b({ triggers: [t({ type: "demo-voice" })] })).route, "apply", "Art mit Plugin-Präfix");
   registry.pop();
+  registry.push({ id: 10, key: "WORKFLOW:Model Transcribe", refId: "MT1" });
+  assert.equal(plan(bundle({ pluginApi: 6, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Model Transcribe"] })).route, "apply", "Model Transcribe öffentlich ab 6");
+  assert.match(plan(bundle({ pluginApi: 5, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Model Transcribe"] })).body.error, /Model Transcribe|Kernbez/);
+  registry.pop();
 });

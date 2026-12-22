@@ -170,6 +170,10 @@
       "key": "Model Image"
     },
     {
+      "slug": "model-transcribe",
+      "key": "Model Transcribe"
+    },
+    {
       "slug": "set-global-context",
       "key": "Set Global Context"
     },

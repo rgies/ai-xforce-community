@@ -119,7 +119,7 @@ export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeySta
      </label>)}
      <small className="muted">Auswahl aus den freigegebenen OpenAI-Modellen des Modellkatalogs. Preise aus der Tabelle ModelPricing, Standard-Tarif.</small>
     </fieldset>
-   :<label>Modell-ID<input value={draft} maxLength={128} disabled={saving} onChange={e=>setDraft(e.target.value.trim())}/><small className="muted">OpenAI-Modell-ID für diese Klasse, z. B. für Bilder <code>gpt-image-…</code>.</small></label>}
+   :<label>Modell-ID{editing.kind==="transcription"&&<small className="muted"> · Abrechnung pro Audiominute</small>}<input value={draft} maxLength={128} disabled={saving} onChange={e=>setDraft(e.target.value.trim())}/><small className="muted">OpenAI-Modell-ID für diese Klasse, z. B. für Bilder <code>gpt-image-…</code>, für Transkription <code>gpt-transcribe</code>.</small></label>}
    {changed&&<p className="config-warning" role="status"><strong aria-hidden="true">!</strong><span>Wechsel von <strong>{editing.modelId}</strong> auf <strong>{draft}</strong>. Gilt ab dem nächsten Lauf für {plural(usageCounts(view.usage,editing.classKey).workflows,"Workflow","Workflows")} dieser Klasse.</span></p>}
    {error&&<p role="alert" className="error">{error}</p>}
    <div className="stack"><h3 className="setup-drawer-section">Verwendungen</h3>

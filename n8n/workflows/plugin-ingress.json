@@ -158,7 +158,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Ordnet die Nachricht über Agent Triggers (Workflow-ID des Plugin-Auslösers + routeKey) einem KI-Mitarbeiter zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\n// Plugin-Vertrag 6, Stufe 1: nur interne Absender (Whitelist-Muster +E.164, Art intern). Kanal = Auslöser-Art (Kleinbuchstaben), nie Email.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst str=v=>String(v??'').trim(),wf=str(inp.triggerWorkflowId),route=str(inp.routeKey);\n// Nur Arten, die ein installiertes Plugin (status ready) mit genau diesem Auslöser-Workflow anmeldet; reservierte Kanalnamen nie.\nconst RESERVED=['email', 'internalchat', 'portalchat', 'portalchatrestricted', 'portalhumanchat', 'teamdelegation', 'teamplan', 'mcp'];\nconst declared=new Set(rows('Read Plugins').filter(p=>p.status==='ready').flatMap(p=>{let st={};try{st=JSON.parse(p.state||'{}')??{}}catch{st={}}return (Array.isArray(st.triggers)?st.triggers:[]).map(t=>String(t?.type)+'|'+String(t?.workflowId));}));\nconst hit=rows('Read Triggers').filter(t=>t.workflowId===wf&&/^[a-z][a-z0-9-]{1,30}$/.test(String(t.type??''))&&!RESERVED.includes(String(t.type))&&declared.has(String(t.type)+'|'+wf)&&str(t.routeKey)===route);\nif(!wf||!route||hit.length!==1)throw Error('Plugin-Eingang: Auslöser ist nicht eindeutig zugeordnet (Agent Triggers: workflowId und routeKey prüfen).');\nconst t=hit[0],memberId=Number(t.memberId),channel=String(t.type),me=rows('Read Personnel').filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nif(!Number.isSafeInteger(memberId)||me.length!==1||profile?.employeeType!=='AI')throw Error('Plugin-Eingang: Personalakte des Auslösers fehlt oder ist kein KI-Mitarbeiter.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId)};\nif(agent.workflowId!=='{{WORKFLOW:Agent Master Runtime}}'&&!/^runtime-[1-9][0-9]{0,8}$/.test(agent.workflowId))throw Error('Plugin-Eingang: Auslöser nur für KI-Mitarbeiter der gemeinsamen Runtime.');\nconst sender=str(inp.sender),externalId=str(inp.externalId),text=String(inp.text??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim();\nlet status='accepted',reason='',senderClass='unknown';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\nif(!/^\\+[1-9][0-9]{6,14}$/.test(sender))ignore('no_sender');\nelse{const ok=rows('Read Allowlist').some(r=>r.kind==='internal'&&['sender','both'].includes(r.use)&&str(r.pattern)===sender);senderClass=ok?'internal':'unknown';if(!ok)ignore('not_allowed');}\nconst files=Object.keys($('Receive Message').first().binary??{}).length;\nif(status==='accepted'&&!text&&!files)ignore('empty');\nif(t.status==='paused')ignore('paused');\nconst okId=externalId.length>=3&&externalId.length<=998&&!/[\\r\\n]/.test(externalId);\nreturn [{json:{hasMessageId:okId,params:[Number(t.id),memberId,externalId,sender.slice(0,254),senderClass,'plugin','',status,reason,c.maxRunsPerHour,c.maxRunsPerSender,channel],triggerId:Number(t.id),channel,agent,sender,text:text.slice(0,c.maxTextChars),status,reason}}];"
+        "jsCode": "// Ordnet die Nachricht über Agent Triggers (Workflow-ID des Plugin-Auslösers + routeKey) einem KI-Mitarbeiter zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\n// Plugin-Vertrag 6, Stufe 1: nur interne Absender (Whitelist-Muster +E.164, Art intern). Kanal = Auslöser-Art (Kleinbuchstaben), nie Email.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst str=v=>String(v??'').trim(),wf=str(inp.triggerWorkflowId),route=str(inp.routeKey);\n// Nur Arten, die ein installiertes Plugin (status ready) mit genau diesem Auslöser-Workflow anmeldet; reservierte Kanalnamen nie.\nconst RESERVED=['email', 'internalchat', 'portalchat', 'portalchatrestricted', 'portalhumanchat', 'teamdelegation', 'teamplan', 'mcp'];\nconst declared=new Set(rows('Read Plugins').filter(p=>p.status==='ready').flatMap(p=>{let st={};try{st=JSON.parse(p.state||'{}')??{}}catch{st={}}return (Array.isArray(st.triggers)?st.triggers:[]).map(t=>String(t?.type)+'|'+String(t?.workflowId));}));\nconst hit=rows('Read Triggers').filter(t=>t.workflowId===wf&&/^[a-z][a-z0-9-]{1,30}$/.test(String(t.type??''))&&!RESERVED.includes(String(t.type))&&declared.has(String(t.type)+'|'+wf)&&str(t.routeKey)===route);\nif(!wf||!route||hit.length!==1)throw Error('Plugin-Eingang: Auslöser ist nicht eindeutig zugeordnet (Agent Triggers: workflowId und routeKey prüfen).');\nconst t=hit[0],memberId=Number(t.memberId),channel=String(t.type),me=rows('Read Personnel').filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nif(!Number.isSafeInteger(memberId)||me.length!==1||profile?.employeeType!=='AI')throw Error('Plugin-Eingang: Personalakte des Auslösers fehlt oder ist kein KI-Mitarbeiter.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId)};\nif(agent.workflowId!=='{{WORKFLOW:Agent Master Runtime}}'&&!/^runtime-[1-9][0-9]{0,8}$/.test(agent.workflowId))throw Error('Plugin-Eingang: Auslöser nur für KI-Mitarbeiter der gemeinsamen Runtime.');\nconst sender=str(inp.sender),externalId=str(inp.externalId),text=String(inp.text??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim();\nlet status='accepted',reason='',senderClass='unknown';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\nif(!/^\\+[1-9][0-9]{6,14}$/.test(sender))ignore('no_sender');\nelse{const ok=rows('Read Allowlist').some(r=>r.kind==='internal'&&['sender','both'].includes(r.use)&&str(r.pattern)===sender);senderClass=ok?'internal':'unknown';if(!ok)ignore('not_allowed');}\nconst files=Object.keys($('Receive Message').first().binary??{}).length; // inkl. Sprachnachricht (Binärdatei audio)\nif(status==='accepted'&&!text&&!files)ignore('empty');\nif(t.status==='paused')ignore('paused');\nconst okId=externalId.length>=3&&externalId.length<=998&&!/[\\r\\n]/.test(externalId);\nreturn [{json:{hasMessageId:okId,params:[Number(t.id),memberId,externalId,sender.slice(0,254),senderClass,'plugin','',status,reason,c.maxRunsPerHour,c.maxRunsPerSender,channel],triggerId:Number(t.id),channel,agent,sender,text:text.slice(0,c.maxTextChars),status,reason}}];"
       },
       "id": "8c801a9b-21db-4509-b6bd-2fc1d423bf51",
       "name": "Classify Message",
@@ -289,7 +289,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Auftrag an die Runtime: Kopfzeile und Text sowie Anhänge, die die Runtime lesen kann (PNG, JPEG, PDF; höchstens maxAttachments, zusammen maxAttachmentBytes).\nconst c=$('Configuration').first().json,k=$('Classify Message').first().json,r=$input.first().json,src=$('Receive Message').first();\nconst read=['image/png','image/jpeg','application/pdf'],binary={},list=[];let n=0,total=0,skipped=0;\nfor(const [key,b] of Object.entries(src.binary??{}).sort(([x],[y])=>x.localeCompare(y,undefined,{numeric:true}))){\n const size=Number(String(b.fileSize??'').replace(/[^0-9.]/g,''))*(/mb/i.test(String(b.fileSize))?1048576:/kb/i.test(String(b.fileSize))?1024:1)||0;\n if(!read.includes(b.mimeType)||n>=c.maxAttachments||total+size>c.maxAttachmentBytes){skipped++;continue;}\n total+=size;binary['attachment_'+n++]=b;list.push(String(b.fileName??'Anhang').slice(0,200));}\nif(skipped)list.push(skipped+' weitere nicht übernommen');\nconst head='Eingegangene Nachricht ('+k.channel+')\\nVon: '+k.sender+(list.length?'\\nAnhänge: '+list.join(', '):'')+'\\n\\n';\nconst body=(k.text||'(kein Text)').slice(0,8000-head.length-20);\nreturn [{json:{agentName:k.agent.name,chatInput:head+body,ingressId:r.ingressId,sourceChannel:k.channel,teamId:'global'},...(n?{binary}:{})}];"
+        "jsCode": "// Auftrag an die Runtime: Kopfzeile und Text sowie Anhänge, die die Runtime lesen kann (PNG, JPEG, PDF; höchstens maxAttachments, zusammen maxAttachmentBytes).\nconst c=$('Configuration').first().json,k=$('Classify Message').first().json,r=$input.first().json,src=$('Receive Message').first();\nconst read=['image/png','image/jpeg','application/pdf'],binary={},list=[];let n=0,total=0,skipped=0;\n// Sprachnachricht (genau eine Binärdatei audio): Transkription erst hier, nach Absender-, Duplikat- und Mengenprüfung (Kosten nur für angenommene Nachrichten).\nconst audio=src.binary?.audio??null;\nfor(const [key,b] of Object.entries(src.binary??{}).filter(([k])=>k!=='audio').sort(([x],[y])=>x.localeCompare(y,undefined,{numeric:true}))){\n const size=Number(String(b.fileSize??'').replace(/[^0-9.]/g,''))*(/mb/i.test(String(b.fileSize))?1048576:/kb/i.test(String(b.fileSize))?1024:1)||0;\n if(!read.includes(b.mimeType)||n>=c.maxAttachments||total+size>c.maxAttachmentBytes){skipped++;continue;}\n total+=size;binary['attachment_'+n++]=b;list.push(String(b.fileName??'Anhang').slice(0,200));}\nif(skipped)list.push(skipped+' weitere nicht übernommen');\nconst head='Eingegangene Nachricht ('+k.channel+')\\nVon: '+k.sender+(list.length?'\\nAnhänge: '+list.join(', '):'')+'\\n\\n';\nreturn [{json:{agentName:k.agent.name,head,text:k.text,ingressId:r.ingressId,sourceChannel:k.channel,teamId:'global',hasAudio:!!audio,operation:'transcribe'},binary:{...binary,...(audio?{data:audio}:{})}}];"
       },
       "id": "081b6e7d-2e9b-4567-a7df-49b3a3563ad4",
       "name": "Build Agent Request",
@@ -394,21 +394,21 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.3,
       "position": [
-        2420,
+        3080,
         -200
       ],
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "jsCode": "const j=$('Build Agent Request').first().json,r=$input.first().json;\nreturn [{json:{status:'done',reason:'',ingressId:j.ingressId,agent:j.agentName,output:String(r.output??''),executionId:r.executionId??null}}];"
+        "jsCode": "const j=$('Finish Agent Request').first().json,r=$input.first().json;\nreturn [{json:{status:'done',reason:'',ingressId:j.ingressId,agent:j.agentName,output:String(r.output??''),executionId:r.executionId??null}}];"
       },
       "id": "b692066f-8bf0-4d8a-9a02-0a9ff51c7c20",
       "name": "Run Done",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2640,
+        3300,
         -300
       ]
     },
@@ -425,7 +425,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        2640,
+        3300,
         -100
       ],
       "alwaysOutputData": true,
@@ -438,14 +438,14 @@
     },
     {
       "parameters": {
-        "jsCode": "// Laufzeitfehler stehen am Beleg (failed), nicht als Fehler des Auslösers.\nconst j=$('Build Agent Request').first().json,marked=$input.first().json.id!==undefined;\nreturn [{json:{status:'failed',reason:'run_failed',ingressId:j.ingressId,agent:j.agentName,output:'',receiptMarked:marked}}];"
+        "jsCode": "// Laufzeitfehler stehen am Beleg (failed), nicht als Fehler des Auslösers.\nconst j=$('Finish Agent Request').first().json,marked=$input.first().json.id!==undefined;\nreturn [{json:{status:'failed',reason:'run_failed',ingressId:j.ingressId,agent:j.agentName,output:'',receiptMarked:marked}}];"
       },
       "id": "79b167cb-5127-4709-9c80-0df97a86dd4e",
       "name": "Run Failed",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2860,
+        3520,
         -100
       ]
     },
@@ -464,7 +464,7 @@
     },
     {
       "parameters": {
-        "content": "## 📨 Plugin Ingress\n**Funktion:** Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: einziger Weg, auf dem ein Plugin einen KI-Mitarbeiter startet. Gleiche Regeln wie *Email – Receive*: Auslöser aus *Agent Triggers* (Workflow-ID des aufrufenden Plugin-Auslösers + `routeKey`, Art = Kanal in Kleinbuchstaben, nie reservierte Namen wie `email`; Art und Workflow müssen in `state.triggers` eines installierten Plugins stehen), Absenderprüfung, Duplikatschutz, Mengenbremse, Eingangsbeleg in `ai_xforce_ingress`, Start der Runtime mit Kanal und `ingressId`.\n\n**Übergabeparameter:** `triggerWorkflowId` (eigene Workflow-ID des Plugin-Auslösers), `routeKey` (z. B. Telefonnummer-ID), `externalId` (Nachrichten-ID beim Anbieter), `sender` (+E.164), `text`; optional Binärdaten (PNG, JPEG, PDF). Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId, output}`; `output` ist die Antwort des KI-Mitarbeiters, die das Plugin dem Absender zustellt.\n\n**Stufe 1:** nur interne Absender (Whitelist, Art intern, Muster exakt `+E.164`); externe Absender werden protokolliert (`not_allowed`). KI-Mitarbeiter, Kanal und Absenderklasse bestimmt der Kern, nie das Plugin.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender`, `maxTextChars`, `maxAttachments`, `maxAttachmentBytes`. Regeln und SQL wie *Classify Mail*/*Record Receipt* in *Email – Receive*; beide gemeinsam pflegen. Keine gespeicherten Läufe (auch keine Fehlerläufe), Aufruf nur von Workflows desselben Besitzers.",
+        "content": "## 📨 Plugin Ingress\n**Funktion:** Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: einziger Weg, auf dem ein Plugin einen KI-Mitarbeiter startet. Gleiche Regeln wie *Email – Receive*: Auslöser aus *Agent Triggers* (Workflow-ID des aufrufenden Plugin-Auslösers + `routeKey`, Art = Kanal in Kleinbuchstaben, nie reservierte Namen wie `email`; Art und Workflow müssen in `state.triggers` eines installierten Plugins stehen), Absenderprüfung, Duplikatschutz, Mengenbremse, Eingangsbeleg in `ai_xforce_ingress`, Start der Runtime mit Kanal und `ingressId`.\n\n**Übergabeparameter:** `triggerWorkflowId` (eigene Workflow-ID des Plugin-Auslösers), `routeKey` (z. B. Telefonnummer-ID), `externalId` (Nachrichten-ID beim Anbieter), `sender` (+E.164), `text`; optional Binärdaten (PNG, JPEG, PDF) und eine Sprachnachricht als Binärdatei `audio`, die erst nach allen Prüfungen über *Model Transcribe* in Text umgewandelt wird (Kosten nur für angenommene Nachrichten). Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId, output}`; `output` ist die Antwort des KI-Mitarbeiters, die das Plugin dem Absender zustellt.\n\n**Stufe 1:** nur interne Absender (Whitelist, Art intern, Muster exakt `+E.164`); externe Absender werden protokolliert (`not_allowed`). KI-Mitarbeiter, Kanal und Absenderklasse bestimmt der Kern, nie das Plugin.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender`, `maxTextChars`, `maxAttachments`, `maxAttachmentBytes`. Regeln und SQL wie *Classify Mail*/*Record Receipt* in *Email – Receive*; beide gemeinsam pflegen. Keine gespeicherten Läufe (auch keine Fehlerläufe), Aufruf nur von Workflows desselben Besitzers.",
         "height": 520,
         "width": 760,
         "color": 7
@@ -499,6 +499,95 @@
       ],
       "alwaysOutputData": true,
       "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9847650c-568d-40f3-874d-1a54cb2ac4e2",
+              "leftValue": "={{ $json.hasAudio }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "da43a8d9-47ae-4b1a-adaa-60bb29cc572c",
+      "name": "Has Audio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Model Transcribe}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7889bca8-eb77-4dfa-aff7-983b9ce2945a",
+      "name": "Transcribe Audio",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2640,
+        -320
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Auftrag fertigstellen: Kopfzeile, Text und Transkript ([Sprachnachricht]); Bild- und PDF-Anhänge bleiben, die Audiodatei geht nicht an die Runtime.\nconst b=$('Build Agent Request').first(),j=b.json,t=$('Transcribe Audio').isExecuted?$('Transcribe Audio').first().json:null;\nconst voice=t?(typeof t.text==='string'&&t.text.trim()?'[Sprachnachricht] '+t.text.trim():'[Sprachnachricht, nicht verständlich]'):'';\nconst body=[j.text,voice].filter(Boolean).join('\\n\\n')||'(kein Text)';\nconst binary=Object.fromEntries(Object.entries(b.binary??{}).filter(([k])=>k!=='data'));\nreturn [{json:{agentName:j.agentName,chatInput:(j.head+body).slice(0,7990),ingressId:j.ingressId,sourceChannel:j.sourceChannel,teamId:j.teamId},...(Object.keys(binary).length?{binary}:{})}];"
+      },
+      "id": "a64ef268-d4a9-44d6-a2c2-66e300e800d6",
+      "name": "Finish Agent Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Model Transcribe nimmt genau eine Binärdatei data: nur die Sprachnachricht weitergeben.\nconst it=$input.first();\nreturn [{json:{operation:'transcribe'},binary:{data:it.binary.data}}];"
+      },
+      "id": "8a0df4e5-45d4-4357-b67c-9f7543bfa97d",
+      "name": "Audio Only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -480
+      ]
     }
   ],
   "connections": {
@@ -630,7 +719,7 @@
       "main": [
         [
           {
-            "node": "Run Agent",
+            "node": "Has Audio?",
             "type": "main",
             "index": 0
           }
@@ -671,6 +760,57 @@
         [
           {
             "node": "Classify Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Audio?": {
+      "main": [
+        [
+          {
+            "node": "Audio Only",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish Agent Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Audio": {
+      "main": [
+        [
+          {
+            "node": "Finish Agent Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish Agent Request": {
+      "main": [
+        [
+          {
+            "node": "Run Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio Only": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Audio",
             "type": "main",
             "index": 0
           }

@@ -422,6 +422,15 @@
           "provider": "openai",
           "modelId": "text-embedding-3-small",
           "locked": true
+        },
+        {
+          "classKey": "transcription",
+          "label": "Transkription",
+          "purpose": "Sprachnachrichten in Text: Portal-Chat und Plugins wie WhatsApp",
+          "kind": "transcription",
+          "provider": "openai",
+          "modelId": "gpt-transcribe",
+          "locked": false
         }
       ]
     },

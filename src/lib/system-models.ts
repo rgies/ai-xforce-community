@@ -5,7 +5,7 @@
  */
 import { validModelId } from "@/lib/model-settings";
 
-export type SystemModelKind = "chat" | "image" | "embedding";
+export type SystemModelKind = "chat" | "image" | "embedding" | "transcription";
 export type SystemModelClass = { classKey: string; label: string; purpose: string; kind: SystemModelKind; provider: "openai"; modelId: string; locked: boolean };
 /** Ein Modell-Node außerhalb der Agenten: mit Klasse (classKey) oder fest eingetragen (classKey null, modelId falls lesbar). */
 export type SystemModelUsage = { workflowId: string; workflowName: string; nodeName: string; classKey: string | null; modelId: string | null };
@@ -13,7 +13,7 @@ export type SystemModelPrice = { modelId: string; inputUsd: number; outputUsd: n
 export type SystemModelsView = { classes: SystemModelClass[]; usage: SystemModelUsage[]; prices: SystemModelPrice[]; scannedAt: string; connectionRevision: string };
 export type SystemModelChange = { classKey: string; modelId: string };
 
-const KINDS: SystemModelKind[] = ["chat", "image", "embedding"];
+const KINDS: SystemModelKind[] = ["chat", "image", "embedding", "transcription"];
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const exact = (x: unknown, keys: string[]): x is Record<string, unknown> =>
   object(x) && Object.keys(x).length === keys.length && keys.every(k => Object.hasOwn(x, k));
