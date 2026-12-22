@@ -97,3 +97,8 @@ test("Testantwort: n8n-Hülle wird entfernt, Klartext und Unbekanntes bleiben un
  for(const raw of ["# Skill: Test\nText",'[{"output":""}]','[{"foo":"bar"}]',"[]","42"])assert.equal(answer(raw),raw);
  assert.match(readFileSync("src/components/stakeholder-panel.tsx","utf8"),/<ChatMarkdown text=\{test\.response\}\/>/);
 });
+test("Verwerfen-Abfrage: nur bei Editor-Entwürfen, nicht nach einem Test; Auto-Sync schützt den Test weiter",()=>{
+ const panel=readFileSync("src/components/stakeholder-panel.tsx","utf8");
+ assert.match(panel,/onEditState\(dirty\|\|!!brief,/);assert.match(panel,/if\(dirty\|\|brief\)confirmAction/);
+ assert.match(panel,/blocked:lock\.current\|\|!!editor\|\|!!test\|\|/);
+});
