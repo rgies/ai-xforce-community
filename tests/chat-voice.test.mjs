@@ -38,10 +38,15 @@ test("Gateway: nur Text zurück, feste Adresse, Header-Token, keine Weiterleitun
 test("Route und Chat: angemeldet, Schreibrecht, Text geht als normale Nachricht mit 🎙️", () => {
   const route = read("src/app/api/chat/transcribe/route.ts"), panel = read("src/components/chat-panel.tsx"), voice = read("src/components/chat-voice.tsx");
   assert.match(route, /guardWorkforceRequest\(request, \{ write: true \}\)/);
-  assert.match(route, /getSession/); assert.match(route, /acquireChatUpload\(\)/); assert.match(route, /release\?\.\(\)/);
+  assert.match(route, /getSession/); assert.match(route, /boundedBody\(request, VOICE_MAX_BYTES \+ 64 \* 1024\)/); assert.match(route, /active\.has\(session\.user\.id\)/); assert.match(route, /finally \{ if \(user\) active\.delete\(user\); \}/);
   assert.doesNotMatch(route, /export async function (GET|PUT|PATCH|DELETE)/);
   assert.match(panel, /async function sendMessage\(spoken\?: string\)/);
   assert.match(panel, /VOICE_PREFIX \+ spoken/);
+  assert.match(panel, /<ChatVoice key=\{activeConversationId \?\? "new"\}/, "Gesprächswechsel verwirft die Aufnahme");
+  assert.match(panel, /const selectedFiles=spoken===undefined\?files:\[\];/, "Anhänge gehen nicht mit der Sprachnachricht");
+  assert.match(panel, /if\(spoken===undefined\)\{setInput\(""\); setCaret\(0\); setFiles\(\[\]\);\}/, "Entwurf bleibt");
+  assert.match(voice, /onTextRef\.current\(/); assert.match(voice, /if \(unmounted\.current \|\| cancelled\.current\) \{ media\.getTracks/);
+  assert.match(voice, /rec\.start\(\);/); assert.doesNotMatch(voice, /role="status" aria-live="polite">●/);
   assert.match(panel, /<ChatVoice [^>]*onText=\{t => void sendMessage\(t\)\}/);
   assert.match(voice, /fetch\("\/api\/chat\/transcribe"/); assert.match(voice, /VOICE_MAX_SECONDS/);
   assert.match(voice, /getTracks\(\)\.forEach\(t => t\.stop\(\)\)/, "Mikrofon wird freigegeben");

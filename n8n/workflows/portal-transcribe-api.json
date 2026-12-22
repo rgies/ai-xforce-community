@@ -36,7 +36,8 @@
       "position": [
         440,
         0
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "name": "Call Model Transcribe",
