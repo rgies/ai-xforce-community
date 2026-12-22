@@ -9,6 +9,8 @@ import { ChatMarkdown } from "@/components/chat-markdown";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ChatApprovals } from "@/components/chat-approvals";
 import { ImageLightbox } from "@/components/image-lightbox";
+import { ChatVoice } from "@/components/chat-voice";
+import { VOICE_PREFIX } from "@/lib/voice-policy";
 import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImage, chatAttachmentRetentionHint, type ChatAttachmentMeta } from "@/lib/chat-attachment-policy";
 import { UserAvatar, useCurrentAvatar } from "@/components/user-avatar";
 import { PEOPLE_RECIPIENT_ID, leadingPersonMention, personRecipient, recipientPersonId } from "@/lib/shared-chat-policy";
@@ -747,10 +749,11 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   }
 
   /** Nachricht an Menschen: speichert ohne KI-Aufruf; `person` holt einen Menschen dazu, sonst gehen sie an alle im Gespräch. */
-  async function sendToPeople(text:string,person:Person|null){
+  async function sendToPeople(text:string,person:Person|null,spoken=false){
+    // Sprachnachricht: getippter Entwurf und gewählte Anhänge bleiben unberührt.
     if(!text||sending||mutating||loadingConversations||loadingMessages)return;
     if(!person&&!shared){setError("Wähle einen Menschen als Empfänger.");return;}
-    const selectedFiles=files;
+    const selectedFiles=spoken?[]:files;
     const invalidFiles=chatFileError(selectedFiles);if(invalidFiles){setError(invalidFiles);return;}
     stickToBottom.current=true;setError("");setSyncError("");setSending(true);setWaitingAgent(null);sendingRef.current=true;
     let id=activeRef.current;const requestId=crypto.randomUUID();
@@ -759,12 +762,12 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       const conversationId=id;
       setMessages(previous=>[...previous,{id:requestId,role:"user",agentId:"",agentName:"",content:text,status:"completed",createdAt:new Date().toISOString(),senderId:me.id,senderName:me.name,
         attachments:selectedFiles.map(file=>({id:"",name:file.name,mimeType:chatFileType(file.name)!,size:file.size}))}]);
-      setInput("");setCaret(0);setFiles([]);
+      if(!spoken){setInput("");setCaret(0);setFiles([]);}
       const already=activeConversation?.members?.some(m=>m.id===person?.id)||activeConversation?.ownerId===person?.id;
       await api<{ok:boolean}>("/api/chat/conversations/"+encodeURIComponent(conversationId)+"/messages",chatRequest({requestId,message:text,...(person&&!already?{add:[person.id]}:{})},selectedFiles));
       setSelectedAgentId(PEOPLE_RECIPIENT_ID);
     }catch(cause){
-      if(cause instanceof ChatApiError&&[400,403,409,413].includes(cause.status)){setInput(text);setCaret(text.length);setFiles(selectedFiles);setMessages(previous=>previous.filter(m=>m.id!==requestId));}
+      if(cause instanceof ChatApiError&&[400,403,409,413].includes(cause.status)){if(!spoken){setInput(text);setCaret(text.length);setFiles(selectedFiles);}setMessages(previous=>previous.filter(m=>m.id!==requestId));}
       setError(cause instanceof Error?cause.message:"Senden fehlgeschlagen.");
     }finally{
       if(id){try{await reloadMessages(id);setSyncError("");}catch{setSyncError("Chatverlauf konnte nicht synchronisiert werden.");}}
@@ -772,12 +775,13 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       sendingRef.current=false;setSending(false);
     }
   }
-  async function sendMessage() {
-    const text = input.trim();
+  async function sendMessage(spoken?: string) {
+    // spoken: Text aus einer Sprachaufnahme (Mikrofon), geht sofort hinaus und ist mit 🎙️ markiert.
+    const text = (spoken === undefined ? input : VOICE_PREFIX + spoken).trim();
     // Menschen: führende @Erwähnung oder gewählter Empfänger „Mensch“ bzw. „Alle im Gespräch“ (ohne @KI-Mitarbeiter/Team).
     const personMention=leadingPersonMention(text,reachablePeople);
-    if(personMention){void sendToPeople(text,personMention);return;}
-    if((personTarget||selectedAgentId===PEOPLE_RECIPIENT_ID)&&!text.startsWith("@")){void sendToPeople(text,personTarget?reachablePeople.find(p=>p.id===personTarget)??{id:personTarget,name:"",image:null}:null);return;}
+    if(personMention){void sendToPeople(text,personMention,spoken!==undefined);return;}
+    if((personTarget||selectedAgentId===PEOPLE_RECIPIENT_ID)&&!text.startsWith("@")){void sendToPeople(text,personTarget?reachablePeople.find(p=>p.id===personTarget)??{id:personTarget,name:"",image:null}:null,spoken!==undefined);return;}
     const mention=resolveTeamMention(text,teamFilter,teams);
     const scope=mention?mention.teamId:selectedScope;
     const direct=mention?null:leadingAgentMention(text,agents);
@@ -788,8 +792,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     const agent:Agent|undefined=isTeam?{id:TEAM_RECIPIENT_ID,name:scope===GLOBAL_TEAM_ID?"alle":scopeTeam?.name??"Team"}:scopedAgents.find(a=>a.id===(direct?.id??selectedAgentId));
     if(direct&&!agent){setError("Dieser Agent gehört nicht zum ausgewählten Team.");return;}
     if (!agent || !text || sending || mutating || loadingConversations || loadingMessages) return;
-    if(files.length&&!uploadsAvailable){setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar. Bitte Empfänger ändern oder Anhänge entfernen.");return;}
-    const selectedFiles=files;
+    if(spoken===undefined&&files.length&&!uploadsAvailable){setError("Datei-Uploads sind für diesen Empfänger derzeit nicht verfügbar. Bitte Empfänger ändern oder Anhänge entfernen.");return;}
+    const selectedFiles=spoken===undefined?files:[];
     const invalidFiles=chatFileError(selectedFiles);if(invalidFiles){setError(invalidFiles);return;}
     if(scope!==GLOBAL_TEAM_ID&&(!teamContext||!scopeTeam)){setError("Teamkontext nicht verfügbar. Bitte Team neu auswählen oder die Browserseite neu laden.");return;}
     if(isTeam&&!routeAllowed(scope)){setError(shared?"Dieses Team dürfen nicht alle Menschen im Gespräch nutzen. Bitte ein gemeinsames Team oder einen KI-Mitarbeiter wählen.":"Dieses Team ist als Empfänger nicht verfügbar.");return;}
@@ -814,7 +818,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
         attachments:selectedFiles.map(file=>({id:"",name:file.name,mimeType:chatFileType(file.name)!,size:file.size})),
       };
       setMessages(previous => [...previous, optimistic]);
-      setInput(""); setCaret(0); setFiles([]);
+      if(spoken===undefined){setInput(""); setCaret(0); setFiles([]);}
 
       const payload=routed?{route:{type:"team",teamId:scope},agentName:agent.name,message:teamText,conversationId,requestId}:{agentId:agent.id,agentName:agent.name,message:agentText,conversationId, requestId,teamId:scope};
       const result = await api<{ agentId: string; agentName: string; reply: string; routing?: TeamRouting }>("/api/workforce/chat",chatRequest(payload,selectedFiles));
@@ -830,7 +834,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       if(routed&&result.routing&&activeRef.current===conversationId&&agents.some(a=>a.id===result.agentId))setSelectedAgentId(result.agentId);
     } catch (cause) {
       // Restore only definitely rejected drafts, never ambiguous/duplicate executions.
-      if(cause instanceof ChatApiError&&[400,413,429].includes(cause.status)){setInput(text);setCaret(text.length);setFiles(selectedFiles);}
+      if(spoken===undefined&&cause instanceof ChatApiError&&[400,413,429].includes(cause.status)){setInput(text);setCaret(text.length);setFiles(selectedFiles);}
       // Never retry automatically: the agent may already have acted.
       setError(cause instanceof Error ? cause.message : "Senden fehlgeschlagen.");
     } finally {
@@ -1055,6 +1059,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
         {files.length>0&&<div aria-label="Ausgewählte Anhänge" style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>{files.map((file,index)=><span key={index} style={{display:"inline-flex",alignItems:"center",gap:".4rem",border:"1px solid #d6e0ea",borderRadius:8,padding:".35rem .5rem",fontSize:".8rem"}}><LocalChatImage file={file}/>📎 {file.name} <small>{chatFileSize(file.size)}</small><button className="secondary" type="button" aria-label={file.name+" entfernen"} disabled={sending} onClick={()=>setFiles(previous=>previous.filter((_,i)=>i!==index))}>×</button></span>)}</div>}
         <div className="chat-bar">
           {canAttach&&<><input ref={fileInputRef} type="file" accept={CHAT_FILE_ACCEPT} multiple hidden onChange={event=>{addFiles(Array.from(event.currentTarget.files??[]));event.currentTarget.value="";}}/><button type="button" className="chat-icon-button" aria-label="Datei anhängen" disabled={sending||mutating||loadingMessages} title="PDF, Word, Excel, JPG, PNG, TXT, MD, CSV hinzufügen" onClick={()=>fileInputRef.current?.click()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg></button></>}
+          <ChatVoice key={activeConversationId ?? "new"} disabled={sending || mutating || loadingMessages || visibleAgents.length === 0 && reachablePeople.length === 0} onText={t => void sendMessage(t)} onError={setError}/>
           <div className="chat-recipient-picker" ref={recipientRef}>
             <button type="button" ref={recipientChipRef} className="chat-recipient-chip" aria-haspopup="true" aria-expanded={recipientOpen}
               aria-controls="chat-recipient-menu" title="Empfänger und Teamkontext wählen" disabled={sending}

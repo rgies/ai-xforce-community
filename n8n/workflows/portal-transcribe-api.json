@@ -1,0 +1,181 @@
+{
+  "name": "🎙️ Portal Transcribe API",
+  "description": "Portal-Chat: Sprachaufnahme über das Systemmodell Transkription (Model Transcribe) in Text umwandeln.",
+  "nodes": [
+    {
+      "name": "POST Portal Transcribe",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/transcribe-v1",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      },
+      "id": "24bd8439-be42-4ca1-b802-fe956f77cc5c"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Portal-Chat (Mikrofon): genau eine Audiodatei data und payload {version:1}; der Text geht als normale Chat-Nachricht weiter.\nconst i=$input.first(),raw=i.json.body;\nlet q;try{q=raw&&Object.hasOwn(raw,'payload')?JSON.parse(raw.payload):null}catch{q=null}\nif(!q||typeof q!=='object'||Array.isArray(q)||q.version!==1||Object.keys(q).length!==1||Object.keys(raw).length!==1)throw Error('Ungültiger Transkriptionsauftrag.');\nif(Object.keys(i.binary||{}).length!==1||!i.binary?.data)throw Error('Genau eine Audiodatei data.');\nreturn [{json:{operation:'transcribe'},binary:{data:i.binary.data}}];"
+      },
+      "id": "5496284f-3e59-4a0c-ae32-b39e083104c2",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Call Model Transcribe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Model Transcribe}}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "ff5e9b16-bebb-4d5f-ba20-680824789c16"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Antwort an das Portal: nur Text; Fehler von Model Transcribe (Format, Größe, Anbieter) als 422 bzw. 503 ohne Details aus dem Audio.\nconst r=$input.first().json;\nif(typeof r.text==='string'&&!r.error)return [{json:{version:1,status:'ready',httpStatus:200,text:r.text.slice(0,8000)}}];\nconst m=String(r.error?.message??r.error??'');\nif(/Audioformat|Binärdatei|leer oder größer/.test(m))return [{json:{version:1,status:'invalid',httpStatus:422,error:m.replace(/^Model Transcribe: /,'').slice(0,200)}}];\nreturn [{json:{version:1,status:'unavailable',httpStatus:503}}];"
+      },
+      "id": "0995845c-b1e9-4624-9f1d-9a2ec172e001",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": "={{ $json.httpStatus }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "private, no-store"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              },
+              {
+                "name": "Content-Security-Policy",
+                "value": "default-src 'none'; sandbox"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a5cc5fea-6f3e-48c7-87ac-ad134c38bcf7"
+    },
+    {
+      "parameters": {
+        "content": "## 🎙️ Portal Transcribe API\n**Funktion:** Sprachaufnahme aus dem Portal-Chat (Mikrofon) in Text umwandeln. Das Portal schickt `payload` `{version:1}` und genau eine Audiodatei `data` (multipart) an `POST ai-xforce/transcribe-v1` (Header-Auth *Portal Header Auth*); der Workflow ruft *Model Transcribe* (Systemmodell *Transkription*) und antwortet `{version:1, status:'ready', text}`, bei ungültiger Datei 422, sonst 503.\n\n**Sicherheit:** nur das Portal (Header-Auth), keine gespeicherten Executions, das Audio wird nicht abgelegt. Den Text schickt der Browser danach als normale Chat-Nachricht (markiert mit 🎙️), mit allen Prüfungen des Chats.",
+        "height": 340,
+        "width": 640
+      },
+      "id": "32defa18-6c64-4c11-9f1b-d21baec0f778",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -400
+      ]
+    }
+  ],
+  "connections": {
+    "POST Portal Transcribe": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Call Model Transcribe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Model Transcribe": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "none"
+  }
+}

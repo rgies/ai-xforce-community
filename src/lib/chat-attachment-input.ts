@@ -16,7 +16,7 @@ export function acquireChatUpload(){
   let released=false;
   return ()=>{if(!released){released=true;activeUploads--;}};
 }
-async function boundedBody(request:Request,limit:number):Promise<Uint8Array<ArrayBuffer>>{
+export async function boundedBody(request:Request,limit:number):Promise<Uint8Array<ArrayBuffer>>{
   if(Number(request.headers.get("content-length")||0)>limit)throw new ChatUploadError("Anfrage zu groß.",413);
   const reader=request.body?.getReader();
   if(!reader)throw new ChatUploadError("Nachricht fehlt.");
