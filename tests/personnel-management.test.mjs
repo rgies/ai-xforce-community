@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 const out=await build({entryPoints:["src/lib/personnel-management.ts"],bundle:true,write:false,platform:"node",format:"esm"});
-const {sameUnchangedPersonnel,parseReadOnlyModel,headerModel,normalizeEditable,editablePersonnel,editableFields,applyEditable,sameEditable,publicPersonnel,nextPersonnelVersion,parseLiveCapabilities,normalizeCapabilityPolicy,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDiff,capabilityKeys,stakeholderDisplayLabels,capabilityDisplayLabel,capabilityMatchesQuery,normalizeRuntimeAgentCreate,isRuntimeAgentId,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+const {sameUnchangedPersonnel,parseReadOnlyModel,headerModel,normalizeEditable,editablePersonnel,editableFields,applyEditable,sameEditable,publicPersonnel,nextPersonnelVersion,parseLiveCapabilities,normalizeCapabilityPolicy,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDiff,capabilityKeys,stakeholderDisplayLabels,capabilityDisplayLabel,basicAbilities,capabilityMatchesQuery,normalizeRuntimeAgentCreate,isRuntimeAgentId,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
 const roles=["Beobachter","Spezialist","Erfinder","Teamarbeiter","Wegbereiter","Koordinator","Umsetzer","Macher","Perfektionist"];
 const p={memberId:1,workflowId:"agent",teamIds:["default"],profile:{name:"Agent",email:"agent@example.invalid",...Object.fromEntries(editableFields.map(k=>[k,k==="phone"?"":k]))},belbin:Object.fromEntries(roles.map(k=>[k,2])),dna:null,responsibility:"role",behavior:"behavior",promptSuffix:"private legacy",capabilities:[{}],integratedTools:[{}],version:"3.7"};
 test("Editable projection excludes routing, membership, capabilities and legacy prompt",()=>{const e=editablePersonnel(p);assert.equal(e.profile.name,undefined);assert.equal(e.profile.email,undefined);assert.equal(e.teamIds,undefined);assert.equal(publicPersonnel(p).promptSuffix,"");assert.deepEqual(publicPersonnel(p).capabilities,[]);const restored=applyEditable(p,{...e,behavior:"new"});assert.equal(restored.behavior,"new");assert.equal(restored.profile.name,"Agent");assert.deepEqual(restored.teamIds,["default"]);});
@@ -13,7 +13,7 @@ const policy=groups=>({version:1,groups:{Tools:[],Skills:[],Stakeholder:[],Exper
 test("Explicit dynamic policies are canonical, unique and protect scoped replacements",()=>{
  const a=normalizeCapabilityPolicy(policy({Tools:["B","A"]}));assert.deepEqual(a.groups.Tools,["A","B"]);
  assert.ok(sameCapabilityPolicy(a,policy({Tools:["B","A"]})));
- for(const name of ["Agent_History_Search","Internal_Message_Send","Company_Brain_Knowledge_Push","Capability_Status","invalid name"])assert.throws(()=>normalizeCapabilityPolicy(policy({Tools:[name]})));
+ for(const name of ["Agent_History_Search","Internal_Message_Send","Capability_Status","invalid name"])assert.throws(()=>normalizeCapabilityPolicy(policy({Tools:[name]})));
  assert.throws(()=>normalizeCapabilityPolicy(policy({Tools:["A","A"]})));
  assert.throws(()=>normalizeCapabilityPolicy({version:1,groups:{Tools:[]}}));
  assert.throws(()=>normalizeCapabilityPolicy({...a,workflowId:"other"}));
@@ -103,4 +103,9 @@ test("Header shows the effective model only when it is known",()=>{
  assert.deepEqual(headerModel({},{status:"static",provider:"OpenAI",modelId:"gpt-test"}),{label:"gpt-test",title:"OpenAI · im n8n-Workflow verwaltet"});
  assert.equal(headerModel({},{status:"unavailable",provider:null,modelId:null}),null);
  assert.equal(headerModel({},null),null);assert.equal(headerModel({}),null);
+});
+test("Grundfähigkeiten: Alltagssprache statt Werkzeugnamen, alte und neue n8n-Stände, Unbekanntes bleibt lesbar",()=>{
+ assert.equal(basicAbilities([{name:"Agent History Search"},{name:"Internal Message Send"},{name:"Email_Send"}]),"Eigene Gesprächshistorie durchsuchen · Andere KI-Mitarbeiter anschreiben · E-Mails an die auftraggebende Person senden (wenn E-Mail eingerichtet ist)");
+ assert.equal(basicAbilities([{name:"Send email"},{name:"Email_Send"},{name:"Company Brain Ask"},{name:"Eigenes_Werkzeug"}]),"E-Mails an die auftraggebende Person senden (wenn E-Mail eingerichtet ist) · Firmenwissen nachschlagen · Eigenes Werkzeug");
+ assert.deepEqual(normalizeCapabilityPolicy(policy({Tools:["Company_Brain_Capture","Company_Brain_Ask"]})).groups.Tools,["Company_Brain_Ask","Company_Brain_Capture"]);
 });

@@ -12,7 +12,7 @@ test("reminders core: tool only via the gate, person from context, table seeded"
   assert.match(validate, /\^portal:\[a-f0-9\]\{40\}\$/);
   assert.ok(!manage.nodes.some(n => /lmChat|openAi|agent$/i.test(n.type)), "keine LLM-Aufrufe");
   const tools = json("n8n/workflows/agent-tools.json");
-  const node = tools.nodes.find(n => n.name === "Reminders");
+  const node = tools.nodes.find(n => n.name === "Reminder_Manage");
   assert.equal(node.parameters.workflowInputs.value.effect, "read");
   assert.equal(node.parameters.workflowInputs.value.target, "{{WORKFLOW:Reminders Manage}}");
   const api = json("n8n/workflows/reminders-api.json");

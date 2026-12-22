@@ -60,7 +60,7 @@ test("Agent Tools: Email_Reply is a catalog tool through gate and Context Access
   assert.deepEqual(tools.connections.Email_Reply.ai_tool[0].map((c) => c.node), ["Agent Tools"]);
   assert.ok(JSON.parse(install.config["MCP Context Tools"]).includes("Email_Reply"));
   assert.equal(node(rt, "Reply email"), undefined, "no fixed runtime tool");
-  assert.match(node(rt, "Send email").parameters.description, /emailRun !== true/, "Send email is unavailable in e-mail runs");
+  assert.match(node(rt, "Email_Send").parameters.description, /emailRun !== true/, "Email_Send is unavailable in e-mail runs");
 });
 
 test("Context Access: Email_Reply only in runtime e-mail runs, recipient context from the claimed receipt and the personnel file", () => {

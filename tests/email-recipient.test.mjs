@@ -25,9 +25,9 @@ function globalContext(userContext) {
   const request = { agentName: "Eva", sourceChannel: "PortalChat", sessionId: "Eva_portal_chat_" + hex, teamId: "global", agentWorkflowId: "runtime-21", userContext };
   return run("set-global-context", "Resolve Agent Memory Identity", [request], { "When Executed by Another Workflow": [request] }).portalUser;
 }
-// Wertet den Ausdruck des Werkzeugs „Send email“ aus und ruft damit den Prüfknoten des Versands auf.
+// Wertet den Ausdruck des Werkzeugs „Email_Send“ aus und ruft damit den Prüfknoten des Versands auf.
 function send(portalUser, input = {}) {
-  const expr = node("agent-master-runtime", "Send email").parameters.workflowInputs.value.runtimeMailContext;
+  const expr = node("agent-master-runtime", "Email_Send").parameters.workflowInputs.value.runtimeMailContext;
   const identity = { sourceChannel: "PortalChat", teamId: "global", sessionId: "portal_chat_" + hex, memberId: 21, agentName: "Eva", agentEmail: "eva@example.com", agentWorkflowId: "runtime-21" };
   const runtimeMailContext = new Function("$", "return " + expr.replace(/^=\{\{|\}\}$/g, ""))(lookup({ "Set System Context": [{ portalUser }], "Resolve Agent Identity": [identity] }));
   const cfg = { callerWorkflowId: "runtime-21", toEmail: "", subject: "Bericht", html: "<p>x</p>", attachmentIds: "", fileContext: "null", maxSubjectChars: 200, maxHtmlChars: 200000, maxAttachments: 3, runtimeMailContext, ...input };
@@ -56,7 +56,7 @@ test("chat: the signed-in address travels to the mail workflow and is the recipi
 test("the agent can neither choose the recipient nor send without a person", () => {
   assert.match(send({ ...person, email: mail }, { toEmail: "x@evil.org" }).error, /nicht wählbar/);
   assert.equal(send({ ...person, role: "user", email: mail }).valid, false);
-  assert.equal(node("agent-master-runtime", "Send email").parameters.workflowInputs.value.toEmail, "");
+  assert.equal(node("agent-master-runtime", "Email_Send").parameters.workflowInputs.value.toEmail, "");
   assert.doesNotMatch(node("set-global-context", "Inject Agent Memory Context").parameters.jsCode, /portal\.email/, "the address is not part of the prompt");
 });
 

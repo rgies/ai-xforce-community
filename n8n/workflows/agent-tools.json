@@ -84,7 +84,7 @@
         ]
       ]
     },
-    "Reminders": {
+    "Reminder_Manage": {
       "ai_tool": [
         [
           {
@@ -96,6 +96,61 @@
       ]
     },
     "Email_Reply": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company_Brain_Ask": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company_Brain_Capture": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Innovation_Brain_Ask": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Innovation_Brain_Get": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Innovation_Brain_Capture": {
       "ai_tool": [
         [
           {
@@ -490,7 +545,7 @@
         10880
       ],
       "parameters": {
-        "description": "Beantwortet Fragen zum AI-XForce-System – zusätzliche LLM Kosten.\n\nWelche Workflows, Tools und KI-Mitarbeiter es gibt, wofür sie da sind und wie sie funktionieren. Bei solchen Fragen immer dieses Tool nutzen statt aus eigenem Kontext zu antworten. Quelle ist die Live-Konfiguration (Workflow-Beschreibungen, Dokumentation, Personalakten, MCP-Katalog). Nicht für Firmenwissen (Company Brain Ask) oder Ideen (Innovation Brain Ask). Nur lesend.",
+        "description": "Beantwortet Fragen zum AI-XForce-System – zusätzliche LLM Kosten.\n\nWelche Workflows, Tools und KI-Mitarbeiter es gibt, wofür sie da sind und wie sie funktionieren. Bei solchen Fragen immer dieses Tool nutzen statt aus eigenem Kontext zu antworten. Quelle ist die Live-Konfiguration (Workflow-Beschreibungen, Dokumentation, Personalakten, MCP-Katalog). Nicht für Firmenwissen (Company_Brain_Ask) oder Ideen (Innovation_Brain_Ask). Nur lesend.",
         "source": "database",
         "workflowId": {
           "__rl": true,
@@ -836,7 +891,7 @@
       }
     },
     {
-      "name": "Reminders",
+      "name": "Reminder_Manage",
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "typeVersion": 2.2,
       "position": [
@@ -924,14 +979,14 @@
             "effect": "read",
             "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
             "target": "{{WORKFLOW:Reminders Manage}}",
-            "tool": "Reminders"
+            "tool": "Reminder_Manage"
           }
         }
       }
     },
     {
       "parameters": {
-        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Web_Search` recherchiert öffentliche Quellen mit `query` und optionalen Recherche- sowie Domainvorgaben über OpenAI; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“; `Office_File_Create` erwartet `format` (docx/xlsx/pdf), `title` und `content` und legt die Datei über „📄 Office File - Create“ in Smart Files ab; `Reminders` erwartet `action` (create/list/cancel), bei create `text` und `dueAt`, bei cancel `id` und verwaltet persönliche Erinnerungen der auftraggebenden Person über „⏰ Reminders - Manage“ (Wirkung `read`); `Email_Reply` erwartet `recipientType` (reply/whitelist), bei whitelist `toEmail`, sowie `subject` und `html` und beantwortet in Läufen aus E-Mail-Auslösern die eingegangene Mail über „✉️ Email - Send“ (Wirkung je Empfänger: intern bei internen Adressen der Whitelist, sonst außen).\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Jeder Werkzeug-Node zeigt auf „🛡️ Autonomy - Gate“ und erklärt dort Ziel-Workflow (`target`), Wirkung (`effect`: `read`, `internal`, `external` oder Zuordnung je Parameterwert) und Parameter (`args`). Das Gate prüft Laufkontext, Zuordnung und Autonomiestufe und ruft erst dann das Werkzeug auf. Task_Create, Task_Search und Task_Update laufen danach über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers; Office_File_Create und Email_Reply laufen über „🔐 Agent Tools - Context Access“, das den verifizierten Smart-Files- bzw. E-Mail-Kontext ergänzt. Eigene Werkzeuge werden genauso angebunden und per Personalakte freigegeben. Werkzeugnamen immer `<Objekt>_<Aktion>` (z. B. `Email_Reply`, `Task_Create`).",
+        "content": "## ⚙️ Agent Tools\n\n**Funktion:** MCP-Server mit den gemeinsamen Werkzeugen der KI-Mitarbeiter. Die Agent Runtime lädt nur die Werkzeuge, die in der Personalakte des Agenten freigegeben sind.\n\n**Übergabeparameter:** MCP `tools/list` und `tools/call`. Aufgaben-Tools erwarten `payload` (JSON-Text) und lesen den Header `x-xforce-context`; `Webpage Read` erwartet `url`; `Web_Search` recherchiert öffentliche Quellen mit `query` und optionalen Recherche- sowie Domainvorgaben über OpenAI; `Manual_Ask` erwartet `question` und beantwortet Fragen zum System über „📘 XForce Manual - Ask“; `Office_File_Create` erwartet `format` (docx/xlsx/pdf), `title` und `content` und legt die Datei über „📄 Office File - Create“ in Smart Files ab; `Reminder_Manage` erwartet `action` (create/list/cancel), bei create `text` und `dueAt`, bei cancel `id` und verwaltet persönliche Erinnerungen der auftraggebenden Person über „⏰ Reminders - Manage“ (Wirkung `read`); `Email_Reply` erwartet `recipientType` (reply/whitelist), bei whitelist `toEmail`, sowie `subject` und `html` und beantwortet in Läufen aus E-Mail-Auslösern die eingegangene Mail über „✉️ Email - Send“ (Wirkung je Empfänger: intern bei internen Adressen der Whitelist, sonst außen); `Company_Brain_Ask` erwartet `question`, `Company_Brain_Capture` `knowledge` (Wirkung `internal`; Auftraggeber und KI-Mitarbeiter aus dem geprüften Kontext `xforce`, in Auslöserläufen gesperrt); `Innovation_Brain_Ask`, `Innovation_Brain_Get` und `Innovation_Brain_Capture` suchen, lesen und erfassen Ideen.\n\n**Konfiguration:** MCP-Pfad im Trigger; Zugriff über das Credential „AI-XForce MCP Server Auth“.\n\n**Besonderheiten:** Jeder Werkzeug-Node zeigt auf „🛡️ Autonomy - Gate“ und erklärt dort Ziel-Workflow (`target`), Wirkung (`effect`: `read`, `internal`, `external` oder Zuordnung je Parameterwert) und Parameter (`args`). Das Gate prüft Laufkontext, Zuordnung und Autonomiestufe und ruft erst dann das Werkzeug auf. Task_Create, Task_Search und Task_Update laufen danach über „Tasks - Agent Access“ und handeln nur im Namen des verifizierten Benutzers; Office_File_Create und Email_Reply laufen über „🔐 Agent Tools - Context Access“, das den verifizierten Smart-Files- bzw. E-Mail-Kontext ergänzt. Eigene Werkzeuge werden genauso angebunden und per Personalakte freigegeben. Werkzeugnamen immer `<Objekt>_<Aktion>` (z. B. `Email_Reply`, `Task_Create`).",
         "height": 520,
         "width": 560,
         "color": 7
@@ -943,6 +998,443 @@
         13392,
         9504
       ]
+    },
+    {
+      "name": "Company_Brain_Ask",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        14608,
+        11056
+      ],
+      "parameters": {
+        "description": "Beantwortet Fragen aus dem Firmenwissen im Company Brain – zusätzliche LLM Kosten.\n\nInternes Firmenwissen: Rollen, Prozesse, Policies, Portfolio, Preise, Trainings, Kunden, Projekte, Entscheidungen, Teams, Workflows. Pflicht gemäß Company-Brain Gate im Master-Prompt bei fehlendem relevantem internem Wissen. Keine Zusatzrecherche für eindeutig beauftragte operative Aktionen mit vorhandenen oder per Fachtool ermittelbaren Daten. Nicht für Weltwissen. Ergebnisse verdichten; fehlendes Wissen offen benennen, nicht erfinden.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "tool",
+              "id": "tool",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "target",
+              "id": "target",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "effect",
+              "id": "effect",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "args",
+              "id": "args",
+              "removed": false,
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mcpContextHeader",
+              "id": "mcpContextHeader",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "args": "={{ { question: $fromAI('question', `Präzise Einzelfrage in ganzen Worten, keine Stichwortliste`, 'string') } }}",
+            "effect": "read",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "target": "{{WORKFLOW:Company Brain Ask}}",
+            "tool": "Company_Brain_Ask"
+          }
+        }
+      }
+    },
+    {
+      "name": "Company_Brain_Capture",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        14880,
+        11056
+      ],
+      "parameters": {
+        "description": "Speichert Firmenwissen sofort im Company Brain – zusätzliche LLM Kosten.\n\nDas Company Brain enthält firmenspezifisches Wissen, das für alle Mitarbeitenden – Menschen und KI-Mitarbeiter – in der täglichen Arbeit wertvoll ist, unabhängig von Team oder Kanal.\nDer Regelweg ist der nächtliche Prozess, der Wissen automatisch aus der Agentenkommunikation extrahiert. Nutze dieses Tool, wenn die Person ausdrücklich darum bittet oder ein Warten bis zur nächsten Nacht operativ schädlich wäre.\nZULÄSSIG: firmenspezifische Fakten, Entscheidungen, Abläufe, Zuständigkeiten und Zugangswege.\nknowledge = atomar, kontextunabhängig, ohne unklare Pronomen.\nVERBOT: Allgemeinwissen, To-dos, Zwischenstände, Entwürfe, Einzelfälle, Statusmeldungen, Smalltalk, personenbezogene oder vertrauliche Einzelheiten, Zugangsdaten, Tokens, Passwörter, Secrets.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "tool",
+              "id": "tool",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "target",
+              "id": "target",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "effect",
+              "id": "effect",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "args",
+              "id": "args",
+              "removed": false,
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mcpContextHeader",
+              "id": "mcpContextHeader",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "display",
+              "id": "display",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "args": "={{ { knowledge: $fromAI('knowledge', `Der Fakt in einem eigenständig verständlichen Satz, ohne unklare Pronomen`, 'string') } }}",
+            "display": "{\"version\":1,\"action\":\"Wissen im Company Brain speichern\",\"fields\":[{\"label\":\"Wissen\",\"path\":\"knowledge\"}]}",
+            "effect": "internal",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "target": "{{WORKFLOW:Company Brain Knowledge Push}}",
+            "tool": "Company_Brain_Capture"
+          }
+        }
+      }
+    },
+    {
+      "name": "Innovation_Brain_Ask",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15152,
+        11056
+      ],
+      "parameters": {
+        "description": "Sucht im Innovation Brain nach Ideen und Vorschlägen – zusätzliche LLM Kosten.\n\nErfasste Ideen, Vorschläge und frühere Einfälle, kein verbindliches Firmenwissen (dafür Company_Brain_Ask). query=konkrete Frage. search: thematisch; list: vollständige Statuslisten mit total_count/next_offset. Filter: Datum, implementation_status, Archivierung, frühere Fassungen. Ideen sind Hypothesen, keine bestätigten Fakten/Beschlüsse. Nur lesend.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "tool",
+              "id": "tool",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "target",
+              "id": "target",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "effect",
+              "id": "effect",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "args",
+              "id": "args",
+              "removed": false,
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mcpContextHeader",
+              "id": "mcpContextHeader",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "args": "={{ { query: $fromAI('query', `Pflicht: konkrete Frage zu Ideen oder thematischer Suchbegriff, maximal 500 Zeichen.`, 'string'), start_date: $fromAI('start_date', `Optionales Startdatum YYYY-MM-DD (Erfassungsdatum).`, 'string', ''), end_date: $fromAI('end_date', `Optionales Enddatum YYYY-MM-DD (Erfassungsdatum).`, 'string', ''), limit: $fromAI('limit', `Maximale Ergebnisse; Suchmodus bis 15, Listenmodus bis 100. 0 = Standard 15 bzw. 50.`, 'number', 0), mode: $fromAI('mode', `auto (Standard), search für gezielte Suche, list für vollständige paginierte Listen.`, 'string', 'auto'), implementation_status: $fromAI('implementation_status', `Optionaler Statusfilter: open, in_progress, on_hold, partially_implemented, done oder rejected.`, 'string', ''), include_archived: $fromAI('include_archived', `Archivierte Ideen einbeziehen? Standard false.`, 'boolean', false), include_history: $fromAI('include_history', `Frühere Textfassungen durchsuchen? Standard true.`, 'boolean', true), offset: $fromAI('offset', `Startindex bei mode=list; zunächst 0, für weitere Seiten next_offset aus der vorigen Antwort.`, 'number', 0) } }}",
+            "effect": "read",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "target": "{{WORKFLOW:Innovation Brain Ask}}",
+            "tool": "Innovation_Brain_Ask"
+          }
+        }
+      }
+    },
+    {
+      "name": "Innovation_Brain_Get",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15424,
+        11056
+      ],
+      "parameters": {
+        "description": "Liest eine Idee mit Originaltext und Versionshistorie.\n\nLiest eine Idee per idea_id. ID zuerst per Innovation_Brain_Ask ermitteln, nie erfinden. Ideen/Umsetzungsstände sind keine automatisch verifizierten Tatsachen. Nur lesend.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "tool",
+              "id": "tool",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "target",
+              "id": "target",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "effect",
+              "id": "effect",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "args",
+              "id": "args",
+              "removed": false,
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mcpContextHeader",
+              "id": "mcpContextHeader",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "args": "={{ { idea_id: $fromAI('idea_id', `Genaue Kennung der gewünschten Idee aus Innovation_Brain_Ask.`, 'string') } }}",
+            "effect": "read",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "target": "{{WORKFLOW:Innovation Brain Get}}",
+            "tool": "Innovation_Brain_Get"
+          }
+        }
+      }
+    },
+    {
+      "name": "Innovation_Brain_Capture",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        15696,
+        11056
+      ],
+      "parameters": {
+        "description": "Speichert beauftragte Ideen im Innovation Brain – zusätzliche LLM Kosten.\n\nNur Ideen, die die auftraggebende Person ausdrücklich erfassen lässt, bei klarer Bitte wie „erfasse diese Idee“ oder „speichere im Innovation Brain“; niemals ungefragt Ideen aus allgemeinen Gesprächen speichern. raw_text enthält den ursprünglichen Ideenwortlaut wortgetreu, ohne Umformulierung, Zusatz oder Interpretation. Erfolg nur nach stored=true bestätigen, bei Fehlern transparent antworten. Nicht im Company Brain speichern.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW:Autonomy Gate}}"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "tool",
+              "id": "tool",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "target",
+              "id": "target",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "effect",
+              "id": "effect",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "args",
+              "id": "args",
+              "removed": false,
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mcpContextHeader",
+              "id": "mcpContextHeader",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "display",
+              "id": "display",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "args": "={{ { raw_text: $fromAI('raw_text', `Pflicht: vollständiger unveränderter Originalwortlaut der zur Erfassung übermittelten Idee, ohne Einleitung oder Umformulierung.`, 'string') } }}",
+            "display": "{\"version\":1,\"action\":\"eine Idee im Innovation Brain speichern\",\"fields\":[{\"label\":\"Idee\",\"path\":\"raw_text\"}]}",
+            "effect": "internal",
+            "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
+            "target": "{{WORKFLOW:Innovation Brain Capture}}",
+            "tool": "Innovation_Brain_Capture"
+          }
+        }
+      }
     }
   ],
   "nodeGroups": [],

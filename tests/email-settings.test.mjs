@@ -72,7 +72,7 @@ test("smtp command stores the sender in Email Settings and leaves the mode alone
   assert.doesNotMatch(block, /rows\/update[^\n]*"mode"/);
 });
 
-test("runtime shows Send email by mode: 1 never, 2 without agent address, 3/4 and unreadable settings only with address", () => {
+test("runtime shows Email_Send by mode: 1 never, 2 without agent address, 3/4 and unreadable settings only with address", () => {
   const rt = JSON.parse(text("n8n/workflows/agent-master-runtime.json"));
   const n = (name) => rt.nodes.find((x) => x.name === name);
   assert.equal(n("Read Email Settings").executeOnce, true);

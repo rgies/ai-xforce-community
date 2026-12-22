@@ -77,7 +77,7 @@ export type WorkforceUserContext = {
   role: "admin" | "user";
   type: "human";
   channel: "PortalChat";
-  /** Anmeldeadresse; einziges Ziel von „Send email“ im Chat und bei Aufgaben. */
+  /** Anmeldeadresse; einziges Ziel von „Email_Send“ im Chat und bei Aufgaben. */
   email?: string;
   personalContext?: import("./personal-context").PersonalContext;
   taskTeamIds?: string[];
