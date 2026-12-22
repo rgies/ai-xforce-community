@@ -1,6 +1,6 @@
 {
   "name": "🔌 AI-XForce - Provider Keys API",
-  "description": "Prüft, speichert und entfernt die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin, Gemini, Claude) als n8n-Credentials; liefert dem Portal nur Status und die letzten vier Zeichen.",
+  "description": "Prüft, speichert und entfernt die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin, Gemini, Claude) als n8n-Credentials und listet ihre Textmodelle; liefert dem Portal nie einen Schlüssel.",
   "nodes": [
     {
       "name": "POST Provider Keys",
@@ -88,6 +88,30 @@
               "name": "requestTimeoutMs",
               "value": 15000,
               "type": "number"
+            },
+            {
+              "id": "models-openai",
+              "name": "openAiTextModelPattern",
+              "value": "^(gpt-|chatgpt-|o[0-9])",
+              "type": "string"
+            },
+            {
+              "id": "models-gemini",
+              "name": "geminiTextModelPattern",
+              "value": "^gemini-",
+              "type": "string"
+            },
+            {
+              "id": "models-anthropic",
+              "name": "anthropicTextModelPattern",
+              "value": "^claude-",
+              "type": "string"
+            },
+            {
+              "id": "models-exclude",
+              "name": "nonTextModelPattern",
+              "value": "(^|-)(image|banana|audio|realtime|live|transcribe|translate|tts|speech|embedding|moderation|search|instruct|deep-research|computer-use|robotics)(-|$)",
+              "type": "string"
             }
           ]
         },
@@ -104,7 +128,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Schlüssel verlassen diesen Workflow nur Richtung Anbieter-Test und n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Provider Keys').first().json.body ?? {};\nconst c = $('Configuration').first().json;\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst PROVIDERS = ['openai', 'openai-admin', 'gemini', 'anthropic'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'test', 'set', 'remove'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (!PROVIDERS.includes(b.provider)) return fail(400, 'Unbekannter Anbieter.');\nif (b.action === 'test') return [{ json: { route: 'test', provider: b.provider } }];\n// Entfernen setzt das Credential auf den Platzhalter der Installation zurück; das Credential selbst bleibt bestehen.\nif (b.action === 'remove') {\n  if (b.provider === 'openai') return fail(400, 'Der OpenAI-Schlüssel ist Pflicht und kann nicht entfernt werden.');\n  const placeholder = 'not-configured';\n  const empty = {\n    'openai-admin': { credentialId: c.openAiAdminCredentialId, data: { name: 'Authorization', value: 'Bearer ' + placeholder } },\n    gemini: { credentialId: c.geminiCredentialId, data: { host: c.geminiHost, apiKey: placeholder } },\n    anthropic: { credentialId: c.anthropicCredentialId, data: { apiKey: placeholder, url: c.anthropicBaseUrl } }\n  }[b.provider];\n  return [{ json: { route: 'remove', provider: b.provider, last4: '', credentialId: empty.credentialId, patchBody: { data: empty.data } } }];\n}\nconst key = typeof b.key === 'string' ? b.key.trim() : '';\nconst shape = { openai: /^sk-(?!admin-)[A-Za-z0-9_-]{20,300}$/, 'openai-admin': /^sk-admin-[A-Za-z0-9_-]{20,300}$/, gemini: /^[A-Za-z0-9._-]{20,200}$/, anthropic: /^sk-ant-api\\d{2}-[A-Za-z0-9_-]{20,300}$/ }[b.provider];\nif (!shape.test(key)) return fail(400, 'Der Schlüssel hat nicht das erwartete Format.');\nconst since = Math.floor(Date.now() / 1000) - 86400;\nconst test = {\n  openai: { url: c.openAiBaseUrl + '/models', headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  'openai-admin': { url: c.openAiBaseUrl + '/organization/costs?limit=1&start_time=' + since, headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  gemini: { url: c.geminiHost + '/v1beta/models?pageSize=1', headerName: 'x-goog-api-key', headerValue: key },\n  anthropic: { url: c.anthropicBaseUrl + '/v1/models?limit=1', headerName: 'x-api-key', headerValue: key, extraHeaderName: 'anthropic-version', extraHeaderValue: '2023-06-01' }\n}[b.provider];\nconst patch = {\n  openai: { credentialId: c.openAiCredentialId, data: { apiKey: key, url: c.openAiBaseUrl } },\n  'openai-admin': { credentialId: c.openAiAdminCredentialId, data: { name: 'Authorization', value: 'Bearer ' + key } },\n  gemini: { credentialId: c.geminiCredentialId, data: { host: c.geminiHost, apiKey: key } },\n  anthropic: { credentialId: c.anthropicCredentialId, data: { apiKey: key, url: c.anthropicBaseUrl } }\n}[b.provider];\nreturn [{ json: { route: 'set', provider: b.provider, last4: key.slice(-4), extraHeaderName: 'Accept', extraHeaderValue: 'application/json', ...test, credentialId: patch.credentialId, patchBody: { data: patch.data } } }];"
+        "jsCode": "// Schlüssel verlassen diesen Workflow nur Richtung Anbieter-Test und n8n-Credential; Ausführungsdaten werden nicht gespeichert.\nconst b = $('POST Provider Keys').first().json.body ?? {};\nconst c = $('Configuration').first().json;\nconst fail = (status, error) => [{ json: { route: 'error', status, body: { version: 1, error } } }];\nconst PROVIDERS = ['openai', 'openai-admin', 'gemini', 'anthropic'];\nif (!b || typeof b !== 'object' || Array.isArray(b) || !['list', 'models', 'test', 'set', 'remove'].includes(b.action)) return fail(400, 'Ungültige Aktion.');\nif (b.action === 'list') return [{ json: { route: 'list' } }];\nif (!PROVIDERS.includes(b.provider)) return fail(400, 'Unbekannter Anbieter.');\nif (b.action === 'models') {\n  if (b.provider === 'openai-admin') return fail(400, 'Der Admin-Schlüssel hat keine Modellliste.');\n  return [{ json: { route: 'models', provider: b.provider } }];\n}\nif (b.action === 'test') return [{ json: { route: 'test', provider: b.provider } }];\n// Entfernen setzt das Credential auf den Platzhalter der Installation zurück; das Credential selbst bleibt bestehen.\nif (b.action === 'remove') {\n  if (b.provider === 'openai') return fail(400, 'Der OpenAI-Schlüssel ist Pflicht und kann nicht entfernt werden.');\n  const placeholder = 'not-configured';\n  const empty = {\n    'openai-admin': { credentialId: c.openAiAdminCredentialId, data: { name: 'Authorization', value: 'Bearer ' + placeholder } },\n    gemini: { credentialId: c.geminiCredentialId, data: { host: c.geminiHost, apiKey: placeholder } },\n    anthropic: { credentialId: c.anthropicCredentialId, data: { apiKey: placeholder, url: c.anthropicBaseUrl } }\n  }[b.provider];\n  return [{ json: { route: 'remove', provider: b.provider, last4: '', credentialId: empty.credentialId, patchBody: { data: empty.data } } }];\n}\nconst key = typeof b.key === 'string' ? b.key.trim() : '';\nconst shape = { openai: /^sk-(?!admin-)[A-Za-z0-9_-]{20,300}$/, 'openai-admin': /^sk-admin-[A-Za-z0-9_-]{20,300}$/, gemini: /^[A-Za-z0-9._-]{20,200}$/, anthropic: /^sk-ant-api\\d{2}-[A-Za-z0-9_-]{20,300}$/ }[b.provider];\nif (!shape.test(key)) return fail(400, 'Der Schlüssel hat nicht das erwartete Format.');\nconst since = Math.floor(Date.now() / 1000) - 86400;\nconst test = {\n  openai: { url: c.openAiBaseUrl + '/models', headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  'openai-admin': { url: c.openAiBaseUrl + '/organization/costs?limit=1&start_time=' + since, headerName: 'Authorization', headerValue: 'Bearer ' + key },\n  gemini: { url: c.geminiHost + '/v1beta/models?pageSize=1', headerName: 'x-goog-api-key', headerValue: key },\n  anthropic: { url: c.anthropicBaseUrl + '/v1/models?limit=1', headerName: 'x-api-key', headerValue: key, extraHeaderName: 'anthropic-version', extraHeaderValue: '2023-06-01' }\n}[b.provider];\nconst patch = {\n  openai: { credentialId: c.openAiCredentialId, data: { apiKey: key, url: c.openAiBaseUrl } },\n  'openai-admin': { credentialId: c.openAiAdminCredentialId, data: { name: 'Authorization', value: 'Bearer ' + key } },\n  gemini: { credentialId: c.geminiCredentialId, data: { host: c.geminiHost, apiKey: key } },\n  anthropic: { credentialId: c.anthropicCredentialId, data: { apiKey: key, url: c.anthropicBaseUrl } }\n}[b.provider];\nreturn [{ json: { route: 'set', provider: b.provider, last4: key.slice(-4), extraHeaderName: 'Accept', extraHeaderValue: 'application/json', ...test, credentialId: patch.credentialId, patchBody: { data: patch.data } } }];"
       }
     },
     {
@@ -232,6 +256,29 @@
                 }
               },
               "outputKey": "remove",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "models"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "models",
               "renameOutput": true
             }
           ]
@@ -694,13 +741,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1056,
-        880
+        448,
+        1008
       ],
       "parameters": {
-        "content": "## 🔌 AI-XForce - Provider Keys API\n**Funktion:** Geschützte Portal-Fassade für die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin für Rechnungskosten, Google Gemini, Anthropic Claude). Liest den Status, prüft gespeicherte Schlüssel und ersetzt einen Schlüssel erst, wenn der Anbieter ihn bestätigt hat.\n**Übergabeparameter:** POST `action` = `list` | `test` | `set` | `remove`; bei test/set `provider` = `openai` | `openai-admin` | `gemini` | `anthropic`; bei set `key`. Antwort `{version:1, providers:[{provider, status (ok|failed|unknown|none), last4, checkedAt, message}]}`; Fehler `{version:1, error}` mit 400/422/502.\n**Konfiguration:** Credential-IDs der vier Anbieter, Anthropic-Basis-URL, n8n-API-Basis-URL, OpenAI-Basis-URL, Gemini-Host, Timeout.\n**Besonderheiten:** Schlüssel werden nur als n8n-Credential gespeichert (PATCH über die n8n-API, ersetzt `data` vollständig) und nie zurückgegeben; die Tabelle `ai_xforce_provider_keys` hält nur Status und die letzten vier Zeichen. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert, damit kein Schlüssel im Execution-Log landet. Per Skript gesetzte Schlüssel erscheinen als „unbekannt“, bis sie einmal geprüft wurden. `remove` (nur optionale Anbieter, nie OpenAI) setzt das Credential auf den Platzhalter `not-configured` der Installation zurück, das Credential bleibt bestehen; Status danach `none` (nicht eingerichtet).",
+        "content": "## 🔌 AI-XForce - Provider Keys API\n**Funktion:** Geschützte Portal-Fassade für die Schlüssel der KI-Anbieter (OpenAI, OpenAI Admin für Rechnungskosten, Google Gemini, Anthropic Claude). Liest den Status, prüft gespeicherte Schlüssel und ersetzt einen Schlüssel erst, wenn der Anbieter ihn bestätigt hat. Listet außerdem die Textmodelle eines Anbieters für die Modellauswahl im Portal.\n**Übergabeparameter:** POST `action` = `list` | `models` | `test` | `set` | `remove`; bei models/test/set/remove `provider` = `openai` | `openai-admin` | `gemini` | `anthropic`; bei set `key`. Antwort `{version:1, providers:[{provider, status (ok|failed|unknown|none), last4, checkedAt, message}]}`; `models` (ohne `openai-admin`) antwortet `{version:1, provider, status (ok|not-configured|error), models:[{id, label}]}`; Fehler `{version:1, error}` mit 400/422/502.\n**Konfiguration:** Credential-IDs der vier Anbieter, Anthropic-Basis-URL, n8n-API-Basis-URL, OpenAI-Basis-URL, Gemini-Host, Timeout; `…TextModelPattern` und `nonTextModelPattern` legen fest, welche Modell-IDs als Textmodelle gelten.\n**Besonderheiten:** Schlüssel werden nur als n8n-Credential gespeichert (PATCH über die n8n-API, ersetzt `data` vollständig) und nie zurückgegeben; die Tabelle `ai_xforce_provider_keys` hält nur Status und die letzten vier Zeichen. Ausführungsdaten werden weder bei Erfolg noch bei Fehler gespeichert, damit kein Schlüssel im Execution-Log landet. Per Skript gesetzte Schlüssel erscheinen als „unbekannt“, bis sie einmal geprüft wurden. `remove` (nur optionale Anbieter, nie OpenAI) setzt das Credential auf den Platzhalter `not-configured` der Installation zurück, das Credential bleibt bestehen; Status danach `none` (nicht eingerichtet). `models` ruft nur die kostenlose Modellliste des Anbieters ab und ändert weder Schlüssel noch Status.",
         "width": 900,
-        "height": 340
+        "height": 420
       }
     },
     {
@@ -741,6 +788,203 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Route Model List",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1568,
+        1136
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "openai",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "openai",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "gemini",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "gemini",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "anthropic",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.provider }}",
+                    "rightValue": "anthropic",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "List OpenAI Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        1008
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.openAiBaseUrl + '/models' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "name": "List Gemini Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        1136
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.geminiHost + '/v1beta/models?pageSize=1000' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{CREDENTIAL:Google Gemini}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "name": "List Anthropic Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        1264
+      ],
+      "parameters": {
+        "url": "={{ $('Configuration').first().json.anthropicBaseUrl + '/v1/models?limit=1000' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "options": {
+          "timeout": "={{ $('Configuration').first().json.requestTimeoutMs }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "id": "{{CREDENTIAL:Anthropic}}",
+          "name": "AI-XForce Anthropic"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Build Model List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        1136
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Nur IDs und Anzeigenamen der Textmodelle; ein fehlender oder abgelehnter Schlüssel heißt not-configured.\n// Anbieter kennzeichnen den Modelltyp nicht einheitlich, deshalb entscheiden die Muster in Configuration.\nconst c = $('Configuration').first().json;\nconst provider = $('Validate Request').first().json.provider;\nconst r = $input.first().json ?? {};\nconst code = Number(r.statusCode);\nconst source = provider === 'gemini' ? r.body?.models : r.body?.data;\nconst status = code === 200 && Array.isArray(source) ? 'ok' : [400, 401, 403].includes(code) ? 'not-configured' : 'error';\nconst include = new RegExp({ openai: c.openAiTextModelPattern, gemini: c.geminiTextModelPattern, anthropic: c.anthropicTextModelPattern }[provider]);\nconst exclude = new RegExp(c.nonTextModelPattern);\nconst found = new Map();\nfor (const m of status === 'ok' ? source : []) {\n  const id = String(m?.id ?? m?.name ?? '').replace(/^models\\//, '');\n  if (!/^[A-Za-z0-9._-]{1,128}$/.test(id) || !include.test(id) || exclude.test(id)) continue;\n  if (provider === 'gemini' && Array.isArray(m.supportedGenerationMethods) && !m.supportedGenerationMethods.includes('generateContent')) continue;\n  const created = typeof m.created === 'number' ? m.created * 1000 : Date.parse(m.created_at ?? '') || 0;\n  found.set(id, { id, label: String(m.display_name || m.displayName || id).slice(0, 120), created });\n}\n// Neueste zuerst; ohne Datum (Gemini) nach ID absteigend.\nconst models = [...found.values()].sort((a, b) => b.created - a.created || b.id.localeCompare(a.id, 'en', { numeric: true })).slice(0, 300).map(({ id, label }) => ({ id, label }));\nreturn [{ json: { status: 200, body: { version: 1, provider, status, models } } }];"
+      }
     }
   ],
   "connections": {
@@ -810,6 +1054,13 @@
         [
           {
             "node": "Update Credential",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route Model List",
             "type": "main",
             "index": 0
           }
@@ -1010,6 +1261,75 @@
         [
           {
             "node": "Evaluate Stored Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List OpenAI Models": {
+      "main": [
+        [
+          {
+            "node": "Build Model List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Gemini Models": {
+      "main": [
+        [
+          {
+            "node": "Build Model List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Anthropic Models": {
+      "main": [
+        [
+          {
+            "node": "Build Model List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Model List": {
+      "main": [
+        [
+          {
+            "node": "List OpenAI Models",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Gemini Models",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Anthropic Models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Model List": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
             "type": "main",
             "index": 0
           }
