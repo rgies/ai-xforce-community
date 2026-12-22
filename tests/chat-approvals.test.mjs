@@ -91,7 +91,7 @@ test("chat approvals: a new open approval scrolls the thread so the card is visi
 });
 
 test("task proposal: own wording, link to the created task, no other tool can pose as proposal", () => run(`
-  import {parseApproval as one,approvalReason,approvalOutcomeText,createdTaskId,displayFields,isTaskProposal} from ${JSON.stringify(policy)};
+  import {parseApproval as one,approvalReason,approvalOutcomeText,createdTaskId,displayFields,isTaskProposal,proposalCard} from ${JSON.stringify(policy)};
   import assert from "node:assert/strict";
   const display=${JSON.stringify(JSON.parse(JSON.parse(read("n8n/workflows/agent-tools.json")).nodes.find(n => n.name === "Task_Create").parameters.workflowInputs.value.display))};
   const payload=JSON.stringify({task:{title:"Webinar",description:"Plane es",assigneeType:"team",assigneeId:"default"}});
@@ -102,7 +102,18 @@ test("task proposal: own wording, link to the created task, no other tool can po
   assert.deepEqual(displayFields(a,{default:"Marketing"},x=>x).map(f=>[f.label,f.value]),[["Titel","Webinar"],["Begründung","Konzept, Text und Seite."],["Anweisung","Plane es"],["Art","Teamauftrag"],["Zuständig","Marketing"]]);
   const done=one({...base,status:"executed",result:[{ok:true,task:{id:42}}]});
   assert.equal(createdTaskId(done),42);
-  assert.equal(approvalOutcomeText(done),"**Ausgeführt:** einen Auftrag anlegen – Webinar · [Auftrag öffnen](/dashboard/tasks?task=42) · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
+  assert.equal(approvalOutcomeText(done),"**Auftrag angelegt:** Webinar · [Auftrag öffnen](/dashboard/tasks?task=42) · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
+  assert.equal(approvalOutcomeText(one({...base,status:"executed",result:[{ok:false,error:"Aufgabenparameter ungültig."}]})),"**Auftrag nicht angelegt:** Webinar · Fehler: Aufgabenparameter ungültig. · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
+  assert.equal(approvalOutcomeText(one({...base,status:"rejected"})),"**Vorschlag abgelehnt:** Webinar · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
+  assert.match(approvalOutcomeText(one({...base,status:"rejected",note:"lieber als Team"})),/ · Grund: lieber als Team · /);
+  assert.match(approvalOutcomeText(one({...base,status:"expired"})),/^\\*\\*Vorschlag abgelaufen:/);
+  // Kompakte Karte: nichts Freizugebendes geht verloren.
+  const c=proposalCard(a,{default:"Marketing"},x=>x);
+  assert.deepEqual(c,{title:"Webinar",reason:"Konzept, Text und Seite.",who:"Marketing · Teamauftrag",when:"Du startest ihn selbst",details:[{label:"Anweisung",value:"Plane es",long:false}]});
+  const timed=t=>proposalCard(one({...base,args:{...base.args,payload:JSON.stringify({task:{title:"W",assigneeType:"agent",assigneeId:"x1",...t}})}}),{x1:"Tessa"},x=>"D").when;
+  assert.equal(timed({triggerType:"recurring",schedule:{firstAt:"2026-12-28T08:00:00Z",frequency:"weekly"}}),"Wöchentlich, erstmals D");
+  assert.equal(timed({triggerType:"once",schedule:{firstAt:"2026-12-28T08:00:00Z",frequency:"once"}}),"Einmalig, D");
+  assert.equal(proposalCard(one({...base,args:{...base.args,mode:"write"}}),{},x=>x),null);
   for(const result of [null,[{ok:false,task:{id:42}}],[{ok:true,task:{id:"42"}}],{truncated:true}])assert.equal(createdTaskId(one({...base,status:"executed",result})),null);
   assert.equal(isTaskProposal(one({...base,args:{mode:"write",payload}})),false);
   assert.equal(isTaskProposal(one({...base,tool:"LinkedIn_Post"})),false);

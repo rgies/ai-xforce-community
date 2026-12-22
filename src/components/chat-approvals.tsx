@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssetValue } from "@/components/inbox";
 import {
-  approvalReason, approvalTitle, argEntries, displayFields, effectLabel, INBOX_EVENT, isTaskProposal, parseChatApprovals, statusLabel, type Approval,
+  approvalReason, approvalTitle, argEntries, displayFields, effectLabel, INBOX_EVENT, isTaskProposal, parseChatApprovals, proposalCard, statusLabel, type Approval,
 } from "@/lib/approval-policy";
 import "./chat-approvals.css";
 
@@ -107,16 +107,23 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
   return <div className="chat-approvals">
     {data.approvals.map(a => {
       const fields = displayFields(a, data.names, fullDate) ?? argEntries(a.args).map(e => ({ label: e.key, value: e.value, long: e.long }));
-      const open = a.status === "pending", proposal = isTaskProposal(a);
+      const open = a.status === "pending", proposal = isTaskProposal(a), card = proposalCard(a, data.names, fullDate);
       return <section key={a.id} className="chat-approval" data-effect={a.effect} data-status={a.status} aria-label={(proposal ? "Auftragsvorschlag Nr. " : "Freigabe Nr. ") + a.id}>
         <header className="chat-approval-head">
-          <span className="chat-approval-eyebrow">{proposal ? "Auftragsvorschlag" : (open ? "Freigabe nötig" : "Freigabe") + " · " + effectLabel[a.effect]}</span>
+          <span className="chat-approval-eyebrow">{proposal ? "Auftragsvorschlag von " + a.agentName : (open ? "Freigabe nötig" : "Freigabe") + " · " + effectLabel[a.effect]}</span>
           <Link className="chat-approval-link" href={"/dashboard/inbox/approvals/" + a.id}>Details</Link>
         </header>
-        <strong className="chat-approval-title">{approvalTitle(a)}</strong>
-        <p className="chat-approval-reason">{approvalReason(a)}</p>
-        {fields.length > 0 && <dl className="chat-approval-args">{fields.map(f => <div key={f.label} data-long={f.long}>
-          <dt>{f.label}</dt><dd><AssetValue approvalId={a.id} value={f.value} /></dd></div>)}</dl>}
+        <strong className="chat-approval-title">{card ? card.title : approvalTitle(a)}</strong>
+        {card ? <>
+          {card.reason && <p className="chat-approval-reason">{card.reason}</p>}
+          <dl className="chat-approval-args"><div><dt>Zuständig</dt><dd>{card.who}</dd></div><div><dt>Start</dt><dd>{card.when}</dd></div></dl>
+          {card.details.length > 0 && <details className="chat-approval-more"><summary>Anweisung und Details anzeigen</summary>
+            <dl className="chat-approval-args">{card.details.map(f => <div key={f.label} data-long={f.long}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl></details>}
+        </> : <>
+          <p className="chat-approval-reason">{approvalReason(a)}</p>
+          {fields.length > 0 && <dl className="chat-approval-args">{fields.map(f => <div key={f.label} data-long={f.long}>
+            <dt>{f.label}</dt><dd><AssetValue approvalId={a.id} value={f.value} /></dd></div>)}</dl>}
+        </>}
         <p className="chat-approval-status" role="status">
           {open ? (a.canDecide ? "Wartet auf deine Entscheidung" : "Wartet auf die Entscheidung der zuständigen Person") : statusLabel[a.status]}
           {open && a.expiresAt && <small> · bis {until(a.expiresAt)}</small>}
@@ -133,7 +140,7 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
             <button type="button" className="secondary" disabled={busy !== null} onClick={() => setRejecting(null)}>Zurück</button>
           </div>
         </form>}
-        {open && a.canDecide && <p className="chat-approval-hint">Gilt nur für genau diese Angaben. Du kannst auch später über die Nachrichtenzentrale entscheiden.</p>}
+        {open && a.canDecide && !card && <p className="chat-approval-hint">Gilt nur für genau diese Angaben. Du kannst auch später über die Nachrichtenzentrale entscheiden.</p>}
       </section>;
     })}
     {data.continuing.map(name => <p key={name} className="chat-approval-continue" role="status">
