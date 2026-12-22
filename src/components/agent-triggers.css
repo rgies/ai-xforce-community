@@ -16,6 +16,9 @@
 .trigger-type{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-3)}
 .trigger-type>span:nth-child(2){flex:1;min-width:12rem;display:flex;flex-direction:column;gap:var(--space-1)}
 .trigger-type.off{opacity:.85}
+button.trigger-type{width:100%;background:none;color:inherit;font:inherit;font-weight:inherit;text-align:left;cursor:pointer}
+button.trigger-type:disabled{cursor:default}
+.trigger-type.selected{border-color:var(--color-primary)}
 .trigger-flow{margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:var(--space-1)}
 .trigger-log{display:flex;flex-direction:column;gap:var(--space-2)}.trigger-log h4{margin:0;font-size:var(--text-md)}
 .trigger-card .actions,.trigger-add .actions,.trigger-edit .actions,.allowlist .actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}

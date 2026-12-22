@@ -127,6 +127,7 @@ CREATE OR REPLACE FUNCTION agent_log_origin(p_channel text, p_session text) RETU
  SELECT CASE
   WHEN p_channel = 'PortalChat' AND coalesce(p_session,'') ~ 'portal_chat_0{7}[01][a-f0-9]{32}$' THEN 'automation'
   WHEN p_channel IN ('PortalChat','PortalChatRestricted','PortalHumanChat','Email','InternalChat') THEN 'human'
+  WHEN p_channel ~ '^[a-z][a-z0-9-]{1,30}$' AND coalesce(p_session,'') ~ ('_dialog_' || p_channel || '_') THEN 'human'
   ELSE 'automation' END
 $fn$;
 

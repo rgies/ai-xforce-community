@@ -14,10 +14,10 @@ const people = [
 ];
 const account = { id: 1, memberId: 13, address: "Lena@Example.com", imapCredentialId: "Cred13abc", imapHost: "imap.example.com" };
 
-function plan(body, { triggers = [], accounts = [account] } = {}) {
+function plan(body, { triggers = [], accounts = [account], plugins = [] } = {}) {
   const data = {
     "POST Triggers": [{ body }], Configuration: [{ n8nApiBaseUrl: "http://n8n/api/v1", templateWorkflowId: "Tpl1" }],
-    "Read Triggers": triggers, "Read Accounts": accounts, "Read Personnel": people, "Read Settings": [{ id: 1, mode: 4 }],
+    "Read Triggers": triggers, "Read Accounts": accounts, "Read Personnel": people, "Read Settings": [{ id: 1, mode: 4 }], "Read Plugins": plugins,
   };
   const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
   return new Function("$", node(api, "Plan Request").parameters.jsCode)($)[0].json;
@@ -178,4 +178,30 @@ test("Trigger Error: only listener errors mark the trigger, paused triggers stay
   assert.deepEqual(select([{ id: 1, workflowId: "WfA", status: "active" }, { id: 2, workflowId: "WfA", status: "paused" }, { id: 3, workflowId: "WfB", status: "active" }]), [1]);
   assert.equal(node(wf, "Mark Error").parameters.columns.value.status, "error");
   assert.equal(tpl.settings.errorWorkflow, "{{WORKFLOW:Trigger Error}}");
+});
+
+test("Triggers API: Arten aus Plugins (Plugin-Vertrag 6) – nur Zeile, Workflow des Plugins bleibt", () => {
+  const plugins = [{ id: 1, pluginId: "whatsapp", status: "ready", state: JSON.stringify({ triggers: [{ type: "whatsapp", label: "WhatsApp-Nachrichten", workflowId: "WaHook1" }] }) },
+    { id: 2, pluginId: "old", status: "removed", state: JSON.stringify({ triggers: [{ type: "old", label: "Alt", workflowId: "Old1" }] }) }];
+  const types = plan({ action: "types" }, { plugins }).body.types;
+  assert.deepEqual(types.map((t) => t.type), ["email", "whatsapp"]);
+  assert.deepEqual(types[1].readyMemberIds, [13, 14]);
+  const ok = plan({ action: "create", memberId: 13, type: "whatsapp", routeKey: "1592260437299469" }, { plugins });
+  assert.equal(ok.route, "createPlugin"); assert.equal(ok.workflowId, "WaHook1"); assert.equal(ok.name, "WhatsApp-Nachrichten");
+  assert.equal(plan({ action: "create", memberId: 13, type: "old", routeKey: "1" }, { plugins }).status, 400, "entferntes Plugin");
+  assert.equal(plan({ action: "create", memberId: 16, type: "whatsapp", routeKey: "1" }, { plugins }).status, 409, "eigener Agenten-Workflow");
+  assert.equal(plan({ action: "create", memberId: 13, type: "whatsapp", routeKey: "a b" }, { plugins }).status, 400);
+  assert.equal(plan({ action: "create", memberId: 13, type: "whatsapp", routeKey: "1", settings: {} }, { plugins }).status, 400);
+  const row = { id: 7, memberId: 14, type: "whatsapp", routeKey: "1", workflowId: "WaHook1", status: "active", name: "WhatsApp" };
+  assert.equal(plan({ action: "create", memberId: 13, type: "whatsapp", routeKey: "1" }, { plugins, triggers: [row] }).status, 409, "Kennung schon vergeben");
+  const rm = plan({ action: "remove", id: 7 }, { plugins, triggers: [row] });
+  assert.equal(rm.route, "delete"); assert.equal(rm.deleteUrl, undefined, "Workflow des Plugins wird nie gelöscht");
+  const paused = { ...row, status: "paused" };
+  const res = plan({ action: "resume", id: 7 }, { plugins, triggers: [paused] });
+  assert.equal(res.route, "write"); assert.equal(res.values.status, "active"); assert.equal(res.activateUrl, undefined);
+  assert.equal(plan({ action: "update", id: 7, settings: { authservId: "x" } }, { plugins, triggers: [row] }).status, 400);
+  const sw = node(api, "Route Request").parameters.rules.values.map((v) => v.outputKey);
+  const out = api.connections["Route Request"].main;
+  assert.equal(out[sw.indexOf("createPlugin")][0].node, "Save Plugin Trigger");
+  assert.equal(out[sw.indexOf("delete")][0].node, "Delete Trigger");
 });

@@ -9,10 +9,11 @@ export type TriggerStatus="active"|"paused"|"error"|"unknown";
 export type AgentTrigger={id:number;memberId:number;type:string;name:string;routeKey:string;status:TriggerStatus;statusDetail:string;resumedAt:string|null;checkedAt:string|null;authservId:string};
 /** Für Berechtigte ohne Verwaltungsrecht: nur Art, Name und Status. */
 export type TriggerSummary=Pick<AgentTrigger,"id"|"type"|"name"|"status">;
-export type TriggerType={type:string;label:string;available:boolean;requirement:string;readyMemberIds:number[]};
+export type TriggerType={type:string;label:string;available:boolean;requirement:string;readyMemberIds:number[];plugin?:string;routeKeyLabel?:string};
 export type IngressEntry={id:number;receivedAt:string|null;sender:string;senderClass:string;subject:string;status:string;reason:string};
 export type TriggerRequest=
   |{action:"create";memberId:number;type:"email";settings:{authservId:string};name?:string}
+  |{action:"create";memberId:number;type:string;routeKey:string;name?:string}
   |{action:"update";id:number;name?:string;settings?:{authservId:string}}
   |{action:"pause"|"resume"|"remove";id:number}
   |{action:"log";id:number;limit:number};
@@ -24,6 +25,9 @@ export function parseTriggerRequest(v:unknown):TriggerRequest|null{
   const name=v.name===undefined?undefined:typeof v.name==="string"&&v.name.trim()&&v.name.trim().length<=80&&!/[\u0000-\u001f\u007f]/.test(v.name)?v.name.trim():null;
   const auth=(x:unknown)=>{if(!isRecord(x)||Object.keys(x).some(k=>k!=="authservId"))return null;const a=String(x.authservId??"").trim().toLowerCase();return HOST.test(a)?{authservId:a}:null;};
   if(v.action==="create"){
+    // Plugin-Art (ab Plugin-Vertrag 6): Kennung beim Anbieter statt Einstellungen; ob die Art existiert, prüft die Workforce.
+    if(ID(v.memberId)&&typeof v.type==="string"&&v.type!=="email"&&/^[a-z][a-z0-9-]{1,30}$/.test(v.type)&&name!==null&&v.settings===undefined){
+      const routeKey=String(v.routeKey??"").trim();return /^[A-Za-z0-9._:+-]{1,120}$/.test(routeKey)?{action:"create",memberId:v.memberId,type:v.type,routeKey,...(name?{name}:{})}:null;}
     if(!ID(v.memberId)||v.type!=="email"||name===null)return null;
     const settings=auth(v.settings);if(!settings)return null;
     return {action:"create",memberId:v.memberId,type:"email",settings,...(name?{name}:{})};
@@ -52,8 +56,9 @@ export function parseTriggers(v:unknown):AgentTrigger[]|null{
 }
 export function parseTriggerTypes(v:unknown):TriggerType[]|null{
   if(!isRecord(v)||v.version!==1||!Array.isArray(v.types))return null;
-  return v.types.slice(0,20).filter(isRecord).filter(t=>typeof t.type==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(t.type)).map(t=>({type:t.type as string,label:str(t.label,80)||String(t.type),
-    available:t.available===true,requirement:str(t.requirement,300),readyMemberIds:Array.isArray(t.readyMemberIds)?t.readyMemberIds.filter(ID):[]}));
+  return v.types.slice(0,20).filter(isRecord).filter(t=>typeof t.type==="string"&&/^[a-z][a-z0-9-]{1,30}$/.test(t.type)).map(t=>({type:t.type as string,label:str(t.label,80)||String(t.type),
+    available:t.available===true,requirement:str(t.requirement,300),readyMemberIds:Array.isArray(t.readyMemberIds)?t.readyMemberIds.filter(ID):[],
+    ...(typeof t.plugin==="string"&&/^[a-z0-9-]{1,40}$/.test(t.plugin)?{plugin:t.plugin}:{}),...(str(t.routeKeyLabel,60)?{routeKeyLabel:str(t.routeKeyLabel,60)}:{})}));
 }
 export function parseIngress(v:unknown):IngressEntry[]|null{
   if(!isRecord(v)||v.version!==1||!Array.isArray(v.entries))return null;
@@ -66,7 +71,7 @@ const REASONS:Record<string,string>={
   not_allowed:"Absender nicht erlaubt",not_public:"Absender der Whitelist · KI-Mitarbeiter ist nicht Public",auth_failed:"Echtheit nicht bestätigt (DMARC)",
   auth_unconfigured:"Echtheit nicht prüfbar · authserv-id fehlt",auto_reply:"Automatische Mail",own_agent:"Eigener KI-Mitarbeiter · dafür gibt es Internal Talk",
   rate_limit:"Mengenbremse · 20 Läufe je Stunde erreicht",rate_limit_sender:"Mengenbremse · 5 Läufe je Absender erreicht",paused:"Während Pause eingegangen",
-  no_sender:"Ohne Absender",no_message_id:"Ohne Message-ID",already_received:"Schon empfangen",run_failed:"Lauf fehlgeschlagen"};
+  no_sender:"Ohne Absender",no_message_id:"Ohne Nachrichten-ID",empty:"Leere Nachricht",already_received:"Schon empfangen",run_failed:"Lauf fehlgeschlagen"};
 /** Ergebnis eines Eingangsbelegs für die Anzeige. */
 export function ingressResult(e:Pick<IngressEntry,"status"|"reason">):{label:string;tone:"ok"|"warn"|"error"|"neutral"}{
   if(e.status==="done")return {label:"Bearbeitet",tone:"ok"};
@@ -84,7 +89,8 @@ export type AllowlistEntry={id:number;pattern:string;kind:"internal"|"external";
 export type AllowlistRequest=
   |{action:"set";pattern:string;kind:"internal"|"external";use:"sender"|"recipient"|"both";note:string;id?:number}
   |{action:"remove";id:number}|{action:"check";address:string};
-export const PATTERN=/^(\*|[a-z0-9._%+-]+)@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+// E-Mail-Muster oder Telefonnummer (+E.164, exakt) für Plugin-Auslöser wie WhatsApp.
+export const PATTERN=/^((\*|[a-z0-9._%+-]+)@[a-z0-9-]+(\.[a-z0-9-]+)+|\+[1-9][0-9]{6,14})$/;
 export function parseAllowlistRequest(v:unknown):AllowlistRequest|null{
   if(!isRecord(v))return null;
   if(v.action==="remove")return ID(v.id)?{action:"remove",id:v.id}:null;
