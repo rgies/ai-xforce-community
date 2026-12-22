@@ -9,6 +9,8 @@ import { ChatMarkdown } from "@/components/chat-markdown";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ChatApprovals } from "@/components/chat-approvals";
 import { ImageLightbox } from "@/components/image-lightbox";
+import { ChatVoice } from "@/components/chat-voice";
+import { VOICE_PREFIX } from "@/lib/voice-policy";
 import { CHAT_FILE_ACCEPT, chatFileError, chatFileSize, chatFileType, isChatImage, chatAttachmentRetentionHint, type ChatAttachmentMeta } from "@/lib/chat-attachment-policy";
 import { UserAvatar, useCurrentAvatar } from "@/components/user-avatar";
 import { PEOPLE_RECIPIENT_ID, leadingPersonMention, personRecipient, recipientPersonId } from "@/lib/shared-chat-policy";
@@ -772,8 +774,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       sendingRef.current=false;setSending(false);
     }
   }
-  async function sendMessage() {
-    const text = input.trim();
+  async function sendMessage(spoken?: string) {
+    // spoken: Text aus einer Sprachaufnahme (Mikrofon), geht sofort hinaus und ist mit 🎙️ markiert.
+    const text = (spoken === undefined ? input : VOICE_PREFIX + spoken).trim();
     // Menschen: führende @Erwähnung oder gewählter Empfänger „Mensch“ bzw. „Alle im Gespräch“ (ohne @KI-Mitarbeiter/Team).
     const personMention=leadingPersonMention(text,reachablePeople);
     if(personMention){void sendToPeople(text,personMention);return;}
@@ -1055,6 +1058,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
         {files.length>0&&<div aria-label="Ausgewählte Anhänge" style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>{files.map((file,index)=><span key={index} style={{display:"inline-flex",alignItems:"center",gap:".4rem",border:"1px solid #d6e0ea",borderRadius:8,padding:".35rem .5rem",fontSize:".8rem"}}><LocalChatImage file={file}/>📎 {file.name} <small>{chatFileSize(file.size)}</small><button className="secondary" type="button" aria-label={file.name+" entfernen"} disabled={sending} onClick={()=>setFiles(previous=>previous.filter((_,i)=>i!==index))}>×</button></span>)}</div>}
         <div className="chat-bar">
           {canAttach&&<><input ref={fileInputRef} type="file" accept={CHAT_FILE_ACCEPT} multiple hidden onChange={event=>{addFiles(Array.from(event.currentTarget.files??[]));event.currentTarget.value="";}}/><button type="button" className="chat-icon-button" aria-label="Datei anhängen" disabled={sending||mutating||loadingMessages} title="PDF, Word, Excel, JPG, PNG, TXT, MD, CSV hinzufügen" onClick={()=>fileInputRef.current?.click()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg></button></>}
+          <ChatVoice disabled={sending || mutating || loadingMessages || visibleAgents.length === 0 && reachablePeople.length === 0} onText={t => void sendMessage(t)} onError={setError}/>
           <div className="chat-recipient-picker" ref={recipientRef}>
             <button type="button" ref={recipientChipRef} className="chat-recipient-chip" aria-haspopup="true" aria-expanded={recipientOpen}
               aria-controls="chat-recipient-menu" title="Empfänger und Teamkontext wählen" disabled={sending}

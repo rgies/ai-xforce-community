@@ -50,6 +50,7 @@
     "memory-api",
     "model-image",
     "model-transcribe",
+    "portal-transcribe-api",
     "model-pricing-resolve",
     "office-file-create",
     "personnel-api",
