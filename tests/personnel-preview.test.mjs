@@ -47,3 +47,5 @@ test("Mobile personnel header keeps identity beside avatar and longer content fu
   assert.match(shared,/\.personnel-drawer-bar \.eyebrow\{flex:1 0 100%;white-space:normal/);
   assert.match(shared,/\.personnel-tabs button\{min-height:44px;flex:1 1 auto/);
 });
+
+test("Capability counts survive the server-to-browser round trip; the policy itself is not passed on",()=>{const server=parsePersonnel(JSON.stringify([{...record,capabilityPolicy:{version:1,groups:{Tools:["a","b"],Skills:["s"],Experts:[],Stakeholder:[]}}}]));const browser=parsePersonnel(JSON.stringify(server))[0];assert.deepEqual(browser.capabilityCounts,{Tools:2,Skills:1,Experts:0,Stakeholder:0});assert.equal("capabilityPolicy" in browser,false);assert.equal(parsePersonnel(JSON.stringify([{...record,capabilityCounts:{Tools:-1,Skills:1,Experts:0,Stakeholder:0}}]))[0].capabilityCounts,undefined);});
