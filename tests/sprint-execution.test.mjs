@@ -23,7 +23,7 @@ const actor = { personId: ME, role: "admin" };
 const saved = r => JSON.parse(r.row.file);
 const cfg = () => run(step, "Configuration", {})[0];
 const P = (id, x = {}) => ({ id, title: "T " + id, description: "d", acceptance: "a", type: "work", assignee: "Alex", dependsOn: [], ...x });
-const PLAN = { goal: "Ziel", guardrails: [], packages: [P("P1"), P("P2", { assignee: "Berta", dependsOn: ["P1"] })] };
+const PLAN = { approach: "plan", approachReason: "Ablauf steht fest.", goal: "Ziel", criteria: ["Leser kann es direkt nutzen"], guardrails: [], packages: [P("P1"), P("P2", { assignee: "Berta", dependsOn: ["P1"] })] };
 // Rohantwort des Modells: Verbrauch und Tarif stehen neben der Nachricht, davor kann ein Reasoning-Eintrag liegen.
 const REASONING = { type: "reasoning", content: [] }, USED = { model: "gpt-6.2-sol", service_tier: "default", usage: { input_tokens: 2000, output_tokens: 500, input_tokens_details: { cached_tokens: 1000 } } };
 const PRICES = { modelResolution: { "gpt-6.2-sol": "gpt-6.2-sol" }, modelPricing: { "gpt-6.2-sol": { short: { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 }, long: null, threshold: 272000 } } }, CALL = 0.0071;
@@ -150,7 +150,9 @@ test("Tasks API: Teamauftrag startet den Sprint und übernimmt Stand und Ergebni
   const r = { id: 7, revision: 3, status: "running", runId: RUN, assigneeType: "team", assigneeId: "default", title: "T", createdBy: ME, completionMode: "auto", triggerType: "manualRepeat", result: "", runHistory: "[]", tags: "[]" };
   const state = order => run(tasks, "Prepare Team State", order, { "Prepare Action": { row: r }, Configuration: { taskAccess: { source: "portal" }, owner: ME, userContext: { role: "admin" } } })[0];
   const order = (status, x = {}) => ({ ok: true, order: { orderId: ORDER, status, file: { packages: [{ status: "passed" }, { status: "open" }], pending: { type: "plan" } }, ...x } });
-  const open = state(order("running")); assert.equal(open.route, "respond"); assert.deepEqual(open.body.sprint, { orderId: ORDER, status: "running", planning: false, pending: "plan", done: 1, total: 2 });
+  const open = state(order("running")); assert.equal(open.route, "respond"); assert.deepEqual(open.body.sprint, { orderId: ORDER, status: "running", planning: false, pending: "plan", done: 1, total: 2, approach: "plan" });
+  const agile = order("running"); Object.assign(agile.order.file, { approach: "agile", criteria: [{ state: "met" }, { state: "partial" }, { state: "waived" }] });
+  assert.deepEqual([state(agile).body.sprint.done, state(agile).body.sprint.total, state(agile).body.sprint.approach], [2, 3, "agile"], "agil zählt der Stand am Ziel");
   const done = state(order("done", { result: "Fertig" })); assert.equal(done.row.status, "open"); assert.equal(JSON.parse(done.row.runHistory)[0].resultPreview, "Fertig");
   assert.equal(state(order("cancelled")).row.status, "waiting"); assert.equal(state({ ok: false, error: "x" }).status, 409);
   const out = a => run(tasks, "Prepare Outcome", a, { "Prepare Launch": { kind: "team", row: r } })[0].row;
@@ -173,8 +175,8 @@ test("Kosten: Planung, KI-Mitarbeiter und Prüfung zählen sofort ins Budget, Un
   assert.equal(review({ bestAvailableCostUsd: null }, { ...USED, service_tier: "priority" }, PRICES).usage.costUnknownRuns, 2, "anderer Tarif wird nicht geraten");
   assert.equal(review({ bestAvailableCostUsd: 0.02 }, USED, { error: "x" }).usage.costUnknownRuns, 1);
   const spent = { ...f, usage: { runs: 3, costUsd: 10.01, costUnknownRuns: 0 } }; assert.equal(pick([row(spent)])[0].action, "limit"); assert.match(pick([row(spent)])[0].limitReason, /Kostenbudget/);
-  const helpers = n => step.nodes.find(x => x.name === n).parameters.jsCode.match(/const callCost[\s\S]*?const answer.*\n/)[0]; assert.equal(helpers("Apply Plan"), helpers("Apply Review"));
-  for (const n of ["Create Plan", "Review Result"]) assert.equal(step.nodes.find(x => x.name === n).parameters.simplify, false, "nur die Rohantwort enthält den Verbrauch");
+  const helpers = n => step.nodes.find(x => x.name === n).parameters.jsCode.match(/const callCost[\s\S]*?const answer.*\n/)[0]; assert.equal(helpers("Apply Plan"), helpers("Apply Review")); assert.equal(helpers("Apply Plan"), helpers("Apply Assessment"));
+  for (const n of ["Create Plan", "Review Result", "Assess Progress", "Final Check"]) assert.equal(step.nodes.find(x => x.name === n).parameters.simplify, false, "nur die Rohantwort enthält den Verbrauch");
 });
 
 test("Prüfer sieht Leitplanken, Hinweise und Vorarbeiten", () => {
@@ -196,4 +198,106 @@ test("Execution - Trace: Szenariowert zum Standardtarif, solange der Anbieter no
   assert.equal(s.llmCallCount, 1); assert.equal(s.bestAvailableCostUsd, null, "kein Ist-Wert ohne bestätigten Tarif"); assert.equal(s.standardScenarioCostUsd, 0.06);
   assert.equal(ask(nodes), false, "frische Läufe warten nicht auf leere Verbrauchsdaten");
   assert.equal(ask({ ...nodes, "Read Execution Trace": { ...exec, stoppedAt: new Date(now - 120000).toISOString() } }), true);
+});
+
+// ---------- Agiles Vorgehen ----------
+const AGILE = { approach: "agile", approachReason: "Der Weg ist offen.", goal: "Leitfaden", criteria: ["Beispiele sofort ausprobierbar", "Höchstens 400 Wörter", "Prüfschritt je Beispiel"], guardrails: [], packages: [P("P1", { assignee: "Rudi" })] };
+const answered = x => ({ ...USED, output: [REASONING, { content: [{ text: x }] }] });
+const freshFile = () => JSON.parse(build(request(startBody())).row.file);
+const agileFile = () => saved(act(plan(freshFile(), AGILE).file, { action: "reply", orderId: ORDER, actor, decision: "approve" }));
+const K = (...states) => states.map((state, i) => ({ id: "K" + (i + 1), state, evidence: state === "open" ? "" : "Beleg " + (i + 1) }));
+const STEP = { title: "Aufträge ergänzen", description: "Je Beispiel einen fertigen Auftrag an die KI", acceptance: "Drei Aufträge", assignee: "Rudi", dependsOn: ["P1"] };
+/** Ein Agentenlauf: Das Ergebnis liegt vor, ohne Paketprüfung. */
+function worked(file, text = "Fassung") {
+  const [o] = pick([row(file)]); assert.equal(o.action, "work"); const c = cfg(), f = JSON.parse(o.fileJson);
+  const pr = run(step, "Collect Result", {}, { "Pick Order": { ...o, file: f }, Configuration: c, "Prepare Agent Task": { problem: null }, "Call Agent": { output: text, executionId: "9" } })[0];
+  assert.equal(pr.mode, "accept");
+  return run(step, "Apply Review", {}, { Configuration: c, "Pick Order": { ...o, file: f }, "Collect Result": pr, "Trace Agent Cost": { summary: { standardScenarioCostUsd: 0.05 } } })[0].file;
+}
+function assess(file, answer, people = TEAM, classes = [{ classKey: "fast", modelId: "klein" }]) {
+  const [o] = pick([row(file)]), c = cfg(); assert.ok(["assess", "final"].includes(o.action), o.action);
+  const prep = run(step, "Prepare Plan", {}, { "Pick Order": o, Configuration: c, "Read Plan Personnel": people, "Read Plan Team": { id: 1, name: "Team" }, "Resolve Model Classes": classes })[0];
+  const node = o.action === "final" ? "Final Check" : "Assess Progress";
+  return { action: o.action, payload: JSON.parse(prep.payload), ...run(step, "Apply Assessment", {}, { "Pick Order": o, Configuration: c, "Prepare Plan": prep, [node]: answered(answer), "Price Assessment": PRICES })[0] };
+}
+const go = (states, x = {}) => ({ best: "P1", criteria: K(...states), learned: "L", why: "W", decision: "work", step: STEP, ...x });
+
+test("Agil: Freigabe von Ziel, Kriterien und Budget; geplant ist nur der erste Schritt", () => {
+  const p = plan(freshFile(), AGILE).file;
+  assert.equal(p.approach, "agile"); assert.match(p.pending.text, /agil, 3 Erfolgskriterien, höchstens 21 Läufe und 1 US\$/); assert.deepEqual(p.criteria[0], { id: "K1", text: AGILE.criteria[0], state: "open", evidence: "" });
+  for (const bad of [{ packages: PLAN.packages }, { criteria: [] }, { approach: undefined }]) assert.equal(plan(freshFile(), { ...AGILE, ...bad }).file.pending, null, "unbrauchbare Planung wird wiederholt");
+  assert.equal(plan(freshFile(), PLAN).file.limits.maxCostUsd, 1); assert.equal(plan(freshFile(), { ...PLAN, packages: ["P1", "P2", "P3", "P4", "P5", "P6"].map(id => P(id)) }).file.limits.maxCostUsd, 1.5);
+  assert.equal(plan(JSON.parse(build(request(startBody({ limits: { maxCostUsd: 3 } }))).row.file), AGILE).file.limits.maxCostUsd, 3, "eigene Vorgabe bleibt");
+});
+
+test("Umschalten der Vorgehensweise plant neu und gilt auch für weitere Änderungswünsche", () => {
+  const p = plan(freshFile(), AGILE).file, reply = x => ({ action: "reply", orderId: ORDER, actor, ...x });
+  assert.match(request(reply({ decision: "approve", approach: "plan" })).error, /Vorgehensweise/); assert.match(request(reply({ decision: "revise" })).error, /Text fehlt/);
+  const f = saved(act(p, reply({ decision: "revise", approach: "plan" }))); assert.equal(f.planning.approach, "plan"); assert.deepEqual(f.planning.notes, []);
+  assert.equal(JSON.parse(plan(structuredClone(f), PLAN).prep.payload).vorgehensweise, "plan");
+  assert.match(plan(structuredClone(f), AGILE).file.planning.error, /nicht übernommen/);
+  const q = plan(f, PLAN).file; assert.equal(q.approach, "plan"); assert.equal(q.packages.length, 2); assert.equal(q.limits.maxRuns, 12, "Budget passt zur neuen Vorgehensweise");
+  assert.equal(saved(act(q, reply({ decision: "revise", text: "kürzer" }))).planning.approach, "plan");
+});
+
+test("Agile Schleife: messen, nächster Schritt, unabhängige Endprüfung, beste Fassung als Ergebnis", () => {
+  let f = worked(agileFile(), "Leitfaden Version eins"); assert.equal(f.packages[0].status, "passed"); assert.equal(f.packages[0].assessed, false);
+  let a = assess(f, go(["partial", "met", "open"])); f = a.file;
+  assert.equal(a.action, "assess"); assert.equal(a.payload.neueErgebnisse[0].ergebnis, "Leitfaden Version eins"); assert.equal(a.payload.neueErgebnisse[0].woerter, 3);
+  assert.deepEqual(f.packages.map(p => [p.id, p.status, p.assignee]), [["P1", "passed", "Rudi"], ["P2", "open", "Rudi"]]); assert.equal(f.best, "P1"); assert.equal(f.rounds[0].next, "P2"); assert.equal(f.usage.costUnknownRuns, 0);
+  const task = run(step, "Prepare Agent Task", {}, { "Pick Order": { orderId: ORDER, packageId: "P2", file: f, test: false }, Configuration: cfg(), "Read Personnel": TEAM })[0].chatInput;
+  assert.match(task, /Beispiele sofort ausprobierbar \(teilweise: Beleg 1\)/); assert.match(task, /Leitfaden Version eins/); assert.match(task, /- L\n/);
+  f = worked(f, "Leitfaden Version zwei"); a = assess(f, go(["met", "met", "met"], { best: "P2", decision: "work" })); f = a.file;
+  assert.equal(f.phase, "final", "alles erfüllt: Endprüfung statt weiterer Schritte"); assert.equal(f.packages.length, 2); assert.equal(a.payload.besteFassung.ergebnis, "Leitfaden Version eins");
+  a = assess(f, { criteria: K("met", "met", "met"), verdict: "pass", reason: "gut" });
+  assert.equal(a.action, "final"); assert.deepEqual(a.payload.erfolgskriterien[0], { id: "K1", text: AGILE.criteria[0] }); assert.doesNotMatch(JSON.stringify(a.payload), /Beleg|verlauf|"L"/, "Endprüfung kennt die Einschätzung der Leitung nicht");
+  assert.equal(a.status, "done"); assert.equal(act({ ...a.file, status: "done" }, { action: "get", orderId: ORDER }).body.order.result, "Leitfaden Version zwei");
+});
+
+test("Messung: ohne Beleg offen, kein Rückschritt, Einwand der Endprüfung gilt an derselben Fassung weiter", () => {
+  const one = worked(agileFile());
+  const noProof = assess(structuredClone(one), go(["met", "met", "met"], { criteria: K("met", "met", "met").map(k => ({ ...k, evidence: "" })) })).file; assert.deepEqual(noProof.criteria.map(k => k.state), ["open", "open", "open"]); assert.equal(noProof.phase, undefined);
+  assert.equal(assess(structuredClone(one), go(["waived", "met", "met"])).file.criteria[0].state, "open", "nur der Auftraggeber streicht Kriterien");
+  let f = assess(one, go(["met", "partial", "met"])).file; f = worked(f, "schwächer");
+  const worse = assess(structuredClone(f), go(["open", "partial", "met"], { best: "P2" })).file; assert.equal(worse.best, "P1"); assert.equal(worse.criteria[0].state, "met");
+  f = assess(f, go(["met", "met", "met"], { best: "P2" })).file;
+  f = assess(f, { criteria: K("met", "partial", "met"), verdict: "fail", reason: "520 Wörter" }).file; assert.equal(f.finalCheck.pass, false); assert.equal(f.status, "running"); assert.equal(f.phase, undefined);
+  const again = assess(structuredClone(f), go(["met", "met", "met"], { best: "P2", decision: "finish" })); assert.match(again.payload.endpruefung.befund, /520/); assert.match(again.file.assessing.error, /ohne neue Fassung/);
+  const next = assess(f, go(["met", "met", "met"], { best: "P2", step: { ...STEP, dependsOn: ["P2"] } })).file; assert.equal(next.criteria[1].state, "partial"); assert.equal(next.packages.at(-1).id, "P3"); assert.equal(next.stall, 0, "ohne neues Ergebnis zählt keine Runde");
+});
+
+test("Stillstand, Rückfrage und Übernahme der besten Fassung", () => {
+  const answer = (f, x) => act(f, { action: "reply", orderId: ORDER, actor, ...x });
+  let f = assess(worked(agileFile(), "Stand"), go(["met", "open", "open"])).file; f = assess(worked(f), go(["met", "open", "open"])).file; assert.equal(f.pending, null);
+  f = assess(worked(f), go(["met", "open", "open"])).file; assert.equal(f.pending.kind, "stalled"); assert.match(f.pending.text, /1 von 3 Kriterien[\s\S]*Vorschlag der Auftragsleitung: Aufträge ergänzen \(Rudi\)/); assert.deepEqual(pick([row(f)]), []);
+  const on = saved(answer(f, { decision: "answer", text: "K2 entfällt" })); assert.equal(on.stall, 0); assert.equal(on.pending, null);
+  const w = assess(on, go(["met", "waived", "open"])); assert.deepEqual(w.payload.hinweiseDesAuftraggebers, ["K2 entfällt"]); assert.equal(w.file.criteria[1].state, "waived");
+  const done = answer(f, { decision: "accept" }); assert.equal(done.status, 200); assert.equal(done.row.status, "done"); assert.equal(done.body.order.result, "Stand");
+  assert.equal(answer(plan(freshFile(), AGILE).file, { decision: "accept" }).status, 409);
+  const ask = assess(worked(agileFile()), go(["open", "open", "open"], { best: null, decision: "ask", question: "Für welche Branche?" })).file; assert.equal(ask.pending.kind, "lead"); assert.equal(answer(ask, { decision: "accept" }).status, 409, "ohne Fassung nichts zu übernehmen");
+  const limit = { ...f, pending: { type: "limit", packageId: null, text: "x", at: "" }, status: "stopped" }; assert.equal(answer(limit, { decision: "accept" }).row.status, "done");
+});
+
+test("Unbrauchbares Lagebild wird einmal wiederholt, dann entscheidet der Auftraggeber", () => {
+  const f = worked(agileFile());
+  for (const bad of ["kein json", go(["met", "met"]), go(["met", "open", "open"], { decision: "finish" }), go(["open", "open", "open"], { step: { ...STEP, assignee: "Fremd" } }), go(["open", "open", "open"], { step: { ...STEP, dependsOn: ["P9"] } }), go(["open", "open", "open"], { best: "P7" })]) {
+    const one = assess(structuredClone(f), bad).file; assert.equal(one.pending, null); assert.equal(one.packages.length, 1); assert.equal(one.packages[0].assessed, false);
+    const two = assess(one, bad); assert.ok(two.payload.fehlerImLetztenVersuch); assert.equal(two.file.pending.kind, "assess");
+  }
+});
+
+test("Besetzung: Die Leitung sieht die Leistungsstufe; eigene Workflows ohne Modell gelten als stark", () => {
+  const people = [{ ...TEAM[0], modelId: "klein" }, { ...TEAM[1], modelId: "gross" }, TEAM[2]];
+  const p = assess(worked(agileFile()), go(["open", "open", "open"]), people).payload; assert.deepEqual(p.teammitglieder.map(m => [m.name, m.leistungsstufe]), [["Alex", "einfach"], ["Berta", "stark"], ["Rudi", "stark"]]);
+  for (const n of ["Create Plan", "Assess Progress"]) assert.match(step.nodes.find(x => x.name === n).parameters.responses.values[0].content, /mindestens die Stufe des Autors/);
+  assert.match(wf("agent-tools").nodes.find(n => n.name === "Task_Create").parameters.description, /keine KI-Mitarbeiter, die der Benutzer nicht selbst genannt hat/);
+});
+
+test("Wiederkehrender agiler Auftrag: Freigabe gilt weiter, Kriterien beginnen offen; Übersicht zählt Kriterien", () => {
+  const f = agileFile(), earlier = [{ id: 1, orderId: ORDER, file: JSON.stringify({ ...f, criteria: K("met", "met", "met") }) }];
+  const g = JSON.parse(build(request(startBody({ runId: "22345678-1234-4123-8123-123456789abc" })), earlier).row.file);
+  assert.equal(g.approach, "agile"); assert.equal(g.planning, null); assert.equal(g.limits.maxCostUsd, 1); assert.deepEqual(g.criteria.map(k => k.state), ["open", "open", "open"]); assert.equal(pick([row(g)])[0].action, "work");
+  const old = structuredClone(f); delete old.approvedPlan.maxCostUsd; delete old.approvedPlan.approach; assert.equal(JSON.parse(build(request(startBody({ runId: "22345678-1234-4123-8123-123456789abc" })), [{ id: 1, orderId: ORDER, file: JSON.stringify(old) }]).row.file).limits.maxCostUsd, 10, "ältere Freigaben behalten ihr Budget");
+  const list = run(api, "Build List", [row({ ...f, criteria: K("met", "open", "waived") })], { Configuration: request({ action: "list", viewer: { personId: ME, role: "admin", teamIds: [] } }) })[0].body.rows[0]; assert.deepEqual([list.approach, list.progress], ["agile", { done: 2, total: 3 }]);
+  const re = saved(act(assess(worked(f), go(["met", "open", "open"])).file, { action: "package", orderId: ORDER, actor, packageId: "P1", op: "restart" })); assert.equal(re.best, null); assert.equal(re.criteria[0].state, "open");
 });

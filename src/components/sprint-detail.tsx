@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ChatMarkdown } from "./chat-markdown";
 import { useConfirmAction } from "./confirm-dialog";
 import {
-  BOARD_COLUMNS, boardColumns, costLabel, dependentPackages, isFinalSprint, packageColumn, pendingTitle,
-  type BoardColumn, type SprintOrder, type SprintPackage, type SprintPending,
+  approachLabel, bestAvailable, BOARD_COLUMNS, boardColumns, costLabel, criterionDone, criterionLabel, dependentPackages, evaluationText, isFinalSprint, packageColumn, pendingTitle,
+  type BoardColumn, type SprintApproach, type SprintOrder, type SprintPackage, type SprintPending,
 } from "@/lib/sprint-policy";
 import { Avatars, Meter, pct, sprintApi, SprintApiError, StatusPill, useSprintSync, when, initials, type SprintDetailData } from "./sprint-ui";
 
@@ -43,6 +43,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
   const cols = boardColumns(order);
   const active = order.packages.filter(p => p.status !== "dropped");
   const passed = active.filter(p => p.status === "passed").length;
+  const agile = order.approach === "agile", met = order.criteria.filter(criterionDone).length, evaluating = evaluationText(order);
   const tools = [...new Set(order.packages.filter(p => p.type === "action" && p.status !== "dropped").map(p => toolLabel(p.tool)))];
   const pkg = selected ? order.packages.find(p => p.id === selected) ?? null : null;
   const cancel = () => confirmAction({ title: "Sprint abbrechen?", danger: true, confirmLabel: "Sprint endgültig abbrechen",
@@ -53,7 +54,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
     <header className="sprint-hero sprint-detail-hero">
       <div className="sprint-detail-top">
         <div className="sprint-detail-title">
-          <div className="sprint-teaser-tag"><span className="sprint-eyebrow">TEAM-SPRINT</span><StatusPill status={order.status} dark />{order.testMode && <span className="sprint-test">TEST</span>}</div>
+          <div className="sprint-teaser-tag"><span className="sprint-eyebrow">TEAM-SPRINT{order.approach && " · " + approachLabel[order.approach].toUpperCase()}</span><StatusPill status={order.status} dark />{order.testMode && <span className="sprint-test">TEST</span>}</div>
           <h1>{order.title}</h1>
           {order.goal && <p>{order.goal}</p>}
           <small>Verantwortlich: <b>{order.owner?.displayName ?? "nicht hinterlegt"}</b>{data.teamName && <> · {data.teamName}</>}</small>
@@ -72,8 +73,10 @@ export function SprintDetail({ orderId }: { orderId: string }) {
         </div>
       </div>
       <div className="sprint-kpi-cards">
-        <div><span>Fortschritt</span><div className="sprint-kpi-line"><strong>{passed} / {active.length} erledigt</strong><em>{pct(passed, active.length)} %</em></div>
-          <div className="sprint-segments">{active.map(p => <span key={p.id} data-done={p.status === "passed"} title={p.id + " · " + p.title} />)}</div></div>
+        {agile ? <div><span>Stand am Ziel</span><div className="sprint-kpi-line"><strong>{met} / {order.criteria.length} Kriterien</strong><em>{pct(met, order.criteria.length)} %</em></div>
+          <div className="sprint-segments">{order.criteria.map(k => <span key={k.id} data-done={criterionDone(k)} data-partial={k.state === "partial"} title={criterionLabel[k.state] + ": " + k.text} />)}</div></div>
+        : <div><span>Fortschritt</span><div className="sprint-kpi-line"><strong>{passed} / {active.length} erledigt</strong><em>{pct(passed, active.length)} %</em></div>
+          <div className="sprint-segments">{active.map(p => <span key={p.id} data-done={p.status === "passed"} title={p.id + " · " + p.title} />)}</div></div>}
         <div><span>Agentenläufe</span><strong>{order.usage.runs} / {order.limits.maxRuns ?? "–"}</strong><Meter value={pct(order.usage.runs, order.limits.maxRuns)} /></div>
         <div><span>Budget</span><strong>{costLabel(order.usage, order.limits.maxCostUsd)}</strong><Meter value={pct(order.usage.costUsd, order.limits.maxCostUsd)} />
           {order.usage.costUnknownRuns > 0 && <small>{order.usage.costUnknownRuns === 1 ? "1 Lauf" : order.usage.costUnknownRuns + " Läufe"} ohne Kostenangabe</small>}</div>
@@ -85,10 +88,12 @@ export function SprintDetail({ orderId }: { orderId: string }) {
     {order.pending && !isFinalSprint(order.status) && (canAct
       ? <DecisionCard key={order.pending.kind + (order.pending.packageId ?? "") + (order.pending.at ?? "")} order={order} pending={order.pending} busy={busy} act={act} open={setSelected} askConfirm={confirmAction} cancel={cancel} />
       : <div className="sprint-readonly-note"><strong>{order.pending.packageId ? order.pending.packageId + " · " + (order.packages.find(p => p.id === order.pending?.packageId)?.title ?? "") : pendingTitle[order.pending.kind]}</strong> wartet auf Freigabe durch {order.owner?.displayName ?? "den Verantwortlichen"} (Verantwortlicher).</div>)}
-    {order.planning && !order.pending && order.status === "running" && <p className="sprint-readonly-note" role="status">Die Auftragsleitung plant die Arbeitspakete. Danach liegt dir der Plan zur Freigabe vor.</p>}
-    {order.status === "done" && <p className="success">Sprint abgeschlossen: alle Arbeitspakete sind erledigt oder gestrichen.</p>}
+    {order.planning && !order.pending && order.status === "running" && <p className="sprint-readonly-note" role="status">Die Auftragsleitung bereitet das Vorgehen vor. Danach liegt es dir zur Freigabe vor.</p>}
+    {evaluating && <p className="sprint-readonly-note" role="status">{evaluating}</p>}
+    {order.status === "done" && <p className="success">{!agile ? "Sprint abgeschlossen: alle Arbeitspakete sind erledigt oder gestrichen." : met === order.criteria.length ? "Sprint abgeschlossen: Die unabhängige Endprüfung bestätigt alle Erfolgskriterien." : "Sprint abgeschlossen: Die beste Fassung wurde mit offenen Kriterien übernommen."}</p>}
     {order.status === "cancelled" && <p className="sprint-muted">Sprint abgebrochen.</p>}
-    <div className="sprint-board-head"><h2>Arbeitspakete</h2>
+    {agile && order.pending?.kind !== "plan" && !order.planning && <GoalProgress order={order} open={setSelected} />}
+    <div className="sprint-board-head"><h2>{agile ? "Schritte" : "Arbeitspakete"}</h2>
       <span className="sprint-muted">{cols.done.filter(p => p.status === "passed").length} erledigt · {cols.working.length} in Arbeit · {cols.waiting.length} wartet auf dich</span>
       <button className="secondary" aria-pressed={showLog} onClick={() => setShowLog(v => !v)}>{showLog ? "Protokoll ausblenden" : "Protokoll einblenden"}</button></div>
     <div className="sprint-board-wrap">
@@ -96,6 +101,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
         <div className="sprint-column-head"><span><i aria-hidden="true" />{c.title}</span><span>{cols[c.id].length}</span></div>
         {cols[c.id].map(p => <button type="button" key={p.id} className="sprint-card" data-column={c.id} data-dropped={p.status === "dropped"} onClick={() => setSelected(p.id)}>
           <span className="sprint-card-title"><small>{p.id}</small><b>{p.title}</b></span>
+          {agile && p.id === order.best && <span className="sprint-tag">beste Fassung</span>}
           {p.awaiting && p.status === "open" && <span className="sprint-scheduled">Freigabe offen{p.awaiting.length ? ": " + p.awaiting.join(", ") : ""}</span>}
           <span className="sprint-card-foot"><span className="sprint-person"><span className="sprint-avatar" aria-hidden="true">{initials(p.assignee)}</span>{p.assignee}</span>
             {p.status === "dropped" ? <span className="sprint-tag">gestrichen</span> : p.status === "passed" ? <span className="sprint-done" aria-label="erledigt">✓</span>
@@ -116,24 +122,43 @@ function Crumbs({ title }: { title: string }) {
   return <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufträge</Link><span>/</span><Link href="/dashboard/tasks/sprints">Team-Sprints</Link>{title && <><span>/</span><strong className="sprint-clamp" title={title}>{title}</strong></>}</nav>;
 }
 
+/** Agil: Stand je Erfolgskriterium und die Entscheidungen der Auftragsleitung, neueste zuerst. */
+function GoalProgress({ order, open }: { order: SprintOrder; open: (id: string) => void }) {
+  return <section className="sprint-goal" aria-label="Stand am Ziel">
+    <div><h2>Erfolgskriterien</h2><ul className="sprint-criteria">{order.criteria.map(k => <li key={k.id} data-state={k.state}><span className="sprint-state">{criterionLabel[k.state]}</span><div><b>{k.text}</b>{k.evidence && <small>{k.evidence}</small>}</div></li>)}</ul></div>
+    <div><h2>Warum dieser Schritt</h2>{!order.rounds.length && <p className="sprint-muted">Nach dem ersten Ergebnis steht hier, was die Auftragsleitung daraus gelernt hat und wie sie weitermacht.</p>}
+      <ol className="sprint-rounds">{[...order.rounds].reverse().map(r => <li key={r.round}><small>Runde {r.round} · {r.met} von {r.total} erfüllt · {when(r.at)}</small><p>{r.why}</p>
+        {r.learned && <p className="sprint-muted">Erkenntnis: {r.learned}</p>}{r.next && <button type="button" className="link-button" onClick={() => open(r.next!)}>{r.next} · {order.packages.find(p => p.id === r.next)?.title ?? "Schritt"} ↗</button>}</li>)}</ol></div>
+  </section>;
+}
+
 type Confirm = ReturnType<typeof useConfirmAction>["confirmAction"];
 function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: { order: SprintOrder; pending: SprintPending; busy: boolean; act: Act; open: (id: string) => void; askConfirm: Confirm; cancel: () => void }) {
-  const [text, setText] = useState(""), [runs, setRuns] = useState("10"), [cost, setCost] = useState("5");
+  const [text, setText] = useState(""), [runs, setRuns] = useState("10"), [cost, setCost] = useState(order.approach ? "1" : "5"), [approach, setApproach] = useState<SprintApproach | null>(order.approach);
   const pkg = pending.packageId ? order.packages.find(p => p.id === pending.packageId) ?? null : null;
   const reply = (decision: string, extra: Record<string, unknown> = {}, msg = "Entscheidung übermittelt.") => void act({ action: "reply", decision, ...(text.trim() ? { text } : {}), ...extra }, () => msg);
   const reject = () => pkg && askConfirm({ title: "Ablehnen und " + pkg.id + " streichen?", danger: true, confirmLabel: "Ablehnen",
     description: <DropWarning order={order} id={pkg.id} />, onConfirm: () => void act({ action: "package", packageId: pkg.id, op: "drop", ...(text.trim() ? { text } : {}) }, d => "Abgelehnt, " + pkg.id + " gestrichen." + (d.blocked?.length ? " Blockiert: " + d.blocked.join(", ") + "." : "")) });
   const textarea = (label: string, placeholder: string) => <label className="sprint-field">{label}<textarea rows={3} maxLength={8000} value={text} onChange={e => setText(e.target.value)} placeholder={placeholder} /></label>;
+  // Agil: an jeder offenen Entscheidung lässt sich die bisher beste Fassung übernehmen.
+  const acceptButton = bestAvailable(order) && <button className="secondary" disabled={busy} onClick={() => askConfirm({ title: "Beste Fassung übernehmen?", confirmLabel: "Übernehmen und beenden",
+    description: <p>Der Sprint endet mit dem Ergebnis von {order.best}. Offene Kriterien bleiben offen: {order.criteria.filter(k => !criterionDone(k)).map(k => k.text).join(" · ") || "keine"}.</p>, onConfirm: () => reply("accept", {}, "Übernommen.") })}>Beste Fassung übernehmen</button>;
   let body: ReactNode = null, buttons: ReactNode = null;
   if (pending.kind === "plan") {
+    const agile = order.approach === "agile", change = approach !== order.approach;
     body = <>
-      <ol className="sprint-plan">{order.packages.map(p => <li key={p.id}><button type="button" className="link-button" onClick={() => open(p.id)}>{p.title}</button><span className="sprint-muted">{p.type === "approval" ? "Deine Freigabe" : p.assignee}{p.dependsOn.length ? " · nach " + p.dependsOn.join(", ") : ""}</span></li>)}</ol>
-      {textarea("Hinweis oder Änderungswunsch", "Optional bei Freigabe, Pflicht bei „Plan ändern lassen“")}
-      <small>Bearbeiter wechseln oder Pakete streichen: Paket öffnen.</small>
+      {order.approach && <div className="sprint-approach"><b>Vorgehensweise</b><div className="sprint-tabs" role="group" aria-label="Vorgehensweise">{(["agile", "plan"] as const).map(a => <button key={a} type="button" aria-pressed={approach === a} aria-selected={approach === a} disabled={busy} onClick={() => setApproach(a)}>{approachLabel[a]}</button>)}</div>
+        <small>{approach === "agile" ? "Nach jedem Ergebnis entscheidet die Auftragsleitung neu, was dem Ziel am meisten hilft." : "Das Team arbeitet die freigegebenen Pakete der Reihe nach ab."}{!change && order.approachReason && " Begründung: " + order.approachReason}</small></div>}
+      {order.criteria.length > 0 && <div><b>Erfolgskriterien</b><ul className="sprint-plan">{order.criteria.map(k => <li key={k.id}>{k.text}</li>)}</ul></div>}
+      {!change && <b>{agile ? "Erster Schritt" : "Arbeitspakete"}</b>}
+      {!change && <ol className="sprint-plan">{order.packages.map(p => <li key={p.id}><button type="button" className="link-button" onClick={() => open(p.id)}>{p.title}</button><span className="sprint-muted">{p.type === "approval" ? "Deine Freigabe" : p.assignee}{p.dependsOn.length ? " · nach " + p.dependsOn.join(", ") : ""}</span></li>)}</ol>}
+      {textarea("Hinweis oder Änderungswunsch", change ? "Optional" : "Optional bei Freigabe, Pflicht bei „Plan ändern lassen“")}
+      {!change && <small>{agile ? "Bearbeiter wechseln: Schritt öffnen." : "Bearbeiter wechseln oder Pakete streichen: Paket öffnen."}</small>}
     </>;
     buttons = <>
-      <button disabled={busy} onClick={() => reply("approve", {}, "Plan freigegeben. Das Team beginnt.")}>Plan freigeben</button>
-      <button className="secondary" disabled={busy || !text.trim()} onClick={() => reply("revise", {}, "Die Auftragsleitung überarbeitet den Plan.")}>Plan ändern lassen</button>
+      {change ? <button disabled={busy} onClick={() => reply("revise", { approach }, "Die Auftragsleitung stellt das Vorgehen um und legt es dir erneut vor.")}>Vorgehen umstellen</button> : <>
+        <button disabled={busy} onClick={() => reply("approve", {}, agile ? "Freigegeben. Das Team beginnt mit dem ersten Schritt." : "Plan freigegeben. Das Team beginnt.")}>{agile ? "Ziel freigeben und starten" : "Plan freigeben"}</button>
+        <button className="secondary" disabled={busy || !text.trim()} onClick={() => reply("revise", {}, "Die Auftragsleitung überarbeitet den Plan.")}>Plan ändern lassen</button></>}
       <button className="sprint-danger-link" disabled={busy} onClick={cancel}>Sprint abbrechen …</button>
     </>;
   } else if (pending.kind === "approval") {
@@ -147,15 +172,16 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
       <button className="secondary" disabled={busy || !text.trim()} onClick={() => reply("revise", {}, "Änderungswunsch übergeben.")}>Ändern</button>
       {pkg && <button className="sprint-danger-link" disabled={busy} onClick={reject}>Ablehnen</button>}
     </>;
-  } else if (pending.kind === "question" || pending.kind === "stuck") {
+  } else if (pending.kind === "question" || pending.kind === "stuck" || pending.kind === "stalled") {
     const openPkgs = order.packages.filter(p => p.status === "open");
     body = <>
       {pending.kind === "stuck" && <div className="sprint-decision-box">{openPkgs.map(p => <button key={p.id} type="button" className="link-button" onClick={() => open(p.id)}>{p.id} · {p.title} öffnen ↗</button>)}
         <small>Pakete neu starten oder streichen und danach hier antworten, damit das Team weitermacht.</small></div>}
       {pkg && pending.kind !== "stuck" && <button type="button" className="link-button" onClick={() => open(pkg.id)}>{pkg.id} · {pkg.title} öffnen ↗</button>}
-      {textarea("Deine Antwort", "Antwort an das Team")}
+      {pending.kind === "stalled" ? textarea("Hinweis oder geändertes Ziel", "Optional, z. B.: Das zweite Kriterium entfällt") : textarea("Deine Antwort", "Antwort an das Team")}
     </>;
-    buttons = <button disabled={busy || !text.trim()} onClick={() => reply("answer", {}, "Antwort übergeben.")}>Antworten</button>;
+    buttons = <>{pending.kind === "stalled" ? <button disabled={busy} onClick={() => reply("answer", { text: text.trim() || "Weiter mit dem Vorschlag der Auftragsleitung." }, "Die Auftragsleitung macht weiter.")}>Weitermachen</button>
+      : <button disabled={busy || !text.trim()} onClick={() => reply("answer", {}, "Antwort übergeben.")}>Antworten</button>}{acceptButton}</>;
   } else if (pending.kind === "limit") {
     body = <div className="sprint-inline-fields">
       <label className="sprint-field">+ Agentenläufe<input type="number" min={0} max={200} step={1} value={runs} onChange={e => setRuns(e.target.value)} /></label>
@@ -163,13 +189,14 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
     </div>;
     buttons = <>
       <button disabled={busy || (!Number(runs) && !Number(cost))} onClick={() => void act({ action: "budget", addRuns: Number(runs) || 0, addCostUsd: Math.round((Number(cost) || 0) * 100) / 100 }, d => "Grenzen erhöht." + (d.resumed ? " Sprint läuft weiter." : ""))}>Erhöhen & fortsetzen</button>
+      {acceptButton}
       <button className="sprint-danger-link" disabled={busy} onClick={cancel}>Sprint abbrechen …</button>
     </>;
   }
   return <section className="sprint-decision" aria-label="Deine Entscheidung">
     <div className="sprint-decision-main">
       <span className="sprint-decision-badge">DEINE ENTSCHEIDUNG{pending.packageId ? " · " + pending.packageId : ""}</span>
-      <h2>{pkg?.title ?? pendingTitle[pending.kind]}</h2>
+      <h2>{pkg?.title ?? (pending.kind === "plan" && order.approach === "agile" ? "Ziel und Vorgehen freigeben" : pendingTitle[pending.kind])}</h2>
       <p className="sprint-prewrap">{pending.text}</p>
       {body}
     </div>
@@ -203,7 +230,7 @@ function PackageDrawer({ pkg, order, data, busy, act, askConfirm, onClose }: { p
         <h2>{pkg.title}</h2>
         <div className="sprint-drawer-facts"><span className="sprint-person"><span className="sprint-avatar" aria-hidden="true">{initials(pkg.assignee)}</span>{pkg.assignee}</span>
           {deps.length > 0 && <span>Braucht: {deps.join(", ")}</span>}
-          {pkg.type !== "approval" && <span>Kosten bisher: {pkg.attempts * 2} Läufe · {unknown ? "≥ " : ""}{cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} US$</span>}</div>
+          {pkg.type !== "approval" && <span>Kosten bisher: {pkg.attempts * (order.approach === "agile" ? 1 : 2)} Läufe · {unknown ? "≥ " : ""}{cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} US$</span>}</div>
       </div>
       <section><h3>Anweisung</h3><p className="sprint-prewrap">{pkg.description}</p><div className="sprint-criterion"><b>Prüfkriterium:</b> {pkg.acceptance}</div>
         {pkg.type === "action" && <small>{toolLabel(pkg.tool)} · {pkg.notBefore ? "Termin: " + when(pkg.notBefore) : "sofort nach Freigabe"}{pkg.execution ? " · " + pkg.execution.detail : ""}</small>}</section>
@@ -211,7 +238,7 @@ function PackageDrawer({ pkg, order, data, busy, act, askConfirm, onClose }: { p
       {pkg.result && <section><h3>Ergebnis</h3>{pkg.result.summary && <p>{pkg.result.summary}</p>}{pkg.result.content && <details><summary>Vollständiges Ergebnis</summary><ChatMarkdown text={pkg.result.content} /></details>}</section>}
       {(pkg.history.length > 0 || pkg.feedback.length > 0) && <section><h3>Versuche</h3>
         {[...pkg.history].reverse().map((h, i) => <div key={i} className="sprint-attempt" data-verdict={h.verdict}>
-          <div><strong>{h.verdict === "restart" ? "Neu gestartet" : "Versuch " + h.attempt + " · " + (h.verdict === "pass" ? "Prüfung bestanden" : h.verdict === "question" ? "Rückfrage" : "Prüfung nicht bestanden")}</strong><small>{h.agent} · {when(h.at)}{h.costUsd !== null && h.verdict !== "restart" ? " · " + h.costUsd.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " US$" : ""}</small></div>
+          <div><strong>{h.verdict === "restart" ? "Neu gestartet" : "Versuch " + h.attempt + " · " + (h.verdict === "done" ? "Ergebnis geliefert" : h.verdict === "pass" ? "Prüfung bestanden" : h.verdict === "question" ? "Rückfrage" : "Prüfung nicht bestanden")}</strong><small>{h.agent} · {when(h.at)}{h.costUsd !== null && h.verdict !== "restart" ? " · " + h.costUsd.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " US$" : ""}</small></div>
           {h.reason && <p><b>{h.verdict === "question" ? "Frage:" : h.verdict === "restart" ? "Hinweis:" : "Prüfer:"}</b> {h.reason}</p>}
           {h.error && <p className="sprint-muted">Fehler: {h.error}</p>}
           {h.output && <details><summary>Ergebnis von Versuch {h.attempt} ansehen</summary><ChatMarkdown text={h.output} /></details>}

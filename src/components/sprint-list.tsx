@@ -51,7 +51,7 @@ export function SprintList({ initialFilter }: { initialFilter?: string }) {
           {mine ? <span className="sprint-wait-pill">● Wartet auf dich</span> : <StatusPill status={r.status} />}
           <small>{r.pending ? "Nächste Entscheidung" : "Status"}<b className="sprint-clamp" title={r.pending?.text}>{r.pending ? (r.pending.packageId ? r.pending.packageId + " · " : "") + (r.pending.text || pendingTitle[r.pending.kind]) : r.status === "running" ? progressText(r) : r.status === "stopped" ? "Sprint gestoppt" : "Beendet"}</b></small>
         </div>
-        <div className="sprint-row-cell"><small>Arbeitspakete</small><b>{r.progress.done} / {r.progress.total}</b><Meter value={pct(r.progress.done, r.progress.total)} tone="done" /></div>
+        <div className="sprint-row-cell"><small>{r.approach === "agile" ? "Erfolgskriterien" : "Arbeitspakete"}</small><b>{r.progress.done} / {r.progress.total}</b><Meter value={pct(r.progress.done, r.progress.total)} tone="done" /></div>
         <div className="sprint-row-cell"><small>Agentenläufe</small><b>{r.usage.runs} / {r.limits.maxRuns ?? "–"}</b><Meter value={pct(r.usage.runs, r.limits.maxRuns)} /></div>
         <div className="sprint-row-cell"><small>Budget</small><b title={r.usage.costUnknownRuns ? r.usage.costUnknownRuns + " Läufe ohne Kostenangabe" : undefined}>{costLabel(r.usage, r.limits.maxCostUsd)}</b><Meter value={pct(r.usage.costUsd, r.limits.maxCostUsd)} /></div>
         <Link className="sprint-button" href={"/dashboard/tasks/sprints/" + r.orderId}>Öffnen →</Link>
@@ -66,7 +66,7 @@ const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6
 function SprintStartForm({ teams, onClose, onUncertain }: { teams: SprintListData["teams"]; onClose: () => void; onUncertain: () => void }) {
   const router = useRouter();
   const [title, setTitle] = useState(""), [briefing, setBriefing] = useState(""), [teamId, setTeamId] = useState(teams[0]?.id ?? "");
-  const [maxRuns, setMaxRuns] = useState(""), [maxCost, setMaxCost] = useState(String(SPRINT_LIMITS.maxCostUsdDefault)), [endsAt, setEndsAt] = useState("");
+  const [maxRuns, setMaxRuns] = useState(""), [maxCost, setMaxCost] = useState(""), [endsAt, setEndsAt] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const now = new Date();
   async function submit(e: FormEvent) {
@@ -75,7 +75,7 @@ function SprintStartForm({ teams, onClose, onUncertain }: { teams: SprintListDat
     setBusy(true); setError("");
     try {
       const d = await sprintApi<SprintDetailData>("", { action: "start", title, briefing, teamId,
-        limits: { maxRuns: maxRuns ? Number(maxRuns) : null, maxCostUsd: Math.round(Number(maxCost.replace(",", ".")) * 100) / 100, endsAt: endsAt ? new Date(endsAt).toISOString() : null } });
+        limits: { maxRuns: maxRuns ? Number(maxRuns) : null, maxCostUsd: maxCost ? Math.round(Number(maxCost.replace(",", ".")) * 100) / 100 : null, endsAt: endsAt ? new Date(endsAt).toISOString() : null } });
       router.push("/dashboard/tasks/sprints/" + d.order.orderId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Start nicht bestätigt.");
@@ -90,10 +90,10 @@ function SprintStartForm({ teams, onClose, onUncertain }: { teams: SprintListDat
     <div className="sprint-start-grid">
       <label>Team<select value={teamId} onChange={e => setTeamId(e.target.value)}>{teams.map(t => <option key={t.id} value={t.id}>{t.name} ({t.members} KI)</option>)}</select></label>
       <label>Max. Agentenläufe (optional)<input type="number" min={1} max={SPRINT_LIMITS.maxRunsMax} step={1} placeholder="passend zum Plan" value={maxRuns} onChange={e => setMaxRuns(e.target.value)} /></label>
-      <label>Max. Budget (US$)<input type="number" min={0.01} max={SPRINT_LIMITS.maxCostUsdMax} step={0.01} required value={maxCost} onChange={e => setMaxCost(e.target.value)} /></label>
+      <label>Max. Budget in US$ (optional)<input type="number" min={0.01} max={SPRINT_LIMITS.maxCostUsdMax} step={0.01} placeholder="passend zum Auftrag" value={maxCost} onChange={e => setMaxCost(e.target.value)} /></label>
       <label>Sprintende (optional)<input type="datetime-local" min={localInput(now)} max={localInput(new Date(now.getTime() + SPRINT_LIMITS.endsAtMaxDays * 864e5))} value={endsAt} onChange={e => setEndsAt(e.target.value)} /></label>
     </div>
-    <p className="sprint-muted">Die Auftragsleitung plant daraus Ziel und Arbeitspakete. Das Team beginnt erst, wenn du den Plan freigegeben hast.</p>
+    <p className="sprint-muted">Die Auftragsleitung schlägt Vorgehensweise, Ziel, Erfolgskriterien und Budget vor. Das Team beginnt erst nach deiner Freigabe.</p>
     {error && <div className="error" role="alert">{error}</div>}
     <div className="sprint-start-actions"><button type="submit" disabled={busy || !title.trim() || !briefing.trim() || !teamId}>{busy ? "Wird angelegt …" : "Team-Sprint planen"}</button></div>
   </form>;
