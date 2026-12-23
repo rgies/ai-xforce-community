@@ -101,9 +101,19 @@ export function approvalOutcomeText(a: Approval): string | null {
   const what = displayAction(a) ?? "„" + toolLabel(a.tool) + "“ ausführen";
   const hint = approvalPreview(a);
   const subject = what + (hint ? " – " + hint : "");
-  const link = "[Freigabe Nr. " + a.id + "](/dashboard/inbox/approvals/" + a.id + ")";
+  const link = "[Freigabe Nr. " + a.id + "](/dashboard/inbox/approvals/" + a.id + ")", task = createdTaskId(a);
+  const open = task ? " · [Auftrag öffnen](/dashboard/tasks?task=" + task + ")" : "";
+  if (isTaskProposal(a)) {
+    const title = hint || "Auftrag", first = Array.isArray(a.result) ? a.result[0] : a.result;
+    if (a.status === "executed" && obj(first).ok === false) return "**Auftrag nicht angelegt:** " + title + " · Fehler: " + failureMessage(first) + " · " + link;
+    if (a.status === "executed") return "**Auftrag angelegt:** " + title + open + " · " + link;
+    if (a.status === "failed") return "**Auftrag nicht angelegt:** " + title + " · Fehler: " + failureMessage(a.result) + " · " + link;
+    if (a.status === "rejected") return "**Vorschlag abgelehnt:** " + title + (a.note ? " · Grund: " + a.note : "") + " · " + link;
+    if (a.status === "expired") return "**Vorschlag abgelaufen:** " + title + " · " + link;
+    return null;
+  }
   switch (a.status) {
-    case "executed": { const task = createdTaskId(a); return "**Ausgeführt:** " + subject + (task ? " · [Auftrag öffnen](/dashboard/tasks?task=" + task + ")" : "") + " · " + link; }
+    case "executed": return "**Ausgeführt:** " + subject + open + " · " + link;
     case "failed": return "**Nicht ausgeführt:** " + subject + " · Fehler: " + failureMessage(a.result) + " · " + link;
     case "rejected": return "**Abgelehnt:** " + subject + " · nicht ausgeführt" + (a.note ? " · Grund: " + a.note : "") + " · " + link;
     case "expired": return "**Abgelaufen:** " + subject + " · nicht ausgeführt · " + link;
@@ -256,6 +266,22 @@ export function displayFields(a: Pick<Approval, "display" | "args">, names: Reco
     const value = Array.isArray(raw) ? raw.map(one).join(", ") : one(raw);
     return value.trim() ? [{ label: f.label, value, long: value.length > 80 || value.includes("\n") }] : [];
   });
+}
+
+/**
+ * Auftragsvorschlag kompakt: Titel, Begründung, wer und wann auf einen Blick; alles Übrige (Anweisung, erwartetes Ergebnis,
+ * Abnahme …) als Details. Nichts wird weggelassen, was freigegeben wird. null, wenn es kein Vorschlag mit Anzeige ist.
+ */
+export function proposalCard(a: Pick<Approval, "tool" | "effect" | "args" | "display">, names: Record<string, string>, formatDate: (iso: string) => string): { title: string; reason: string; who: string; when: string; details: { label: string; value: string; long: boolean }[] } | null {
+  if (!isTaskProposal(a) || !a.display) return null;
+  const T = "payload.task.", used = new Set(["reason", ...["title", "assigneeType", "assigneeId", "triggerType", "schedule.firstAt", "schedule.frequency"].map(p => T + p)]);
+  const value = (path: string) => displayFields({ display: { ...a.display!, fields: a.display!.fields.filter(f => f.path === path) }, args: a.args }, names, formatDate)?.[0]?.value ?? "";
+  const title = value(T + "title"), who = value(T + "assigneeId"), kind = value(T + "assigneeType"), first = value(T + "schedule.firstAt");
+  if (!title || !who) return null;
+  const frequency = value(T + "schedule.frequency"), timed = ["once", "recurring"].includes(String(at(unwrap(a.args, 0), T + "triggerType")));
+  return { title, reason: value("reason"), who: who + (kind ? " · " + kind : ""),
+    when: timed && first ? (frequency && frequency !== "Einmalig" ? frequency + ", erstmals " : "Einmalig, ") + first : "Du startest ihn selbst",
+    details: displayFields({ display: { ...a.display, fields: a.display.fields.filter(f => !used.has(f.path)) }, args: a.args }, names, formatDate) ?? [] };
 }
 
 /**
