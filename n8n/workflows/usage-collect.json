@@ -1,0 +1,429 @@
+{
+  "name": "🧮 Usage - Collect",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 300,
+    "callerPolicy": "none"
+  },
+  "description": "Bucht jede Minute den Tokenverbrauch neuer Läufe als Credits auf die auslösende Person. Ohne Modellaufruf, ohne Sperre.",
+  "nodeGroups": [],
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "name": "Every Minute"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "maxRunsPerTick",
+              "name": "maxRunsPerTick",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "maxTracesPerTick",
+              "name": "maxTracesPerTick",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "maxDepth",
+              "name": "maxDepth",
+              "value": 4,
+              "type": "number"
+            },
+            {
+              "id": "settleSeconds",
+              "name": "settleSeconds",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "giveUpMinutes",
+              "name": "giveUpMinutes",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "lookbackHours",
+              "name": "lookbackHours",
+              "value": 48,
+              "type": "number"
+            },
+            {
+              "id": "tokensPerCredit",
+              "name": "tokensPerCredit",
+              "value": 50000,
+              "type": "number"
+            },
+            {
+              "id": "deadlineSeconds",
+              "name": "deadlineSeconds",
+              "value": 45,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "name": "Configuration"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Verbrauch je Benutzer (Usage - Collect, Usage API). Führend in n8n; das Portal zeigt nur an (Standalone-Prinzip).\nCREATE TABLE IF NOT EXISTS public.ai_xforce_usage_settings (id int PRIMARY KEY CHECK (id = 1), mode text NOT NULL DEFAULT 'measure' CHECK (mode IN ('measure')), default_preset text NOT NULL DEFAULT 'normal', presets jsonb NOT NULL DEFAULT '{\"limited\":{\"h4\":100,\"d7\":400},\"normal\":{\"h4\":400,\"d7\":2000},\"pro\":{\"h4\":2000,\"d7\":10000},\"max\":{\"h4\":8000,\"d7\":40000}}', model_tiers jsonb NOT NULL DEFAULT '{\"gpt-6-luna\":\"small\",\"gpt-6.1-terra\":\"medium\",\"claude-sonnet-5-5\":\"medium\",\"gpt-6.2-sol\":\"large\"}', tier_weights jsonb NOT NULL DEFAULT '{\"small\":1,\"medium\":5,\"large\":20}', install_limit int, revision int NOT NULL DEFAULT 1, measuring_since timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), updated_by jsonb);\nINSERT INTO public.ai_xforce_usage_settings (id) VALUES (1) ON CONFLICT DO NOTHING;\nCREATE TABLE IF NOT EXISTS public.ai_xforce_usage_assignments (person_id text PRIMARY KEY, preset text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), updated_by jsonb);\nCREATE TABLE IF NOT EXISTS public.ai_xforce_usage_runs (execution_id text PRIMARY KEY, root_execution_id text NOT NULL, person_id text, agent_name text, channel text, at timestamptz NOT NULL, tokens bigint NOT NULL DEFAULT 0, credits numeric(14,4) NOT NULL DEFAULT 0, models jsonb NOT NULL DEFAULT '{}', status text NOT NULL, booked_at timestamptz NOT NULL DEFAULT now());\nCREATE INDEX IF NOT EXISTS idx_ai_xforce_usage_runs_person_at ON public.ai_xforce_usage_runs (person_id, at);\nCREATE INDEX IF NOT EXISTS idx_ai_xforce_usage_runs_at ON public.ai_xforce_usage_runs (at);\nCREATE TABLE IF NOT EXISTS public.ai_xforce_usage_windows (subject text NOT NULL, kind text NOT NULL CHECK (kind IN ('h4','d7')), started_at timestamptz NOT NULL, PRIMARY KEY (subject, kind));\nCREATE OR REPLACE FUNCTION public.ai_xforce_usage_len(p_kind text) RETURNS interval LANGUAGE sql IMMUTABLE AS $fn$ SELECT CASE p_kind WHEN 'h4' THEN interval '4 hours' WHEN 'd7' THEN interval '7 days' END $fn$;\n-- Bucht Läufe genau einmal. Ein Fenster beginnt mit dem ersten Verbrauch und ist nach Ablauf wieder leer.\nCREATE OR REPLACE FUNCTION public.ai_xforce_usage_book(p jsonb) RETURNS int LANGUAGE plpgsql AS $fn$\nDECLARE r record; k text; s text; n int := 0;\nBEGIN\n FOR r IN SELECT * FROM jsonb_to_recordset(p) AS x(execution_id text, root_execution_id text, person_id text, agent_name text, channel text, at timestamptz, tokens bigint, credits numeric, models jsonb, status text) ORDER BY x.at, x.execution_id LOOP\n  INSERT INTO public.ai_xforce_usage_runs(execution_id,root_execution_id,person_id,agent_name,channel,at,tokens,credits,models,status)\n  VALUES (r.execution_id,r.root_execution_id,r.person_id,r.agent_name,r.channel,r.at,r.tokens,r.credits,r.models,r.status) ON CONFLICT (execution_id) DO NOTHING;\n  CONTINUE WHEN NOT FOUND;\n  n := n + 1;\n  CONTINUE WHEN r.credits <= 0;\n  FOREACH s IN ARRAY ARRAY[r.person_id,'installation'] LOOP\n   CONTINUE WHEN s IS NULL;\n   FOREACH k IN ARRAY ARRAY['h4','d7'] LOOP\n    INSERT INTO public.ai_xforce_usage_windows AS w(subject,kind,started_at) VALUES (s,k,r.at)\n    ON CONFLICT (subject,kind) DO UPDATE SET started_at = EXCLUDED.started_at WHERE EXCLUDED.started_at >= w.started_at + public.ai_xforce_usage_len(k);\n   END LOOP;\n  END LOOP;\n END LOOP;\n RETURN n;\nEND $fn$;\n-- Laufende Fenster eines Subjekts (Person oder 'installation') mit verbrauchten Credits.\nCREATE OR REPLACE FUNCTION public.ai_xforce_usage_window(p_subject text) RETURNS jsonb LANGUAGE sql STABLE AS $fn$\n SELECT COALESCE(jsonb_object_agg(w.kind, jsonb_build_object('startedAt', w.started_at, 'resetsAt', w.started_at + public.ai_xforce_usage_len(w.kind),\n  'credits', (SELECT COALESCE(sum(r.credits),0) FROM public.ai_xforce_usage_runs r WHERE r.at >= w.started_at AND r.at < w.started_at + public.ai_xforce_usage_len(w.kind) AND (p_subject = 'installation' OR r.person_id = p_subject)),\n  'withoutPerson', CASE WHEN p_subject = 'installation' THEN (SELECT COALESCE(sum(r.credits),0) FROM public.ai_xforce_usage_runs r WHERE r.at >= w.started_at AND r.at < w.started_at + public.ai_xforce_usage_len(w.kind) AND r.person_id IS NULL) END)), '{}'::jsonb)\n FROM public.ai_xforce_usage_windows w WHERE w.subject = p_subject AND now() < w.started_at + public.ai_xforce_usage_len(w.kind)\n$fn$;\n-- Änderungen aus Portal oder n8n; geprüft werden sie vorher in der Usage API. Revision schützt vor dem Überschreiben fremder Änderungen.\nCREATE OR REPLACE FUNCTION public.ai_xforce_usage_change(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE cur text;\nBEGIN\n IF p->>'action' = 'assign' THEN\n  PERFORM pg_advisory_xact_lock(hashtext('ai_xforce_usage:' || (p->>'personId')));\n  SELECT preset INTO cur FROM public.ai_xforce_usage_assignments WHERE person_id = p->>'personId';\n  IF COALESCE(cur,'') <> COALESCE(p->>'expectedPreset','') THEN RETURN jsonb_build_object('status',409); END IF;\n  INSERT INTO public.ai_xforce_usage_assignments(person_id,preset,updated_at,updated_by) VALUES (p->>'personId',p->>'preset',now(),p->'actor')\n  ON CONFLICT (person_id) DO UPDATE SET preset = EXCLUDED.preset, updated_at = now(), updated_by = EXCLUDED.updated_by;\n ELSIF p->>'action' = 'saveSettings' THEN\n  UPDATE public.ai_xforce_usage_settings SET presets = p->'presets', default_preset = p->>'defaultPreset', install_limit = (p->>'installLimit')::int, revision = revision + 1, updated_at = now(), updated_by = p->'actor' WHERE id = 1 AND revision = (p->>'expectedRevision')::int;\n  IF NOT FOUND THEN RETURN jsonb_build_object('status',409); END IF;\n ELSIF p->>'action' = 'saveTiers' THEN\n  UPDATE public.ai_xforce_usage_settings SET model_tiers = p->'modelTiers', revision = revision + 1, updated_at = now(), updated_by = p->'actor' WHERE id = 1 AND revision = (p->>'expectedRevision')::int;\n  IF NOT FOUND THEN RETURN jsonb_build_object('status',409); END IF;\n ELSE RETURN jsonb_build_object('status',400);\n END IF;\n RETURN jsonb_build_object('status',200);\nEND $fn$;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "name": "Ensure Schema",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Neue Protokolle der KI-Mitarbeiter, je Ausführung einmal. agent_logs.timestamp ist UTC ohne Zeitzone.\nSELECT l.workflow_execution_id AS \"executionId\", min(l.agent_name) AS \"agentName\", min(l.source_channel) AS channel,\n CASE WHEN count(DISTINCT left(l.person_id,47)) FILTER (WHERE l.person_id ~ '^portal:[0-9a-f]{40}(:admin|:user)?$') = 1 THEN min(left(l.person_id,47)) FILTER (WHERE l.person_id ~ '^portal:[0-9a-f]{40}(:admin|:user)?$') END AS \"personId\",\n to_char(max(l.timestamp),'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS at, s.model_tiers AS \"modelTiers\", s.tier_weights AS \"tierWeights\"\nFROM agent_logs l CROSS JOIN public.ai_xforce_usage_settings s\nWHERE l.timestamp >= (GREATEST(s.measuring_since, now() - make_interval(hours => $1::int)) AT TIME ZONE 'UTC')\n AND l.timestamp < ((now() - make_interval(secs => $2::int)) AT TIME ZONE 'UTC')\n AND l.workflow_execution_id ~ '^[0-9]{1,30}$'\n AND NOT EXISTS (SELECT 1 FROM public.ai_xforce_usage_runs r WHERE r.execution_id = l.workflow_execution_id)\nGROUP BY l.workflow_execution_id, s.model_tiers, s.tier_weights\nORDER BY max(l.timestamp) LIMIT $3::int;",
+        "options": {
+          "queryReplacement": "={{ [ $('Configuration').first().json.lookbackHours, $('Configuration').first().json.settleSeconds, $('Configuration').first().json.maxRunsPerTick ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        0
+      ],
+      "name": "Read Pending Runs",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ohne neue Läufe liefert der Vorgänger nichts und der Workflow endet hier.\nconst rows=$input.all().map(i=>i.json).filter(r=>/^\\d{1,30}$/.test(String(r.executionId??'')));\nif(!rows.length)return [];\nconst queue=rows.map(r=>({executionId:String(r.executionId),root:String(r.executionId),depth:0}));\nreturn [{json:{roots:Object.fromEntries(rows.map(r=>[String(r.executionId),r])),queue:queue.slice(1),current:queue[0],booked:[],seen:[queue[0].executionId],failed:[],visited:0,startedAt:Date.now()}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "name": "Start Queue"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Execution Trace}}",
+          "mode": "list",
+          "cachedResultName": "Execution - Trace"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "executionId": "={{ $json.current.executionId }}",
+            "nodeName": "",
+            "includePayloads": false,
+            "previewChars": 200
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "executionId",
+              "displayName": "executionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "nodeName",
+              "displayName": "nodeName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "includePayloads",
+              "displayName": "includePayloads",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "removed": false
+            },
+            {
+              "id": "previewChars",
+              "displayName": "previewChars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "name": "Read Trace",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rechnet Tokens × Stufengewicht in Credits um. Keine Preise: Credits hängen nur von Tokens und Modellstufe ab.\nconst c=$('Configuration').first().json;\nconst s=$runIndex===0?$('Start Queue').first().json:$('More Traces?').first(0,$runIndex-1).json;\nconst t=$input.first()?.json??{},cur=s.current,root=s.roots[cur.root];\nconst num=v=>typeof v==='number'&&Number.isFinite(v)&&v>0?v:0;\nconst FINAL=['success','error','canceled','crashed'];\nconst x=t.execution;\nconst ok=x&&String(x.executionId)===cur.executionId&&FINAL.includes(x.status)&&t.taskLinks?.snapshotComplete===true;\nconst old=Date.now()-Date.parse(root.at)>c.giveUpMinutes*60000;\nconst tiers=root.modelTiers??{},weights=root.tierWeights??{};\n// Ohne Stufe zählt ein Modell als groß, damit nichts zu niedrig gerechnet wird.\nconst tierOf=m=>{const id=String(m??'').toLowerCase().replace(/^models\\//,'');const k=tiers[id]??tiers[id.replace(/-\\d{4}-\\d{2}-\\d{2}$/,'')];return ['small','medium','large'].includes(k)?k:'large';};\ns.visited++;\nif(ok){\n const calls=(t.modelUsage?.llmCalls??[]).map(k=>({model:k.model??k.rawModel,tokens:num(k.inputTokens)+num(k.outputTokens)}));\n // Web_Search-Belege stehen auch im Elternlauf; gezählt werden sie nur dort.\n if(cur.depth===0)for(const w of t.modelUsage?.webSearch??[])if(w?.usage)calls.push({model:w.model,tokens:num(w.usage.inputTokens)+num(w.usage.outputTokens)});\n const models={};let tokens=0,credits=0;\n for(const k of calls){if(!k.tokens)continue;const id=String(k.model??'unbekannt').toLowerCase().replace(/^models\\//,'').slice(0,128);const add=k.tokens*num(weights[tierOf(id)])/c.tokensPerCredit;tokens+=k.tokens;credits+=add;const m=models[id]??={tokens:0,credits:0};m.tokens+=k.tokens;m.credits=Number((m.credits+add).toFixed(4));}\n const links=t.taskLinks,open=num(links.unlinkedToolRuns)+num(links.missingChildRefs)+(t.summary?.unmeteredBillableComponents??[]).filter(u=>u.kind!=='embedding').length;\n let limited=false;\n for(const ch of links.children??[]){\n  const id=String(ch.executionId??'');if(!/^\\d{1,30}$/.test(id)||s.seen.includes(id))continue;\n  if(cur.depth>=c.maxDepth){limited=true;continue;}\n  s.seen.push(id);s.queue.unshift({executionId:id,root:cur.root,depth:cur.depth+1});\n }\n s.booked.push({execution_id:cur.executionId,root_execution_id:cur.root,person_id:root.personId??null,agent_name:root.agentName??null,channel:root.channel??null,at:root.at,tokens,credits:Number(credits.toFixed(4)),models,status:open||limited?'partial':'measured'});\n}else if(cur.depth>0||old)s.booked.push({execution_id:cur.executionId,root_execution_id:cur.root,person_id:root.personId??null,agent_name:root.agentName??null,channel:root.channel??null,at:root.at,tokens:0,credits:0,models:{},status:'unavailable'});\nelse s.failed.push(cur.executionId); // noch nicht lesbar: nächste Minute erneut\ns.current=null;\nconst over=s.visited>=c.maxTracesPerTick||Date.now()-s.startedAt>c.deadlineSeconds*1000;\n// Am Limit nur noch den angefangenen Lauf abschließen; offene Hauptläufe kommen in der nächsten Minute.\nconst next=over?s.queue.findIndex(q=>q.depth>0):s.queue.length?0:-1;\nif(next>=0&&s.visited<c.maxTracesPerTick*2)s.current=s.queue.splice(next,1)[0];\nelse for(const q of s.queue.filter(q=>q.depth>0)){const b=s.booked.find(x=>x.execution_id===q.root);if(b)b.status='partial';}\nreturn [{json:s}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "name": "Collect Trace"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "more-traces",
+              "leftValue": "={{ !!$json.current }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ],
+      "name": "More Traces?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const s=$input.first().json;\nreturn s.booked.length?[{json:{rows:JSON.stringify(s.booked)}}]:[];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        100
+      ],
+      "name": "Prepare Booking"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_usage_book($1::jsonb) AS booked;",
+        "options": {
+          "queryReplacement": "={{ [ $json.rows ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1980,
+        100
+      ],
+      "name": "Book Usage",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "content": "## 🧮 Usage - Collect\n**Funktion:** Bucht jede Minute den Tokenverbrauch neuer Läufe der KI-Mitarbeiter auf die Person, die sie ausgelöst hat (Chat, Aufträge, Team-Sprints). Kein Modellaufruf, keine Preise, keine Sperre.\n**Credits:** Tokens (Ein- und Ausgabe) × Gewicht der Modellstufe ÷ `tokensPerCredit`. Stufen klein 1, mittel 5, groß 20; Modelle ohne Stufe zählen als groß.\n**Ablauf:** 1. Neue Einträge in `agent_logs` seit Messbeginn, älter als `settleSeconds`. 2. `Execution - Trace` je Lauf und je verknüpftem Unterlauf. 3. `ai_xforce_usage_book` bucht jede Ausführung genau einmal und öffnet die Fenster (4 Stunden, 7 Tage) mit dem ersten Verbrauch.\n**Status je Buchung:** `measured`, `partial` (ein Teil war nicht messbar, z. B. Experten über MCP), `unavailable` (Ausführung nach `giveUpMinutes` nicht lesbar; zählt 0).\n**Grenzen:** Kernprozesse ohne Protokoll (z. B. nächtliches Lernen), Planung und Prüfung eines Team-Sprints, Bilder und Sprache sind nicht enthalten.\n**Tabellen:** `ai_xforce_usage_settings`, `_assignments`, `_runs`, `_windows`; angelegt von `Ensure Schema` und vom Installer.",
+        "height": 420,
+        "width": 900
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -480
+      ],
+      "name": "Documentation"
+    }
+  ],
+  "connections": {
+    "Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Ensure Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Schema": {
+      "main": [
+        [
+          {
+            "node": "Read Pending Runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Pending Runs": {
+      "main": [
+        [
+          {
+            "node": "Start Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Queue": {
+      "main": [
+        [
+          {
+            "node": "Read Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Trace": {
+      "main": [
+        [
+          {
+            "node": "Collect Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Trace": {
+      "main": [
+        [
+          {
+            "node": "More Traces?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More Traces?": {
+      "main": [
+        [
+          {
+            "node": "Read Trace",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Booking": {
+      "main": [
+        [
+          {
+            "node": "Book Usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

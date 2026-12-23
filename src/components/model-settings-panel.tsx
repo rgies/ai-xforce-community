@@ -5,6 +5,7 @@ import {parseModelSettingsView,sameModelSettings,validModelId,validModelDescript
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {ConfigCardHead,ConfigDrawer,SetupInfo,icons,type SectionStatus} from "@/components/system-config-ui";
 import {ProviderModelPicker} from "@/components/provider-model-picker";
+import {ModelTierControl,useModelTiers} from "@/components/model-tiers";
 import {keyProviderForModel,providerKeyInfo,type ProviderKeyStatus} from "@/lib/provider-keys";
 
 function parseView(data:unknown):ModelSettingsView{
@@ -19,6 +20,7 @@ export function ModelSettingsPanel({keyStatus,onStatus,onShowProviders,onCatalog
  const [newId,setNewId]=useState(""),[newProvider,setNewProvider]=useState<ModelProvider>("openai"),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
  const [error,setError]=useState(""),[message,setMessage]=useState(""),[open,setOpen]=useState(false);
  const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
+ const tiers=useModelTiers();
  const lastAttempt=useRef(0),sequence=useRef(0),blocked=useRef(true),savingRef=useRef(false);
  const dirty=!!(base&&draft&&!sameModelSettings(base,draft));
  blocked.current=dirty||!!newId||loading||saving||uncertain||confirmationOpen;
@@ -71,10 +73,13 @@ useEffect(()=>{onCatalog?.(base?.allowedModelIds??[]);},[base,onCatalog]);
   {base&&<>
    <div className="config-default"><span><small>Systemstandard</small><strong>{base.defaultModelId}</strong></span><span className="config-badge link">Standard</span></div>
    {unconfirmed.map(p=><p key={p.provider} className="config-warning" role="status"><strong aria-hidden="true">!</strong><span>Verfügbarkeit nicht bestätigt: {p.status==="failed"?"Der Test des "+providerKeyInfo[p.provider].label+"-Schlüssels ist fehlgeschlagen.":p.status==="none"?"Der "+providerKeyInfo[p.provider].label+"-Schlüssel ist nicht eingerichtet.":"Der "+providerKeyInfo[p.provider].label+"-Schlüssel ist noch ungeprüft."} <a href="#ki-anbieter" onClick={e=>{if(onShowProviders){e.preventDefault();onShowProviders();}}}>Jetzt testen</a></span></p>)}
-   <ul className="config-models">{base.allowedModelIds.map(id=><li key={id}><span className="config-model-icon">{icons.cube}</span><div>
+   {tiers.state&&<p className="config-note">Die Stufe legt fest, wie stark ein Modell den Verbrauch belastet: Klein zählt {tiers.state.tierWeights.small}-fach, Mittel {tiers.state.tierWeights.medium}-fach, Groß {tiers.state.tierWeights.large}-fach. Ein Klick speichert und gilt für neue Läufe.</p>}
+   {tiers.error&&<p role="alert" className="error">{tiers.error}</p>}
+   <ul className="config-models">{base.allowedModelIds.map(id=><li key={id} className="usage-tier-row"><span className="config-model-icon">{icons.cube}</span><div>
     <strong>{id}</strong>
     <small>{providerLabel(providerForModel(id))}{descriptionForModel(base.modelDescriptions,id)?" · "+descriptionForModel(base.modelDescriptions,id):""}</small>
-   </div><span className="config-model-badges">{id===base.defaultModelId&&<span className="config-badge link">Standard</span>}{base.usedModelIds.includes(id)&&<span className="config-badge link">Zugewiesen</span>}</span></li>)}</ul>
+    {tiers.state&&!tiers.state.modelTiers[id.toLowerCase()]&&<small className="usage-tier-open">Ohne Stufe: zählt als Groß, bis du eine wählst.</small>}
+   </div><ModelTierControl id={id} tiers={tiers}/><span className="config-model-badges">{id===base.defaultModelId&&<span className="config-badge link">Standard</span>}{base.usedModelIds.includes(id)&&<span className="config-badge link">Zugewiesen</span>}</span></li>)}</ul>
    <SetupInfo>Die freigegebenen Modelle stehen in den Personalakten der Universal Agents zur Verfügung. Individuell konfigurierte Custom Agents bleiben unverändert.</SetupInfo>
   </>}
   {loading&&!base&&<p role="status" className="config-note">Modellkatalog wird gelesen…</p>}
