@@ -9,9 +9,8 @@ export type SprintRole = "admin" | "operator" | "member";
 export type SprintViewer = { personId: string; role: SprintRole; teamIds: string[] };
 export type SprintActor = { personId: string; role: SprintRole };
 export type SprintOwner = { personId: string; displayName: string };
-export type PendingKind = "approval" | "action" | "question" | "execution" | "stuck" | "limit" | "overdue";
-export type SprintPending = { kind: PendingKind; packageId: string | null; text: string; at: string | null;
-  tool?: string; notBefore?: string | null; payload?: Record<string, unknown> | null; reason?: string };
+export type PendingKind = "plan" | "approval" | "question" | "stuck" | "limit";
+export type SprintPending = { kind: PendingKind; packageId: string | null; text: string; at: string | null; reason?: string };
 export type SprintEntry = { at: string; by: string; text: string };
 export type SprintAttempt = { at: string; attempt: number; agent: string; verdict: string; reason: string; output: string; error: string | null; costUsd: number | null };
 export type SprintPackage = {
@@ -19,8 +18,11 @@ export type SprintPackage = {
   assignee: string; dependsOn: string[]; status: "open" | "passed" | "dropped"; attempts: number;
   hints: SprintEntry[]; feedback: SprintEntry[]; history: SprintAttempt[];
   result: { summary: string; content: string } | null;
-  tool?: string; notBefore?: string | null; prepared?: boolean; approved?: boolean;
+  /** Nur ältere Sprints: feste Veröffentlichungspakete (`action`). */
+  tool?: string; notBefore?: string | null;
   execution?: { at: string; ok: boolean; detail: string } | null; hat?: string;
+  /** Aktionen dieses Pakets, die auf eine Freigabe in der Nachrichtenzentrale warten. */
+  awaiting?: string[];
 };
 export type SprintLogEntry = { at: string; actor: string; action: string; detail: string };
 export type SprintOrder = {
@@ -28,21 +30,25 @@ export type SprintOrder = {
   owner: SprintOwner | null; teamId: string | null; createdAt: string | null; guardrails: string[];
   limits: { maxRuns: number | null; maxCostUsd: number | null; endsAt: string | null };
   usage: { runs: number; costUsd: number; costUnknownRuns: number };
+  /** Die Auftragsleitung erstellt oder überarbeitet gerade den Plan. */
+  planning: boolean;
   packages: SprintPackage[]; pending: SprintPending | null; rules: SprintEntry[]; log: SprintLogEntry[];
 };
 export type SprintRow = {
   orderId: string; title: string; status: SprintStatus; owner: SprintOwner | null; teamId: string | null; testMode: boolean;
+  planning: boolean; awaitingApproval: boolean;
   pending: { kind: PendingKind; packageId: string | null; text: string } | null;
   usage: { runs: number; costUsd: number; costUnknownRuns: number };
   limits: { maxRuns: number | null; maxCostUsd: number | null; endsAt: string | null };
   progress: { done: number; total: number };
-  nextAction: { packageId: string; title: string; notBefore: string; approved: boolean } | null;
   updatedAt: string;
 };
 
-export const SPRINT_LIMITS = { maxRunsDefault: 20, maxRunsMax: 200, maxCostUsdDefault: 10, maxCostUsdMax: 200, endsAtMaxDays: 90,
+export const SPRINT_LIMITS = { maxRunsMax: 200, maxCostUsdDefault: 10, maxCostUsdMax: 200, endsAtMaxDays: 90,
   titleMax: 200, briefingMax: 40000, textMax: 8000, hintMax: 2000 } as const;
-export const ORDER_ID = /^O[a-z0-9]{6,24}$/;
+export const ORDER_ID = /^O[a-z0-9]{6,32}$/;
+/** Sprint eines Auftragslaufs: Die Workforce leitet die Kennung aus der Lauf-ID ab. */
+export const taskSprintId = (runId: string) => "O" + runId.replace(/-/g, "").toLowerCase();
 const PACKAGE_ID = /^P[0-9]{1,2}$/;
 const TEAM_ID = /^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
 const PERSON_ID = /^[A-Za-z0-9@._:-]{1,100}$/;
@@ -73,11 +79,11 @@ export const isFinalSprint = (status: SprintStatus) => status === "done" || stat
 
 // ---------- Eingaben aus dem Browser ----------
 export type SprintRequest =
-  | { action: "start"; title: string; briefing: string; teamId: string; limits: { maxRuns: number; maxCostUsd: number; endsAt: string | null } }
+  | { action: "start"; title: string; briefing: string; teamId: string; limits: { maxRuns: number | null; maxCostUsd: number; endsAt: string | null } }
   | { action: "stop" | "resume" | "cancel"; orderId: string; text: string }
   | { action: "budget"; orderId: string; addRuns: number; addCostUsd: number }
   | { action: "package"; orderId: string; packageId: string; op: "hint" | "restart" | "reassign" | "drop"; text: string; assignee?: string }
-  | { action: "reply"; orderId: string; decision: "approve" | "revise" | "answer" | "publish-now" | "reschedule" | "drop"; text: string; notBefore?: string };
+  | { action: "reply"; orderId: string; decision: "approve" | "revise" | "answer"; text: string };
 
 const text = (v: unknown, max: number, required: boolean): string | null => {
   if (v === undefined || v === null) return required ? null : "";
@@ -97,7 +103,7 @@ const centAmount = (v: unknown) => typeof v === "number" && Number.isFinite(v) &
 export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequest | string {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "Ungültige Anfrage.";
   const b = input as Record<string, unknown>;
-  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostUsd", "packageId", "op", "assignee", "decision", "notBefore"];
+  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostUsd", "packageId", "op", "assignee", "decision"];
   if (Object.keys(b).some(k => !allowed.includes(k))) return "Unbekanntes Feld in der Anfrage.";
   const L = SPRINT_LIMITS;
   if (b.action === "start") {
@@ -107,11 +113,13 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
     const l = b.limits;
     if (!l || typeof l !== "object" || Array.isArray(l)) return "Grenzen fehlen.";
     const { maxRuns, maxCostUsd, endsAt } = l as Record<string, unknown>;
-    if (!Number.isInteger(maxRuns) || (maxRuns as number) < 1 || (maxRuns as number) > L.maxRunsMax) return "Agentenläufe: ganze Zahl von 1 bis " + L.maxRunsMax + ".";
+    // Ohne Vorgabe leitet die Workforce das Laufbudget aus dem Plan ab; es steht vor der Planfreigabe fest.
+    const runs = maxRuns ?? null;
+    if (runs !== null && (!Number.isInteger(runs) || (runs as number) < 1 || (runs as number) > L.maxRunsMax)) return "Agentenläufe: ganze Zahl von 1 bis " + L.maxRunsMax + ".";
     if (!centAmount(maxCostUsd) || (maxCostUsd as number) <= 0 || (maxCostUsd as number) > L.maxCostUsdMax) return "Budget: mehr als 0 und höchstens " + L.maxCostUsdMax + " US$.";
     let end: string | null = null;
     if (endsAt !== null && endsAt !== undefined && endsAt !== "") { end = futureIso(endsAt, now, L.endsAtMaxDays); if (!end) return "Sprintende muss in der Zukunft und höchstens " + L.endsAtMaxDays + " Tage entfernt liegen."; }
-    return { action: "start", title, briefing, teamId: b.teamId, limits: { maxRuns: maxRuns as number, maxCostUsd: maxCostUsd as number, endsAt: end } };
+    return { action: "start", title, briefing, teamId: b.teamId, limits: { maxRuns: runs as number | null, maxCostUsd: maxCostUsd as number, endsAt: end } };
   }
   if (typeof b.orderId !== "string" || !ORDER_ID.test(b.orderId)) return "Ungültige Sprint-ID.";
   const orderId = b.orderId;
@@ -139,30 +147,34 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
     }
     case "reply": {
       const d = b.decision;
-      if (d !== "approve" && d !== "revise" && d !== "answer" && d !== "publish-now" && d !== "reschedule" && d !== "drop") return "Ungültige Entscheidung.";
+      if (d !== "approve" && d !== "revise" && d !== "answer") return "Ungültige Entscheidung.";
       if ((d === "revise" || d === "answer") && !note) return d === "revise" ? "Bitte beschreiben, was geändert werden soll." : "Bitte eine Antwort eingeben.";
-      if (d === "reschedule") { const nb = futureIso(b.notBefore, now); if (!nb) return "Neuer Termin muss in der Zukunft liegen."; return { action: "reply", orderId, decision: d, text: note, notBefore: nb }; }
       return { action: "reply", orderId, decision: d, text: note };
     }
     default: return "Ungültige Aktion.";
   }
 }
 
+/** Eine Zeile zum Stand, wenn keine Entscheidung offen ist (Übersicht und Teaser). */
+export const progressText = (r: Pick<SprintRow, "planning" | "awaitingApproval">) =>
+  r.planning ? "Die Auftragsleitung plant die Arbeitspakete." : r.awaitingApproval ? "Eine Aktion wartet auf Freigabe in der Nachrichtenzentrale." : "Das Team arbeitet an den nächsten Paketen.";
+
 /** Welche Entscheidung zur offenen Frage passt; verhindert Antworten auf eine nicht offene Entscheidung. */
 export function decisionFits(kind: PendingKind, decision: string): boolean {
-  if (kind === "approval" || kind === "action") return decision === "approve" || decision === "revise";
-  if (kind === "question" || kind === "execution" || kind === "stuck") return decision === "answer";
-  if (kind === "overdue") return decision === "publish-now" || decision === "reschedule" || decision === "drop";
+  if (kind === "plan" || kind === "approval") return decision === "approve" || decision === "revise";
+  if (kind === "question" || kind === "stuck") return decision === "answer";
   return false; // limit: über budget/cancel
 }
 
-/** Nutzlast an n8n; viewer/actor/owner kommen ausschließlich vom Server. */
-export function orderPayload(req: SprintRequest, viewer: SprintViewer, owner: SprintOwner): Record<string, unknown> {
+/** Geprüfte Identität, unter der die KI-Mitarbeiter alle Pakete bearbeiten; entsteht nur serverseitig aus der Sitzung. */
+export type SprintAuthorization = { personId: string; displayName: string; role: "admin" | "user"; teamIds: string[]; email?: string; personalContext?: object };
+/** Nutzlast an n8n; viewer/actor/authorization kommen ausschließlich vom Server. */
+export function orderPayload(req: SprintRequest, viewer: SprintViewer, authorization?: SprintAuthorization): Record<string, unknown> {
   const actor = sprintActor(viewer);
-  if (req.action === "start") return { action: "start", title: req.title, briefing: req.briefing, owner, teamId: req.teamId, limits: req.limits };
+  if (req.action === "start") return { action: "start", title: req.title, briefing: req.briefing, authorization, teamId: req.teamId, limits: req.limits };
   if (req.action === "budget") return { action: "budget", orderId: req.orderId, actor, addRuns: req.addRuns, addCostUsd: req.addCostUsd };
   if (req.action === "package") return { action: "package", orderId: req.orderId, actor, packageId: req.packageId, op: req.op, ...(req.text ? { text: req.text } : {}), ...(req.assignee ? { assignee: req.assignee } : {}) };
-  if (req.action === "reply") return { action: "reply", orderId: req.orderId, actor, decision: req.decision, ...(req.text ? { text: req.text } : {}), ...(req.notBefore ? { notBefore: req.notBefore } : {}) };
+  if (req.action === "reply") return { action: "reply", orderId: req.orderId, actor, decision: req.decision, ...(req.text ? { text: req.text } : {}) };
   return { action: req.action, orderId: req.orderId, actor, ...(req.text ? { text: req.text } : {}) };
 }
 
@@ -183,10 +195,8 @@ const owner = (v: unknown): SprintOwner | null => {
 };
 export function pendingKind(p: Record<string, unknown>): PendingKind {
   const t = p.type;
-  if (t === "approval" || t === "action" || t === "limit" || t === "overdue") return t;
-  if (p.kind === "stuck") return "stuck";
-  if (p.kind === "execution") return "execution";
-  return "question";
+  if (t === "plan" || t === "approval" || t === "limit") return t;
+  return p.kind === "stuck" ? "stuck" : "question";
 }
 const limits = (v: unknown) => { const l = obj(v); return { maxRuns: numOrNull(l.maxRuns ?? l.maxSteps), maxCostUsd: numOrNull(l.maxCostUsd), endsAt: iso(l.endsAt) }; };
 const usage = (v: unknown) => { const u = obj(v); return { runs: num(u.runs), costUsd: num(u.costUsd), costUnknownRuns: num(u.costUnknownRuns) }; };
@@ -205,13 +215,13 @@ export function parseSprintRows(value: unknown): SprintRow[] {
   return v.rows.flatMap((raw): SprintRow[] => {
     const r = obj(raw);
     if (typeof r.orderId !== "string" || !ORDER_ID.test(r.orderId) || !["running", "active", "waiting", "stopped", "cancelled", "done"].includes(r.status as string)) return [];
-    const p = r.pending ? obj(r.pending) : null, n = r.nextAction ? obj(r.nextAction) : null, pr = obj(r.progress);
+    const p = r.pending ? obj(r.pending) : null, pr = obj(r.progress);
     return [{
       orderId: r.orderId, title: str(r.title, 200) || r.orderId, status: status(r.status), owner: owner(r.owner),
       teamId: typeof r.teamId === "string" && TEAM_ID.test(r.teamId) ? r.teamId : null, testMode: r.testMode === true,
+      planning: r.planning === true, awaitingApproval: r.awaitingApproval === true,
       pending: p ? { kind: pendingKind(p), packageId: typeof p.packageId === "string" && PACKAGE_ID.test(p.packageId) ? p.packageId : null, text: str(p.text, 200) } : null,
       usage: usage(r.usage), limits: limits(r.limits), progress: { done: num(pr.done), total: num(pr.total) },
-      nextAction: n && typeof n.packageId === "string" && iso(n.notBefore) ? { packageId: n.packageId, title: str(n.title, 200), notBefore: n.notBefore as string, approved: n.approved === true } : null,
       updatedAt: str(r.updatedAt, 40),
     }];
   });
@@ -242,53 +252,45 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
         return [{ at: str(x.at, 40), attempt: num(x.attempt), agent: str(x.agent, 120), verdict: str(x.verdict, 20), reason: str(x.reason, 2000), output: str(x.output, 4000), error: typeof x.error === "string" ? x.error.slice(0, 500) : null, costUsd: numOrNull(x.costUsd) }];
       }),
       result: result ? { summary: str(result.summary, 600), content: str(result.content, 30000) } : null,
-      ...(p.type === "action" ? { tool: str(p.tool, 40), notBefore: iso(p.notBefore), prepared: !!p.payload, approved: !!p.approved,
+      ...(p.type === "action" ? { tool: str(p.tool, 40), notBefore: iso(p.notBefore),
         execution: ex ? { at: str(ex.at, 40), ok: ex.ok === true, detail: str(ex.detail, 500) } : null } : {}),
       ...(typeof p.hat === "string" ? { hat: p.hat.slice(0, 80) } : {}),
+      ...(p.awaiting ? { awaiting: (Array.isArray(obj(p.awaiting).actions) ? obj(p.awaiting).actions as unknown[] : []).filter((a): a is string => typeof a === "string").slice(0, 10).map(a => a.slice(0, 200)) } : {}),
     };
   });
   const pd = f.pending ? obj(f.pending) : null;
   const pending: SprintPending | null = pd ? {
     kind: pendingKind(pd), packageId: typeof pd.packageId === "string" && PACKAGE_ID.test(pd.packageId) ? pd.packageId : null, text: str(pd.text, 4000), at: iso(pd.at),
-    ...(pd.type === "action" ? { tool: str(pd.tool, 40), notBefore: iso(pd.notBefore), payload: pd.payload ? actionPreview(obj(pd.payload)) : null } : {}),
     ...(typeof pd.reason === "string" ? { reason: pd.reason.slice(0, 300) } : {}),
   } : null;
   return {
     orderId: o.orderId, title: str(f.title, 200) || o.orderId, goal: str(f.goal, 2000), briefing: str(f.briefing, 40000), status: status(o.status ?? f.status),
     testMode: f.testMode === true, owner: own, teamId: typeof f.teamId === "string" && TEAM_ID.test(f.teamId) ? f.teamId : null, createdAt: iso(f.createdAt),
     guardrails: (Array.isArray(f.guardrails) ? f.guardrails : []).filter((g): g is string => typeof g === "string").slice(0, 10).map(g => g.slice(0, 500)),
-    limits: limits(f.limits), usage: usage(f.usage), packages, pending, rules: entries(f.rules),
+    limits: limits(f.limits), usage: usage(f.usage), planning: obj(f.planning).open === true, packages, pending, rules: entries(f.rules),
     log: (Array.isArray(f.log) ? f.log : []).slice(-200).map(e => { const x = obj(e); return { at: str(x.at, 40), actor: who(x.actor, viewer, own), action: str(x.action, 40), detail: str(x.detail, 300) }; }),
   };
 }
-/** Nur die freizugebenden Inhalte, keine Hashes oder Rohantworten. */
-function actionPreview(p: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const k of ["content", "imageLink", "slug", "title", "html"]) if (typeof p[k] === "string") out[k] = (p[k] as string).slice(0, 60000);
-  const seo = obj(p.seo);
-  if (typeof seo.title === "string" || typeof seo.description === "string") out.seo = { title: str(seo.title, 200), description: str(seo.description, 400) };
-  return out;
-}
-
 // ---------- Darstellung ----------
-export type BoardColumn = "open" | "working" | "waiting" | "scheduled" | "done";
+export type BoardColumn = "open" | "working" | "waiting" | "done";
 export const BOARD_COLUMNS: { id: BoardColumn; title: string }[] = [
   { id: "open", title: "Offen" }, { id: "working", title: "In Arbeit" }, { id: "waiting", title: "Wartet auf dich" },
-  { id: "scheduled", title: "Geplant" }, { id: "done", title: "Erledigt" },
+  { id: "done", title: "Erledigt" },
 ];
 /** Spaltenzuordnung aus der Akte; „Wartet auf dich“ umfasst alles, was eine Entscheidung des Verantwortlichen braucht. */
-export function packageColumn(p: SprintPackage, order: Pick<SprintOrder, "packages" | "pending">): BoardColumn {
+export function packageColumn(p: SprintPackage, order: Pick<SprintOrder, "packages" | "pending"> & { planning?: boolean }): BoardColumn {
   if (p.status !== "open") return "done";
+  // Vor der Planfreigabe arbeitet noch niemand.
+  if (order.pending?.kind === "plan" || order.planning) return "open";
+  if (p.awaiting) return "waiting";
   if (order.pending?.packageId === p.id) return "waiting";
   const passed = new Set(order.packages.filter(x => x.status === "passed").map(x => x.id));
   const ready = p.dependsOn.every(d => passed.has(d));
-  if (p.type === "action" && p.prepared && p.approved) return "scheduled";
-  if (p.type === "action" && p.prepared) return "waiting";
   if (p.type === "approval") return ready ? "waiting" : "open";
   return ready ? "working" : "open";
 }
-export function boardColumns(order: Pick<SprintOrder, "packages" | "pending">): Record<BoardColumn, SprintPackage[]> {
-  const cols: Record<BoardColumn, SprintPackage[]> = { open: [], working: [], waiting: [], scheduled: [], done: [] };
+export function boardColumns(order: Pick<SprintOrder, "packages" | "pending"> & { planning?: boolean }): Record<BoardColumn, SprintPackage[]> {
+  const cols: Record<BoardColumn, SprintPackage[]> = { open: [], working: [], waiting: [], done: [] };
   for (const p of order.packages) cols[packageColumn(p, order)].push(p);
   cols.done.sort((a, b) => Number(a.status === "dropped") - Number(b.status === "dropped"));
   return cols;
@@ -336,6 +338,19 @@ export function costLabel(u: { costUsd: number; costUnknownRuns: number }, max: 
 }
 export const statusLabel: Record<SprintStatus, string> = { running: "Läuft", stopped: "Gestoppt", cancelled: "Abgebrochen", done: "Abgeschlossen" };
 export const pendingTitle: Record<PendingKind, string> = {
-  approval: "Freigabe", action: "Freigabe & Ausführung", question: "Rückfrage", execution: "Ausführung fehlgeschlagen",
-  stuck: "Sprint kommt nicht weiter", limit: "Grenze erreicht", overdue: "Verpasster Termin",
+  plan: "Planfreigabe", approval: "Freigabe", question: "Rückfrage",
+  stuck: "Sprint kommt nicht weiter", limit: "Grenze erreicht",
 };
+
+// ---------- Sprint eines Auftrags (Auftragskarte) ----------
+export type TaskSprint = { orderId: string; status: SprintStatus; planning: boolean; pending: boolean; plan: boolean; done: number; total: number };
+/** Kurzstand aus der Tasks API; nach einer Serie zeigt der Auftrag schon den nächsten Lauf, dann ohne Sprint. */
+export function parseTaskSprint(value: unknown): TaskSprint | null {
+  if (value === null || value === undefined) return null;
+  const s = obj(value);
+  if (typeof s.orderId !== "string" || !ORDER_ID.test(s.orderId)) throw Error("Ungültiger Sprintstand.");
+  return { orderId: s.orderId, status: status(s.status), planning: s.planning === true, pending: typeof s.pending === "string", plan: s.pending === "plan", done: num(s.done), total: num(s.total) };
+}
+/** Statuszeile der Auftragskarte für einen laufenden Teamauftrag. */
+export const taskSprintLabel = (s: TaskSprint) =>
+  s.status === "stopped" ? "Sprint gestoppt" : s.plan ? "Plan wartet auf Freigabe" : s.pending ? "Wartet auf Entscheidung" : s.planning ? "Plan wird erstellt" : s.done + " von " + s.total + (s.total === 1 ? " Paket erledigt" : " Paketen erledigt");

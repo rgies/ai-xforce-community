@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { costLabel, pendingTitle, pickTeaserSprint, waitsOnViewer } from "@/lib/sprint-policy";
-import { Avatars, Meter, pct, sprintApi, SprintApiError, StatusPill, useSprintSync, when, type SprintListData } from "./sprint-ui";
+import { costLabel, pendingTitle, pickTeaserSprint, progressText, waitsOnViewer } from "@/lib/sprint-policy";
+import { Avatars, Meter, pct, sprintApi, SprintApiError, StatusPill, useSprintSync, type SprintListData } from "./sprint-ui";
 
 /** Sprint Control Center auf der Auftragsseite: genau ein Sprint mit höchster Priorität für den Benutzer. */
 export function SprintTeaser() {
@@ -40,12 +40,11 @@ export function SprintTeaser() {
         </div>
         <div className="sprint-teaser-next" data-mine={mine}>
           <div><span className="sprint-eyebrow">{mine ? "DEINE ENTSCHEIDUNG" + (top.pending?.packageId ? " · " + top.pending.packageId : "") : top.pending ? pendingTitle[top.pending.kind].toUpperCase() : "AKTUELL"}</span>
-            <p className="sprint-clamp" title={top.pending?.text}>{top.pending?.text || "Das Team arbeitet an den nächsten Paketen."}</p></div>
+            <p className="sprint-clamp" title={top.pending?.text}>{top.pending?.text || progressText(top)}</p></div>
           <Link className="sprint-button" href={"/dashboard/tasks/sprints/" + top.orderId}>Control Center öffnen →</Link>
         </div>
         <div className="sprint-teaser-foot">
           {moreWaiting > 0 ? <Link href="/dashboard/tasks/sprints?filter=waiting">+{moreWaiting} {moreWaiting === 1 ? "weiterer Sprint wartet" : "weitere warten"} auf dich →</Link> : <span />}
-          {top.nextAction && <span className="sprint-scheduled">◷ Nächste geplante Aktion: {top.nextAction.title} · {when(top.nextAction.notBefore)}</span>}
         </div>
       </div>
     </article>}

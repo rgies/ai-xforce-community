@@ -9,7 +9,7 @@ Die Leiste oben führt zu Übersicht, Chat, Aufträge, Teams, Wissen und (für A
 ## Nachrichten und Freigaben
 Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint nur, wenn etwas auf dich wartet; sie öffnet die Seite *Nachrichten*.
 - Der Zähler aktualisiert sich von selbst, ohne Neuladen: neue Chat-Nachrichten sofort, Freigaben und Aufträge aus dem Hintergrund (etwa ein zeitgesteuerter Auftrag) spätestens nach einer Minute. Offene Gespräche zeigen neue Nachrichten anderer Menschen ebenfalls sofort.
-- Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*), ein eigener Auftrag, dessen Ergebnis auf deine Abnahme oder dessen Teamplan auf deine Freigabe wartet (*Prüfen*, öffnet den Auftrag), oder ein Team-Sprint, der auf deine Entscheidung wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast. Bittest du einen KI-Mitarbeiter im Chat, dich an etwas zu erinnern („erinnere mich morgen um 9 an …“), erscheint zum Zeitpunkt eine *Erinnerung*; *Erledigt* nimmt sie aus der Liste. Per E-Mail benachrichtigt dich das Portal, wenn du das unter *Profil → Benachrichtigungen* einstellst.
+- Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*), ein eigener Auftrag, dessen Ergebnis auf deine Abnahme wartet (*Prüfen*, öffnet den Auftrag), oder ein Team-Sprint, dessen Plan oder Rückfrage auf dich wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast. Bittest du einen KI-Mitarbeiter im Chat, dich an etwas zu erinnern („erinnere mich morgen um 9 an …“), erscheint zum Zeitpunkt eine *Erinnerung*; *Erledigt* nimmt sie aus der Liste. Per E-Mail benachrichtigt dich das Portal, wenn du das unter *Profil → Benachrichtigungen* einstellst.
 - Eine Freigabe entsteht, wenn ein KI-Mitarbeiter etwas tun will, das er nach seiner Autonomiestufe nicht ohne Zustimmung tun darf. Die Seite sagt in einem Satz, was er vorhat und warum er fragt, und listet unter *Das soll passieren* die Angaben in verständlicher Form, etwa Aufgabe, Zuständig, Start und Abnahme, mit Namen statt IDs. Hast du die Anfrage selbst im Chat ausgelöst, siehst du ein angehängtes Bild direkt als Vorschau. *Technische Details* zeigt Werkzeug und Angaben unverändert.
 - *Freigeben* erlaubt dem KI-Mitarbeiter die angefragte Aktion; du führst selbst nichts aus. Nach einer Rückfrage erledigt das System sie sofort und genau einmal und zeigt danach, ob sie gelungen ist, oder die Fehlermeldung. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
 - Entscheiden darf, wer den Lauf ausgelöst hat; gibt es keinen Auslöser, die in der Personalakte hinterlegte Person, sonst Administratoren und Systembetreuer. Offene Freigaben verfallen nach einigen Tagen.
@@ -45,14 +45,13 @@ Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @
 - In gemeinsamen Gesprächen stehen nur Teams zur Wahl, die alle Menschen darin nutzen dürfen; @alle nur, wenn alle Administratoren sind.
 - Aufträge für ein Team legst du unter *Aufträge* an. Im Chat kann ein KI-Mitarbeiter ihn vorschlagen.
 - *Andere fragen* übernimmt deine Frage gleich ins Eingabefeld; du schickst sie mit Enter an den anderen KI-Mitarbeiter.
-- Ältere Gespräche können noch eine Plankarte eines früheren Team-Plans zeigen; sie ist nur noch lesbar.
 
 ## Aufträge
 Unter *Aufträge* vergibst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder einen Workflow, einmalig oder zeitgesteuert. Aufträge sind Arbeit für die KI-Mitarbeiter, keine persönlichen To-dos der Menschen.
 - *＋ Neuer Auftrag* öffnet das Auftrags-Studio. Ausfüllen: *Titel*, *Anweisung* (was zu tun ist, mit Kontext) und *Erwartetes Ergebnis*.
 - *Wer übernimmt den Auftrag?*: Reiter *KI-Mitarbeiter*, *KI-Team* oder *Workflow* wählen und dann aus der Liste auswählen. Optional einen *Teamkontext*, *Custom Tags*, *Fälligkeit* und *Priorität* setzen.
 - *Ausführung → Start*: *Manuell starten (einmalig)*, *Manuell starten (dauerhaft)*, *Zeitgesteuert einmalig* (Datum und Uhrzeit) oder *Wiederkehrend* (täglich, wöchentlich, monatlich).
-- *Autonomie*: Standard ist *Wie in der Personalakte*. Wer das Häkchen entfernt, wählt eine der Stufen A1–A5; sie gilt nur für die Läufe dieses Auftrags, etwa A5 für einen erprobten wöchentlichen Bericht oder A3 für einen heiklen Auftrag. Unter der Auswahl steht, was der KI-Mitarbeiter dann selbstständig, nur mit Freigabe oder gar nicht darf. Auf der Auftragskarte zeigt ein farbiger Chip (z. B. „A5 · Vollautonom“) eine eigene Stufe; ohne Chip gilt die Personalakte.
+- *Autonomie*: Standard ist *Wie in der Personalakte*. Wer das Häkchen entfernt, wählt eine der Stufen A1–A5; sie gilt nur für die Läufe dieses Auftrags. Unter der Auswahl steht, was der KI-Mitarbeiter dann darf. Auf der Auftragskarte zeigt ein farbiger Chip (z. B. „A5 · Vollautonom“) eine eigene Stufe; ohne Chip gilt die Personalakte.
 - *Abnahme → Abnahme durch*: Standard für neue Aufträge ist *Keine* (erledigt, sobald der Lauf erfolgreich war); Aktionen nach außen schützt die Freigabe vor der Aktion je nach Autonomiestufe. *Mich persönlich* oder *Anderen KI-Mitarbeiter* (prüft gegen das erwartete Ergebnis) lohnt sich, wenn die Qualität des Ergebnisses zählt; wiederkehrende Aufträge laufen dann erst nach der Abnahme weiter.
 - Speichern legt den Auftrag an. Manuelle Aufträge startest du auf der Kachel mit *▶ Auftrag starten*; zeitgesteuerte laufen von selbst und lassen sich mit *▶ Jetzt starten* vorziehen.
 - Der Schalter oben rechts auf der Kachel eines zeitgesteuerten Auftrags pausiert die Zeitsteuerung oder aktiviert sie wieder (nur bei offenen oder wartenden Aufträgen).
@@ -60,14 +59,16 @@ Unter *Aufträge* vergibst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder e
 - Oben filtern und sortieren: Suche, Tags, Sortierung nach Priorität, Fälligkeit, Änderung oder Name.
 
 ### Team-Sprints
-Nur sichtbar, wenn die Installation Team-Sprints anbietet. Ein Team-Sprint ist ein größerer Auftrag an genau ein KI-Team: Die Auftragsleitung zerlegt ihn in Arbeitspakete, die das Team nacheinander abarbeitet; ein Prüfer kontrolliert jedes Ergebnis.
+Jeder Auftrag an ein KI-Team läuft als Team-Sprint: Die Auftragsleitung zerlegt ihn in Arbeitspakete, du gibst den Plan frei, das Team arbeitet die Pakete ab und ein Prüfer kontrolliert jedes Ergebnis. Das Endergebnis steht danach am Auftrag.
+- *Plan prüfen →* oder *Sprint öffnen →* auf der Auftragskarte führt in den Sprint.
+- Weitere Läufe desselben Auftrags nutzen den freigegebenen Plan. Neu geplant wird erst, wenn du Titel, Anweisung, erwartetes Ergebnis oder Team änderst.
 - Auf der Auftragsseite zeigt das *SPRINT CONTROL CENTER* den Sprint, der dich gerade am meisten braucht (offene Entscheidung zuerst). *Alle Team-Sprints →* öffnet die Übersicht mit den Filtern *Aktiv*, *Archiv*, *Wartet auf mich*, *Laufend* und *Gestoppt*.
-- *＋ Neuer Team-Sprint*: Titel, Briefing, Team und Grenzen (Agentenläufe, Budget, optional Sprintende) angeben und *Team-Sprint starten*. Das Planen kann einige Minuten dauern.
-- Im Sprint stehen oben Fortschritt, Agentenläufe, Budget und Außenwirkung. Veröffentlichungen (Landingpage, LinkedIn) geschehen nur nach deiner Freigabe.
-- Eine offene Entscheidung erscheint als orange Karte *DEINE ENTSCHEIDUNG*: *Freigeben*, *Ändern* oder *Ablehnen*; Rückfragen beantwortest du mit *Antworten*; bei erreichter Grenze *Erhöhen & fortsetzen*; bei verpassten Terminen *Jetzt*, *Neuer Termin* oder *Streichen*.
+- *＋ Neuer Team-Sprint* startet einmalig ohne Auftrag: Titel, Briefing, Team und Grenzen (Budget, optional Agentenläufe und Sprintende) angeben und *Team-Sprint planen*.
+- Aktionen nach außen fragt der KI-Mitarbeiter je nach Autonomiestufe über die Nachrichtenzentrale an; das Paket wartet so lange und geht danach von selbst weiter.
+- Eine offene Entscheidung erscheint als orange Karte *DEINE ENTSCHEIDUNG*: beim Plan *Plan freigeben* oder *Plan ändern lassen*, bei Zwischenständen *Freigeben*, *Ändern* oder *Ablehnen*; Rückfragen beantwortest du mit *Antworten*; bei erreichter Grenze *Erhöhen & fortsetzen*.
 - *■ Stoppen* hält den Sprint an, *▶ Fortsetzen* setzt ihn fort. *Sprint abbrechen …* im Menü ⋯ ist endgültig. *Protokoll einblenden* zeigt alle Schritte.
-- Ein Klick auf ein Arbeitspaket öffnet Auftrag, Prüfkriterium, Versuche und Ergebnis. Dort kannst du einen Hinweis geben, das Paket *Neu starten*, die Zuständigkeit ändern oder das Paket *Paket streichen*.
-- Steuern dürfen der Verantwortliche (wer den Sprint gestartet hat), Administratoren und Systembetreuer. Andere Teammitglieder sehen den Sprint nur lesend.
+- Ein Klick auf ein Arbeitspaket öffnet Auftrag, Prüfkriterium, Versuche und Ergebnis. Dort kannst du einen Hinweis geben, das Paket *Neu starten*, anders zuweisen oder *Paket streichen*.
+- Steuern dürfen der Verantwortliche (wer den Sprint gestartet hat), Administratoren und Systembetreuer. Andere Teammitglieder lesen nur.
 
 ## Teams und Personalakten
 Unter Teams verwaltest du Teams, KI-Mitarbeiter (Personalakten), Experten, Skills und Stakeholder.

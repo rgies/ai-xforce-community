@@ -143,7 +143,7 @@ test("Scoped facade must confirm its capability and every projected task permiss
 
 test("Task creation and editing send only the authenticated user profile for durable delegation",()=>{
  const s=readFileSync("src/app/api/workforce/tasks/route.ts","utf8");
- assert.match(s,/\["create","edit","start","approve"\]\.includes\(action\)\?\{personalContext:toPersonalContext\(await readPersonalProfile\(userId,session\.user\.name\)\)/);
+ assert.match(s,/\["create","edit","start"\]\.includes\(action\)\?\{personalContext:toPersonalContext\(await readPersonalProfile\(userId,session\.user\.name\)\)/);
  assert.doesNotMatch(s,/body\.userContext|body\.personalContext/);
 });
 
@@ -205,11 +205,11 @@ test("Only executing task cards animate, with visibility and reduced-motion safe
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
  assert.ok(ui.includes('t.canManage&&canEditTask(t)&&<button type="button" className="secondary" disabled={busy} onClick={()=>void openTask(t,"edit")}>Bearbeiten'));
- assert.ok(ui.includes('const d=await readDetail(t);replaceTask(d.task);setSelected(d.task);setRun(d.run);if(mode==="edit"&&d.task.canManage&&canEditTask(d.task))'));
+ assert.ok(ui.includes('const d=await readDetail(t);replaceTask(d.task);setSelected(d.task);if(mode==="edit"&&d.task.canManage&&canEditTask(d.task))'));
  assert.ok(ui.includes('onDetails={()=>void openTask(t)} onComplete={()=>void mutate("complete",t)} onArchive={()=>void openTask(t,"archive")}'));
  assert.ok(ui.includes('const canClose=task.canManage&&canCloseTask(task)'));
  assert.ok(ui.includes('mode==="archive"&&d.task.canManage&&canCloseTask(d.task)'));
- assert.ok(ui.includes('if(editorFromCard.current){editorFromCard.current=false;setSelected(null);setRun(null);}'));
+ assert.ok(ui.includes('if(editorFromCard.current){editorFromCard.current=false;setSelected(null);}'));
  assert.match(css,/\.task-card \.task-actions\{flex-wrap:nowrap/);
  });
 
