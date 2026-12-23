@@ -58,6 +58,13 @@
 @keyframes task-execution-pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.65}}
 @media(prefers-reduced-motion:reduce){.task-card[data-animate=true]::before,.task-card[data-animate=true] .task-status::before{animation:none}}
 
+/* Wartet auf einen Menschen: gleicher Farbton wie die offene Freigabe im Chat, ohne Laufrahmen. */
+.task-card[data-waiting=true]{background:var(--color-sprint-decision-bg);border-color:var(--color-sprint-decision-border)}
+.task-card[data-waiting=true]::before{content:none}
+.task-card[data-waiting=true] .task-status{color:var(--color-sprint-wait-ink)}
+.task-card[data-waiting=true] :is(p,.task-muted,.task-schedule-summary,.task-date,.task-person-text small){color:var(--color-text)}
+.task-card[data-waiting=true] .task-card-bottom{border-top-color:var(--color-sprint-decision-border)}
+
 /* Compact card actions; keep the opened menu above adjacent cards. */
 .task-card .task-actions{flex-wrap:nowrap;gap:.4rem}
 .task-card .task-actions>button{min-width:0;padding:.58rem .35rem;font-size:.81rem;white-space:normal;line-height:1.2;min-height:38px}

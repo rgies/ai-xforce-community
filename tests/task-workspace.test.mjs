@@ -191,8 +191,8 @@ test("Only executing task cards animate, with visibility and reduced-motion safe
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
  assert.ok(ui.includes('const executing=status==="running"||status==="reviewing"'));
- assert.ok(ui.includes('data-animate={executing&&enabled&&visible}'));
- assert.ok(ui.includes('<TaskCard status={t.status} enabled={!dialogOpen} key={t.id}>'));
+ assert.ok(ui.includes('data-animate={executing&&!waiting&&enabled&&visible}'));
+ assert.ok(ui.includes('enabled={!dialogOpen} key={t.id}><div className="task-card-top">'));
  assert.ok(css.includes('.task-card[data-animate=true]::before{animation:task-execution-frame'));
  assert.ok(css.includes('inset:-1px;border:2px solid var(--task-run-accent);border-radius:inherit;box-shadow:'));
  assert.ok(css.includes('@keyframes task-execution-frame{0%,100%{opacity:.35}50%{opacity:1}}'));
@@ -281,4 +281,13 @@ test("Task overview header is one row; the filter button names archive and tags 
  assert.ok(ui.includes('const tab=(v:boolean)=>{setActive(v);setSelectedTags([]);};'));
  assert.ok(ui.includes("geladener Ausschnitt"));
  assert.match(css,/\.task-filter-panel\{[^}]*overscroll-behavior:contain/);
+});
+
+test("Task cards waiting on a person share the pending colour of approvals in the chat",()=>{
+ const read=f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8");
+ const ui=read("task-workspace.tsx"),css=read("task-workspace.css"),chat=read("chat-approvals.css");
+ assert.ok(ui.includes('waiting={waitsOnOwner(t.status)||(t.status==="running"&&!!sprints[t.id]?.pending)}'));
+ const background=(source,selector)=>source.slice(source.indexOf(selector+"{")).match(/background:(var\(--[a-z-]+\))/)?.[1];
+ assert.equal(background(css,".task-card[data-waiting=true]"),background(chat,".chat-approval[data-status=pending]"));
+ assert.ok(css.includes(".task-card[data-waiting=true]::before{content:none}"));
 });
