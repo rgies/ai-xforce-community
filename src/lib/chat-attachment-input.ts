@@ -33,7 +33,8 @@ export async function boundedBody(request:Request,limit:number):Promise<Uint8Arr
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   return bytes;
 }
-export async function readChatRequest(request:Request,jsonLimit=16_000):Promise<{payload:unknown;attachments:ChatAttachmentInput[]}>{
+/** `originalsOnly`: nur ablegen, kein Text für ein Modell; Textgrenze und Office-Auszug entfallen, die Struktur prüft die Ablage. */
+export async function readChatRequest(request:Request,jsonLimit=16_000,originalsOnly=false):Promise<{payload:unknown;attachments:ChatAttachmentInput[]}>{
   if(!isMultipartChat(request))return {payload:JSON.parse(new TextDecoder().decode(await boundedBody(request,jsonLimit))),attachments:[]};
   const bytes=await boundedBody(request,MAX_CHAT_TOTAL_BYTES+128*1024);
   let form:FormData;
@@ -53,7 +54,7 @@ export async function readChatRequest(request:Request,jsonLimit=16_000):Promise<
       if(!data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw new ChatUploadError("Ungültiges PNG-Bild.");
     }else if(mimeType==="image/jpeg"){
       if(!data.subarray(0,3).equals(Buffer.from([255,216,255])))throw new ChatUploadError("Ungültiges JPEG-Bild.");
-    }else{
+    }else if(!(originalsOnly&&isOfficeChatMime(mimeType))){
       if(isOfficeChatMime(mimeType)){
         try{text=await extractOfficeChatText(data,mimeType);}catch{throw new ChatUploadError("Office-Datei ist ungültig, zu groß oder enthält keinen auslesbaren Inhalt. Bitte ggf. als PDF oder CSV exportieren.");}
       }else{
@@ -61,7 +62,7 @@ export async function readChatRequest(request:Request,jsonLimit=16_000):Promise<
       }
       if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text))throw new ChatUploadError("Ungültige Textdatei.");
       textChars+=text.length;
-      if(textChars>MAX_CHAT_TEXT_CHARS)throw new ChatUploadError("Textanhänge dürfen zusammen höchstens 40.000 Zeichen enthalten. Bitte relevante Ausschnitte hochladen.",413);
+      if(!originalsOnly&&textChars>MAX_CHAT_TEXT_CHARS)throw new ChatUploadError("Textanhänge dürfen zusammen höchstens 40.000 Zeichen enthalten. Bitte relevante Ausschnitte hochladen.",413);
     }
     attachments.push({id:randomUUID(),name:file.name,mimeType,size:data.length,data,...(text===undefined?{}:{text})});
   }

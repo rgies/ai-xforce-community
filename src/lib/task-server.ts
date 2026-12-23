@@ -1,0 +1,29 @@
+import {createHash} from "node:crypto";
+import {isAdministrator} from "@/lib/agent-access-policy";
+import {getDirectoryAccess} from "@/lib/agent-access";
+import {contextEmail} from "@/lib/agent-mail";
+import {validTaskProjection,type TaskAccessActor} from "@/lib/task-access-policy";
+import {parseTaskRow,type Task} from "@/lib/task-contract";
+import {postTaskRequest} from "@/lib/task-gateway";
+import {createWorkforceGateway} from "@/lib/workforce-gateway";
+import type {WorkforceConfig} from "@/lib/workforce-config";
+type User={id:string;name:string;email?:string|null;role?:string|null};
+/** Identität und Teamfreigaben eines angemeldeten Menschen für die Tasks API: nur aus Sitzung und Verzeichnis, nie aus der Anfrage. */
+export async function taskCaller(user:User,config:WorkforceConfig){
+ const admin=isAdministrator(user.role);
+ const userContext={personId:"portal:"+createHash("sha256").update(user.id).digest("hex").slice(0,40),displayName:user.name.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Benutzer",role:admin?"admin" as const:"user" as const,type:"human",channel:"PortalChat",...contextEmail(user.email??"")};
+ // A legacy facade is admin-only and owner-isolated. Normal users require a confirmed capability.
+ const directory=await createWorkforceGateway(config).getDirectory().catch(()=>null),scoped=directory?.taskAccessVersion===1;
+ const access=scoped&&directory?await getDirectoryAccess(user.id,user.role,config.directoryUrl,directory.agents.map(a=>a.id)):null;
+ const actor:TaskAccessActor={personId:userContext.personId,role:userContext.role,teamIds:admin?[]:access?.teams.map(t=>t.id)??[]};
+ return {admin,directory,scoped,access,actor,userContext,base:scoped?{taskAccess:{version:1,source:"portal",teamIds:actor.teamIds},workspaceVersion:2,workspaceMinor:1}:{}};
+}
+export type TaskCaller=Awaited<ReturnType<typeof taskCaller>>;
+/** Eine Aufgabe mit bestätigten Rechten; die Tasks API entscheidet, das Portal prüft die Projektion gegen. */
+export async function taskRequest(config:WorkforceConfig,caller:TaskCaller,payload:Record<string,unknown>):Promise<Task>{
+ const value=await postTaskRequest(config,{...payload,userContext:caller.userContext,...caller.base}) as {version?:unknown;task?:unknown}|null;
+ if(value?.version!==1)throw Error("Ungültige API-Antwort.");
+ const task=parseTaskRow(value.task,false,caller.scoped);
+ if(caller.scoped&&!validTaskProjection(caller.actor,task))throw Error("Auftragsberechtigungen stimmen nicht überein.");
+ return task;
+}

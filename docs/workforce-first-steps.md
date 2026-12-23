@@ -39,7 +39,7 @@ Menschen schreiben sich im normalen Chat: im Empfänger-Menü unter *Menschen*, 
 
 ## 5. Aufträge
 
-*Aufträge* verteilt Arbeit an KI-Mitarbeiter, Teams und Menschen, einmalig oder zeitgesteuert. In der Ansicht *Board* notierst du unter *To-do* eigene Aufgaben mit einem Titel und Enter; ein KI-Mitarbeiter mit den Auftragswerkzeugen legt sie auf Bitte ebenfalls an. Ein Auftrag kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
+*Aufträge* verteilt Arbeit an KI-Mitarbeiter, Teams und Menschen, einmalig oder zeitgesteuert. In der Ansicht *Board* notierst du unter *To-do* eigene Aufgaben mit einem Titel und Enter; der *Kalender* zeigt Starts und Fälligkeiten und legt mit *+* einen Auftrag für den Tag an; ein KI-Mitarbeiter mit den Auftragswerkzeugen legt sie auf Bitte ebenfalls an. Ein Auftrag kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
 
 - das Tag `XForce Task`,
 - den Trigger *When Executed by Another Workflow* mit *Input data mode: Accept all data*,

@@ -23,7 +23,8 @@ test("Task route uses verified user context and does not forward arbitrary ident
  const s=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
  assert.match(s,/guardWorkforceRequest\(request,\{write:true\}\)/);
  assert.match(s,/if\(!scoped&&!admin\)/);
- assert.match(s,/getDirectoryAccess\(userId,session.user.role,config.directoryUrl/);
+ const caller=readFileSync(new URL("../src/lib/task-server.ts",import.meta.url),"utf8");
+ assert.match(s,/taskCaller\(session\.user,config\)/);assert.match(caller,/getDirectoryAccess\(user\.id,user\.role,config\.directoryUrl/);assert.match(caller,/update\(user\.id\)/);
  assert.match(s,/validTaskProjection\(actor,task\)/);
  assert.match(s,/if\(action==="delete"&&!admin\)/);
  assert.match(s,/payload\.runId=randomUUID\(\)/);
@@ -167,7 +168,7 @@ test("Workflow scope is capability-gated and shares the scope filter with tags a
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  assert.ok(ui.includes('["workflow","Workflows"]'));
  assert.ok(ui.includes('id!=="workflow"||workflowTasksAvailable'));
- assert.ok(ui.includes('tasks.filter(t=>matchesTaskScope(t,scope)&&(status==="backlog"?t.status==="backlog":t.status!=="backlog"))'));
+ assert.ok(ui.includes('tasks.filter(t=>matchesTaskScope(t,scope,!!sprints[t.id]?.pending)&&matchesFilter(t)&&(status==="backlog"?t.status==="backlog":t.status!=="backlog"))'));
  assert.ok(ui.includes('scopedTasks.filter(t=>isActiveTask(t)===active)'));
  assert.ok(ui.includes('visibleTasks(scopedTasks,active,search,selectedTags,sort,assigneeName)'));
  assert.ok(ui.includes('setScope(old=>old==="workflow"?"all":old)'));
@@ -207,8 +208,8 @@ test("Only executing task cards animate, with visibility and reduced-motion safe
  assert.ok(ui.includes('t.canManage&&canEditTask(t)&&<button type="button" className="secondary" disabled={busy} onClick={()=>void openTask(t,"edit")}>Bearbeiten'));
  assert.ok(ui.includes('const d=await readDetail(t);replaceTask(d.task);setSelected(d.task);if(mode==="edit"&&d.task.canManage&&canEditTask(d.task))'));
  assert.ok(ui.includes('onDetails={()=>void openTask(t)} onComplete={()=>void mutate("complete",t)} onArchive={()=>void openTask(t,"archive")}'));
- assert.ok(ui.includes('const canClose=task.canManage&&canCloseTask(task)'));
- assert.ok(ui.includes('mode==="archive"&&d.task.canManage&&canCloseTask(d.task)'));
+ assert.ok(ui.includes('const canClose=task.canManage&&canCloseTask(task),'));
+ assert.ok(ui.includes('mode==="archive"&&d.task.canManage&&canArchiveTask(d.task)'));
  assert.ok(ui.includes('if(editorFromCard.current){editorFromCard.current=false;setSelected(null);}'));
  assert.match(css,/\.task-card \.task-actions\{flex-wrap:nowrap/);
  });
@@ -252,7 +253,7 @@ test("task details put the result before the history and keep the instruction co
  const result=ui.indexOf('className="task-section task-result"'),history=ui.indexOf("Ausführungshistorie");
  assert.ok(result>0&&result<history,"Ergebnis steht vor der Ausführungshistorie");
  assert.match(ui,/Noch kein Ergebnis/);
- assert.match(ui,/selected\.status==="review"&&selected\.canManage&&<button className="task-primary"/);
+ assert.match(ui,/selected\.assigneeType!=="human"&&selected\.canReview&&<button className="task-primary"/);
 });
 
 test("Review rating at acceptance: optional level and one sentence, kept in the run receipt",()=>{
@@ -268,7 +269,7 @@ test("Review rating at acceptance: optional level and one sentence, kept in the 
  const s=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
  assert.match(s,/if\(action==="complete"&&body\.review!==undefined\)\{try\{const review=parseTaskReview\(body\.review\)/);
  const w=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- assert.match(w,/selected\.status==="review"&&selected\.canManage&&reviewRatingAvailable&&<TaskReviewInput/);
+ assert.match(w,/selected\.assigneeType!=="human"&&selected\.canReview&&<>\{reviewRatingAvailable&&<TaskReviewInput/);
 });
 
 test("Task overview header is one row; the filter button names archive and tags and the search survives a status change",()=>{
@@ -277,7 +278,7 @@ test("Task overview header is one row; the filter button names archive and tags 
  const toolbar=ui.slice(ui.indexOf('<div className="task-toolbar">'),ui.indexOf("＋ Neuer Auftrag"));
  for(const part of ["task-scope","task-search","<TaskFilterMenu"])assert.ok(toolbar.includes(part),part);
  assert.doesNotMatch(ui,/className="task-(tabs|filters|heading)/);
- assert.ok(ui.includes('applied=[...(active?[]:["Archiv"]),...(status==="backlog"?["Backlog"]:[]),...selectedTags]'));
+ assert.ok(ui.includes('applied=[...(active?[]:["Archiv"]),...(status==="backlog"?["Backlog"]:[]),...KINDS'));
  assert.ok(ui.includes('const tab=(v:StatusView)=>{setStatus(v);setSelectedTags([]);};'));
  assert.ok(ui.includes("geladener Ausschnitt"));
  assert.match(css,/\.task-filter-panel\{[^}]*overscroll-behavior:contain/);
@@ -286,7 +287,7 @@ test("Task overview header is one row; the filter button names archive and tags 
 test("Task cards waiting on a person share the pending colour of approvals in the chat",()=>{
  const read=f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8");
  const ui=read("task-workspace.tsx"),css=read("task-workspace.css"),chat=read("chat-approvals.css");
- assert.ok(ui.includes('waiting={waitsOnOwner(t.status)||(t.status==="running"&&!!sprints[t.id]?.pending)}'));
+ assert.ok(ui.includes('waiting={(t.completionMode==="human"&&t.status==="review"?t.reviewing:waitsOnOwner(t.status))||(t.status==="running"&&!!sprints[t.id]?.pending)}'));
  const background=(source,selector)=>source.slice(source.indexOf(selector+"{")).match(/background:(var\(--[a-z-]+\))/)?.[1];
  assert.equal(background(css,".task-card[data-waiting=true]"),background(chat,".chat-approval[data-status=pending]"));
  assert.ok(css.includes(".task-card[data-waiting=true]::before{content:none}"));

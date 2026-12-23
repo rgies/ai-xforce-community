@@ -362,8 +362,9 @@ const TASK_WAITS: Record<string, { label: string; action: string }> = {
  * Eine Nachricht je eigenem Auftrag, der auf den Auftraggeber wartet. Nur eigene Aufträge mit Verwaltungsrecht:
  * Administratoren dürfen fremde Aufträge abnehmen, bekommen sie aber nicht als Nachricht (sonst wartete jeder Auftrag auf alle Admins).
  */
-export function taskMessages(rows: readonly { id: number; title: string; status: string; mine: boolean; canManage: boolean; updatedAt: string; assignee: string }[]): InboxMessage[] {
-  return rows.filter(r => r.mine && r.canManage && Object.hasOwn(TASK_WAITS, r.status) && Number.isSafeInteger(r.id) && r.id > 0).map(r => {
+export function taskMessages(rows: readonly { id: number; title: string; status: string; mine: boolean; canManage: boolean; delegated?: boolean; updatedAt: string; assignee: string }[]): InboxMessage[] {
+  // Mit benanntem Prüfer bekommt nur dieser die Nachricht (reviewMessages).
+  return rows.filter(r => r.mine && r.canManage && !(r.delegated && r.status === "review") && Object.hasOwn(TASK_WAITS, r.status) && Number.isSafeInteger(r.id) && r.id > 0).map(r => {
     const w = TASK_WAITS[r.status];
     return {
       id: "task:" + r.id, kind: "task" as const, label: w.label, title: r.title,
@@ -372,20 +373,32 @@ export function taskMessages(rows: readonly { id: number; title: string; status:
     };
   });
 }
-const WORK_NOTICES = { assigned: "Neue Aufgabe", slot: "Aufgabe ist dran", due: "Heute fällig" } as const;
+const WORK_NOTICES = { assigned: "Neue Aufgabe", returned: "Zurückgegeben", resolved: "Blockade gelöst", slot: "Aufgabe ist dran", due: "Heute fällig" } as const;
 /**
  * Aufgaben an diesen Menschen: neu zugewiesen, Termin erreicht oder fällig, solange er sie noch nicht geöffnet hat.
  * Den Anlass bestimmt n8n (`work.notice`); jeder Anlass ist eine eigene Nachricht, damit E-Mail und Push ihn einmal melden.
  */
-export function workMessages(rows: readonly { id: number; title: string; assigned: boolean; work: { assignedBy: string; missed: number; notice: { kind: keyof typeof WORK_NOTICES; at: string } | null } | null }[]): InboxMessage[] {
+export function workMessages(rows: readonly { id: number; title: string; assigned: boolean; work: { assignedBy: string; missed: number; returned?: { reason: string } | null; notice: { kind: keyof typeof WORK_NOTICES; at: string } | null } | null }[]): InboxMessage[] {
   return rows.flatMap(r => {
     const n = r.work?.notice;
     if (!r.assigned || !n || !Number.isSafeInteger(r.id) || r.id < 1) return [];
     return [{
       id: "work:" + r.id + ":" + Date.parse(n.at), kind: "task" as const, label: WORK_NOTICES[n.kind], title: r.title,
-      context: n.kind === "assigned" ? "von " + (r.work?.assignedBy || "einem anderen Menschen") : n.kind === "slot" ? (r.work?.missed ? r.work.missed + (r.work.missed === 1 ? " weiterer Termin ist" : " weitere Termine sind") + " seitdem fällig geworden" : "steht jetzt in deinem To-do") : "Fälligkeit erreicht",
+      context: n.kind === "assigned" ? "von " + (r.work?.assignedBy || "einem anderen Menschen") : n.kind === "returned" ? r.work?.returned?.reason || "Bitte überarbeiten" : n.kind === "resolved" ? "Es kann weitergehen" : n.kind === "slot" ? (r.work?.missed ? r.work.missed + (r.work.missed === 1 ? " weiterer Termin ist" : " weitere Termine sind") + " seitdem fällig geworden" : "steht jetzt in deinem To-do") : "Fälligkeit erreicht",
       href: "/dashboard/tasks?task=" + r.id, at: time(n.at),
     }];
+  });
+}
+/** Wartet auf genau diesen Menschen, obwohl er weder Auftraggeber noch Zuständiger sein muss: Abnahme als benannter Prüfer oder eine Blockade, die er lösen soll. */
+export function reviewMessages(rows: readonly { id: number; title: string; status: string; reviewing: boolean; canReview: boolean; ownerName: string; lastRunAt: string | null; updatedAt: string; work: { assigneeName: string; submittedAt: string | null; block: { reason: string; at: string | null; by: string; mine: boolean } | null } | null }[], assignee: (id: number) => string): InboxMessage[] {
+  return rows.flatMap(r => {
+    if (!Number.isSafeInteger(r.id) || r.id < 1) return [];
+    const href = "/dashboard/tasks?task=" + r.id, block = r.work?.block;
+    if (r.status === "blocked" && block?.mine) return [{ id: "block:" + r.id + ":" + (Date.parse(block.at ?? "") || 0), kind: "task" as const, label: "Blockade", title: r.title, context: (block.by ? block.by + " wartet auf dich: " : "Wartet auf dich: ") + block.reason, href, at: time(block.at) }];
+    if (r.status !== "review" || !r.reviewing || !r.canReview) return [];
+    // Jede Einreichung ist eine eigene Nachricht, damit eine überarbeitete Fassung wieder meldet.
+    const at = r.work?.submittedAt ?? r.lastRunAt ?? r.updatedAt;
+    return [{ id: "review:" + r.id + ":" + (Date.parse(at) || 0), kind: "task" as const, label: "Abnahme", title: r.title, context: [r.work?.assigneeName || assignee(r.id), "Ergebnis wartet auf deine Abnahme"].filter(Boolean).join(" · "), href, at: time(at) }];
   });
 }
 // ---------- Freigabe im Chat ----------

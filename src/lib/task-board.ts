@@ -17,11 +17,26 @@ export function boardColumn(t:Task,sprint?:SprintState):BoardColumn|null{
   case "approval":case "review":case "agentReview":case "reviewing":return "review";
  }
 }
-export type TaskMove={op:TaskWorkOp;to:BoardColumn|"backlog";label:string};
-/** Erlaubte Schritte an einer Aufgabe für Menschen, in der Reihenfolge des Menüs. KI-Aufträge bewegt nur ihr Lauf. */
-export function humanMoves(t:Pick<Task,"assigneeType"|"status"|"canWork"|"schedule"|"work">):TaskMove[]{
- if(t.assigneeType!=="human"||!t.canWork)return [];
- const block:TaskMove={op:"block",to:"blocked",label:"Blockieren …"},finish:TaskMove={op:"finish",to:"done",label:"Erledigt"};
+/** `run` startet einen KI-Lauf, `open` öffnet das Ergebnis zur Abnahme; alles andere sind Aktionen der Tasks API. `menuOnly`: nicht per Ziehen. */
+export type TaskMove={op:TaskWorkOp|"run"|"open";to:BoardColumn|"backlog";label:string;menuOnly?:true};
+type Movable=Pick<Task,"assigneeType"|"status"|"canWork"|"schedule"|"work">&Partial<Pick<Task,"canManage"|"canReview"|"assigned"|"completionMode"|"triggerType"|"reviewing">>;
+/** Offene KI-Aufträge lassen sich starten oder blockieren, vorgelegte Ergebnisse abnehmen oder zurückgeben. Alles Weitere bewegt nur ihr Lauf. */
+function agentMoves(t:Movable):TaskMove[]{
+ const resolve:TaskMove={op:"resolve",to:"todo",label:"Blockade lösen"},extras=t.work!==null&&t.work!==undefined;
+ if(t.status==="blocked")return t.canManage||t.work?.block?.mine?[resolve]:[];
+ if(t.status==="review"&&t.canReview)return [{op:"open",to:"done",label:"Ergebnis prüfen",...(t.triggerType==="recurring"||t.triggerType==="manualRepeat"?{menuOnly:true as const}:{})},...(extras?[{op:"reject",to:"blocked",label:"Zurückgeben …",menuOnly:true} as TaskMove]:[])];
+ if(!t.canManage||t.status!=="open"&&t.status!=="waiting")return [];
+ // Zeitgesteuerte Aufträge startet der Knopf, nicht das Ziehen: Sonst wäre unklar, was mit dem nächsten Termin geschieht.
+ const run:TaskMove={op:"run",to:"doing",label:"Jetzt starten",...(t.schedule||t.status==="waiting"?{menuOnly:true as const}:{})};
+ return [run,...(t.status==="open"&&extras?[{op:"block",to:"blocked",label:"Blockieren …"} as TaskMove]:[])];
+}
+/** Erlaubte Schritte in der Reihenfolge des Menüs; n8n prüft jeden erneut. */
+export function taskMoves(t:Movable):TaskMove[]{
+ if(t.assigneeType!=="human")return agentMoves(t);
+ if(t.status==="blocked"&&t.work?.block?.mine&&!t.canWork)return [{op:"resolve",to:t.work.block.from==="inProgress"?"doing":"todo",label:"Blockade lösen"}];
+ if(t.status==="review")return [...(t.canReview?[{op:"accept",to:"done",label:"Abnehmen …"},{op:"reject",to:"doing",label:"Zurückgeben …"}] as TaskMove[]:[]),...(t.canWork&&t.assigned?[{op:"return",to:"doing",label:"Einreichung zurückziehen"} as TaskMove]:[])];
+ if(!t.canWork)return [];
+ const block:TaskMove={op:"block",to:"blocked",label:"Blockieren …"},finish:TaskMove=t.completionMode==="human"?{op:"submit",to:"review",label:"Zur Abnahme …"}:{op:"finish",to:"done",label:"Erledigt"};
  switch(t.status){
   case "open":return [{op:"start",to:"doing",label:"Beginnen"},finish,block,...(t.schedule?[]:[{op:"shelve",to:"backlog",label:"Ins Backlog legen"} as TaskMove])];
   case "inProgress":return [finish,{op:"return",to:"todo",label:"Zurück ins To-do"},block];
@@ -31,7 +46,8 @@ export function humanMoves(t:Pick<Task,"assigneeType"|"status"|"canWork"|"schedu
   default:return [];
  }
 }
-export const moveTo=(t:Task,to:BoardColumn)=>humanMoves(t).find(m=>m.to===to)??null;
+export const moveTo=(t:Task,to:BoardColumn)=>taskMoves(t).find(m=>m.to===to&&!m.menuOnly)??null;
+export const canDrag=(t:Task)=>taskMoves(t).some(m=>!m.menuOnly);
 export function boardTasks(tasks:readonly Task[],sprints:Readonly<Record<number,SprintState>>,series:boolean):Record<BoardColumn,Task[]>{
  const out:Record<BoardColumn,Task[]>={todo:[],doing:[],blocked:[],review:[],done:[]};
  for(const t of tasks){const c=isRestingSeries(t)&&!series?null:boardColumn(t,sprints[t.id]);if(c)out[c].push(t);}
@@ -47,4 +63,4 @@ export function dueLabel(t:Pick<Task,"dueAt"|"status">,now=new Date()):{text:str
  return open&&diff<0?{text:"Überfällig · "+date,urgent:true}:open&&diff===0?{text:"Heute",urgent:true}:open&&diff===1?{text:"Morgen",urgent:false}:{text:date,urgent:false};
 }
 /** Aufgaben für Menschen beschreiben ihren Stand in Alltagsworten statt mit Laufzuständen. */
-export const humanStatusLabel=(t:Pick<Task,"status"|"schedule"|"work">)=>t.status==="open"?(t.schedule?.paused?"Pausiert":t.work?.due?"To-do":"Geplant"):t.status==="inProgress"?"In Arbeit":t.status==="blocked"?"Blockiert":t.status==="backlog"?"Backlog":t.status==="done"?"Erledigt":"Archiviert";
+export const humanStatusLabel=(t:Pick<Task,"status"|"schedule"|"work">)=>t.status==="open"?(t.schedule?.paused?"Pausiert":t.work?.due?"To-do":"Geplant"):t.status==="inProgress"?"In Arbeit":t.status==="blocked"?"Blockiert":t.status==="review"?"Zur Abnahme":t.status==="backlog"?"Backlog":t.status==="done"?"Erledigt":"Archiviert";
