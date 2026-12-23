@@ -25,13 +25,17 @@ function globalContext(userContext) {
   const request = { agentName: "Eva", sourceChannel: "PortalChat", sessionId: "Eva_portal_chat_" + hex, teamId: "global", agentWorkflowId: "runtime-21", userContext };
   return run("set-global-context", "Resolve Agent Memory Identity", [request], { "When Executed by Another Workflow": [request] }).portalUser;
 }
-// Wertet den Ausdruck des Werkzeugs „Email_Send“ aus und ruft damit den Prüfknoten des Versands auf.
-function send(portalUser, input = {}) {
-  const expr = node("agent-master-runtime", "Email_Send").parameters.workflowInputs.value.runtimeMailContext;
-  const identity = { sourceChannel: "PortalChat", teamId: "global", sessionId: "portal_chat_" + hex, memberId: 21, agentName: "Eva", agentEmail: "eva@example.com", agentWorkflowId: "runtime-21" };
-  const runtimeMailContext = new Function("$", "return " + expr.replace(/^=\{\{|\}\}$/g, ""))(lookup({ "Set System Context": [{ portalUser }], "Resolve Agent Identity": [identity] }));
-  const cfg = { callerWorkflowId: "runtime-21", toEmail: "", subject: "Bericht", html: "<p>x</p>", attachmentIds: "", fileContext: "null", maxSubjectChars: 200, maxHtmlChars: 200000, maxAttachments: 3, runtimeMailContext, ...input };
-  return run("email-send", "Validate Request", [{}], { Configuration: [cfg], "Read Email Settings": [{ mode: 2, senderEmail: "system@example.com" }], "Read Email Accounts": [], "Read Ingress": [{}], "Read Allowlist": [] });
+// Führt den Weg des Werkzeugs „Email_Send“ aus: Parameter der Runtime → Context Access → Prüfknoten des Versands.
+function send(portalUser, params = {}, allow = []) {
+  const expr = node("agent-master-runtime", "Email_Send").parameters.workflowInputs.value.args.slice(3, -2);
+  const values = { Subject: "Bericht", HTML: "<p>x</p>", ...params };
+  const args = new Function("$", "$fromAI", "return " + expr)(lookup({ "Prepare Agent": [{ emailSender: null }] }), (name, _d, _t, def) => (name in values ? values[name] : def));
+  const conf = run("agent-tools-context-access", "Configuration", [{ ...args, mcpContextHeader: "v1.12345678-1234-1234-1234-123456789abc" }]);
+  const context = { callerWorkflowId: "runtime-21", agentName: "Eva", sourceChannel: "PortalChat", teamId: "global", sessionId: "Eva_portal_chat_" + hex, userContext: portalUser, smartFiles: null };
+  const row = { id: 1, memberId: 21, workflowId: "runtime-21", name: "Eva", email: "eva@example.com", profile: '{"employeeType":"AI"}', tools: "[]" };
+  const input = run("agent-tools-context-access", "Prepare Authorized Tool Input", [{}], { Configuration: [conf], "Resolve MCP Context": [{ context }], "Read Caller Personnel": [row] });
+  const cfg = { maxSubjectChars: 200, maxHtmlChars: 200000, maxAttachments: 3, ...input };
+  return run("email-send", "Validate Request", [{}], { Configuration: [cfg], "Read Email Settings": [{ mode: 2, senderEmail: "system@example.com" }], "Read Email Accounts": [], "Read Ingress": [{}], "Read Allowlist": allow });
 }
 
 test("chat: the signed-in address travels to the mail workflow and is the recipient", () => {
@@ -53,10 +57,14 @@ test("chat: the signed-in address travels to the mail workflow and is the recipi
   }
 });
 
-test("the agent can neither choose the recipient nor send without a person", () => {
-  assert.match(send({ ...person, email: mail }, { toEmail: "x@evil.org" }).error, /nicht wählbar/);
-  assert.equal(send({ ...person, role: "user", email: mail }).valid, false);
-  assert.equal(node("agent-master-runtime", "Email_Send").parameters.workflowInputs.value.toEmail, "");
+test("another recipient only from the whitelist, never without a signed-in administrator", () => {
+  const user = { ...person, email: mail };
+  assert.match(send(user, { To_Email: "x@evil.org" }).error, /Whitelist/);
+  assert.equal(send(user, { To_Email: "Max@Partner.de" }, [{ id: 1, pattern: "*@partner.de", kind: "external", use: "recipient" }]).toEmail, "max@partner.de");
+  assert.equal(send(user, { To_Email: "max@partner.de" }, [{ id: 1, pattern: "*@partner.de", kind: "external", use: "sender" }]).valid, false);
+  assert.equal(send(user, { To_Email: "Robin@Example.com" }).toEmail, mail, "naming the own address needs no whitelist entry");
+  assert.equal(send({ ...user, role: "user" }).valid, false);
+  assert.throws(() => send(null), /Berechtigung oder Kontext/);
   assert.doesNotMatch(node("set-global-context", "Inject Agent Memory Context").parameters.jsCode, /portal\.email/, "the address is not part of the prompt");
 });
 

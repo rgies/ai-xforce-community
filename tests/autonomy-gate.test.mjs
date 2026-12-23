@@ -116,7 +116,7 @@ test("every tool node of the MCP server goes through the gate and declares targe
     const v = n.parameters.workflowInputs.value;
     assert.equal(v.tool, n.name.replace(/ /g, "_"), n.name);
     assert.match(v.target, /^\{\{WORKFLOW:[^{}]+\}\}$/, n.name);
-    assert.ok(["read", "internal", "external"].includes(v.effect) || ["Task_Create", "Email_Reply"].includes(n.name), n.name);
+    assert.ok(["read", "internal", "external"].includes(v.effect) || n.name === "Task_Create", n.name);
     assert.match(v.args, /^=\{\{ .*\$fromAI\(.*\}\}$/s, n.name);
     assert.equal((v.args.match(/\$fromAI\(/g) ?? []).length > 0, true, n.name);
     assert.equal(v.mcpContextHeader, "={{ $json.headers?.['x-xforce-context'] ?? '' }}", n.name);
@@ -125,8 +125,7 @@ test("every tool node of the MCP server goes through the gate and declares targe
   // Task_Create hat zwei Betriebsarten: Verzeichnis nachschlagen (assignments=true) liest nur, Anlegen ändert.
   const create = JSON.parse(effect.Task_Create);
   assert.deepEqual(create, { field: "mode", map: { directory: "read", propose: "proposal" }, default: "internal" });
-  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminder_Manage: "read", Email_Reply: effect.Email_Reply, Company_Brain_Ask: "read", Company_Brain_Capture: "internal", Innovation_Brain_Ask: "read", Innovation_Brain_Get: "read", Innovation_Brain_Capture: "internal" });
-  assert.deepEqual(JSON.parse(effect.Email_Reply), { field: "recipientType", map: { reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
+  assert.deepEqual({ ...effect, Task_Create: "per call" }, { Webpage_Read: "read", Web_Search: "read", Manual_Ask: "read", Task_Search: "read", Task_Create: "per call", Task_Update: "internal", Office_File_Create: "internal", Reminder_Manage: "read", Company_Brain_Ask: "read", Company_Brain_Capture: "internal", Innovation_Brain_Ask: "read", Innovation_Brain_Get: "read", Innovation_Brain_Capture: "internal" });
   const args = nodes.find((n) => n.name === "Task_Create").parameters.workflowInputs.value.args;
   const call = (vals) => new Function("$fromAI", "return " + args.slice(3, -2))((name, _d, _t, def) => (name in vals ? vals[name] : def));
   assert.deepEqual(call({ assignments: true, task: "{}" }), { tool: "Task_Create", payload: '{"assignments":true}', mode: "directory" });
@@ -180,10 +179,10 @@ test("rejected proposal with a note: the agent may adjust it once; other rejecti
   assert.match(text({ mode: "write" }), /frage dieselbe Aktion nicht erneut an/);
 });
 
-test("only the MCP server and the approvals API may call the gate; agents cannot set a task level", () => {
+test("only the MCP server, the runtime and the approvals API may call the gate; agents cannot set a task level", () => {
   assert.equal(gate.settings.callerPolicy, "workflowsFromAList");
   assert.equal(gate.settings.callerIds, "{{CONFIG:Autonomy Gate Caller IDs}}");
-  assert.equal(install.config["Autonomy Gate Caller IDs"], "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Approvals API}}");
+  assert.equal(install.config["Autonomy Gate Caller IDs"], "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Agent Master Runtime}},{{WORKFLOW:Approvals API}}");
   assert.ok(install.config["Task Agent Access Caller IDs"].split(",").includes("{{WORKFLOW:Autonomy Gate}}"));
   const access = JSON.stringify(read("n8n/workflows/tasks-agent-access.json"));
   assert.match(access, /const fields=\[[^\]]*'completionMode'[^\]]*\]/);
@@ -282,31 +281,45 @@ test("runs from triggers: senders that are not internal cap the level at 3, inte
   assert.match(code(gate, "Decide"), /\^runtime-\[0-9\]\+\$/, "the level cap applies only to runtime runs");
 });
 
-test("Email_Reply needs a personnel grant like every catalog tool; external senders cap the level at 3", () => {
-  const email = ctx({ sourceChannel: "Email", sessionId: "Alex_dialog_email_chef@firma.de" });
-  const run2 = (tools, senderClass = "internal") => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call("external"), tool: "Email_Reply" }], "Resolve Context": [{ context: email, triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy: 5, tools: JSON.stringify(tools) })] })[0];
-  assert.equal(run2(["Office_File_Create"]).route, "blocked", "no special case: not granted, not run");
-  assert.equal(run2(["Email_Reply"]).route, "allow");
-  assert.equal(run2(["Email_Reply"], "allowlist").route, "approval");
-  assert.doesNotMatch(code(gate, "Decide"), /Reply_email|core/);
+test("Email_Send is a basic ability of the runtime: no grant needed, other tools and own workflows still need one", () => {
+  const go = (tool, workflowId, senderClass = "internal") => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call("external"), tool }], "Resolve Context": [{ context: ctx({ sourceChannel: "Email", callerWorkflowId: workflowId }), triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy: 5, workflowId, tools: "[]" })] })[0];
+  assert.equal(go("Email_Send", "runtime-7").route, "allow");
+  assert.equal(go("Email_Send", "runtime-7", "allowlist").route, "approval", "external senders cap the level at 3");
+  assert.equal(go("Email_Reply", "runtime-7").route, "blocked");
+  assert.equal(go("Email_Send", "eigenerWorkflow").route, "blocked");
 });
 
-test("effect per recipient: reply to an internal sender and mail to an internal whitelist address count as internal", () => {
-  const spec = JSON.stringify({ field: "recipientType", map: { reply: "sender", whitelist: "recipient" }, address: "toEmail", default: "external" });
-  const validate = (args) => run(code(gate, "Validate Call"), [{ tool: "Email_Reply", target: "wfTarget1", effect: spec, args, mcpContextHeader: "", maxArgsChars: 250000, approvalTtlDays: 7, defaultAgentLevel: 2 }])[0];
-  const v1 = validate({ recipientType: "reply" }), v2 = validate({ recipientType: "whitelist", toEmail: " Anna@Firma.de " }), v3 = validate({ recipientType: "internal" });
-  assert.deepEqual([v1.effect, v1.effectRef], ["external", { kind: "sender" }]);
-  assert.deepEqual([v2.effect, v2.effectRef], ["external", { kind: "recipient", address: "anna@firma.de" }]);
-  assert.deepEqual([v3.effect, v3.effectRef], ["external", null], "die abgeschaffte Art internal gilt als außen");
-  const email = ctx({ sourceChannel: "Email" });
-  const go = (c, senderClass, allow = [], extra = {}) => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call(c.effect), tool: "Tool_A", effectRef: c.effectRef }], "Resolve Context": [{ context: email, triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy: 4, ...extra })], "Read Task Run": [], "Read Email Allowlist": allow })[0];
-  assert.equal(go(v1, "internal").route, "allow", "Antwort an internen Absender auf Stufe 4 frei");
-  assert.equal(go(v1, "allowlist", [], { reachability: "public" }).route, "approval", "externer Absender bleibt Außenwirkung");
-  const internal = [{ id: 1, pattern: "*@firma.de", kind: "internal", use: "both" }];
-  assert.equal(go(v2, "internal", internal).route, "allow", "interne Whitelist-Adresse auf Stufe 4 frei");
-  assert.equal(go(v2, "internal", [{ ...internal[0], kind: "external" }]).route, "approval", "externe Whitelist-Adresse braucht Freigabe");
-  assert.equal(go(v2, "internal", [{ ...internal[0], use: "sender" }]).route, "approval", "nur Absender-Eintrag zählt nicht");
-  assert.equal(go(v2, "internal", [{ ...internal[0], pattern: "*@sub.firma.de" }]).route, "approval", "keine Subdomains");
-  const approval = go(v1, "internal", [], { autonomy: 3 });
-  assert.equal(approval.route, "approval"); assert.equal(approval.params[4], "internal", "gespeicherte Wirkung ist die ermittelte");
+test("effect per recipient: the internal person who asks is free on every level, everyone else follows whitelist and level", () => {
+  const spec = JSON.stringify({ field: "recipientType", map: { requester: "requester", whitelist: "recipient" }, address: "toEmail", default: "external" });
+  const validate = (args) => run(code(gate, "Validate Call"), [{ tool: "Email_Send", target: "wfTarget1", effect: spec, args, mcpContextHeader: "", maxArgsChars: 250000, approvalTtlDays: 7, defaultAgentLevel: 2 }])[0];
+  const own = validate({ recipientType: "requester" }), other = validate({ recipientType: "whitelist", toEmail: " Anna@Firma.de " }), unknown = validate({ recipientType: "internal" });
+  assert.deepEqual([own.effect, own.effectRef], ["external", { kind: "requester" }]);
+  assert.deepEqual([other.effect, other.effectRef], ["external", { kind: "recipient", address: "anna@firma.de" }]);
+  assert.deepEqual([unknown.effect, unknown.effectRef], ["external", null]);
+  const mailRun = ctx({ sourceChannel: "Email", sessionId: "Alex_dialog_email_chef@firma.de", userContext: null });
+  const chat = ctx({ sourceChannel: "PortalChat", userContext: { type: "human", personId: ME, displayName: "Robin", role: "admin", email: "Robin@Firma.de" } });
+  const go = (c, context, autonomy, { senderClass, allow = [], ...extra } = {}) => run(code(gate, "Decide"), [{}], { "Validate Call": [{ ...call(c.effect), tool: "Tool_A", effectRef: c.effectRef }], "Resolve Context": [{ context, triggerSenderClass: senderClass }], "Read Agent Personnel": [person({ autonomy, ...extra })], "Read Task Run": [], "Read Email Allowlist": allow })[0];
+  const levels = (...a) => [1, 2, 3, 4, 5].map((l) => go(a[0], a[1], l, a[2]).route);
+  const free = Array(5).fill("allow");
+  assert.deepEqual(levels(own, chat), free, "chat");
+  assert.deepEqual(levels(own, chat, { reachability: "public" }), free, "Public ändert daran nichts");
+  assert.deepEqual(levels(own, mailRun, { senderClass: "internal" }), free, "Antwort an internen Absender");
+  const external = ["blocked", "blocked", "approval", "approval", "approval"];
+  assert.deepEqual(levels(own, mailRun, { senderClass: "allowlist", reachability: "public" }), external, "Antwort an externen Absender");
+  assert.deepEqual(levels(own, mailRun, {}), external, "ohne Beleg gilt der Absender als extern");
+  assert.deepEqual(levels(own, { ...chat, sourceChannel: "whatsapp" }, { senderClass: "internal" }), ["blocked", "blocked", "approval", "approval", "allow"], "Plugin-Kanäle haben keine E-Mail-Adresse der Person");
+  const entry = { id: 1, pattern: "*@firma.de", kind: "internal", use: "both" };
+  assert.deepEqual(levels(other, chat, { allow: [entry] }), ["blocked", "approval", "approval", "allow", "allow"], "andere interne Adresse");
+  assert.deepEqual(levels(other, chat, { allow: [{ ...entry, kind: "external" }] }), ["blocked", "blocked", "approval", "approval", "allow"], "externe Adresse");
+  assert.deepEqual(levels(other, chat, { allow: [{ ...entry, kind: "external" }], reachability: "public" }), external, "Public: nach außen nie ohne Freigabe");
+  for (const allow of [[], [{ ...entry, use: "sender" }], [{ ...entry, pattern: "*@sub.firma.de" }]]) {
+    const r = go(other, chat, 5, { allow });
+    assert.equal(r.route, "blocked"); assert.match(r.reply.message, /Whitelist/);
+  }
+  // Die eigene Adresse ausdrücklich zu nennen ändert nichts: Es bleibt die auftraggebende Person.
+  assert.equal(go(validate({ recipientType: "whitelist", toEmail: "robin@firma.de" }), chat, 1).route, "allow");
+  assert.equal(go(validate({ recipientType: "whitelist", toEmail: "chef@firma.de" }), mailRun, 1, { senderClass: "internal" }).route, "allow");
+  assert.equal(go(validate({ recipientType: "whitelist", toEmail: "chef@firma.de" }), mailRun, 4, { senderClass: "allowlist" }).route, "approval");
+  const approval = go(other, chat, 3, { allow: [entry] });
+  assert.equal(approval.params[4], "internal", "gespeicherte Wirkung ist die ermittelte");
 });

@@ -256,7 +256,7 @@ async function keepInternalSender(ctx) {
 // Katalog-Werkzeuge (2026-12-23): Company Brain ist kein festes Runtime-Werkzeug mehr, `Reminders` heißt
 // `Reminder_Manage`. Bestehende KI-Mitarbeiter der Runtime behalten ihren Umfang. Erkannt wird der alte Stand
 // an der noch installierten Runtime (vor dem Schreiben), gemerkt bis zur Umstellung; danach bleibt eine Abwahl
-// im Portal bei späteren Updates erhalten.
+// im Portal bei späteren Updates erhalten. `Email_Reply` entfällt: E-Mails laufen über die Grundfähigkeit `Email_Send`.
 async function noteFixedBrainTools(ctx) {
   if (dryRun || state.grantBrainTools) return;
   const live = await api("GET", `/workflows/${ctx.workflows["Agent Master Runtime"]}`);
@@ -270,7 +270,7 @@ async function migrateCatalogTools(ctx) {
     try { tools = JSON.parse(r.tools); } catch { continue; }
     if (!Array.isArray(tools)) continue;
     const runtime = r.workflowId === `runtime-${r.memberId}` || r.workflowId === ctx.workflows["Agent Master Runtime"];
-    const next = [...new Set([...tools.map((t) => (t === "Reminders" ? "Reminder_Manage" : t)), ...(state.grantBrainTools && runtime ? ["Company_Brain_Ask", "Company_Brain_Capture"] : [])])].sort();
+    const next = [...new Set([...tools.filter((t) => t !== "Email_Reply").map((t) => (t === "Reminders" ? "Reminder_Manage" : t)), ...(state.grantBrainTools && runtime ? ["Company_Brain_Ask", "Company_Brain_Capture"] : [])])].sort();
     if (next.length === tools.length && next.every((t) => tools.includes(t))) continue;
     await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "id", condition: "eq", value: r.id }, { columnName: "tools", condition: "eq", value: r.tools }] }, data: { tools: JSON.stringify(next) } });
     log(`  ~ Personnel ${r.memberId}: Werkzeuge auf den Katalog umgestellt`);

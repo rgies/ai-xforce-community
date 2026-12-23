@@ -124,3 +124,13 @@ test("capability effects: only catalog tools and known effects; chip shows stric
  assert.deepEqual(toolEffectChip(null,5),{text:"",status:"none",label:"Ohne Stufenprüfung"});
  assert.equal(toolEffectChip(["read"],9),null);
 });
+
+test("personnel file: who receives e-mails follows from level and reachability, like the gate decides",async()=>{
+ const {mailRecipients}=await bundle("src/lib/autonomy.ts");
+ const table=reach=>[1,2,3,4,5].map(l=>mailRecipients(l,reach).map(r=>r.effect));
+ assert.deepEqual(table("internal"),[["free","blocked","blocked"],["free","approval","blocked"],["free","approval","approval"],["free","free","approval"],["free","free","free"]]);
+ assert.deepEqual(table("public")[4],["free","free","approval"],"Public: nach außen nie ohne Freigabe");
+ assert.deepEqual(mailRecipients(9,"internal"),[]);
+ const src=readFileSync("src/components/personnel-preview.tsx","utf8");
+ assert.match(src,/mailRecipients\(p\.autonomy\?\?DEFAULT_AUTONOMY,p\.reachability\)/);
+});

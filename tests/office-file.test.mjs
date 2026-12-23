@@ -83,7 +83,7 @@ test("the tool runs only through the gate and Context Access, which adds the Sma
   assert.equal(office.settings.callerIds, "{{WORKFLOW:Agent Tools - Context Access}}");
   assert.equal(access.settings.callerIds, "{{WORKFLOW:Agent Tools}},{{WORKFLOW:Autonomy Gate}}");
   const defs = node(access, "Configuration").parameters.jsCode.match(/const defs=(\{.*?\}\}\});/)[1];
-  assert.deepEqual(Object.keys(JSON.parse(defs)), ["Office_File_Create", "Email_Reply"]);
+  assert.deepEqual(Object.keys(JSON.parse(defs)), ["Office_File_Create", "Email_Send"]);
   assert.equal(JSON.parse(defs).Office_File_Create.workflowId, "{{WORKFLOW:Office File Create}}");
   assert.match(node(access, "Prepare Authorized Tool Input").parameters.jsCode, /case 'Office_File_Create':.*p\.fileContext=JSON\.stringify\(s\)/);
   assert.ok(JSON.parse(install.config["MCP Context Tools"]).includes("Office_File_Create"));
