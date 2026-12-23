@@ -136,6 +136,9 @@ test("every tool node of the MCP server goes through the gate and declares targe
   assert.equal(call({ propose: false, task: '{"title":"T","assigneeType":"team"}' }).mode, "propose");
   assert.equal(call({ propose: false, reason: "x", task: '{"title":"T","assigneeType":"agent"}' }).reason, undefined);
   assert.equal(call({ propose: true, assignments: true, task: "{}" }).mode, "directory");
+  // Prüfer nur bei Abnahme durch einen KI-Mitarbeiter; sonst stünde eine rohe Personenkennung auf der Karte.
+  assert.equal(call({ task: '{"title":"T","completionMode":"review","reviewerId":"portal:1"}' }).payload, '{"task":{"title":"T","completionMode":"review"}}');
+  assert.equal(call({ task: '{"title":"T","completionMode":"agent","reviewerId":"runtime-2"}' }).payload, '{"task":{"title":"T","completionMode":"agent","reviewerId":"runtime-2"}}');
   assert.equal(call({ propose: false, task: "kein JSON" }).mode, "write");
   // n8n-Ausdrücke: catch ohne Parameter in inneren Funktionen bricht den Ausdrucksparser („null does not match type Pattern“).
   for (const n of nodes) assert.doesNotMatch(n.parameters.workflowInputs.value.args, /catch\s*\{/, n.name);
