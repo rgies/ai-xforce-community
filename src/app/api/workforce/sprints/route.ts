@@ -4,7 +4,7 @@ import { guardWorkforceRequest } from "@/lib/workforce-auth";
 import { forgetSprintCapability, postOrderRequest, SprintGatewayError } from "@/lib/sprint-gateway";
 import { sprintAuthorization, sprintContext, type SprintContext } from "@/lib/sprint-server";
 import {
-  canControlSprint, canReadSprint, maskSprintOwner, decisionFits, ORDER_ID, orderPayload, parseSprintRequest, parseSprintRows, projectSprintOrder,
+  bestAvailable, canControlSprint, canReadSprint, maskSprintOwner, decisionFits, ORDER_ID, orderPayload, parseSprintRequest, parseSprintRows, projectSprintOrder,
   type SprintOrder,
 } from "@/lib/sprint-policy";
 
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
     }
     const current = await readOrder(ctx, req.orderId);
     if (!canControlSprint(ctx.viewer, current)) return reply({ error: "Steuern dürfen nur Verantwortliche, Administratoren und Systembetreuer." }, 403);
-    if (req.action === "reply" && (!current.pending || !decisionFits(current.pending.kind, req.decision)))
+    if (req.action === "reply" && (!current.pending || !decisionFits(current.pending.kind, req.decision, bestAvailable(current))))
       return reply({ error: "Diese Entscheidung ist nicht mehr offen. Bitte neu laden." }, 409);
     if (req.action === "package") {
       const pkg = current.packages.find(p => p.id === req.packageId);

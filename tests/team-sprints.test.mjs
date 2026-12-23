@@ -36,6 +36,10 @@ test("facade input validation: strict fields, limits and decisions; never identi
   const s=orderPayload(ok,viewer,auth);assert.deepEqual(s.authorization,auth);assert.equal("testMode" in s,false);assert.equal("actor" in s,false);
   assert.equal(decisionFits("approval","approve"),true);assert.equal(decisionFits("approval","answer"),false);
   assert.equal(decisionFits("stuck","answer"),true);assert.equal(decisionFits("plan","approve"),true);assert.equal(decisionFits("plan","revise"),true);assert.equal(decisionFits("plan","answer"),false);assert.equal(decisionFits("limit","approve"),false);
+  assert.equal(p({...start,limits:{}},now).limits.maxCostUsd,null,"cost budget follows the plan");
+  const reply=x=>p({action:"reply",orderId:O,...x},now);
+  assert.equal(reply({decision:"revise",approach:"plan"}).approach,"plan");assert.equal(typeof reply({decision:"revise"}),"string");assert.equal(typeof reply({decision:"approve",approach:"plan"}),"string");assert.equal(typeof reply({decision:"revise",approach:"x"}),"string");
+  assert.equal(decisionFits("stalled","answer"),true);assert.equal(decisionFits("stalled","accept"),false);for(const k of ["stalled","limit","question"])assert.equal(decisionFits(k,"accept",true),true);assert.equal(decisionFits("plan","accept",true),false);
 `));
 
 test("viewer/actor derivation and read-only gating", () => run(`
@@ -74,7 +78,7 @@ test("teaser priority, counts, filters and cost marking", () => run(`
 `));
 
 test("board column mapping, dependents and projection without internal IDs", () => run(`
-  import {projectSprintOrder,boardColumns,packageColumn,dependentPackages,parseSprintRows} from ${JSON.stringify(policy)};
+  import {projectSprintOrder,boardColumns,packageColumn,dependentPackages,parseSprintRows,evaluationText,bestAvailable,taskSprintLabel} from ${JSON.stringify(policy)};
   import assert from "node:assert/strict";
   const viewer={personId:"portal:me",role:"member",teamIds:[]};
   const P=(id,x)=>({id,title:id,description:"d",acceptance:"a",type:"work",assignee:"Rudi",dependsOn:[],status:"open",attempts:0,hints:[],feedback:[],history:[],result:null,...x});
@@ -101,7 +105,13 @@ test("board column mapping, dependents and projection without internal IDs", () 
   assert.throws(()=>projectSprintOrder({ok:false,error:"x"},viewer));
   assert.equal(projectSprintOrder({ok:true,order:{orderId:"Oabc12345",file:{...file,status:"waiting"}}},viewer).status,"running","legacy v1 states");
   const rows=parseSprintRows({ok:true,rows:[{orderId:"Oabc12345",title:"T",status:"active",pending:{type:"question",kind:"stuck",packageId:null,text:"?"},usage:{},limits:{maxSteps:40},progress:{done:1,total:2}},{orderId:"../x",status:"running"}]});
-  assert.equal(rows.length,1);assert.equal(rows[0].status,"running");assert.equal(rows[0].pending.kind,"stuck");assert.equal(rows[0].limits.maxRuns,40);
+  const agile=x=>projectSprintOrder({ok:true,order:{orderId:"Oabc12345",status:"running",file:{...file,approach:"agile",approachReason:"offen",phase:"final",best:"P1",pending:null,criteria:[{id:"K1",text:"nutzbar",state:"met",evidence:"„Zitat“"},{id:"K2",text:"kurz",state:"x"}],
+    rounds:[{at:"x",round:1,steps:["P1"],met:1,total:2,learned:"L",why:"W",next:"P2"}],packages:[P("P1",{status:"passed",result:{summary:"",content:"Text",werkzeuge:[{ausgabe:"intern"}]}})],...x}}},viewer);
+  const g=agile({});assert.deepEqual(g.criteria.map(k=>k.state),["met","open"]);assert.equal(g.rounds[0].next,"P2");assert.equal(JSON.stringify(g).includes("intern"),false,"tool output stays in n8n");
+  assert.match(evaluationText(g),/unabhängige Stelle/);assert.match(evaluationText(agile({phase:undefined})),/nächsten Schritt/);assert.equal(evaluationText(o),null);assert.equal(o.approach,null,"older sprints have no approach");
+  const stalled={type:"question",kind:"stalled",packageId:null,text:"?",at:"x"};assert.equal(bestAvailable(agile({pending:stalled})),true);assert.equal(bestAvailable(agile({pending:stalled,best:null})),false);assert.equal(bestAvailable(g),false);
+  assert.equal(taskSprintLabel({status:"running",approach:"agile",done:1,total:3}),"1 von 3 Kriterien erfüllt");
+  assert.equal(rows.length,1);assert.equal(rows[0].approach,"plan");assert.equal(rows[0].status,"running");assert.equal(rows[0].pending.kind,"stuck");assert.equal(rows[0].limits.maxRuns,40);
 `));
 
 test("order gateway: protected facade, capability probe and no retry on unclear writes", () => run(`

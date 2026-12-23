@@ -9,7 +9,12 @@ export type SprintRole = "admin" | "operator" | "member";
 export type SprintViewer = { personId: string; role: SprintRole; teamIds: string[] };
 export type SprintActor = { personId: string; role: SprintRole };
 export type SprintOwner = { personId: string; displayName: string };
-export type PendingKind = "plan" | "approval" | "question" | "stuck" | "limit";
+export type PendingKind = "plan" | "approval" | "question" | "stuck" | "stalled" | "limit";
+/** Agil: nach jedem Ergebnis neu entscheiden. Fester Plan: freigegebene Pakete der Reihe nach. */
+export type SprintApproach = "agile" | "plan";
+export type CriterionState = "open" | "partial" | "met" | "waived";
+export type SprintCriterion = { id: string; text: string; state: CriterionState; evidence: string };
+export type SprintRound = { at: string; round: number; met: number; total: number; learned: string; why: string; next: string | null };
 export type SprintPending = { kind: PendingKind; packageId: string | null; text: string; at: string | null; reason?: string };
 export type SprintEntry = { at: string; by: string; text: string };
 export type SprintAttempt = { at: string; attempt: number; agent: string; verdict: string; reason: string; output: string; error: string | null; costUsd: number | null };
@@ -32,11 +37,15 @@ export type SprintOrder = {
   usage: { runs: number; costUsd: number; costUnknownRuns: number };
   /** Die Auftragsleitung erstellt oder überarbeitet gerade den Plan. */
   planning: boolean;
+  /** Null bei Sprints aus der Zeit vor der Wahl der Vorgehensweise. */
+  approach: SprintApproach | null; approachReason: string; criteria: SprintCriterion[]; rounds: SprintRound[];
+  /** Agil: Schritt mit der bisher besten Fassung; `finalCheck` = alle Kriterien erfüllt, die Endprüfung steht aus. */
+  best: string | null; finalCheck: boolean;
   packages: SprintPackage[]; pending: SprintPending | null; rules: SprintEntry[]; log: SprintLogEntry[];
 };
 export type SprintRow = {
   orderId: string; title: string; status: SprintStatus; owner: SprintOwner | null; teamId: string | null; testMode: boolean;
-  planning: boolean; awaitingApproval: boolean;
+  planning: boolean; awaitingApproval: boolean; approach: SprintApproach;
   pending: { kind: PendingKind; packageId: string | null; text: string } | null;
   usage: { runs: number; costUsd: number; costUnknownRuns: number };
   limits: { maxRuns: number | null; maxCostUsd: number | null; endsAt: string | null };
@@ -44,7 +53,7 @@ export type SprintRow = {
   updatedAt: string;
 };
 
-export const SPRINT_LIMITS = { maxRunsMax: 200, maxCostUsdDefault: 10, maxCostUsdMax: 200, endsAtMaxDays: 90,
+export const SPRINT_LIMITS = { maxRunsMax: 200, maxCostUsdMax: 200, endsAtMaxDays: 90,
   titleMax: 200, briefingMax: 40000, textMax: 8000, hintMax: 2000 } as const;
 export const ORDER_ID = /^O[a-z0-9]{6,32}$/;
 /** Sprint eines Auftragslaufs: Die Workforce leitet die Kennung aus der Lauf-ID ab. */
@@ -79,11 +88,11 @@ export const isFinalSprint = (status: SprintStatus) => status === "done" || stat
 
 // ---------- Eingaben aus dem Browser ----------
 export type SprintRequest =
-  | { action: "start"; title: string; briefing: string; teamId: string; limits: { maxRuns: number | null; maxCostUsd: number; endsAt: string | null } }
+  | { action: "start"; title: string; briefing: string; teamId: string; limits: { maxRuns: number | null; maxCostUsd: number | null; endsAt: string | null } }
   | { action: "stop" | "resume" | "cancel"; orderId: string; text: string }
   | { action: "budget"; orderId: string; addRuns: number; addCostUsd: number }
   | { action: "package"; orderId: string; packageId: string; op: "hint" | "restart" | "reassign" | "drop"; text: string; assignee?: string }
-  | { action: "reply"; orderId: string; decision: "approve" | "revise" | "answer"; text: string };
+  | { action: "reply"; orderId: string; decision: "approve" | "revise" | "answer" | "accept"; text: string; approach?: SprintApproach };
 
 const text = (v: unknown, max: number, required: boolean): string | null => {
   if (v === undefined || v === null) return required ? null : "";
@@ -103,7 +112,7 @@ const centAmount = (v: unknown) => typeof v === "number" && Number.isFinite(v) &
 export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequest | string {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "Ungültige Anfrage.";
   const b = input as Record<string, unknown>;
-  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostUsd", "packageId", "op", "assignee", "decision"];
+  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostUsd", "packageId", "op", "assignee", "decision", "approach"];
   if (Object.keys(b).some(k => !allowed.includes(k))) return "Unbekanntes Feld in der Anfrage.";
   const L = SPRINT_LIMITS;
   if (b.action === "start") {
@@ -113,13 +122,14 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
     const l = b.limits;
     if (!l || typeof l !== "object" || Array.isArray(l)) return "Grenzen fehlen.";
     const { maxRuns, maxCostUsd, endsAt } = l as Record<string, unknown>;
-    // Ohne Vorgabe leitet die Workforce das Laufbudget aus dem Plan ab; es steht vor der Planfreigabe fest.
+    // Ohne Vorgabe leitet die Workforce Lauf- und Kostenbudget aus der Planung ab; beide stehen vor der Freigabe fest.
     const runs = maxRuns ?? null;
     if (runs !== null && (!Number.isInteger(runs) || (runs as number) < 1 || (runs as number) > L.maxRunsMax)) return "Agentenläufe: ganze Zahl von 1 bis " + L.maxRunsMax + ".";
-    if (!centAmount(maxCostUsd) || (maxCostUsd as number) <= 0 || (maxCostUsd as number) > L.maxCostUsdMax) return "Budget: mehr als 0 und höchstens " + L.maxCostUsdMax + " US$.";
+    const usd = maxCostUsd ?? null;
+    if (usd !== null && (!centAmount(usd) || (usd as number) <= 0 || (usd as number) > L.maxCostUsdMax)) return "Budget: mehr als 0 und höchstens " + L.maxCostUsdMax + " US$.";
     let end: string | null = null;
     if (endsAt !== null && endsAt !== undefined && endsAt !== "") { end = futureIso(endsAt, now, L.endsAtMaxDays); if (!end) return "Sprintende muss in der Zukunft und höchstens " + L.endsAtMaxDays + " Tage entfernt liegen."; }
-    return { action: "start", title, briefing, teamId: b.teamId, limits: { maxRuns: runs as number | null, maxCostUsd: maxCostUsd as number, endsAt: end } };
+    return { action: "start", title, briefing, teamId: b.teamId, limits: { maxRuns: runs as number | null, maxCostUsd: usd as number | null, endsAt: end } };
   }
   if (typeof b.orderId !== "string" || !ORDER_ID.test(b.orderId)) return "Ungültige Sprint-ID.";
   const orderId = b.orderId;
@@ -147,9 +157,11 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
     }
     case "reply": {
       const d = b.decision;
-      if (d !== "approve" && d !== "revise" && d !== "answer") return "Ungültige Entscheidung.";
-      if ((d === "revise" || d === "answer") && !note) return d === "revise" ? "Bitte beschreiben, was geändert werden soll." : "Bitte eine Antwort eingeben.";
-      return { action: "reply", orderId, decision: d, text: note };
+      if (d !== "approve" && d !== "revise" && d !== "answer" && d !== "accept") return "Ungültige Entscheidung.";
+      const approach = b.approach;
+      if (approach !== undefined && (d !== "revise" || (approach !== "agile" && approach !== "plan"))) return "Ungültige Vorgehensweise.";
+      if (((d === "revise" && !approach) || d === "answer") && !note) return d === "revise" ? "Bitte beschreiben, was geändert werden soll." : "Bitte eine Antwort eingeben.";
+      return { action: "reply", orderId, decision: d, text: note, ...(approach ? { approach: approach as SprintApproach } : {}) };
     }
     default: return "Ungültige Aktion.";
   }
@@ -157,14 +169,18 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
 
 /** Eine Zeile zum Stand, wenn keine Entscheidung offen ist (Übersicht und Teaser). */
 export const progressText = (r: Pick<SprintRow, "planning" | "awaitingApproval">) =>
-  r.planning ? "Die Auftragsleitung plant die Arbeitspakete." : r.awaitingApproval ? "Eine Aktion wartet auf Freigabe in der Nachrichtenzentrale." : "Das Team arbeitet an den nächsten Paketen.";
+  r.planning ? "Die Auftragsleitung bereitet das Vorgehen vor." : r.awaitingApproval ? "Eine Aktion wartet auf Freigabe in der Nachrichtenzentrale." : "Das Team arbeitet am nächsten Schritt.";
 
 /** Welche Entscheidung zur offenen Frage passt; verhindert Antworten auf eine nicht offene Entscheidung. */
-export function decisionFits(kind: PendingKind, decision: string): boolean {
+export function decisionFits(kind: PendingKind, decision: string, best = false): boolean {
+  if (decision === "accept") return best && (kind === "question" || kind === "stalled" || kind === "limit");
   if (kind === "plan" || kind === "approval") return decision === "approve" || decision === "revise";
-  if (kind === "question" || kind === "stuck") return decision === "answer";
+  if (kind === "question" || kind === "stuck" || kind === "stalled") return decision === "answer";
   return false; // limit: über budget/cancel
 }
+/** Agil lässt sich an einer offenen Entscheidung die bisher beste Fassung übernehmen. */
+export const bestAvailable = (o: Pick<SprintOrder, "approach" | "best" | "pending" | "packages">) =>
+  o.approach === "agile" && !!o.pending && !o.pending.packageId && o.packages.some(p => p.id === o.best && !!p.result);
 
 /** Geprüfte Identität, unter der die KI-Mitarbeiter alle Pakete bearbeiten; entsteht nur serverseitig aus der Sitzung. */
 export type SprintAuthorization = { personId: string; displayName: string; role: "admin" | "user"; teamIds: string[]; email?: string; personalContext?: object };
@@ -174,7 +190,7 @@ export function orderPayload(req: SprintRequest, viewer: SprintViewer, authoriza
   if (req.action === "start") return { action: "start", title: req.title, briefing: req.briefing, authorization, teamId: req.teamId, limits: req.limits };
   if (req.action === "budget") return { action: "budget", orderId: req.orderId, actor, addRuns: req.addRuns, addCostUsd: req.addCostUsd };
   if (req.action === "package") return { action: "package", orderId: req.orderId, actor, packageId: req.packageId, op: req.op, ...(req.text ? { text: req.text } : {}), ...(req.assignee ? { assignee: req.assignee } : {}) };
-  if (req.action === "reply") return { action: "reply", orderId: req.orderId, actor, decision: req.decision, ...(req.text ? { text: req.text } : {}) };
+  if (req.action === "reply") return { action: "reply", orderId: req.orderId, actor, decision: req.decision, ...(req.text ? { text: req.text } : {}), ...(req.approach ? { approach: req.approach } : {}) };
   return { action: req.action, orderId: req.orderId, actor, ...(req.text ? { text: req.text } : {}) };
 }
 
@@ -196,7 +212,7 @@ const owner = (v: unknown): SprintOwner | null => {
 export function pendingKind(p: Record<string, unknown>): PendingKind {
   const t = p.type;
   if (t === "plan" || t === "approval" || t === "limit") return t;
-  return p.kind === "stuck" ? "stuck" : "question";
+  return p.kind === "stuck" || p.kind === "stalled" ? p.kind : "question";
 }
 const limits = (v: unknown) => { const l = obj(v); return { maxRuns: numOrNull(l.maxRuns ?? l.maxSteps), maxCostUsd: numOrNull(l.maxCostUsd), endsAt: iso(l.endsAt) }; };
 const usage = (v: unknown) => { const u = obj(v); return { runs: num(u.runs), costUsd: num(u.costUsd), costUnknownRuns: num(u.costUnknownRuns) }; };
@@ -219,7 +235,7 @@ export function parseSprintRows(value: unknown): SprintRow[] {
     return [{
       orderId: r.orderId, title: str(r.title, 200) || r.orderId, status: status(r.status), owner: owner(r.owner),
       teamId: typeof r.teamId === "string" && TEAM_ID.test(r.teamId) ? r.teamId : null, testMode: r.testMode === true,
-      planning: r.planning === true, awaitingApproval: r.awaitingApproval === true,
+      planning: r.planning === true, awaitingApproval: r.awaitingApproval === true, approach: r.approach === "agile" ? "agile" : "plan",
       pending: p ? { kind: pendingKind(p), packageId: typeof p.packageId === "string" && PACKAGE_ID.test(p.packageId) ? p.packageId : null, text: str(p.text, 200) } : null,
       usage: usage(r.usage), limits: limits(r.limits), progress: { done: num(pr.done), total: num(pr.total) },
       updatedAt: str(r.updatedAt, 40),
@@ -232,7 +248,7 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
   const v = obj(value);
   if (v.ok !== true) throw Error("Ungültige Sprintantwort.");
   const o = obj(v.order), f = obj(o.file);
-  if (typeof o.orderId !== "string" || !ORDER_ID.test(o.orderId) || f.orderId !== o.orderId || !Array.isArray(f.packages) || f.packages.length > 30) throw Error("Ungültige Sprintakte.");
+  if (typeof o.orderId !== "string" || !ORDER_ID.test(o.orderId) || f.orderId !== o.orderId || !Array.isArray(f.packages) || f.packages.length > 100) throw Error("Ungültige Sprintakte.");
   const own = owner(f.owner);
   const entries = (list: unknown, byOwnerName = false): SprintEntry[] => (Array.isArray(list) ? list : []).slice(-50).map(e => {
     const x = obj(e);
@@ -258,6 +274,15 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
       ...(p.awaiting ? { awaiting: (Array.isArray(obj(p.awaiting).actions) ? obj(p.awaiting).actions as unknown[] : []).filter((a): a is string => typeof a === "string").slice(0, 10).map(a => a.slice(0, 200)) } : {}),
     };
   });
+  const packageId = (v: unknown) => typeof v === "string" && PACKAGE_ID.test(v) ? v : null;
+  const criteria = (Array.isArray(f.criteria) ? f.criteria : []).slice(0, 8).map((raw): SprintCriterion => {
+    const k = obj(raw);
+    return { id: str(k.id, 4), text: str(k.text, 500), state: k.state === "met" || k.state === "partial" || k.state === "waived" ? k.state : "open", evidence: str(k.evidence, 600) };
+  });
+  const rounds = (Array.isArray(f.rounds) ? f.rounds : []).slice(-60).map((raw): SprintRound => {
+    const r = obj(raw);
+    return { at: str(r.at, 40), round: num(r.round), met: num(r.met), total: num(r.total), learned: str(r.learned, 600), why: str(r.why, 600), next: packageId(r.next) };
+  });
   const pd = f.pending ? obj(f.pending) : null;
   const pending: SprintPending | null = pd ? {
     kind: pendingKind(pd), packageId: typeof pd.packageId === "string" && PACKAGE_ID.test(pd.packageId) ? pd.packageId : null, text: str(pd.text, 4000), at: iso(pd.at),
@@ -267,11 +292,19 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
     orderId: o.orderId, title: str(f.title, 200) || o.orderId, goal: str(f.goal, 2000), briefing: str(f.briefing, 40000), status: status(o.status ?? f.status),
     testMode: f.testMode === true, owner: own, teamId: typeof f.teamId === "string" && TEAM_ID.test(f.teamId) ? f.teamId : null, createdAt: iso(f.createdAt),
     guardrails: (Array.isArray(f.guardrails) ? f.guardrails : []).filter((g): g is string => typeof g === "string").slice(0, 10).map(g => g.slice(0, 500)),
-    limits: limits(f.limits), usage: usage(f.usage), planning: obj(f.planning).open === true, packages, pending, rules: entries(f.rules),
+    limits: limits(f.limits), usage: usage(f.usage), planning: obj(f.planning).open === true,
+    approach: f.approach === "agile" || f.approach === "plan" ? f.approach : null, approachReason: str(f.approachReason, 400), criteria, rounds, best: packageId(f.best), finalCheck: f.phase === "final", packages, pending, rules: entries(f.rules),
     log: (Array.isArray(f.log) ? f.log : []).slice(-200).map(e => { const x = obj(e); return { at: str(x.at, 40), actor: who(x.actor, viewer, own), action: str(x.action, 40), detail: str(x.detail, 300) }; }),
   };
 }
 // ---------- Darstellung ----------
+export const approachLabel: Record<SprintApproach, string> = { agile: "Agil", plan: "Fester Plan" };
+export const criterionLabel: Record<CriterionState, string> = { open: "Offen", partial: "Teilweise", met: "Erfüllt", waived: "Entfällt" };
+export const criterionDone = (k: Pick<SprintCriterion, "state">) => k.state === "met" || k.state === "waived";
+/** Was die Auftragsleitung gerade tut, wenn agil kein Schritt offen ist. */
+export const evaluationText = (o: Pick<SprintOrder, "approach" | "status" | "pending" | "planning" | "finalCheck" | "packages">) =>
+  o.approach !== "agile" || o.status !== "running" || o.pending || o.planning || o.packages.some(p => p.status === "open") ? null
+    : o.finalCheck ? "Alle Erfolgskriterien gelten als erfüllt. Jetzt prüft eine unabhängige Stelle das Endergebnis." : "Die Auftragsleitung misst den Stand und entscheidet den nächsten Schritt.";
 export type BoardColumn = "open" | "working" | "waiting" | "done";
 export const BOARD_COLUMNS: { id: BoardColumn; title: string }[] = [
   { id: "open", title: "Offen" }, { id: "working", title: "In Arbeit" }, { id: "waiting", title: "Wartet auf dich" },
@@ -338,19 +371,19 @@ export function costLabel(u: { costUsd: number; costUnknownRuns: number }, max: 
 }
 export const statusLabel: Record<SprintStatus, string> = { running: "Läuft", stopped: "Gestoppt", cancelled: "Abgebrochen", done: "Abgeschlossen" };
 export const pendingTitle: Record<PendingKind, string> = {
-  plan: "Planfreigabe", approval: "Freigabe", question: "Rückfrage",
+  plan: "Planfreigabe", approval: "Freigabe", question: "Rückfrage", stalled: "Kein Fortschritt mehr",
   stuck: "Sprint kommt nicht weiter", limit: "Grenze erreicht",
 };
 
 // ---------- Sprint eines Auftrags (Auftragskarte) ----------
-export type TaskSprint = { orderId: string; status: SprintStatus; planning: boolean; pending: boolean; plan: boolean; done: number; total: number };
+export type TaskSprint = { orderId: string; status: SprintStatus; planning: boolean; pending: boolean; plan: boolean; done: number; total: number; approach: SprintApproach };
 /** Kurzstand aus der Tasks API; nach einer Serie zeigt der Auftrag schon den nächsten Lauf, dann ohne Sprint. */
 export function parseTaskSprint(value: unknown): TaskSprint | null {
   if (value === null || value === undefined) return null;
   const s = obj(value);
   if (typeof s.orderId !== "string" || !ORDER_ID.test(s.orderId)) throw Error("Ungültiger Sprintstand.");
-  return { orderId: s.orderId, status: status(s.status), planning: s.planning === true, pending: typeof s.pending === "string", plan: s.pending === "plan", done: num(s.done), total: num(s.total) };
+  return { orderId: s.orderId, status: status(s.status), planning: s.planning === true, pending: typeof s.pending === "string", plan: s.pending === "plan", done: num(s.done), total: num(s.total), approach: s.approach === "agile" ? "agile" : "plan" };
 }
 /** Statuszeile der Auftragskarte für einen laufenden Teamauftrag. */
 export const taskSprintLabel = (s: TaskSprint) =>
-  s.status === "stopped" ? "Sprint gestoppt" : s.plan ? "Plan wartet auf Freigabe" : s.pending ? "Wartet auf Entscheidung" : s.planning ? "Plan wird erstellt" : s.done + " von " + s.total + (s.total === 1 ? " Paket erledigt" : " Paketen erledigt");
+  s.status === "stopped" ? "Sprint gestoppt" : s.plan ? "Plan wartet auf Freigabe" : s.pending ? "Wartet auf Entscheidung" : s.planning ? "Plan wird erstellt" : s.approach === "agile" ? s.done + " von " + s.total + " Kriterien erfüllt" : s.done + " von " + s.total + (s.total === 1 ? " Paket erledigt" : " Paketen erledigt");

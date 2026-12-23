@@ -34,7 +34,7 @@ export function SprintTeaser() {
       <div className="sprint-teaser-body">
         {mine && <span className="sprint-wait-pill">{moreWaiting + 1} {moreWaiting ? "warten" : "wartet"} auf dich</span>}
         <div className="sprint-kpis">
-          <div><span>Arbeitspakete erledigt</span><strong>{top.progress.done} / {top.progress.total}</strong><Meter value={pct(top.progress.done, top.progress.total)} tone="done" /></div>
+          <div><span>{top.approach === "agile" ? "Kriterien erfüllt" : "Arbeitspakete erledigt"}</span><strong>{top.progress.done} / {top.progress.total}</strong><Meter value={pct(top.progress.done, top.progress.total)} tone="done" /></div>
           <div><span>Agentenläufe</span><strong>{top.usage.runs} / {top.limits.maxRuns ?? "–"}</strong><Meter value={pct(top.usage.runs, top.limits.maxRuns)} /></div>
           <div><span>Budget</span><strong>{costLabel(top.usage, top.limits.maxCostUsd)}</strong><Meter value={pct(top.usage.costUsd, top.limits.maxCostUsd)} /></div>
         </div>
