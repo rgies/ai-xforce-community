@@ -27,15 +27,15 @@ test("Personnel API erkennt die Werkzeugfilter der Runtime-Vorlage", () => {
   assert.deepEqual(r.body.capabilities.map((c) => c.name).sort(), ["Experts", "Skills", "Stakeholder", "Tools"]);
 });
 
-test("Fähigkeiten mit Email_Reply und Task-Werkzeugen bleiben lesbar", () => {
-  const r = check({ tools: ["Email_Reply", "Task_Create", "Web_Search"] });
+test("Fähigkeiten mit Task-Werkzeugen bleiben lesbar", () => {
+  const r = check({ tools: ["Task_Create", "Web_Search"] });
   assert.equal(r.status, 200, JSON.stringify(r.body));
 });
 
 test("Unbekannter Runtime-Filter wird weiterhin abgelehnt", () => {
   const changed = structuredClone(runtime);
   const node = changed.nodes.find((n) => n.name === "Tools");
-  node.parameters.includeTools = node.parameters.includeTools.replace("t!=='Email_Reply'", "t!=='Something_Else'");
+  node.parameters.includeTools = node.parameters.includeTools.replace("t!=='Company_Brain_Capture'", "t!=='Something_Else'");
   assert.equal(check({ workflow: changed }).status, 409);
 });
 

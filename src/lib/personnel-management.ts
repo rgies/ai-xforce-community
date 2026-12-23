@@ -33,7 +33,7 @@ export function capabilityMatchesQuery(name:string,group:string,query:string,lab
 }
 const protectedMcpTools=new Set(["Agent_History_Search","Internal_Message_Send"]);
 /** Fest im Agenten verbundene Werkzeuge in Alltagssprache; auch Namen älterer n8n-Stände. */
-const emailAbility="E-Mails an die auftraggebende Person senden (wenn E-Mail eingerichtet ist)";
+const emailAbility="E-Mails schreiben und beantworten (wenn E-Mail eingerichtet ist)";
 const basicAbility=new Map([["Agent_History_Search","Eigene Gesprächshistorie durchsuchen"],["Internal_Message_Send","Andere KI-Mitarbeiter anschreiben"],["Email_Send",emailAbility],["Send_email",emailAbility],["Company_Brain_Ask","Firmenwissen nachschlagen"],["Company_Brain_Knowledge_Push","Firmenwissen speichern"]]);
 export function basicAbilities(tools:readonly {name:string}[]):string{
  return [...new Set(tools.map(t=>basicAbility.get(t.name.replaceAll(" ","_"))??t.name.replaceAll("_"," ")))].join(" · ");

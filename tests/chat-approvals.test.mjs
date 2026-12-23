@@ -90,6 +90,15 @@ test("chat approvals: a new open approval scrolls the thread so the card is visi
   assert.match(panel, /requestAnimationFrame\(run\)/);
 });
 
+// 2026-12-23: Ein Abruf ohne Änderung zeichnet nicht neu; hing das Nachsehen an `data`, endete es und „arbeitet weiter“ blieb stehen.
+test("chat approvals: polling continues while nothing changes, for as long as the server can report work", () => {
+  const ui = read("src/components/chat-approvals.tsx"), effect = ui.slice(ui.indexOf("const working ="), ui.indexOf("// Eine neue offene Freigabe"));
+  assert.match(effect, /setInterval\(/);
+  assert.match(effect, /clearInterval\(timer\)/);
+  assert.match(effect, /\}, \[working, conversationId, load\]\);/);
+  assert.match(ui, /POLL_MAX = CHAT_CONTINUE_MS \/ POLL_MS \+ 1/);
+});
+
 test("task proposal: own wording, link to the created task, no other tool can pose as proposal", () => run(`
   import {parseApproval as one,approvalReason,approvalOutcomeText,createdTaskId,displayFields,isTaskProposal,proposalCard} from ${JSON.stringify(policy)};
   import assert from "node:assert/strict";

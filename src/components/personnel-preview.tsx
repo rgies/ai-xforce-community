@@ -18,7 +18,7 @@ import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink,AiButton} from "@/co
 import {suggestLabels,suggestTextTopics,parseSuggestion,applySuggestion,type SuggestTopic,type SuggestMode} from "@/lib/personnel-hire";
 import {displayColor} from "@/lib/agent-identity";
 import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personnel-changes";
-import {DEFAULT_AUTONOMY,toolEffectChip} from "@/lib/autonomy";
+import {AUTONOMY_EFFECT_LABELS,DEFAULT_AUTONOMY,mailRecipients,toolEffectChip} from "@/lib/autonomy";
 import {AutonomyBadge,AutonomyControl} from "@/components/autonomy-control";
 import {AgentTriggers} from "@/components/agent-triggers";
 
@@ -282,11 +282,15 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             {p.profile.employeeType==="AI"&&p.autonomy!==undefined&&<article className="panel dna-card" id="profile-autonomy"><CardHead icon="◇" title="Autonomie" sub={"Handlungsspielraum von "+p.profile.name}/>
               <AutonomyControl label="Autonomiestufe" value={p.autonomy} disabled={!admin||locked} onChange={v=>update(r=>({...r,autonomy:v}))} fallback={{label:"Systemstandard verwenden · A2",level:DEFAULT_AUTONOMY,explicit:DEFAULT_AUTONOMY,eyebrow:"Standard"}} note="Ein Auftrag kann für seine Läufe eine andere Stufe festlegen. Freigaben erscheinen in deiner Nachrichtenzentrale."/>
             </article>}
-            {p.profile.employeeType==="AI"&&p.reachability!==undefined&&<article className="panel dna-card" id="profile-reachability"><CardHead icon="⇄" title="Erreichbarkeit" sub={"Wer "+p.profile.name+" über Auslöser beauftragen darf"}/>
+            {p.profile.employeeType==="AI"&&p.reachability!==undefined&&<article className="panel dna-card" id="profile-reachability"><CardHead icon="⇄" title="Erreichbarkeit" sub={"Wer "+p.profile.name+" per E-Mail beauftragen darf"}/>
               <fieldset className="reach-choice" aria-label="Erreichbarkeit" disabled={!admin||locked}>
-                {([["internal","Intern","Nur Portal-Benutzer und die Whitelist-Einträge der Art intern. Standard."],["public","Public","Zusätzlich externe Absender der Whitelist. Wirkung nach außen bleibt freigabepflichtig (Autonomie-Gate)."]] as const).map(([v,l,d])=><label key={v}><input type="radio" name="reachability" value={v} checked={p.reachability===v} onChange={()=>update(r=>({...r,reachability:v}))}/><span><strong>{l}</strong><small>{d}</small></span></label>)}
+                {([["internal","Intern","Nur interne Einträge der Whitelist, etwa die Portal-Benutzer. Standard."],["public","Public","Zusätzlich externe Einträge der Whitelist. Nach außen geht nichts ohne Freigabe."]] as const).map(([v,l,d])=><label key={v}><input type="radio" name="reachability" value={v} checked={p.reachability===v} onChange={()=>update(r=>({...r,reachability:v}))}/><span><strong>{l}</strong><small>{d}</small></span></label>)}
               </fieldset>
-              <small className="muted">Gilt für E-Mail-Eingang und künftige Auslöser; Chat im Portal betrifft das nicht. Die Whitelist pflegst du unter System Setup › E-Mail › Whitelist.</small>
+              {p.autonomy!==undefined&&<div className="autonomy-permissions">
+                <div className="autonomy-heading">{p.profile.name} schreibt E-Mails an</div>
+                {mailRecipients(p.autonomy??DEFAULT_AUTONOMY,p.reachability).map(r=><div key={r.who}><span>{r.who}</span><span className="autonomy-effect" data-effect={r.effect}>{AUTONOMY_EFFECT_LABELS[r.effect]}</span></div>)}
+              </div>}
+              <small className="muted">Ob {p.profile.name} beim Schreiben eine Freigabe braucht, folgt aus der Autonomiestufe. Adressen pflegst du unter System Setup › E-Mail › Whitelist.</small>
             </article>}
             <article className="panel dna-card" id="profile-runtime"><CardHead icon="▤" title="KI-Modell und Arbeitsumgebung" sub="Modell, Sprache und Laufzeit"/>
               {admin&&p.modelConfiguration&&<><label>Sprachmodell<select disabled={locked} value={p.modelConfiguration.selectedModelId??""} onChange={e=>update(r=>r.modelConfiguration?{...r,modelConfiguration:{...r.modelConfiguration,selectedModelId:e.target.value||null}}:r)}><option value="">Systemstandard · {providerLabel(providerForModel(p.modelConfiguration.defaultModelId))} · {p.modelConfiguration.defaultModelId}</option>{p.modelConfiguration.selectedModelId&&!p.modelConfiguration.allowedModelIds.includes(p.modelConfiguration.selectedModelId)&&<option disabled value={p.modelConfiguration.selectedModelId}>{p.modelConfiguration.selectedModelId} (nicht mehr freigegeben)</option>}{p.modelConfiguration.allowedModelIds.map(id=><option key={id} value={id}>{providerLabel(providerForModel(id))} · {id}</option>)}</select></label>{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)&&<small className="muted">{descriptionForModel(p.modelDescriptions,p.modelConfiguration.selectedModelId??p.modelConfiguration.defaultModelId)}</small>}</>}
