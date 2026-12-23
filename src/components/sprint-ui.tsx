@@ -6,7 +6,7 @@ import "./sprints.css";
 
 export type SprintListRow = SprintRow & { teamName: string | null; members: string[] };
 export type SprintListData = { version: 1; rows: SprintListRow[]; viewer: { personId: string; role: SprintRole }; teams: { id: string; name: string; members: number }[] };
-export type SprintDetailData = { version: 1; order: SprintOrder; canAct: boolean; teamName: string | null; members: { id: string; name: string }[]; blocked?: string[]; overdue?: string[]; resumed?: boolean };
+export type SprintDetailData = { version: 1; order: SprintOrder; canAct: boolean; teamName: string | null; members: { id: string; name: string }[]; blocked?: string[]; resumed?: boolean };
 
 export class SprintApiError extends Error { constructor(public readonly status: number, message: string) { super(message); } }
 

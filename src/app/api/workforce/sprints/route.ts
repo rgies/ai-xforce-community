@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuth } from "@/lib/auth";
 import { guardWorkforceRequest } from "@/lib/workforce-auth";
 import { forgetSprintCapability, postOrderRequest, SprintGatewayError } from "@/lib/sprint-gateway";
-import { sprintContext, type SprintContext } from "@/lib/sprint-server";
+import { sprintAuthorization, sprintContext, type SprintContext } from "@/lib/sprint-server";
 import {
   canControlSprint, canReadSprint, maskSprintOwner, decisionFits, ORDER_ID, orderPayload, parseSprintRequest, parseSprintRows, projectSprintOrder,
   type SprintOrder,
@@ -13,10 +13,11 @@ export const dynamic = "force-dynamic";
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const unavailable = () => reply({ available: false, error: "Team-Sprints sind in dieser Installation nicht verfügbar." }, 404);
 
-async function context(request: NextRequest): Promise<SprintContext | NextResponse> {
+type SessionUser = NonNullable<Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>>>["user"];
+async function context(request: NextRequest): Promise<(SprintContext & { user: SessionUser }) | NextResponse> {
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return reply({ error: "Anmeldung erforderlich." }, 401);
-  try { return (await sprintContext(session.user)) ?? unavailable(); }
+  try { const ctx = await sprintContext(session.user); return ctx ? { ...ctx, user: session.user } : unavailable(); }
   catch { return reply({ error: "AI-Workforce oder Teamfreigaben nicht erreichbar." }, 503); }
 }
 function failure(error: unknown, write: boolean) {
@@ -76,8 +77,7 @@ export async function POST(request: NextRequest) {
       const team = ctx.teams.find(t => t.id === req.teamId);
       if (!team) return reply({ error: "Dieses Team ist für dich nicht freigegeben." }, 403);
       if (!team.members.length) return reply({ error: "Im Team gibt es keine KI-Mitarbeiter." }, 409);
-      // Der KI-Initialisierer plant die Pakete; das kann dauern. Zeitüberschreitung = unklar, kein Neustart.
-      const value = await postOrderRequest(ctx.config, orderPayload(req, ctx.viewer, ctx.owner), 180000);
+      const value = await postOrderRequest(ctx.config, orderPayload(req, ctx.viewer, await sprintAuthorization(ctx, ctx.user)));
       return reply({ version: 1, ...detail(ctx, projectSprintOrder(value, ctx.viewer)) }, 201);
     }
     const current = await readOrder(ctx, req.orderId);
@@ -92,9 +92,9 @@ export async function POST(request: NextRequest) {
         if (!team?.members.some(m => m.name === req.assignee)) return reply({ error: req.assignee + " ist kein KI-Mitglied dieses Teams." }, 400);
       }
     }
-    const value = await postOrderRequest(ctx.config, orderPayload(req, ctx.viewer, ctx.owner)) as { blocked?: unknown; overdue?: unknown; resumed?: unknown };
+    const value = await postOrderRequest(ctx.config, orderPayload(req, ctx.viewer)) as { blocked?: unknown; resumed?: unknown };
     const ids = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^P[0-9]{1,2}$/.test(x)) : undefined;
     return reply({ version: 1, ...detail(ctx, projectSprintOrder(value, ctx.viewer)),
-      ...(ids(value.blocked) ? { blocked: ids(value.blocked) } : {}), ...(ids(value.overdue) ? { overdue: ids(value.overdue) } : {}), ...(value.resumed === true ? { resumed: true } : {}) });
+      ...(ids(value.blocked) ? { blocked: ids(value.blocked) } : {}), ...(value.resumed === true ? { resumed: true } : {}) });
   } catch (error) { return failure(error, true); }
 }

@@ -27,15 +27,15 @@ test("facade input validation: strict fields, limits and decisions; never identi
     {action:"package",orderId:O,packageId:"P1",op:"hint",text:"x".repeat(2001)},{action:"package",orderId:O,packageId:"P1",op:"reassign"},
     {action:"package",orderId:O,packageId:"P1",op:"delete"},{action:"package",orderId:O,packageId:"P1",op:"hint",text:"x",scope:"sprint"},
     {action:"reply",orderId:O,decision:"revise"},{action:"reply",orderId:O,decision:"answer",text:" "},{action:"reply",orderId:O,decision:"stop"},
-    {action:"reply",orderId:O,decision:"reschedule",notBefore:"2026-12-01T00:00:00Z"},{action:"list"},{action:"get",orderId:O},null,[]])
+    {action:"reply",orderId:O,decision:"publish-now"},{action:"reply",orderId:O,decision:"approve",notBefore:"2026-12-31T00:00:00Z"},{action:"list"},{action:"get",orderId:O},null,[]])
     assert.equal(typeof p(bad,now),"string",JSON.stringify(bad));
   assert.deepEqual(p({action:"budget",orderId:O,addRuns:5},now),{action:"budget",orderId:O,addRuns:5,addCostUsd:0});
-  assert.equal(p({action:"reply",orderId:O,decision:"reschedule",notBefore:"2026-12-11T09:00:00+01:00"},now).notBefore,"2026-12-11T08:00:00.000Z");
-  const viewer={personId:"portal:abc",role:"member",teamIds:["${T1}"]},owner={personId:"portal:abc",displayName:"Ada"};
-  assert.deepEqual(orderPayload(p({action:"stop",orderId:O},now),viewer,owner),{action:"stop",orderId:O,actor:{personId:"portal:abc",role:"member"}});
-  const s=orderPayload(ok,viewer,owner);assert.deepEqual(s.owner,owner);assert.equal("testMode" in s,false);assert.equal("actor" in s,false);
+  assert.equal(p({...start,limits:{maxCostUsd:10}},now).limits.maxRuns,null,"run budget follows the plan");
+  const viewer={personId:"portal:abc",role:"member",teamIds:["${T1}"]},auth={personId:"portal:abc",displayName:"Ada",role:"user",teamIds:["${T1}"]};
+  assert.deepEqual(orderPayload(p({action:"stop",orderId:O},now),viewer),{action:"stop",orderId:O,actor:{personId:"portal:abc",role:"member"}});
+  const s=orderPayload(ok,viewer,auth);assert.deepEqual(s.authorization,auth);assert.equal("testMode" in s,false);assert.equal("actor" in s,false);
   assert.equal(decisionFits("approval","approve"),true);assert.equal(decisionFits("approval","answer"),false);
-  assert.equal(decisionFits("stuck","answer"),true);assert.equal(decisionFits("overdue","reschedule"),true);assert.equal(decisionFits("limit","approve"),false);
+  assert.equal(decisionFits("stuck","answer"),true);assert.equal(decisionFits("plan","approve"),true);assert.equal(decisionFits("plan","revise"),true);assert.equal(decisionFits("plan","answer"),false);assert.equal(decisionFits("limit","approve"),false);
 `));
 
 test("viewer/actor derivation and read-only gating", () => run(`
@@ -84,18 +84,19 @@ test("board column mapping, dependents and projection without internal IDs", () 
     log:[{at:"2026-12-10T10:00:00Z",actor:"portal:other",action:"reply",detail:"x"},{at:"2026-12-10T10:00:00Z",actor:"system",action:"passed",detail:"y"},{at:"2026-12-10T10:00:00Z",actor:"portal:me",action:"stop",detail:"z"}],
     packages:[P("P1",{status:"passed",history:[{at:"x",attempt:1,agent:"Rudi",agentExecutionId:"999",costUsd:0.2,verdict:"pass",reason:"ok",output:"o",error:null}]}),
       P("P2",{dependsOn:["P1"]}),P("P3",{type:"approval",dependsOn:["P1"]}),P("P4",{dependsOn:["P2"]}),
-      P("P5",{type:"action",tool:"linkedin",notBefore:"2026-12-14T10:00:00Z",payload:{content:"c"},approved:{hash:"h"},execution:{at:"x",ok:false,detail:"d",result:{secret:1}},dependsOn:["P1"]}),
-      P("P6",{type:"action",tool:"linkedin",notBefore:null,payload:{content:"c"},approved:null,dependsOn:["P1"]}),
+      P("P5",{type:"action",tool:"linkedin",status:"passed",notBefore:"2026-12-14T10:00:00Z",approved:{hash:"h"},execution:{at:"x",ok:true,detail:"d",result:{secret:1}},dependsOn:["P1"]}),
+      P("P6",{awaiting:{since:"x",ids:[4],executionId:"999",output:"o",actions:["E-Mail senden"]},dependsOn:["P1"]}),
       P("P7",{status:"dropped",dependsOn:["P4"]}),P("P8",{type:"approval",dependsOn:["P4"]})]};
   const o=projectSprintOrder({ok:true,order:{orderId:"Oabc12345",status:"running",steps:3,file}},viewer);
   const json=JSON.stringify(o);
   for(const leaked of ["999","agentExecutionId","secret",'"hash"',"portal:other"])assert.equal(json.includes(leaked),false,leaked);
   assert.deepEqual(o.log.map(l=>l.actor),["Teammitglied","System","Du"]);
   const cols=boardColumns(o),ids=c=>cols[c].map(p=>p.id);
-  assert.deepEqual(ids("done"),["P1","P7"]);assert.deepEqual(ids("waiting"),["P3","P6"]);assert.deepEqual(ids("working"),["P2"]);
-  assert.deepEqual(ids("scheduled"),["P5"]);assert.deepEqual(ids("open"),["P4","P8"]);
+  assert.deepEqual(ids("done"),["P1","P5","P7"]);assert.deepEqual(o.packages[5].awaiting,["E-Mail senden"]);assert.deepEqual(ids("waiting"),["P3","P6"]);assert.deepEqual(ids("working"),["P2"]);
+  assert.deepEqual(ids("open"),["P4","P8"]);
   assert.equal(packageColumn(o.packages[2],{...o,pending:null}),"waiting","ready approval waits on owner");
   assert.deepEqual(dependentPackages(o.packages,"P2"),["P4","P8"]);assert.deepEqual(dependentPackages(o.packages,"P5"),[]);
+  assert.equal(packageColumn(o.packages[1],{...o,pending:{kind:"plan"}}),"open","nobody works before the plan is approved");
   assert.throws(()=>projectSprintOrder({ok:true,order:{orderId:"Oother1234",file}},viewer));
   assert.throws(()=>projectSprintOrder({ok:false,error:"x"},viewer));
   assert.equal(projectSprintOrder({ok:true,order:{orderId:"Oabc12345",file:{...file,status:"waiting"}}},viewer).status,"running","legacy v1 states");
@@ -137,7 +138,7 @@ test("capability hidden state, server-side identity and UX standards", () => {
   assert.match(read("src/components/sprint-teaser.tsx"), /e\.status === 404 \|\| e\.status === 401\)\) setHidden\(true\)/);
   const route = read("src/app/api/workforce/sprints/route.ts");
   assert.match(route, /guardWorkforceRequest\(request, \{ write: true \}\)/);
-  assert.match(route, /orderPayload\(req, ctx\.viewer, ctx\.owner\)/);
+  assert.match(route, /orderPayload\(req, ctx\.viewer, await sprintAuthorization\(ctx, ctx\.user\)\)/);
   assert.match(route, /canControlSprint\(ctx\.viewer, current\)/);
   assert.doesNotMatch(route, /body\.actor|input\.actor|viewer:\s*body/);
   assert.match(read("src/lib/sprint-server.ts"), /getDirectoryAccess\(user\.id, user\.role/);

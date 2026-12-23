@@ -12,11 +12,11 @@ import {readPersonalProfile} from "@/lib/profile-store";
 import {toPersonalContext} from "@/lib/personal-context";
 import {postTaskRequest,TaskGatewayError} from "@/lib/task-gateway";
 import {parseTaskDraft,parseTaskList,parseTaskRow,parseTaskDeletion,parseTaskReview,parseTaskWorkflowDirectory,validTaskId} from "@/lib/task-contract";
-import {parseTeamResponse} from "@/lib/team-contract";
+import {parseTaskSprint} from "@/lib/sprint-policy";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-const actions=["list","detail","create","edit","complete","cancel","reopen","delete","start","teamStatus","approve","workflowDirectory"];
+const actions=["list","detail","create","edit","complete","cancel","reopen","delete","start","teamStatus","workflowDirectory"];
 export async function POST(request:NextRequest){
  const blocked=await guardWorkforceRequest(request,{write:true});if(blocked)return blocked;
  try{
@@ -33,7 +33,7 @@ export async function POST(request:NextRequest){
   if(action==="workflowDirectory"&&!admin)return reply({error:"Administratorrechte erforderlich."},403);
   const config=readWorkforceConfig();if(!config)return reply({error:"AI-Workforce nicht verbunden."},503);
   const userId=session.user.id;
-  const userContext={personId:"portal:"+createHash("sha256").update(userId).digest("hex").slice(0,40),displayName:session.user.name.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Benutzer",role:admin?"admin" as const:"user" as const,type:"human",channel:"PortalChat",...contextEmail(session.user.email),...(["create","edit","start","approve"].includes(action)?{personalContext:toPersonalContext(await readPersonalProfile(userId,session.user.name))}:{})};
+  const userContext={personId:"portal:"+createHash("sha256").update(userId).digest("hex").slice(0,40),displayName:session.user.name.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Benutzer",role:admin?"admin" as const:"user" as const,type:"human",channel:"PortalChat",...contextEmail(session.user.email),...(["create","edit","start"].includes(action)?{personalContext:toPersonalContext(await readPersonalProfile(userId,session.user.name))}:{})};
   // A legacy facade is admin-only and owner-isolated. Normal users require a confirmed capability.
   const directory=await createWorkforceGateway(config).getDirectory().catch(()=>null);
   const scoped=directory?.taskAccessVersion===1;
@@ -50,19 +50,15 @@ export async function POST(request:NextRequest){
   if(action==="create"||action==="edit"){try{const task=parseTaskDraft(body.task);if(task.assigneeType==="workflow"&&(!admin||!scoped))return reply({error:"Workflow-Aufträge erfordern Administratorrechte und eine kompatible Workforce."},403);if(scoped&&directory&&access&&!mayAssignTask(actor,task,directory.agents.map(a=>a.id),access.teams))return reply({error:"KI-Mitarbeiter, Team oder Prüfer nicht verfügbar oder nicht freigegeben."},403);payload.task=task;if(body.scheduleVersion===3||task.schedule?.frequency==="monthlyWeekday"||task.schedule?.interval!==undefined||task.schedule?.weekdays!==undefined)payload.action=action==="create"?"createV3":"editV3";else if(task.triggerType!=="manual"||task.completionMode!=="review")payload.action=action==="create"?"createV2":"editV2";}catch{return reply({error:"Auftragsfelder oder Zuordnung ungültig."},400);}}
   if(action==="complete"&&body.review!==undefined){try{const review=parseTaskReview(body.review);if(review)payload.review=review;}catch{return reply({error:"Ungültige Bewertung."},400);}}
   if(action==="start")payload.runId=randomUUID();
-  if(action==="approve"){if(!validTaskId(body.planRevision))return reply({error:"Planversion fehlt."},400);payload.planRevision=body.planRevision;}
   const value=await postTaskRequest(config,payload);
   if(action==="workflowDirectory")return reply({version:1,workflowTasksAvailable:true,workflows:parseTaskWorkflowDirectory(value)});
   if(action==="list"){const list=parseTaskList(value,scoped);if(scoped&&(!list.tasks.every(t=>validTaskProjection(actor,t))||(!admin&&(list.permanentDeleteAvailable||list.workflowTasksAvailable))))throw Error("Auftragsberechtigungen stimmen nicht überein.");return reply({version:1,...list});}
   if(action==="delete")return reply({version:1,deletedId:parseTaskDeletion(value,payload.id as number)});
   if(!value||typeof value!=="object"||(value as {version?:unknown}).version!==1)throw Error("Ungültige API-Antwort.");
-  const data=value as {task?:unknown;run?:unknown};const task=parseTaskRow(data.task,false,scoped);
+  const data=value as {task?:unknown;sprint?:unknown};const task=parseTaskRow(data.task,false,scoped);
   if(scoped&&(!validTaskProjection(actor,task)||(action!=="detail"&&!task.canManage)))throw Error("Auftragsberechtigungen stimmen nicht überein.");
   if(action!=="create"&&task.id!==payload.id)throw Error("Auftrags-ID stimmt nicht überein.");
   if(action==="start"&&(task.runId!==payload.runId||task.status!=="running"))throw Error("Start nicht bestätigt.");
-  if(action==="approve"&&task.status!=="running")throw Error("Freigabe nicht bestätigt.");
-  const run=action==="teamStatus"?parseTeamResponse({version:1,run:data.run}):null;
-  if(run&&(run.planId!==task.runId||run.teamId!==task.assigneeId))throw Error("Teamlauf stimmt nicht überein.");
-  return reply({version:1,task,...(action==="teamStatus"?{run}:{})},["start","approve"].includes(action)?202:200);
+  return reply({version:1,task,...(action==="teamStatus"?{sprint:parseTaskSprint(data.sprint)}:{})},action==="start"?202:200);
  }catch(e){if(e instanceof SyntaxError)return reply({error:"Ungültige Anfrage."},400);if(e instanceof TaskGatewayError)return reply({error:e.message},e.status);return reply({error:"Auftrags-Anfrage nicht bestätigt. Bitte Status prüfen und nicht blind erneut senden."},502);}
 }
