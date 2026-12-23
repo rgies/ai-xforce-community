@@ -1,0 +1,497 @@
+{
+  "name": "🔌 AI-XForce - Usage API",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 60,
+    "callerPolicy": "none"
+  },
+  "description": "Liest Verbrauch, Presets und Modellstufen für das Portal und speichert Änderungen mit Rollen- und Standprüfung. Keine Modellaufrufe.",
+  "nodeGroups": [],
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/usage",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "name": "POST Usage",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ],
+      "name": "Manual Start"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "action",
+              "name": "action",
+              "value": "settings",
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "name": "actor",
+              "value": "{\"name\":\"n8n\",\"role\":\"admin\"}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        220
+      ],
+      "name": "Manual Request"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "maxPersons",
+              "name": "maxPersons",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "maxCredits",
+              "name": "maxCredits",
+              "value": 10000000,
+              "type": "number"
+            },
+            {
+              "id": "maxModels",
+              "name": "maxModels",
+              "value": 200,
+              "type": "number"
+            },
+            {
+              "id": "basisDays",
+              "name": "basisDays",
+              "value": 30,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        0
+      ],
+      "name": "Configuration"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c=$('Configuration').first().json;\nconst fromPortal=$('POST Usage').isExecuted;\nconst b=fromPortal?($('POST Usage').first().json.body??{}):($('Manual Request').first().json??{});\nconst fail=(status,error)=>[{json:{route:'error',status,body:{version:1,error}}}];\nconst PERSON=/^portal:[a-f0-9]{40}$/,PRESETS=['limited','normal','pro','max'],TIERS=['small','medium','large'];\nconst obj=v=>v&&typeof v==='object'&&!Array.isArray(v);\nif(!obj(b)||!['me','settings','users','saveSettings','saveTiers','assign'].includes(b.action))return fail(400,'Ungültige Aktion.');\nif(b.action==='me')return PERSON.test(String(b.personId??''))?[{json:{route:'read',action:b.action,persons:JSON.stringify([b.personId])}}]:fail(400,'Person fehlt.');\nif(b.action==='settings')return [{json:{route:'read',action:b.action,persons:'[]'}}];\nif(b.action==='users'){const p=b.personIds;if(!Array.isArray(p)||p.length>c.maxPersons||!p.every(x=>PERSON.test(String(x))))return fail(400,'Ungültige Personen.');return [{json:{route:'read',action:b.action,persons:JSON.stringify([...new Set(p)])}}];}\nconst a=obj(b.actor)?b.actor:{},name=String(a.name??'').trim();\nif(!name||name.length>120||/[\\u0000-\\u001f\\u007f]/.test(name)||!['admin','operator'].includes(a.role))return fail(403,'Berechtigung fehlt.');\nif(b.action!=='assign'&&a.role!=='admin')return fail(403,'Nur Administratoren dürfen Limits ändern.');\nconst actor={name,personId:PERSON.test(String(a.personId??''))?a.personId:null,role:a.role,via:fromPortal?'portal':'n8n'};\nconst int=v=>Number.isSafeInteger(v)&&v>=1&&v<=c.maxCredits;\nlet change;\nif(b.action==='assign'){\n if(!PERSON.test(String(b.personId??''))||![...PRESETS,'none'].includes(b.preset)||!(b.expectedPreset===null||[...PRESETS,'none'].includes(b.expectedPreset)))return fail(400,'Ungültige Zuweisung.');\n change={action:'assign',personId:b.personId,preset:b.preset,expectedPreset:b.expectedPreset,actor};\n}else{\n if(!Number.isSafeInteger(b.expectedRevision)||b.expectedRevision<1)return fail(400,'Stand fehlt.');\n if(b.action==='saveSettings'){\n  const p=b.presets;\n  if(!obj(p)||Object.keys(p).sort().join()!==[...PRESETS].sort().join()||!PRESETS.every(k=>obj(p[k])&&int(p[k].h4)&&int(p[k].d7)&&p[k].h4<=p[k].d7))return fail(400,'Ungültige Presets: ganze Zahlen ab 1, 4 Stunden höchstens so viel wie 7 Tage.');\n  if(![...PRESETS,'none'].includes(b.defaultPreset)||!(b.installLimit===null||int(b.installLimit)))return fail(400,'Ungültiges Limit.');\n  change={action:'saveSettings',expectedRevision:b.expectedRevision,presets:Object.fromEntries(PRESETS.map(k=>[k,{h4:p[k].h4,d7:p[k].d7}])),defaultPreset:b.defaultPreset,installLimit:b.installLimit,actor};\n }else{\n  const m=b.modelTiers;\n  if(!obj(m)||Object.keys(m).length>c.maxModels||!Object.entries(m).every(([k,v])=>/^[a-z0-9._-]{1,128}$/.test(k)&&TIERS.includes(v)))return fail(400,'Ungültige Modellstufen.');\n  change={action:'saveTiers',expectedRevision:b.expectedRevision,modelTiers:m,actor};\n }\n}\nreturn [{json:{route:'change',action:b.action,persons:JSON.stringify(b.action==='assign'?[b.personId]:[]),change:JSON.stringify(change)}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "name": "Validate Request"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "error"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "error",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "read"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "read",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "change"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "change",
+              "renameOutput": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        0
+      ],
+      "name": "Route Request"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_usage_change($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Request').first().json.change ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        100
+      ],
+      "name": "Apply Change",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "change-applied",
+              "leftValue": "={{ $json.result?.status === 200 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        100
+      ],
+      "name": "Change Applied?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{status:409,body:{version:1,error:'Der Stand wurde zwischenzeitlich geändert. Bitte neu laden.'}}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "name": "Conflict Reply"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT s.mode, s.default_preset AS \"defaultPreset\", s.presets, s.model_tiers AS \"modelTiers\", s.tier_weights AS \"tierWeights\", s.install_limit AS \"installLimit\", s.revision, s.measuring_since AS \"measuringSince\",\n public.ai_xforce_usage_window('installation') AS installation,\n (SELECT COALESCE(jsonb_agg(jsonb_build_object('personId', p.id, 'preset', a.preset, 'windows', public.ai_xforce_usage_window(p.id))),'[]'::jsonb) FROM jsonb_array_elements_text($1::jsonb) p(id) LEFT JOIN public.ai_xforce_usage_assignments a ON a.person_id = p.id) AS persons,\n CASE WHEN $2 = 'settings' THEN (SELECT COALESCE(jsonb_agg(jsonb_build_object('personId', a.person_id, 'preset', a.preset)),'[]'::jsonb) FROM public.ai_xforce_usage_assignments a) END AS assignments,\n CASE WHEN $2 = 'settings' THEN (SELECT COALESCE(jsonb_agg(d ORDER BY d.day),'[]'::jsonb) FROM (SELECT to_char(r.at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, sum((m.value->>'credits')::numeric) AS credits FROM public.ai_xforce_usage_runs r CROSS JOIN LATERAL jsonb_each(r.models) m WHERE r.at >= now() - make_interval(days => $3::int) AND m.key !~ '^(gemini|claude)-' GROUP BY 1) d) END AS \"openAiCreditsByDay\",\n CASE WHEN $2 = 'settings' THEN (SELECT jsonb_build_object('measured', count(*) FILTER (WHERE status = 'measured'), 'partial', count(*) FILTER (WHERE status = 'partial'), 'unavailable', count(*) FILTER (WHERE status = 'unavailable')) FROM public.ai_xforce_usage_runs WHERE at >= now() - interval '7 days' AND execution_id = root_execution_id) END AS quality\nFROM public.ai_xforce_usage_settings s WHERE s.id = 1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Request').first().json.persons, $('Validate Request').first().json.action, $('Configuration').first().json.basisDays ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1540,
+        200
+      ],
+      "name": "Read State",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const q=$('Validate Request').first().json,s=$input.first().json;\nif(!s||s.revision===undefined)throw Error('Verbrauchsdaten nicht verfügbar.');\nconst iso=v=>v?new Date(v).toISOString():null;\nconst win=o=>Object.fromEntries(['h4','d7'].map(k=>{const w=o?.[k];return [k,w?{credits:Number(w.credits),...(w.withoutPerson!=null?{withoutPerson:Number(w.withoutPerson)}:{}),startedAt:iso(w.startedAt),resetsAt:iso(w.resetsAt)}:null];}));\nconst person=p=>({personId:p.personId,preset:p.preset??null,windows:win(p.windows)});\nconst base={version:1,mode:s.mode,defaultPreset:s.defaultPreset,presets:s.presets};\nlet body;\nif(q.action==='me')body={...base,person:person(s.persons[0]),installation:{limit:s.installLimit,d7:win(s.installation).d7}};\nelse if(q.action==='users'||q.action==='assign')body={...base,persons:s.persons.map(person)};\nelse body={...base,revision:s.revision,modelTiers:s.modelTiers,tierWeights:s.tierWeights,installLimit:s.installLimit,installation:win(s.installation).d7,measuringSince:iso(s.measuringSince),\n ...(s.assignments?{assignments:s.assignments}:{}),...(s.openAiCreditsByDay?{openAiCreditsByDay:s.openAiCreditsByDay.map(d=>({day:d.day,credits:Number(d.credits)}))}:{}),...(s.quality?{quality:s.quality}:{})};\nreturn [{json:{status:200,body}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        200
+      ],
+      "name": "Build Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1980,
+        0
+      ],
+      "name": "Respond JSON"
+    },
+    {
+      "parameters": {
+        "content": "## 🔌 AI-XForce - Usage API\n**Funktion:** Liest Verbrauch, Presets und Modellstufen und speichert Änderungen. Gemessen wird im Workflow `Usage - Collect`; gesperrt wird in dieser Ausbaustufe nichts (`mode` = `measure`).\n**Übergabeparameter:** POST `action` = `me` (`personId`), `users` (`personIds`, höchstens 50), `settings`, `saveSettings` (`expectedRevision`, `presets`, `defaultPreset`, `installLimit`), `saveTiers` (`expectedRevision`, `modelTiers`), `assign` (`personId`, `preset`, `expectedPreset`). Änderungen brauchen `actor` {`name`, `personId`, `role`}: Zuweisen `admin` oder `operator`, alles andere nur `admin`.\n**Antwort:** `{version:1, …}`; 400 ungültig, 403 ohne Berechtigung, 409 bei zwischenzeitlicher Änderung.\n**Presets:** `limited`, `normal`, `pro`, `max` mit Credits je `h4` (4 Stunden) und `d7` (7 Tage); `none` = ohne persönliches Limit. Ohne Zuweisung gilt `defaultPreset`. `installLimit` = Oberlimit der Installation je 7 Tage, `null` = keines.\n**Tabellen:** legen der Installer (`n8n/seed/usage.sql`) und `Usage - Collect` an; dieser Workflow setzt sie voraus.\n**Ohne Portal:** `Manual Request` anpassen und manuell ausführen, oder die Tabellen `ai_xforce_usage_settings` und `ai_xforce_usage_assignments` direkt bearbeiten.",
+        "height": 400,
+        "width": 900
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -460
+      ],
+      "name": "Documentation"
+    }
+  ],
+  "connections": {
+    "POST Usage": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Manual Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Request": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Change": {
+      "main": [
+        [
+          {
+            "node": "Change Applied?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Change Applied?": {
+      "main": [
+        [
+          {
+            "node": "Read State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conflict Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conflict Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read State": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Response": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

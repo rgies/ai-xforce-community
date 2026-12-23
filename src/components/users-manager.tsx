@@ -9,12 +9,16 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useConfirmAction } from "@/components/confirm-dialog";
 import { PageHero } from "@/components/page-hero";
 import { RoleBadge, UserDialog, UmIcon } from "@/components/user-dialog";
+import { UsageBadge, UsageBar, UsageMeterView } from "@/components/usage-meter";
+import { PRESET_HINTS, PRESET_LABELS, usagePercent, USAGE_PRESETS, type Presets, type UsageCardView, type UsagePreset } from "@/lib/usage-policy";
 
 type UserRow = { id: string; name: string; email: string; image?: string | null; role?: string | null; banned?: boolean | null };
 type ListResult = { users: UserRow[]; total: number; page: number; size: number; counts: { all: number; active: number; banned: number } };
 type PortalRole = "user" | "operator" | "admin";
+type UserUsage = UsageCardView & { assigned: UsagePreset | null; credits: { h4: number; d7: number } };
+type UsageData = { presets: Presets; users: Record<string, UserUsage> };
 type Query = { q: string; role: UserRoleFilter; status: UserStatusFilter; sort: "asc" | "desc"; page: number; size: number };
-type Dialog = { kind: "create" } | { kind: "role" | "password" | "access"; user: UserRow } | null;
+type Dialog = { kind: "create" } | { kind: "role" | "password" | "access" | "usage"; user: UserRow } | null;
 const ROLE_OPTIONS: PortalRole[] = ["user", "operator", "admin"];
 const ROLE_HELP: Record<PortalRole, string> = {
   user: "Benutzer erhalten Zugriff über individuelle Teamfreigaben.",
@@ -44,6 +48,7 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [usage, setUsage] = useState<UsageData | null>(null);
   const request = useRef(0), loadedAt = useRef(0), selectAll = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async (next: Query) => {
@@ -58,6 +63,10 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
       setData(result as ListResult);
       setSelected(old => new Set([...old].filter(userId => (result as ListResult).users.some(user => user.id === userId))));
       loadedAt.current = Date.now();
+      // Verbrauch ist eine Zusatzangabe: ohne Messung in n8n bleibt die Spalte weg, die Liste funktioniert weiter.
+      const ids = (result as ListResult).users.map(user => user.id).join(",");
+      void (ids ? fetch("/api/usage/users?ids=" + encodeURIComponent(ids), { cache: "no-store" }).then(async r => r.ok ? await r.json() as UsageData : null, () => null) : Promise.resolve(null))
+        .then(value => { if (id === request.current) setUsage(value); });
       setError(old => old === "Benutzerliste konnte nicht geladen werden." ? "" : old);
     } catch (cause) { if (id === request.current) setError(message(cause, "Benutzerliste konnte nicht geladen werden.")); }
     finally { if (id === request.current) setLoading(false); }
@@ -99,7 +108,7 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
 
   function openMenu(user: UserRow, button: HTMLButtonElement) {
     if (menu?.user.id === user.id) { setMenu(null); return; }
-    const box = button.getBoundingClientRect(), width = 232, height = 200;
+    const box = button.getBoundingClientRect(), width = 232, height = usage ? 240 : 200;
     setMenu({ user, left: Math.max(8, Math.min(window.innerWidth - width - 8, box.right - width)),
       top: box.bottom + height + 8 > window.innerHeight ? Math.max(8, box.top - height - 4) : box.bottom + 4 });
   }
@@ -172,13 +181,13 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
         <button type="button" className="um-button" disabled={busy || !chosen.some(user => user.banned)} onClick={() => setBanned(chosen, false)}><UmIcon name="unlock" />Entsperren</button>
         <button type="button" className="um-link" onClick={() => setSelected(new Set())}>Auswahl aufheben</button>
       </div>}
-      <table className="um-table">
+      <table className={usage ? "um-table with-usage" : "um-table"}>
         <thead><tr>
           <th><input ref={selectAll} type="checkbox" className="um-check" aria-label="Alle Benutzer dieser Seite auswählen" disabled={!selectable.length || busy}
             checked={allChosen} onChange={event => setSelected(event.target.checked ? new Set(selectable.map(user => user.id)) : new Set())} /></th>
           <th aria-sort={query.sort === "asc" ? "ascending" : "descending"}><button type="button" className="um-sort" onClick={() => change({ sort: query.sort === "asc" ? "desc" : "asc" })}>
             Name / E-Mail<UmIcon name={query.sort === "asc" ? "up" : "down"} /></button></th>
-          <th>Rolle</th><th>Status</th><th>Aktionen</th>
+          <th>Rolle</th><th>Status</th>{usage && <th className="um-usage">Verbrauch</th>}<th>Aktionen</th>
         </tr></thead>
         <tbody>
           {rows.map(user => <tr key={user.id} className={selected.has(user.id) ? "selected" : undefined}>
@@ -193,11 +202,12 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
             </div></td>
             <td><RoleBadge role={user.role} /></td>
             <td><span className={user.banned ? "um-status banned" : "um-status"}><i />{user.banned ? "Gesperrt" : "Aktiv"}</span></td>
+            {usage && <td className="um-usage"><UsageCell usage={usage.users[user.id]} name={user.name} /></td>}
             <td><button type="button" className="um-icon-button" aria-label={"Aktionen für " + user.name} aria-haspopup="menu" aria-expanded={menu?.user.id === user.id}
               disabled={busy} onClick={event => openMenu(user, event.currentTarget)}><UmIcon name="more" /></button></td>
           </tr>)}
-          {data && !rows.length && <tr className="um-empty"><td colSpan={5}>{query.q || query.role || query.status !== "all" ? "Keine Benutzer zu dieser Auswahl gefunden." : "Noch keine Benutzer vorhanden."}</td></tr>}
-          {!data && <tr className="um-empty"><td colSpan={5}>{loading ? "Benutzer werden geladen …" : "Benutzerliste nicht verfügbar."}</td></tr>}
+          {data && !rows.length && <tr className="um-empty"><td colSpan={usage ? 6 : 5}>{query.q || query.role || query.status !== "all" ? "Keine Benutzer zu dieser Auswahl gefunden." : "Noch keine Benutzer vorhanden."}</td></tr>}
+          {!data && <tr className="um-empty"><td colSpan={usage ? 6 : 5}>{loading ? "Benutzer werden geladen …" : "Benutzerliste nicht verfügbar."}</td></tr>}
         </tbody>
       </table>
       {data && data.total > 0 && <div className="um-footer">
@@ -218,6 +228,7 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
       <button type="button" role="menuitem" disabled={locked(menu.user)} onClick={() => { setDialog({ kind: "role", user: menu.user }); setMenu(null); }}><UmIcon name="user" />Rolle ändern</button>
       {!isAdministrator(menu.user.role) && <button type="button" role="menuitem" onClick={() => { setDialog({ kind: "access", user: menu.user }); setMenu(null); }}><UmIcon name="shield" />Berechtigungen</button>}
       <button type="button" role="menuitem" disabled={!canManageAdmins && isSystemAdministrator(menu.user.role)} onClick={() => { setDialog({ kind: "password", user: menu.user }); setMenu(null); }}><UmIcon name="key" />Passwort setzen</button>
+      {usage?.users[menu.user.id] && <button type="button" role="menuitem" disabled={!canManageAdmins && locked(menu.user)} onClick={() => { setDialog({ kind: "usage", user: menu.user }); setMenu(null); }}><UmIcon name="gear" />Verbrauchslimit</button>}
       <hr />
       <button type="button" role="menuitem" className={menu.user.banned ? undefined : "um-danger-text"} disabled={locked(menu.user)}
         onClick={() => { const user = menu.user; setMenu(null); setBanned([user], !user.banned); }}>
@@ -231,8 +242,52 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
       onChanged={() => { setDialog(null); setNotice("Passwort geändert und Sitzungen widerrufen. Neues Passwort sicher übermitteln."); }} />}
     {dialog?.kind === "access" && <AgentAccessEditor key={dialog.user.id} user={dialog.user} onClose={() => setDialog(null)}
       onSaved={text => { setDialog(null); setNotice(text); }} />}
+    {dialog?.kind === "usage" && usage?.users[dialog.user.id] && <UsageDialog user={dialog.user} usage={usage.users[dialog.user.id]} presets={usage.presets} onClose={() => setDialog(null)}
+      onSaved={() => { setDialog(null); setNotice("Verbrauchslimit gespeichert."); void refresh(); }} />}
     {notice && <div className="um-toast" role="status"><UmIcon name="check" />{notice}</div>}
   </>;
+}
+
+function UsageCell({ usage, name }: { usage: UserUsage | undefined; name: string }) {
+  if (!usage) return <span className="um-muted">–</span>;
+  return <div className="usage-mini-list"><span><UsageBadge preset={usage.preset} /></span>
+    {usage.h4 && usage.d7 && ([["4 Std.", usage.h4], ["7 Tage", usage.d7]] as const).map(([label, meter]) =>
+      <div key={label} className="usage-mini"><small>{label}</small><UsageBar percent={meter.percent} label={`Verbrauch ${label} von ${name}`} /><span>{meter.percent}&nbsp;%</span></div>)}</div>;
+}
+
+/** Preset wählen; die Balken zeigen den bisherigen Verbrauch im gewählten Preset. */
+function UsageDialog({ user, usage, presets, onClose, onSaved }: { user: UserRow; usage: UserUsage; presets: Presets; onClose: () => void; onSaved: () => void }) {
+  const [preset, setPreset] = useState<UsagePreset>(usage.preset);
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  // Auch die ausdrückliche Zuweisung des geltenden Standards ist eine Änderung: sie folgt dem Standard danach nicht mehr.
+  const unchanged = preset === usage.assigned;
+  async function submit() {
+    if (unchanged) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/usage/users", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: user.id, preset, expectedPreset: usage.assigned }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Speichern nicht bestätigt.");
+      onSaved();
+    } catch (cause) { setError(message(cause, "Speichern nicht bestätigt.")); setBusy(false); }
+  }
+  const after = (kind: "h4" | "d7") => preset === "none" ? null : { percent: usagePercent(usage.credits[kind], presets[preset][kind]), resetsAt: usage[kind]?.resetsAt ?? null };
+  const h4 = after("h4"), d7 = after("d7");
+  return <UserDialog drawer title="Verbrauchslimit" description={user.name + " · " + user.email} busy={busy} onClose={onClose} onSubmit={() => void submit()}
+    footer={<><button type="button" className="um-button" disabled={busy} onClick={onClose}>Abbrechen</button>
+      <button type="submit" className="um-button um-primary" disabled={busy || unchanged}>{busy ? "Speichert …" : "Preset speichern"}</button></>}>
+    <div className="um-choice-list" role="radiogroup" aria-label="Preset">
+      {[...USAGE_PRESETS, "none" as const].map(value => <label key={value} className="um-choice"><input type="radio" name="usage-preset" value={value} checked={preset === value} disabled={busy} onChange={() => setPreset(value)} />
+        <span><span className="um-choice-title">{PRESET_LABELS[value]}</span><small>{PRESET_HINTS[value]}</small></span>
+        {usage.preset === value && <span className="um-choice-end">{usage.assigned ? "Aktuell" : "Aktuell (Standard)"}</span>}</label>)}
+    </div>
+    {h4 && d7 ? <><h3 className="um-usage-title">{preset === usage.preset ? "Aktueller Verbrauch" : "Verbrauch nach dem Wechsel"}</h3>
+      <UsageMeterView label="4 Stunden" meter={h4} note={usage.h4 && preset !== usage.preset ? `bisher ${usage.h4.percent} %` : h4.resetsAt ? undefined : "Kein laufendes Zeitfenster"} />
+      <UsageMeterView label="7 Tage" meter={d7} note={usage.d7 && preset !== usage.preset ? `bisher ${usage.d7.percent} %` : d7.resetsAt ? undefined : "Kein laufendes Zeitfenster"} /></>
+      : <p className="um-muted">Der Verbrauch wird weiter gemessen und zählt zum Verbrauch der Installation.</p>}
+    <div className="um-note"><UmIcon name="info" /><span>Zurzeit wird nur gemessen. Gesperrt wird niemand.</span></div>
+    {error && <p className="error" role="alert">{error}</p>}
+  </UserDialog>;
 }
 
 function PasswordField({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {

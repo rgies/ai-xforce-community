@@ -250,6 +250,14 @@
       "key": "Activity API"
     },
     {
+      "slug": "usage-collect",
+      "key": "Usage Collect"
+    },
+    {
+      "slug": "usage-api",
+      "key": "Usage API"
+    },
+    {
       "slug": "personnel-api",
       "key": "Personnel API"
     },
@@ -418,6 +426,7 @@
   "schemaFiles": [
     "postgres.sql",
     "company-brain.sql",
-    "brains.sql"
+    "brains.sql",
+    "usage.sql"
   ]
 }

@@ -11,6 +11,7 @@ import { DashboardTeamGrid } from "@/components/dashboard-team-grid";
 import { DashboardActivityChart } from "@/components/dashboard-activity-chart";
 import { ActivityBlock, DashboardCostMetric } from "@/components/activity-monitor";
 import { LocalTime } from "@/components/local-time";
+import { UsageCard } from "@/components/usage-card";
 
 type Identity = {userId:string;name:string;role:string|null|undefined};
 function HeroFrame({name,agents,status,teams=[],people,globalChat=false,teamChatEnabled=false}:{name:string;agents:DashboardAgent[];status:string;teams?:PortalTeam[];people?:TeamPerson[];globalChat?:boolean;teamChatEnabled?:boolean}){
@@ -55,6 +56,7 @@ export function MissionControl(identity:Identity){
   const admin=isAdministrator(identity.role);
   return <div className="mc">
     <Suspense fallback={<HeroFrame name={identity.name} agents={[]} status="loading"/>}><Hero {...identity}/></Suspense>
+    <UsageCard/>
     <div className="mc-section-head"><h2>Deine Workforce in Zahlen</h2><span className="mc-muted">Aktuelle Daten</span></div>
     <div className="mc-metrics"><Suspense fallback={null}><DirectoryMetric {...identity}/></Suspense><Suspense fallback={<Loading/>}><ActivityMetrics {...identity}/></Suspense>{admin&&<DashboardCostMetric/>}</div>
     <div className="mc-split"><Suspense fallback={<Loading/>}><ActivityChart {...identity}/></Suspense>{admin&&<Suspense fallback={<Loading/>}><Health {...identity}/></Suspense>}</div>

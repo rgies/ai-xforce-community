@@ -9,7 +9,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 | Baustein | Inhalt |
 | --- | --- |
 | Portal (`src/`, Image `ghcr.io/rgies/ai-xforce-community`) | Next.js, Login und Rollen (Better Auth), eigene Tabellen im Schema `ai_portal` |
-| n8n-Kernpaket (`n8n/`) | 90 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
+| n8n-Kernpaket (`n8n/`) | 92 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
 | Installer (`ops/`) | `n8n-install.mjs` installiert das Kernpaket in eine n8n-Instanz; `workforce-instance.sh` baut komplette Installationen (Portal + n8n + PostgreSQL) mit `compose.workforce.yaml`; `install.sh` ergänzt nur das Portal |
 
 ## Funktionsumfang
@@ -23,6 +23,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Freigabe im Chat**: Freigaben, die eine eigene Chat-Nachricht ausgelöst hat, stehen zusätzlich als Karte im Gespräch und lassen sich dort freigeben oder ablehnen (gleiche Prüfung wie in der Nachrichtenzentrale)
 - **Wissen:** Company Brain – firmenspezifisches Wissen, das für alle Mitarbeitenden wertvoll ist (fragen, erfassen, pflegen, Wissensgraph; lernt nachts automatisch aus den Gesprächen), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Beobachtungen aus Gesprächen mit Menschen, Hypothesen zur Freigabe in der Nachrichtenzentrale, Messpläne)
 - **Gedächtnis:** Gesprächsverlauf je Sitzung und Langzeitgedächtnis je KI-Mitarbeiter, Person und Team (stündlich aus den Agentenprotokollen gebildet, ausdrückliche „Merk dir“-Bitten bleiben ein Jahr); im Reiter „Erinnerung“ der Personalakte sieht und pflegt jede Person ihre eigenen Erinnerungen
+- **Verbrauch je Benutzer:** Tokens zählen als Credits auf die Person, die einen Lauf auslöst; Anzeige in Prozent für 4 Stunden und 7 Tage auf der Übersicht, Presets (Limitiert, Normal, Pro, Max, Ohne Limit), Oberlimit der Installation mit grober Preisschätzung und Modellstufen für Administratoren. Zurzeit wird nur gemessen, nichts gesperrt
 - **Aktivität:** laufende und vergangene Ausführungen, Arbeitsprotokoll, Token und Kosten
 - **KI-Anbieter (Admins):** Schlüssel für OpenAI, OpenAI Admin (Rechnungskosten), Google Gemini und Anthropic (Claude) im Portal prüfen und ersetzen; Claude-Modelle für Agenten der gemeinsamen Runtime; freizugebende Modelle aus der Modellliste des Anbieters wählen; gespeichert nur in n8n, sichtbar sind Status und die letzten vier Zeichen
 - **Systemmodelle (Admins):** unter *KI-Modelle* die Modellklassen der Kernprozesse außerhalb der Agenten (Schnell, Anspruchsvoll, Bild, Embedding, Transkription) mit Preis und Verwendung ändern; Liste der noch fest eingetragenen Modelle

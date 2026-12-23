@@ -83,6 +83,8 @@
     "teams-write-api",
     "trigger-error",
     "triggers-api",
+    "usage-api",
+    "usage-collect",
     "web-search",
     "webpage-read",
     "workforce-capabilities-get",

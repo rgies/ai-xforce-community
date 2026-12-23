@@ -29,6 +29,7 @@
 .um-table tbody tr:last-child td{border-bottom:0}.um-table tbody tr:hover{background:var(--color-bg)}.um-table tbody tr.selected{background:var(--color-ai-bg)}
 .um-table th:first-child,.um-table td:first-child{width:52px;text-align:center;padding-left:var(--space-3)}
 .um-table th:nth-child(3){width:24%}.um-table th:nth-child(4){width:18%}
+.um-table.with-usage th:nth-child(3){width:15%}.um-table.with-usage th:nth-child(4){width:11%}.um-table th.um-usage{width:27%}.um-table.with-usage td{padding-block:var(--space-2)}.um-usage-title{margin:0;font-size:var(--text-base)}
 .um-table th:last-child,.um-table td:last-child{width:96px;text-align:right;padding-right:var(--space-4)}
 .um-empty td{height:auto;padding:var(--space-5) var(--space-3)!important;text-align:center!important;color:var(--color-text-muted)}
 .um-check{appearance:none;display:inline-grid;place-items:center;width:16px;height:16px;min-height:0;padding:0;margin:0;border:1px solid var(--color-border-strong);border-radius:4px;background:var(--color-surface);vertical-align:middle;cursor:pointer}.um-check:checked,.um-check:indeterminate{background:var(--color-link);border-color:var(--color-link)}.um-check:checked::after{content:"";width:4px;height:8px;margin-top:-2px;border-right:2px solid var(--color-on-primary);border-bottom:2px solid var(--color-on-primary);transform:rotate(45deg)}.um-check:indeterminate::after{content:"";width:8px;height:2px;background:var(--color-on-primary)}.um-check:disabled{opacity:.35;cursor:not-allowed}.um-check:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
@@ -75,6 +76,7 @@
   .um-table td:first-child{grid-column:1;grid-row:1/3;align-self:center}.um-table td:nth-child(2){grid-column:2;grid-row:1}
   .um-table td:nth-child(3){grid-column:2;grid-row:2;margin-left:42px;justify-self:start}.um-table td:nth-child(4){grid-column:2;grid-row:2;justify-self:end}
   .um-table td:last-child{grid-column:3;grid-row:1/3;align-self:center}
+  .um-table.with-usage td{padding:0}.um-table.with-usage td.um-usage{grid-column:2;grid-row:3;margin-left:42px}
   .um-empty{display:block!important}.um-empty td{display:block}
   .um-footer{flex-wrap:wrap;padding:var(--space-3)}.um-pagesize{display:none}.um-pager{margin-left:auto}.um-pager button{min-width:28px;height:30px;min-height:30px}
   .um-drawer{border-radius:0}.um-dialog-head,.um-dialog-body,.um-dialog-foot{padding-left:var(--space-3);padding-right:var(--space-3)}
