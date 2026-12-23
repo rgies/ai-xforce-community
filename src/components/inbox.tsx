@@ -104,7 +104,7 @@ export function InboxList() {
     </div> : <Link key={m.id} href={m.href} className="inbox-row" data-kind={m.kind}>
       <span className="inbox-icon" aria-hidden="true">{m.kind === "approval" ? "✓" : m.kind === "task" ? "☑" : m.kind === "direct" ? "✉" : m.kind === "usage" ? "%" : "◷"}</span>
       <span className="inbox-row-main"><small>{m.label}</small><strong className="inbox-clamp" title={m.title}>{m.title}</strong>{m.context && <span className="inbox-clamp" title={m.context}>{m.context}</span>}</span>
-      <span className="inbox-row-side"><b>{m.kind === "sprint" ? "Öffnen" : m.kind === "direct" ? "Antworten" : "Prüfen"} →</b><small>{when(m.at)}</small></span>
+      <span className="inbox-row-side"><b>{m.kind === "sprint" || m.id.startsWith("work:") ? "Öffnen" : m.kind === "direct" ? "Antworten" : "Prüfen"} →</b><small>{when(m.at)}</small></span>
     </Link>)}</div>
     {!!data?.messages.length && <p className="inbox-note">Eine Nachricht verschwindet, sobald du an der verlinkten Stelle gehandelt hast; Erinnerungen mit <em>Erledigt</em>.</p>}
   </section>;

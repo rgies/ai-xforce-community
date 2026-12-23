@@ -1,0 +1,50 @@
+import type {Task,TaskWorkOp} from "@/lib/task-contract";
+/** Board = Sicht auf den Auftragsstand, nie ein eigener Status. Reine Regeln, serverseitig prüft n8n jede Aktion erneut. */
+export const BOARD_COLUMNS=[["todo","To-do"],["doing","In Arbeit"],["blocked","Blockiert"],["review","Freigabe / Abnahme"],["done","Erledigt"]] as const;
+export type BoardColumn=typeof BOARD_COLUMNS[number][0];
+type SprintState={pending:boolean;status:string}|null|undefined;
+/** Serien und Daueraufträge der KI ruhen zwischen den Läufen und wären dauerhafte To-dos. */
+export const isRestingSeries=(t:Pick<Task,"status"|"triggerType"|"assigneeType">)=>t.assigneeType!=="human"&&t.status==="open"&&t.triggerType!=="manual";
+export function boardColumn(t:Task,sprint?:SprintState):BoardColumn|null{
+ switch(t.status){
+  case "backlog":case "cancelled":return null;
+  case "done":return "done";
+  // Aufgaben mit Termin erscheinen erst, wenn sie dran sind.
+  case "open":return t.assigneeType==="human"&&!t.work?.due?null:"todo";
+  case "inProgress":return "doing";
+  case "blocked":case "waiting":case "uncertain":return "blocked";
+  case "running":return sprint?.pending?"review":sprint?.status==="stopped"?"blocked":"doing";
+  case "approval":case "review":case "agentReview":case "reviewing":return "review";
+ }
+}
+export type TaskMove={op:TaskWorkOp;to:BoardColumn|"backlog";label:string};
+/** Erlaubte Schritte an einer Aufgabe für Menschen, in der Reihenfolge des Menüs. KI-Aufträge bewegt nur ihr Lauf. */
+export function humanMoves(t:Pick<Task,"assigneeType"|"status"|"canWork"|"schedule"|"work">):TaskMove[]{
+ if(t.assigneeType!=="human"||!t.canWork)return [];
+ const block:TaskMove={op:"block",to:"blocked",label:"Blockieren …"},finish:TaskMove={op:"finish",to:"done",label:"Erledigt"};
+ switch(t.status){
+  case "open":return [{op:"start",to:"doing",label:"Beginnen"},finish,block,...(t.schedule?[]:[{op:"shelve",to:"backlog",label:"Ins Backlog legen"} as TaskMove])];
+  case "inProgress":return [finish,{op:"return",to:"todo",label:"Zurück ins To-do"},block];
+  case "blocked":return [{op:"resolve",to:t.work?.block?.from==="inProgress"?"doing":"todo",label:"Blockade lösen"}];
+  case "done":return [{op:"reopen",to:"todo",label:"Wieder öffnen"}];
+  case "backlog":return [{op:"promote",to:"todo",label:"Ins To-do übernehmen"}];
+  default:return [];
+ }
+}
+export const moveTo=(t:Task,to:BoardColumn)=>humanMoves(t).find(m=>m.to===to)??null;
+export function boardTasks(tasks:readonly Task[],sprints:Readonly<Record<number,SprintState>>,series:boolean):Record<BoardColumn,Task[]>{
+ const out:Record<BoardColumn,Task[]>={todo:[],doing:[],blocked:[],review:[],done:[]};
+ for(const t of tasks){const c=isRestingSeries(t)&&!series?null:boardColumn(t,sprints[t.id]);if(c)out[c].push(t);}
+ const rank=(a:Task,b:Task)=>Number(b.priority==="high")-Number(a.priority==="high")||(slot(a)).localeCompare(slot(b))||b.id-a.id;
+ for(const [c] of BOARD_COLUMNS)out[c].sort(c==="done"?(a,b)=>(b.completedAt??b.updatedAt).localeCompare(a.completedAt??a.updatedAt)||b.id-a.id:rank);
+ return out;
+}
+const slot=(t:Task)=>t.dueAt??(t.assigneeType==="human"?t.nextRunAt:null)??"9999";
+/** Fälligkeit in Worten; überfällig und heute sind dringend, erledigte Aufgaben nie. */
+export function dueLabel(t:Pick<Task,"dueAt"|"status">,now=new Date()):{text:string;urgent:boolean}|null{
+ if(!t.dueAt)return null;const day=(d:Date)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),due=new Date(t.dueAt),diff=Math.round((day(due)-day(now))/864e5),open=t.status!=="done"&&t.status!=="cancelled";
+ const date=due.toLocaleDateString("de-DE",{day:"2-digit",month:"short",...(due.getFullYear()===now.getFullYear()?{}:{year:"numeric" as const})});
+ return open&&diff<0?{text:"Überfällig · "+date,urgent:true}:open&&diff===0?{text:"Heute",urgent:true}:open&&diff===1?{text:"Morgen",urgent:false}:{text:date,urgent:false};
+}
+/** Aufgaben für Menschen beschreiben ihren Stand in Alltagsworten statt mit Laufzuständen. */
+export const humanStatusLabel=(t:Pick<Task,"status"|"schedule"|"work">)=>t.status==="open"?(t.schedule?.paused?"Pausiert":t.work?.due?"To-do":"Geplant"):t.status==="inProgress"?"In Arbeit":t.status==="blocked"?"Blockiert":t.status==="backlog"?"Backlog":t.status==="done"?"Erledigt":"Archiviert";

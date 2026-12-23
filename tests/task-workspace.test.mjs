@@ -167,7 +167,7 @@ test("Workflow scope is capability-gated and shares the scope filter with tags a
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  assert.ok(ui.includes('["workflow","Workflows"]'));
  assert.ok(ui.includes('id!=="workflow"||workflowTasksAvailable'));
- assert.ok(ui.includes('tasks.filter(t=>matchesTaskScope(t,scope))'));
+ assert.ok(ui.includes('tasks.filter(t=>matchesTaskScope(t,scope)&&(status==="backlog"?t.status==="backlog":t.status!=="backlog"))'));
  assert.ok(ui.includes('scopedTasks.filter(t=>isActiveTask(t)===active)'));
  assert.ok(ui.includes('visibleTasks(scopedTasks,active,search,selectedTags,sort,assigneeName)'));
  assert.ok(ui.includes('setScope(old=>old==="workflow"?"all":old)'));
@@ -226,7 +226,7 @@ test("Scheduled task cards toggle schedule.paused via the existing edit action",
 test("Abnahme: new tasks default to no acceptance; wording separates acceptance from approvals",()=>{
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  assert.match(ui,/completionMode:automationAvailable\?"auto":"review"/);
- assert.match(ui,/<h3>Abnahme<\/h3>/);
+ assert.match(ui,/<EditorSection title="Abnahme"/);
  assert.doesNotMatch(ui,/Ergebnisfreigabe|Freigabe durch|Freigeber/);
 });
 test("Task page recounts the inbox when a known task enters acceptance or plan approval",()=>{
@@ -277,8 +277,8 @@ test("Task overview header is one row; the filter button names archive and tags 
  const toolbar=ui.slice(ui.indexOf('<div className="task-toolbar">'),ui.indexOf("＋ Neuer Auftrag"));
  for(const part of ["task-scope","task-search","<TaskFilterMenu"])assert.ok(toolbar.includes(part),part);
  assert.doesNotMatch(ui,/className="task-(tabs|filters|heading)/);
- assert.ok(ui.includes('applied=[...(active?[]:["Archiv"]),...selectedTags]'));
- assert.ok(ui.includes('const tab=(v:boolean)=>{setActive(v);setSelectedTags([]);};'));
+ assert.ok(ui.includes('applied=[...(active?[]:["Archiv"]),...(status==="backlog"?["Backlog"]:[]),...selectedTags]'));
+ assert.ok(ui.includes('const tab=(v:StatusView)=>{setStatus(v);setSelectedTags([]);};'));
  assert.ok(ui.includes("geladener Ausschnitt"));
  assert.match(css,/\.task-filter-panel\{[^}]*overscroll-behavior:contain/);
 });

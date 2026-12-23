@@ -48,15 +48,19 @@ Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @
 - *Andere fragen* übernimmt deine Frage gleich ins Eingabefeld; du schickst sie mit Enter an den anderen KI-Mitarbeiter.
 
 ## Aufträge
-Unter *Aufträge* vergibst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder einen Workflow, einmalig oder zeitgesteuert. Aufträge sind Arbeit für die KI-Mitarbeiter, keine persönlichen To-dos der Menschen.
+Unter *Aufträge* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder Menschen, einmalig oder zeitgesteuert. Ein Auftrag an einen Menschen heißt Aufgabe.
+- Ansicht *Karten* oder *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*). Aufgaben für Menschen ziehst du oder nutzt das Menü „…“; KI-Aufträge bewegt nur ihr Lauf.
+- Schnell notieren: im Board unter *To-do* einen Titel eingeben, Enter. Später: *Ins Backlog legen*, zu finden unter *Filter → Backlog*.
+- *Blockieren …* fragt Grund und wer sie lösen kann; *Blockade lösen* setzt fort. Details: Checkliste, Kommentare, Verlauf.
+- Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigt* auf den nächsten Termin.
+- Wer eine Aufgabe bekommt, sieht eine Nachricht. Sichtbar ist sie nur für beide, mit *Teamkontext* fürs Team.
 - *＋ Neuer Auftrag* öffnet das Auftrags-Studio. Ausfüllen: *Titel*, *Anweisung* (was zu tun ist, mit Kontext) und *Erwartetes Ergebnis*.
-- *Wer übernimmt den Auftrag?*: Reiter *KI-Mitarbeiter*, *KI-Team* oder *Workflow* wählen und dann aus der Liste auswählen. Optional einen *Teamkontext*, *Custom Tags*, *Fälligkeit* und *Priorität* setzen.
+- *Wer übernimmt den Auftrag?*: *Mensch*, *KI-Mitarbeiter*, *KI-Team* oder *Workflow* wählen, dann aus der Liste. Optional einen *Teamkontext*, *Custom Tags*, *Fälligkeit* und *Priorität* setzen.
 - *Ausführung → Start*: *Manuell starten (einmalig)*, *Manuell starten (dauerhaft)*, *Zeitgesteuert einmalig* (Datum und Uhrzeit) oder *Wiederkehrend* (täglich, wöchentlich, monatlich).
-- *Autonomie*: Standard ist *Wie in der Personalakte*. Wer das Häkchen entfernt, wählt eine der Stufen A1–A5; sie gilt nur für die Läufe dieses Auftrags. Unter der Auswahl steht, was der KI-Mitarbeiter dann darf. Auf der Auftragskarte zeigt ein farbiger Chip (z. B. „A5 · Vollautonom“) eine eigene Stufe; ohne Chip gilt die Personalakte.
-- *Abnahme → Abnahme durch*: Standard für neue Aufträge ist *Keine* (erledigt, sobald der Lauf erfolgreich war); Aktionen nach außen schützt die Freigabe vor der Aktion je nach Autonomiestufe. *Mich persönlich* oder *Anderen KI-Mitarbeiter* (prüft gegen das erwartete Ergebnis) lohnt sich, wenn die Qualität des Ergebnisses zählt; wiederkehrende Aufträge laufen dann erst nach der Abnahme weiter.
-- Speichern legt den Auftrag an. Manuelle Aufträge startest du auf der Kachel mit *▶ Auftrag starten*; zeitgesteuerte laufen von selbst und lassen sich mit *▶ Jetzt starten* vorziehen.
-- Der Schalter oben rechts auf der Kachel eines zeitgesteuerten Auftrags pausiert die Zeitsteuerung oder aktiviert sie wieder (nur bei offenen oder wartenden Aufträgen).
-- Gelbe Kacheln warten auf einen Menschen. Liegt ein Ergebnis zur Abnahme vor, prüfst du es im Auftrag und nimmst es ab. In den Auftragsdetails stehen Ausführung und Abnahme als kurze Chips oben, die *Anweisung* ist auf vier Zeilen eingeklappt (*Vollständig anzeigen*), darunter folgt direkt das *Ergebnis* des letzten Laufs. Bei der Abnahme kannst du das Ergebnis freiwillig bewerten (*Gut*, *Brauchbar*, *Unbrauchbar*) und in einem Satz sagen, was gut oder schlecht war; die Bewertung steht danach in der *Ausführungshistorie*, der Satz geht als Beobachtung ins Learning Brain. Erledigte Aufträge stehen unter *Filter → Archiv*.
+- *Autonomie*: Standard ist *Wie in der Personalakte*. Ohne Häkchen wählst du eine Stufe A1–A5 nur für diesen Auftrag. Auf der Auftragskarte zeigt ein farbiger Chip eine eigene Stufe.
+- *Abnahme → Abnahme durch*: Standard für neue Aufträge ist *Keine* (erledigt nach erfolgreichem Lauf). *Mich persönlich* oder *Anderen KI-Mitarbeiter* (prüft gegen das erwartete Ergebnis) lohnt sich, wenn die Qualität zählt; Wiederkehrendes läuft dann erst nach der Abnahme weiter.
+- Manuelle Aufträge startest du auf der Kachel mit *▶ Auftrag starten*; zeitgesteuerte laufen von selbst, *▶ Jetzt starten* zieht sie vor. Der Schalter oben rechts pausiert die Zeitsteuerung.
+- Gelbe Kacheln warten auf einen Menschen. Liegt ein Ergebnis zur Abnahme vor, prüfst du es im Auftrag und nimmst es ab. In den Details ist die *Anweisung* eingeklappt (*Vollständig anzeigen*), darunter steht das *Ergebnis* des letzten Laufs. Bei der Abnahme kannst du das Ergebnis freiwillig bewerten (*Gut*, *Brauchbar*, *Unbrauchbar*) und kurz begründen; das steht danach in der *Ausführungshistorie*, der Satz geht ins Learning Brain. Erledigte Aufträge stehen unter *Filter → Archiv*.
 - Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Tags*, *Sortierung*; Aktives im Knopf).
 
 ### Team-Sprints
