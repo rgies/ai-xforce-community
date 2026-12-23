@@ -14,7 +14,7 @@ function run(name, input, nodes) {
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", pluginApi: 6, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", triggersTableId: "TR1", pluginApi: 6, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
 const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
 const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
   parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
@@ -324,5 +324,24 @@ test("Plugin-Vertrag 6: Auslöser nur mit Plugin Ingress, im Namensraum des Plug
   registry.push({ id: 10, key: "WORKFLOW:Model Transcribe", refId: "MT1" });
   assert.equal(plan(bundle({ pluginApi: 6, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Model Transcribe"] })).route, "apply", "Model Transcribe öffentlich ab 6");
   assert.match(plan(bundle({ pluginApi: 5, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Model Transcribe"] })).body.error, /Model Transcribe|Kernbez/);
+  registry.pop();
+});
+
+test("Auslöser überstehen Entfernen und Neuinstallation ohne purge; purge löscht sie", () => {
+  registry.push({ id: 9, key: "WORKFLOW:Plugin Ingress", refId: "PI1" });
+  const b = bundle({ pluginApi: 6, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Plugin Ingress"], triggers: [{ type: "demo", label: "Demo-Nachrichten", workflow: "Main" }] });
+  const live = JSON.parse(phaseB(plan(b)).find((o) => o.ref === "row").body.data[0].state);
+  const remove = (purge, state = live) => run("Ops Remove 2", [], { Configuration: [cfg], "Plan Request": [{ pluginId: "demo", state, purge }], "Ops Remove 1": [{ ref: "agentTools" }], "Run Remove 1": [{ statusCode: 200 }] });
+  const kept = remove(false); assert.ok(!kept.some((o) => o.ref === "trigger"));
+  const left = JSON.parse(kept.find((o) => o.ref === "row").body.data.state); assert.deepEqual(left.triggers.map((t) => t.type), ["demo"]);
+  const dels = remove(true, left).filter((o) => o.ref === "trigger");
+  assert.equal(dels.length, 1); assert.equal(dels[0].method, "DELETE"); assert.match(decodeURIComponent(dels[0].url), /TR1\/rows\/delete\?filter=.*"columnName":"type","condition":"eq","value":"demo"/);
+  const legacy = { ...left }; delete legacy.triggers; assert.ok(!remove(true, legacy).some((o) => o.ref === "trigger"));
+  const triggers = [{ id: 1, memberId: 21, type: "demo", workflowId: "OLD0", routeKey: "R1", status: "active" }, { id: 2, memberId: 21, type: "demo", workflowId: "OLD1", routeKey: "R1", status: "paused" }, { id: 3, memberId: 22, type: "demo", workflowId: "OLD1", routeKey: "R2", status: "active" }, { id: 4, memberId: 21, type: "email", workflowId: "M1", routeKey: "a@b.de" }];
+  const again = (row) => run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...plan(b, { row, columns: row ? [{ op: { key: "Links" }, res: { statusCode: 200, body: [{ name: "memberId" }, { name: "name" }] } }] : [] }).plan, ids: { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "NEW", API: "W2" } } }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills], "Read Agent Triggers": triggers }).filter((o) => o.ref === "trigger");
+  const ops = again({ id: 5, status: "removed", version: "1.0.0", state: left });
+  assert.deepEqual(ops.map((o) => o.body.filter.filters.map((f) => f.value)), [["demo", "OLD1", "R2"], ["demo", "OLD1", "R1"]], "neueste Zeile je Kennung und KI-Mitarbeiter, E-Mail nie");
+  assert.ok(ops.every((o) => o.phase === 3 && JSON.stringify(o.body.data) === '{"workflowId":"NEW"}'), "nur der Workflow ändert sich, Pause bleibt");
+  assert.deepEqual(again(null), [], "erste Installation oder nach purge: nichts übernehmen");
   registry.pop();
 });

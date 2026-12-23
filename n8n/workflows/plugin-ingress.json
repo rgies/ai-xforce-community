@@ -20,6 +20,12 @@
             },
             {
               "name": "text"
+            },
+            {
+              "name": "operation"
+            },
+            {
+              "name": "before"
             }
           ]
         }
@@ -66,6 +72,18 @@
               "name": "maxAttachmentBytes",
               "value": 20971520,
               "type": "number"
+            },
+            {
+              "id": "6c1f0c0e-6f0b-4b52-9a6e-5b7f2f0f7a11",
+              "name": "interruptedAfterSeconds",
+              "value": 3600,
+              "type": "number"
+            },
+            {
+              "id": "0a4f5a8e-3f0e-4c0b-8f43-2c1f7b9f3d12",
+              "name": "restartDetection",
+              "value": true,
+              "type": "boolean"
             }
           ]
         },
@@ -158,7 +176,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Ordnet die Nachricht über Agent Triggers (Workflow-ID des Plugin-Auslösers + routeKey) einem KI-Mitarbeiter zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\n// Plugin-Vertrag 6, Stufe 1: nur interne Absender (Whitelist-Muster +E.164, Art intern). Kanal = Auslöser-Art (Kleinbuchstaben), nie Email.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst str=v=>String(v??'').trim(),wf=str(inp.triggerWorkflowId),route=str(inp.routeKey);\n// Nur Arten, die ein installiertes Plugin (status ready) mit genau diesem Auslöser-Workflow anmeldet; reservierte Kanalnamen nie.\nconst RESERVED=['email', 'internalchat', 'portalchat', 'portalchatrestricted', 'portalhumanchat', 'teamdelegation', 'teamplan', 'mcp'];\nconst declared=new Set(rows('Read Plugins').filter(p=>p.status==='ready').flatMap(p=>{let st={};try{st=JSON.parse(p.state||'{}')??{}}catch{st={}}return (Array.isArray(st.triggers)?st.triggers:[]).map(t=>String(t?.type)+'|'+String(t?.workflowId));}));\nconst hit=rows('Read Triggers').filter(t=>t.workflowId===wf&&/^[a-z][a-z0-9-]{1,30}$/.test(String(t.type??''))&&!RESERVED.includes(String(t.type))&&declared.has(String(t.type)+'|'+wf)&&str(t.routeKey)===route);\nif(!wf||!route||hit.length!==1)throw Error('Plugin-Eingang: Auslöser ist nicht eindeutig zugeordnet (Agent Triggers: workflowId und routeKey prüfen).');\nconst t=hit[0],memberId=Number(t.memberId),channel=String(t.type),me=rows('Read Personnel').filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nif(!Number.isSafeInteger(memberId)||me.length!==1||profile?.employeeType!=='AI')throw Error('Plugin-Eingang: Personalakte des Auslösers fehlt oder ist kein KI-Mitarbeiter.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId)};\nif(agent.workflowId!=='{{WORKFLOW:Agent Master Runtime}}'&&!/^runtime-[1-9][0-9]{0,8}$/.test(agent.workflowId))throw Error('Plugin-Eingang: Auslöser nur für KI-Mitarbeiter der gemeinsamen Runtime.');\nconst sender=str(inp.sender),externalId=str(inp.externalId),text=String(inp.text??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim();\nlet status='accepted',reason='',senderClass='unknown';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\nif(!/^\\+[1-9][0-9]{6,14}$/.test(sender))ignore('no_sender');\nelse{const ok=rows('Read Allowlist').some(r=>r.kind==='internal'&&['sender','both'].includes(r.use)&&str(r.pattern)===sender);senderClass=ok?'internal':'unknown';if(!ok)ignore('not_allowed');}\nconst files=Object.keys($('Receive Message').first().binary??{}).length; // inkl. Sprachnachricht (Binärdatei audio)\nif(status==='accepted'&&!text&&!files)ignore('empty');\nif(t.status==='paused')ignore('paused');\nconst okId=externalId.length>=3&&externalId.length<=998&&!/[\\r\\n]/.test(externalId);\nreturn [{json:{hasMessageId:okId,params:[Number(t.id),memberId,externalId,sender.slice(0,254),senderClass,'plugin','',status,reason,c.maxRunsPerHour,c.maxRunsPerSender,channel],triggerId:Number(t.id),channel,agent,sender,text:text.slice(0,c.maxTextChars),status,reason}}];"
+        "jsCode": "// Ordnet die Nachricht über Agent Triggers (Workflow-ID des Plugin-Auslösers + routeKey) einem KI-Mitarbeiter zu und entscheidet: bearbeiten (accepted) oder nur protokollieren (ignored, mit Grund).\n// Plugin-Vertrag 6, Stufe 1: nur interne Absender (Whitelist-Muster +E.164, Art intern). Kanal = Auslöser-Art (Kleinbuchstaben), nie Email.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst str=v=>String(v??'').trim(),wf=str(inp.triggerWorkflowId),route=str(inp.routeKey);\n// Nur Arten, die ein installiertes Plugin (status ready) mit genau diesem Auslöser-Workflow anmeldet; reservierte Kanalnamen nie.\nconst RESERVED=['email', 'internalchat', 'portalchat', 'portalchatrestricted', 'portalhumanchat', 'teamdelegation', 'teamplan', 'mcp'];\nconst declared=new Set(rows('Read Plugins').filter(p=>p.status==='ready').flatMap(p=>{let st={};try{st=JSON.parse(p.state||'{}')??{}}catch{st={}}return (Array.isArray(st.triggers)?st.triggers:[]).map(t=>String(t?.type)+'|'+String(t?.workflowId));}));\nconst hit=rows('Read Triggers').filter(t=>t.workflowId===wf&&/^[a-z][a-z0-9-]{1,30}$/.test(String(t.type??''))&&!RESERVED.includes(String(t.type))&&declared.has(String(t.type)+'|'+wf)&&str(t.routeKey)===route);\nif(!wf||!route||hit.length!==1)throw Error('Plugin-Eingang: Auslöser ist nicht eindeutig zugeordnet (Agent Triggers: workflowId und routeKey prüfen).');\nconst t=hit[0],memberId=Number(t.memberId),channel=String(t.type),me=rows('Read Personnel').filter(p=>p.memberId===memberId);\nlet profile=null;try{profile=JSON.parse(me[0]?.profile??'null')}catch{profile=null}\nif(!Number.isSafeInteger(memberId)||me.length!==1||profile?.employeeType!=='AI')throw Error('Plugin-Eingang: Personalakte des Auslösers fehlt oder ist kein KI-Mitarbeiter.');\nconst agent={memberId,name:String(me[0].name),workflowId:String(me[0].workflowId)};\nif(agent.workflowId!=='{{WORKFLOW:Agent Master Runtime}}'&&!/^runtime-[1-9][0-9]{0,8}$/.test(agent.workflowId))throw Error('Plugin-Eingang: Auslöser nur für KI-Mitarbeiter der gemeinsamen Runtime.');\n// Vorprüfung (operation check): darf dieser Absender schreiben? Ohne Beleg und ohne Lauf, damit das Plugin Medien erst danach lädt.\nconst check=str(inp.operation)==='check';\nconst sender=str(inp.sender),externalId=str(inp.externalId),text=String(inp.text??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim();\nlet status='accepted',reason='',senderClass='unknown';\nconst ignore=r=>{if(status==='accepted'){status='ignored';reason=r;}};\nif(!/^\\+[1-9][0-9]{6,14}$/.test(sender))ignore('no_sender');\nelse{const ok=rows('Read Allowlist').some(r=>r.kind==='internal'&&['sender','both'].includes(r.use)&&str(r.pattern)===sender);senderClass=ok?'internal':'unknown';if(!ok)ignore('not_allowed');}\nconst files=Object.keys($('Receive Message').first().binary??{}).length; // inkl. Sprachnachricht (Binärdatei audio)\nif(!check&&status==='accepted'&&!text&&!files)ignore('empty');\nif(t.status==='paused')ignore('paused');\nconst okId=!check&&externalId.length>=3&&externalId.length<=998&&!/[\\r\\n]/.test(externalId);\nreturn [{json:{hasMessageId:okId,check,params:[Number(t.id),memberId,externalId,sender.slice(0,254),senderClass,'plugin','',status,reason,c.maxRunsPerHour,c.maxRunsPerSender,channel],triggerId:Number(t.id),channel,agent,sender,text:text.slice(0,c.maxTextChars),status,reason}}];"
       },
       "id": "8c801a9b-21db-4509-b6bd-2fc1d423bf51",
       "name": "Classify Message",
@@ -242,7 +260,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return [{json:{status:'ignored',reason:'no_message_id',ingressId:null,output:''}}];"
+        "jsCode": "// Ohne Nachrichten-ID kein Lauf. Vorprüfung: allowed oder ignored mit Grund (ältere Kerne antworten hier no_message_id).\nconst k=$('Classify Message').first().json;\nreturn [{json:k.check?{status:k.status==='accepted'?'allowed':'ignored',reason:k.reason,ingressId:null,output:''}:{status:'ignored',reason:'no_message_id',ingressId:null,output:''}}];"
       },
       "id": "414a0f11-52ad-4eaf-a480-478542586c37",
       "name": "No Message Id",
@@ -464,8 +482,8 @@
     },
     {
       "parameters": {
-        "content": "## 📨 Plugin Ingress\n**Funktion:** Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: einziger Weg, auf dem ein Plugin einen KI-Mitarbeiter startet. Gleiche Regeln wie *Email – Receive*: Auslöser aus *Agent Triggers* (Workflow-ID des aufrufenden Plugin-Auslösers + `routeKey`, Art = Kanal in Kleinbuchstaben, nie reservierte Namen wie `email`; Art und Workflow müssen in `state.triggers` eines installierten Plugins stehen), Absenderprüfung, Duplikatschutz, Mengenbremse, Eingangsbeleg in `ai_xforce_ingress`, Start der Runtime mit Kanal und `ingressId`.\n\n**Übergabeparameter:** `triggerWorkflowId` (eigene Workflow-ID des Plugin-Auslösers), `routeKey` (z. B. Telefonnummer-ID), `externalId` (Nachrichten-ID beim Anbieter), `sender` (+E.164), `text`; optional Binärdaten (PNG, JPEG, PDF) und eine Sprachnachricht als Binärdatei `audio`, die erst nach allen Prüfungen über *Model Transcribe* in Text umgewandelt wird (Kosten nur für angenommene Nachrichten). Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId, output}`; `output` ist die Antwort des KI-Mitarbeiters, die das Plugin dem Absender zustellt.\n\n**Stufe 1:** nur interne Absender (Whitelist, Art intern, Muster exakt `+E.164`); externe Absender werden protokolliert (`not_allowed`). KI-Mitarbeiter, Kanal und Absenderklasse bestimmt der Kern, nie das Plugin.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender`, `maxTextChars`, `maxAttachments`, `maxAttachmentBytes`. Regeln und SQL wie *Classify Mail*/*Record Receipt* in *Email – Receive*; beide gemeinsam pflegen. Keine gespeicherten Läufe (auch keine Fehlerläufe), Aufruf nur von Workflows desselben Besitzers.",
-        "height": 520,
+        "content": "## 📨 Plugin Ingress\n**Funktion:** Öffentliche Kernschnittstelle ab Plugin-Vertrag 6: einziger Weg, auf dem ein Plugin einen KI-Mitarbeiter startet. Gleiche Regeln wie *Email – Receive*: Auslöser aus *Agent Triggers* (Workflow-ID des aufrufenden Plugin-Auslösers + `routeKey`, Art = Kanal in Kleinbuchstaben, nie reservierte Namen wie `email`; Art und Workflow müssen in `state.triggers` eines installierten Plugins stehen), Absenderprüfung, Duplikatschutz, Mengenbremse, Eingangsbeleg in `ai_xforce_ingress`, Start der Runtime mit Kanal und `ingressId`.\n\n**Übergabeparameter:** `triggerWorkflowId` (eigene Workflow-ID des Plugin-Auslösers), `routeKey` (z. B. Telefonnummer-ID), `externalId` (Nachrichten-ID beim Anbieter), `sender` (+E.164), `text`; optional Binärdaten (PNG, JPEG, PDF) und eine Sprachnachricht als Binärdatei `audio`, die erst nach allen Prüfungen über *Model Transcribe* in Text umgewandelt wird (Kosten nur für angenommene Nachrichten). Rückgabe `{status: done|failed|ignored|duplicate, reason, ingressId, output}`; `output` ist die Antwort des KI-Mitarbeiters, die das Plugin dem Absender zustellt.\n\n**Weitere Aufrufe (`operation`):** `check` prüft nur, ob der Absender schreiben darf (`status` `allowed` oder `ignored` mit Grund, kein Beleg, kein Lauf); das Plugin lädt Medien erst danach und übergibt `externalId` leer, damit ein älterer Kern mit `no_message_id` antwortet statt zu starten. `interrupted` schließt offene Belege abgebrochener Läufe der eigenen Auslöser (`failed`, Grund `interrupted`): mit `before` (Startzeit von n8n) alle von davor, ohne `before` (regelmäßig) erst nach `interruptedAfterSeconds`. Es meldet in `entries`, wem das Plugin Bescheid geben soll. Nichts startet von selbst neu: Der Beleg enthält keinen Inhalt, und Werkzeuge könnten schon gewirkt haben.\n\n**Stufe 1:** nur interne Absender (Whitelist, Art intern, Muster exakt `+E.164`); externe Absender werden protokolliert (`not_allowed`). KI-Mitarbeiter, Kanal und Absenderklasse bestimmt der Kern, nie das Plugin.\n\n**Konfiguration:** `maxRunsPerHour` (je Auslöser), `maxRunsPerSender`, `maxTextChars`, `maxAttachments`, `maxAttachmentBytes`, `interruptedAfterSeconds` (länger als der längste Lauf), `restartDetection` (setzt n8n mit einem Hauptprozess ohne Worker voraus; mit Workern auf false). Regeln und SQL wie *Classify Mail*/*Record Receipt* in *Email – Receive*; beide gemeinsam pflegen. Keine gespeicherten Läufe (auch keine Fehlerläufe), Aufruf nur von Workflows desselben Besitzers.",
+        "height": 700,
         "width": 760,
         "color": 7
       },
@@ -475,7 +493,7 @@
       "typeVersion": 1,
       "position": [
         0,
-        -620
+        -800
       ]
     },
     {
@@ -587,6 +605,87 @@
       "position": [
         2640,
         -480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b7f0f7b2-0a53-4f0e-8a53-7a5a1f0c6d21",
+              "leftValue": "={{ $('Receive Message').first().json.operation === 'interrupted' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fefe4430-621c-4f47-bb9b-a6ac6b99052f",
+      "name": "Interrupted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Abgebrochene Eingänge (Neustart oder Absturz von n8n): nur Belege der Auslöser, die zu diesem Plugin-Workflow gehören.\n// Mit before (Startzeit von n8n): jeder offene Beleg von davor gehört zu einem abgebrochenen Lauf. Ohne before (regelmäßig): erst nach interruptedAfterSeconds, länger als jeder Lauf.\nconst c=$('Configuration').first().json,inp=$('Receive Message').first().json;\nconst rows=k=>$(k).all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nconst wf=String(inp.triggerWorkflowId??'').trim();\nconst declared=new Set(rows('Read Plugins').filter(p=>p.status==='ready').flatMap(p=>{let st={};try{st=JSON.parse(p.state||'{}')??{}}catch{st={}}return (Array.isArray(st.triggers)?st.triggers:[]).map(t=>String(t?.type)+'|'+String(t?.workflowId));}));\nconst ids=rows('Read Triggers').filter(t=>wf&&t.workflowId===wf&&t.type!=='email'&&declared.has(String(t.type)+'|'+wf)).map(t=>Number(t.id)).filter(Number.isSafeInteger);\nconst start=c.restartDetection===true?Date.parse(String(inp.before??'')):NaN,latest=Date.now()-c.interruptedAfterSeconds*1000;\nreturn [{json:{params:['{'+ids.join(',')+'}',new Date(Number.isFinite(start)?Math.min(start,Date.now()):latest).toISOString()]}}];"
+      },
+      "name": "Plan Interrupted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_ingress SET status='failed', reason='interrupted', done_at=now() WHERE trigger_id=ANY($1::int[]) AND status IN ('accepted','processing') AND received_at<$2::timestamptz RETURNING id, trigger_id, sender, external_id, received_at, received_at>now()-interval '23 hours' AS recent;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "name": "Close Interrupted",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        360
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Wer sollte Bescheid bekommen? Nur angenommene (interne) Absender haben offene Belege; älter als 23 Stunden nur schließen. Inhalte kennt der Beleg nicht, deshalb startet nichts von selbst neu.\nconst route=new Map($('Read Triggers').all().map(i=>i.json).filter(t=>t&&t.id!==undefined).map(t=>[Number(t.id),String(t.routeKey??'')]));\nconst rows=$input.all().map(i=>i.json).filter(r=>r&&r.id!==undefined);\nreturn [{json:{status:'interrupted',reason:'',ingressId:null,output:'',closed:rows.length,entries:rows.filter(r=>r.recent===true).map(r=>({routeKey:route.get(Number(r.trigger_id))??'',sender:String(r.sender),externalId:String(r.external_id),receivedAt:new Date(r.received_at).toISOString()}))}}];"
+      },
+      "name": "Interrupted Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        360
       ]
     }
   ],
@@ -759,7 +858,7 @@
       "main": [
         [
           {
-            "node": "Classify Message",
+            "node": "Interrupted?",
             "type": "main",
             "index": 0
           }
@@ -811,6 +910,46 @@
         [
           {
             "node": "Transcribe Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interrupted?": {
+      "main": [
+        [
+          {
+            "node": "Plan Interrupted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Interrupted": {
+      "main": [
+        [
+          {
+            "node": "Close Interrupted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close Interrupted": {
+      "main": [
+        [
+          {
+            "node": "Interrupted Result",
             "type": "main",
             "index": 0
           }

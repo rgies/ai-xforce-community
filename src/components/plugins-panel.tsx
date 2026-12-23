@@ -120,15 +120,15 @@ export function PluginsPanel(){
         :"Spielt die vorige Version ein. Schlüssel, Zuordnungen und Freigaben bleiben erhalten; neue Tabellenspalten bleiben stehen."}</p>
     </ConfirmDialog>}
     {pending&&pending.kind==="cleanup"&&<ConfirmDialog title={"Reste löschen: "+pending.plugin.name} confirmLabel="Reste löschen" danger onCancel={()=>setPending(null)} onConfirm={()=>void run(pending)}>
-      <p>Löscht Tabellen und Zugänge der früheren Installation (Version {pending.plugin.leftoverVersion}). Nicht umkehrbar.</p>
+      <p>Löscht Tabellen, Zugänge und Auslöser der früheren Installation (Version {pending.plugin.leftoverVersion}). Nicht umkehrbar.</p>
     </ConfirmDialog>}
     {pending&&(pending.kind==="install"||pending.kind==="update")&&<ConfirmDialog title={(pending.kind==="install"?"Plugin installieren: ":"Plugin aktualisieren: ")+pending.plugin.name} confirmLabel={pending.kind==="install"?"Zugriffe geprüft, installieren":"Zugriffe geprüft, aktualisieren"} onCancel={()=>setPending(null)} onConfirm={()=>void run(pending)}>
       <Access plugin={pending.plugin}/>
     </ConfirmDialog>}
     {pending&&pending.kind==="remove"&&<ConfirmDialog title={"Plugin entfernen: "+pending.plugin.name} confirmLabel="Plugin entfernen" danger onCancel={()=>setPending(null)} onConfirm={()=>void run(pending)}>
       <p>Die Werkzeuge werden zuerst aus allen Personalakten genommen, offene Freigaben abgelehnt, dann die Workflows gelöscht.</p>
-      <label className="plugin-purge"><input type="checkbox" checked={purge} onChange={e=>setPurge(e.target.checked)}/> Auch Daten und Zugänge des Plugins löschen (nicht umkehrbar)</label>
-      {!purge&&<p className="muted">Ohne Häkchen bleiben Schlüssel und Daten erhalten; eine spätere Installation derselben Hauptversion übernimmt sie.</p>}
+      <label className="plugin-purge"><input type="checkbox" checked={purge} onChange={e=>setPurge(e.target.checked)}/> Auch Daten, Zugänge und Auslöser des Plugins löschen (nicht umkehrbar)</label>
+      {!purge&&<p className="muted">Ohne Häkchen bleiben Schlüssel, Daten und eingerichtete Auslöser erhalten; eine spätere Installation derselben Hauptversion übernimmt sie.</p>}
     </ConfirmDialog>}
   </section>;
 }
