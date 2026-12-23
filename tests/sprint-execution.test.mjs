@@ -24,10 +24,13 @@ const saved = r => JSON.parse(r.row.file);
 const cfg = () => run(step, "Configuration", {})[0];
 const P = (id, x = {}) => ({ id, title: "T " + id, description: "d", acceptance: "a", type: "work", assignee: "Alex", dependsOn: [], ...x });
 const PLAN = { goal: "Ziel", guardrails: [], packages: [P("P1"), P("P2", { assignee: "Berta", dependsOn: ["P1"] })] };
+// Rohantwort des Modells: Verbrauch und Tarif stehen neben der Nachricht, davor kann ein Reasoning-Eintrag liegen.
+const REASONING = { type: "reasoning", content: [] }, USED = { model: "gpt-6.2-sol", service_tier: "default", usage: { input_tokens: 2000, output_tokens: 500, input_tokens_details: { cached_tokens: 1000 } } };
+const PRICES = { modelResolution: { "gpt-6.2-sol": "gpt-6.2-sol" }, modelPricing: { "gpt-6.2-sol": { short: { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 }, long: null, threshold: 272000 } } }, CALL = 0.0071;
 function plan(file, answer) {
   const o = { orderId: ORDER, file, test: false }, c = cfg();
   const prep = run(step, "Prepare Plan", {}, { "Pick Order": o, Configuration: c, "Read Plan Personnel": TEAM, "Read Plan Team": { id: 1, name: "Team", mission: "M" } })[0];
-  return { prep, ...run(step, "Apply Plan", { output: [{ content: [{ text: answer }] }] }, { "Pick Order": o, Configuration: c, "Prepare Plan": prep })[0] };
+  return { prep, ...run(step, "Apply Plan", {}, { "Pick Order": o, Configuration: c, "Prepare Plan": prep, "Create Plan": { ...USED, output: [REASONING, { content: [{ text: answer }] }] }, "Price Plan": PRICES })[0] };
 }
 const approved = () => { const f = build(request(startBody())).row; const p = plan(JSON.parse(f.file), PLAN).file; return saved(act(p, { action: "reply", orderId: ORDER, actor, decision: "approve" })); };
 const pick = (rows, db = {}) => run(step, "Pick Order", { halted: false, approvals: [], ...db }, { Configuration: cfg(), "Read Active Orders": rows, "List Package Sessions": run(step, "List Package Sessions", rows, { Configuration: cfg() })[0] ?? { sessions: {} } });
@@ -104,7 +107,7 @@ test("Freigabe im Paket: warten, Fortsetzung abwarten, mit Beleg prüfen", () =>
   const o = { action: "work", orderId: ORDER, packageId: "P1", file: f, evidence: [], test: false }, c = cfg();
   const base = { "Pick Order": o, "Prepare Agent Task": { problem: null }, "Call Agent": { output: "Freigabe steht aus", executionId: "9" } };
   const a = { id: 5, session: "s", tool: "Email_Send", action: "E-Mail senden", status: "pending", createdAt: new Date().toISOString(), decidedAt: null, followup: null };
-  const waiting = run(step, "Collect Result", {}, { ...base, "Read Run Approvals": { approvals: [a] } })[0];
+  const waiting = run(step, "Collect Result", {}, { ...base, Configuration: c, "Read Run Approvals": { approvals: [a] } })[0];
   assert.equal(waiting.mode, "wait");
   const g = run(step, "Apply Review", waiting, { Configuration: c, "Pick Order": o, "Collect Result": waiting })[0].file;
   assert.deepEqual(g.packages[0].awaiting.actions, ["E-Mail senden"]); assert.equal(g.pending, null); assert.equal(g.packages[0].running, undefined);
@@ -114,9 +117,9 @@ test("Freigabe im Paket: warten, Fortsetzung abwarten, mit Beleg prüfen", () =>
   assert.deepEqual(pick([row(g)], db({ status: "executed", decidedAt: new Date().toISOString(), followup: { status: "running" } })), []);
   const [s] = pick([row(g)], db({ status: "executed", decidedAt: new Date().toISOString(), followup: { status: "done", reply: "Versendet." } }));
   assert.equal(s.action, "settle");
-  const r = run(step, "Collect Result", {}, { "Pick Order": s })[0];
+  const r = run(step, "Collect Result", {}, { "Pick Order": s, Configuration: c })[0];
   assert.equal(r.mode, "review"); assert.match(r.output, /E-Mail senden: freigegeben und ausgeführt[\s\S]*Versendet\./); assert.match(r.payload, /freigabepflichtigeAktionen/);
-  const done = run(step, "Apply Review", { output: [{ content: [{ text: '{"verdict":"pass","summary":"ok","reason":"ok"}' }] }] }, { Configuration: c, "Pick Order": s, "Collect Result": r })[0].file;
+  const done = run(step, "Apply Review", {}, { Configuration: c, "Pick Order": s, "Collect Result": r, "Review Result": { output: [{ content: [{ text: '{"verdict":"pass","summary":"ok","reason":"ok"}' }] }] } })[0].file;
   assert.equal(done.packages[0].status, "passed"); assert.equal(done.packages[0].awaiting, undefined);
   assert.equal(act(g, { action: "package", orderId: ORDER, actor, packageId: "P1", op: "restart" }).status, 409);
   // Gleiche, noch offene Aktion eines anderen Laufs: Das Gate verweist auf dessen Freigabe, das Paket wartet trotzdem.
@@ -157,4 +160,40 @@ test("Tasks API: Teamauftrag startet den Sprint und übernimmt Stand und Ergebni
 test("Endergebnis: Pakete, auf denen nichts mehr aufbaut", () => {
   const f = approved(); f.status = "done"; f.packages = f.packages.map(p => ({ ...p, status: "passed", result: { summary: "", content: "Ergebnis " + p.id } }));
   assert.equal(act(f, { action: "get", orderId: ORDER }).body.order.result, "Ergebnis P2");
+});
+
+test("Kosten: Planung, KI-Mitarbeiter und Prüfung zählen sofort ins Budget, Unbestimmbares bleibt sichtbar", () => {
+  const f = approved(), c = cfg(); assert.deepEqual(f.usage, { runs: 1, costUsd: CALL, costUnknownRuns: 0 });
+  const review = (trace, used, prices) => { const file = structuredClone(f); file.packages[0].running = { at: "2026-01-01" };
+    const o = { action: "work", orderId: ORDER, packageId: "P1", file, evidence: [] }, pr = run(step, "Collect Result", {}, { "Pick Order": o, Configuration: c, "Prepare Agent Task": { problem: null }, "Call Agent": { output: "Text", executionId: "9" } })[0];
+    return run(step, "Apply Review", {}, { Configuration: c, "Pick Order": o, "Collect Result": pr, "Trace Agent Cost": { summary: trace }, "Review Result": { ...used, output: [REASONING, { content: [{ text: { verdict: "pass", summary: "s", reason: "r" } }] }] }, "Price Review": prices })[0].file; };
+  const fresh = review({ bestAvailableCostUsd: null, standardScenarioCostUsd: 0.05 }, USED, PRICES);
+  assert.deepEqual(fresh.usage, { runs: 3, costUsd: 0.0642, costUnknownRuns: 0 }); assert.equal(fresh.packages[0].history[0].costUsd, 0.05); assert.equal(fresh.packages[0].status, "passed");
+  assert.equal(review({ bestAvailableCostUsd: 0.02, standardScenarioCostUsd: null }, USED, PRICES).usage.costUsd, 0.0342, "bestätigter Wert geht vor");
+  assert.equal(review({ bestAvailableCostUsd: null }, { ...USED, service_tier: "priority" }, PRICES).usage.costUnknownRuns, 2, "anderer Tarif wird nicht geraten");
+  assert.equal(review({ bestAvailableCostUsd: 0.02 }, USED, { error: "x" }).usage.costUnknownRuns, 1);
+  const spent = { ...f, usage: { runs: 3, costUsd: 10.01, costUnknownRuns: 0 } }; assert.equal(pick([row(spent)])[0].action, "limit"); assert.match(pick([row(spent)])[0].limitReason, /Kostenbudget/);
+  const helpers = n => step.nodes.find(x => x.name === n).parameters.jsCode.match(/const callCost[\s\S]*?const answer.*\n/)[0]; assert.equal(helpers("Apply Plan"), helpers("Apply Review"));
+  for (const n of ["Create Plan", "Review Result"]) assert.equal(step.nodes.find(x => x.name === n).parameters.simplify, false, "nur die Rohantwort enthält den Verbrauch");
+});
+
+test("Prüfer sieht Leitplanken, Hinweise und Vorarbeiten", () => {
+  const f = approved(); f.guardrails = ["Höchstens 400 Wörter"]; f.rules = [{ text: "Betriebe sind erfunden" }]; f.decisions.push({ text: "Du-Form" });
+  f.packages[0].status = "passed"; f.packages[0].result = { summary: "", content: "Entwurf von Alex" }; f.packages[1].hints = [{ text: "Kürzer" }]; f.packages[1].running = { at: "2026-01-01" };
+  const look = id => JSON.parse(run(step, "Collect Result", {}, { "Pick Order": { action: "work", orderId: ORDER, packageId: id, file: f, evidence: [] }, Configuration: cfg(), "Prepare Agent Task": { problem: null }, "Call Agent": { output: "Fassung von Berta" } })[0].payload);
+  const p = look("P2"); assert.deepEqual(p.leitplanken, ["Höchstens 400 Wörter"]); assert.deepEqual(p.hinweiseDesAuftraggebers, ["Betriebe sind erfunden", "Du-Form", "Kürzer"]);
+  assert.deepEqual(p.vorarbeiten, [{ paket: "P1", titel: "T P1", von: "Alex", ergebnis: "Entwurf von Alex" }]); assert.equal(p.ergebnis, "Fassung von Berta");
+  f.packages[0].running = { at: "2026-01-01" }; assert.equal("vorarbeiten" in look("P1"), false);
+});
+
+test("Execution - Trace: Szenariowert zum Standardtarif, solange der Anbieter noch keinen Tarif meldet", () => {
+  const code = (n) => wf("execution-trace").nodes.find(x => x.name === n).parameters.jsCode, now = Date.now();
+  const exec = { id: "1", workflowId: "w", status: "success", startedAt: new Date(now - 9000).toISOString(), stoppedAt: new Date(now - 1000).toISOString(), workflowData: { nodes: [{ name: "Modell", type: "@n8n/n8n-nodes-langchain.lmChatOpenAi", parameters: { model: "gpt-6.2-sol" } }] },
+    data: { resultData: { runData: { Modell: [{ startTime: now - 8000, executionTime: 5000, executionStatus: "success", data: { ai_languageModel: [[{ json: { response: { generations: [[{ text: "x", generationInfo: { model_name: "gpt-6.2-sol" } }]] }, tokenUsage: { promptTokens: 20000, completionTokens: 1000, totalTokens: 21000 } } }]] } }] } } } };
+  const nodes = { "Resolve Model Prices": { ...PRICES, pricingMeta: {} }, "Validate Trace Request": { executionId: "1", previewChars: 200, includePayloads: false, nodeName: "" }, "Read Execution Trace": exec, "Read Agent Log": {}, Configuration: { openAiUsageEnrichmentEnabled: true, usageMinAgeSeconds: 60 } };
+  const $ = (n, x = nodes) => ({ isExecuted: n in x, first: () => ({ json: x[n] }) }), ask = x => new Function("$", code("Prepare OpenAI Usage Query"))(n => $(n, x))[0].json.shouldFetchUsage;
+  const s = new Function("$", code("Analyze Execution Trace"))($)[0].json.summary;
+  assert.equal(s.llmCallCount, 1); assert.equal(s.bestAvailableCostUsd, null, "kein Ist-Wert ohne bestätigten Tarif"); assert.equal(s.standardScenarioCostUsd, 0.06);
+  assert.equal(ask(nodes), false, "frische Läufe warten nicht auf leere Verbrauchsdaten");
+  assert.equal(ask({ ...nodes, "Read Execution Trace": { ...exec, stoppedAt: new Date(now - 120000).toISOString() } }), true);
 });

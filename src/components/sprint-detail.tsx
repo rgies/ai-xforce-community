@@ -9,13 +9,16 @@ import {
 } from "@/lib/sprint-policy";
 import { Avatars, Meter, pct, sprintApi, SprintApiError, StatusPill, useSprintSync, when, initials, type SprintDetailData } from "./sprint-ui";
 
+/** Eine Rückmeldung gilt nur, bis der Sprint weiter ist: neue Entscheidung, Planung fertig oder Status geändert. */
+const stage = (o: SprintOrder) => [o.status, o.planning, o.pending?.kind, o.pending?.at].join("|");
+
 type Act = (body: Record<string, unknown>, done?: (d: SprintDetailData) => string) => Promise<boolean>;
 const typeLabel: Record<SprintPackage["type"], string> = { work: "Arbeit", approval: "Freigabe", action: "Aktion" };
 const columnLabel: Record<BoardColumn, string> = { open: "Offen", working: "In Arbeit", waiting: "Wartet auf dich", done: "Erledigt" };
 const toolLabel = (t?: string) => t === "linkedin" ? "LinkedIn" : t === "landingpage" ? "Landingpage" : t || "Aktion";
 
 export function SprintDetail({ orderId }: { orderId: string }) {
-  const [data, setData] = useState<SprintDetailData | null>(null), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [data, setData] = useState<SprintDetailData | null>(null), [error, setError] = useState(""), [notice, setNotice] = useState<{ text: string; stage: string } | null>(null);
   const [busy, setBusy] = useState(false), [showLog, setShowLog] = useState(false), [menu, setMenu] = useState(false), [selected, setSelected] = useState<string | null>(null);
   const { confirmAction, confirmationDialog } = useConfirmAction();
   const load = useCallback(() => {
@@ -26,10 +29,10 @@ export function SprintDetail({ orderId }: { orderId: string }) {
   const resetPolling = useSprintSync(load, { active: data?.order.status === "running", intervalMs: 30000, maxPolls: 20 });
   const act: Act = async (body, done) => {
     if (busy) return false;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError(""); setNotice(null);
     try {
       const d = await sprintApi<SprintDetailData>("", { orderId, ...body });
-      setData(d); setNotice(done ? done(d) : "Gespeichert."); resetPolling(); return true;
+      setData(d); setNotice({ text: done ? done(d) : "Gespeichert.", stage: stage(d.order) }); resetPolling(); return true;
     } catch (e) {
       // Unklarer Ausgang: Stand neu lesen, nie automatisch erneut senden.
       setError(e instanceof Error ? e.message : "Sprint-Aktion nicht bestätigt."); load(); return false;
@@ -73,12 +76,12 @@ export function SprintDetail({ orderId }: { orderId: string }) {
           <div className="sprint-segments">{active.map(p => <span key={p.id} data-done={p.status === "passed"} title={p.id + " · " + p.title} />)}</div></div>
         <div><span>Agentenläufe</span><strong>{order.usage.runs} / {order.limits.maxRuns ?? "–"}</strong><Meter value={pct(order.usage.runs, order.limits.maxRuns)} /></div>
         <div><span>Budget</span><strong>{costLabel(order.usage, order.limits.maxCostUsd)}</strong><Meter value={pct(order.usage.costUsd, order.limits.maxCostUsd)} />
-          {order.usage.costUnknownRuns > 0 && <small>{order.usage.costUnknownRuns === 1 ? "1 Lauf" : order.usage.costUnknownRuns + " Läufe"} ohne Kostenangabe (z. B. Planung, Prüfer)</small>}</div>
+          {order.usage.costUnknownRuns > 0 && <small>{order.usage.costUnknownRuns === 1 ? "1 Lauf" : order.usage.costUnknownRuns + " Läufe"} ohne Kostenangabe</small>}</div>
         <div><span>Außenwirkung</span><strong>Über das Autonomie-Gate</strong><small>{tools.length ? tools.join(" · ") : "Freigaben je nach Autonomiestufe der KI-Mitarbeiter"}</small></div>
       </div>
     </header>
     {error && <div className="error" role="alert">{error} <button className="secondary" onClick={load}>Stand neu laden</button></div>}
-    {notice && <p className="success" role="status">{notice}</p>}
+    {notice?.stage === stage(order) && <p className="success" role="status">{notice.text}</p>}
     {order.pending && !isFinalSprint(order.status) && (canAct
       ? <DecisionCard key={order.pending.kind + (order.pending.packageId ?? "") + (order.pending.at ?? "")} order={order} pending={order.pending} busy={busy} act={act} open={setSelected} askConfirm={confirmAction} cancel={cancel} />
       : <div className="sprint-readonly-note"><strong>{order.pending.packageId ? order.pending.packageId + " · " + (order.packages.find(p => p.id === order.pending?.packageId)?.title ?? "") : pendingTitle[order.pending.kind]}</strong> wartet auf Freigabe durch {order.owner?.displayName ?? "den Verantwortlichen"} (Verantwortlicher).</div>)}
