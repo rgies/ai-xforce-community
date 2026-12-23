@@ -60,13 +60,13 @@ Unter *Aufträge* vergibst du Arbeit an einen KI-Mitarbeiter, ein KI-Team oder e
 - Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Tags*, *Sortierung*; Aktives im Knopf).
 
 ### Team-Sprints
-Jeder Auftrag an ein KI-Team läuft als Team-Sprint: Die Auftragsleitung schlägt Vorgehensweise, Ziel, Erfolgskriterien und Budget vor, du gibst frei. *Agil* (Standard): Nach jedem Ergebnis entscheidet sie neu, am Ende folgt eine Endprüfung. *Fester Plan*: Pakete der Reihe nach. Das Ergebnis steht am Auftrag.
+Jeder Auftrag an ein KI-Team läuft als Team-Sprint: Die Auftragsleitung schlägt Vorgehensweise, Ziel, Erfolgskriterien und Budget vor, du gibst frei. *Agil*: Nach jedem Schritt entscheidet sie neu. *Fester Plan*: Pakete der Reihe nach. *Allein*: Einer reicht. Das Ergebnis steht am Auftrag.
 - *Plan prüfen →* oder *Sprint öffnen →* auf der Auftragskarte führt in den Sprint.
 - Weitere Läufe desselben Auftrags nutzen die Freigabe. Neu geplant wird erst, wenn du den Auftragstext oder das Team änderst.
 - Das *SPRINT CONTROL CENTER* auf der Auftragsseite zeigt den dringendsten Sprint. *Alle Team-Sprints →* öffnet die Übersicht mit Filtern und *Archiv*.
 - *＋ Neuer Team-Sprint* startet einmalig ohne Auftrag: Titel, Briefing, Team und optional Grenzen (Budget, Agentenläufe, Sprintende) angeben und *Team-Sprint planen*.
 - Aktionen nach außen gibst du je nach Autonomiestufe in der Nachrichtenzentrale frei; danach geht es weiter.
-- Offenes steht auf der Karte *DEINE ENTSCHEIDUNG*: zum Start *Ziel freigeben und starten* bzw. *Plan freigeben*, *Plan ändern lassen* oder über den Schalter *Vorgehen umstellen*; bei Zwischenständen *Freigeben*, *Ändern* oder *Ablehnen*; Rückfragen beantwortest du mit *Antworten*; bei erreichter Grenze *Erhöhen & fortsetzen*. Agil geht es ohne Fortschritt mit *Weitermachen* weiter, oder du wählst *Beste Fassung übernehmen*. *Warum dieser Schritt* zeigt die Entscheidungen.
+- Offenes steht auf der Karte *DEINE ENTSCHEIDUNG*: zum Start *Ziel freigeben und starten* bzw. *Plan freigeben*, *Plan ändern lassen* oder über den Schalter *Vorgehen umstellen*; bei Zwischenständen *Freigeben*, *Ändern* oder *Ablehnen*; Rückfragen beantwortest du mit *Antworten*; bei erreichter Grenze *Erhöhen & fortsetzen*. Agil geht es ohne Fortschritt mit *Weitermachen* weiter, oder du wählst *Stand übernehmen*. *Warum dieser Schritt* zeigt die Entscheidungen.
 - *■ Stoppen* hält den Sprint an, *▶ Fortsetzen* setzt ihn fort. *Sprint abbrechen …* im Menü ⋯ ist endgültig. *Protokoll einblenden* zeigt den Verlauf.
 - Klick auf ein Arbeitspaket: Versuche, Ergebnis, Hinweis geben, *Neu starten*, anders zuweisen oder *Paket streichen*.
 - Steuern dürfen nur, wer den Sprint gestartet hat, Administratoren und Systembetreuer.

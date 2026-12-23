@@ -10,8 +10,12 @@ export type SprintViewer = { personId: string; role: SprintRole; teamIds: string
 export type SprintActor = { personId: string; role: SprintRole };
 export type SprintOwner = { personId: string; displayName: string };
 export type PendingKind = "plan" | "approval" | "question" | "stuck" | "stalled" | "limit";
-/** Agil: nach jedem Ergebnis neu entscheiden. Fester Plan: freigegebene Pakete der Reihe nach. */
-export type SprintApproach = "agile" | "plan";
+/** Agil: nach jedem Schritt neu entscheiden. Fester Plan: freigegebene Pakete der Reihe nach. Allein: ein KI-Mitarbeiter genügt. */
+export type SprintApproach = "agile" | "plan" | "single";
+export const SPRINT_APPROACHES: readonly SprintApproach[] = ["agile", "plan", "single"];
+/** Agil: Liefergegenstand des Auftrags; `step` ist der Schritt mit der gültigen Fassung. */
+export type SprintResult = { id: string; title: string; step: string | null; waived: boolean };
+export type StepKind = "result" | "insight" | "challenge";
 export type CriterionState = "open" | "partial" | "met" | "waived";
 export type SprintCriterion = { id: string; text: string; state: CriterionState; evidence: string };
 export type SprintRound = { at: string; round: number; met: number; total: number; learned: string; why: string; next: string | null };
@@ -28,6 +32,8 @@ export type SprintPackage = {
   execution?: { at: string; ok: boolean; detail: string } | null; hat?: string;
   /** Aktionen dieses Pakets, die auf eine Freigabe in der Nachrichtenzentrale warten. */
   awaiting?: string[];
+  /** Agil: Art des Schritts und das Ergebnis, das er liefert. */
+  kind?: StepKind; target?: string;
 };
 export type SprintLogEntry = { at: string; actor: string; action: string; detail: string };
 export type SprintOrder = {
@@ -39,8 +45,8 @@ export type SprintOrder = {
   planning: boolean;
   /** Null bei Sprints aus der Zeit vor der Wahl der Vorgehensweise. */
   approach: SprintApproach | null; approachReason: string; criteria: SprintCriterion[]; rounds: SprintRound[];
-  /** Agil: Schritt mit der bisher besten Fassung; `finalCheck` = alle Kriterien erfüllt, die Endprüfung steht aus. */
-  best: string | null; finalCheck: boolean;
+  /** Agil: Ergebnisse des Auftrags; `checking` = welche unabhängige Prüfung gerade aussteht. */
+  results: SprintResult[]; checking: "compare" | "final" | null;
   packages: SprintPackage[]; pending: SprintPending | null; rules: SprintEntry[]; log: SprintLogEntry[];
 };
 export type SprintRow = {
@@ -59,6 +65,7 @@ export const ORDER_ID = /^O[a-z0-9]{6,32}$/;
 /** Sprint eines Auftragslaufs: Die Workforce leitet die Kennung aus der Lauf-ID ab. */
 export const taskSprintId = (runId: string) => "O" + runId.replace(/-/g, "").toLowerCase();
 const PACKAGE_ID = /^P[0-9]{1,2}$/;
+const RESULT_ID = /^E[1-8]$/;
 const TEAM_ID = /^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
 const PERSON_ID = /^[A-Za-z0-9@._:-]{1,100}$/;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
@@ -159,7 +166,7 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
       const d = b.decision;
       if (d !== "approve" && d !== "revise" && d !== "answer" && d !== "accept") return "Ungültige Entscheidung.";
       const approach = b.approach;
-      if (approach !== undefined && (d !== "revise" || (approach !== "agile" && approach !== "plan"))) return "Ungültige Vorgehensweise.";
+      if (approach !== undefined && (d !== "revise" || !SPRINT_APPROACHES.includes(approach as SprintApproach))) return "Ungültige Vorgehensweise.";
       if (((d === "revise" && !approach) || d === "answer") && !note) return d === "revise" ? "Bitte beschreiben, was geändert werden soll." : "Bitte eine Antwort eingeben.";
       return { action: "reply", orderId, decision: d, text: note, ...(approach ? { approach: approach as SprintApproach } : {}) };
     }
@@ -178,9 +185,9 @@ export function decisionFits(kind: PendingKind, decision: string, best = false):
   if (kind === "question" || kind === "stuck" || kind === "stalled") return decision === "answer";
   return false; // limit: über budget/cancel
 }
-/** Agil lässt sich an einer offenen Entscheidung die bisher beste Fassung übernehmen. */
-export const bestAvailable = (o: Pick<SprintOrder, "approach" | "best" | "pending" | "packages">) =>
-  o.approach === "agile" && !!o.pending && !o.pending.packageId && o.packages.some(p => p.id === o.best && !!p.result);
+/** Agil lässt sich an einer offenen Entscheidung der erreichte Stand übernehmen. */
+export const bestAvailable = (o: Pick<SprintOrder, "approach" | "results" | "pending">) =>
+  o.approach === "agile" && !!o.pending && !o.pending.packageId && o.results.some(r => !!r.step);
 
 /** Geprüfte Identität, unter der die KI-Mitarbeiter alle Pakete bearbeiten; entsteht nur serverseitig aus der Sitzung. */
 export type SprintAuthorization = { personId: string; displayName: string; role: "admin" | "user"; teamIds: string[]; email?: string; personalContext?: object };
@@ -270,14 +277,21 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
       result: result ? { summary: str(result.summary, 600), content: str(result.content, 30000) } : null,
       ...(p.type === "action" ? { tool: str(p.tool, 40), notBefore: iso(p.notBefore),
         execution: ex ? { at: str(ex.at, 40), ok: ex.ok === true, detail: str(ex.detail, 500) } : null } : {}),
+      ...(p.kind === "result" || p.kind === "insight" || p.kind === "challenge" ? { kind: p.kind } : {}),
+      ...(typeof p.target === "string" && RESULT_ID.test(p.target) ? { target: p.target } : {}),
       ...(typeof p.hat === "string" ? { hat: p.hat.slice(0, 80) } : {}),
       ...(p.awaiting ? { awaiting: (Array.isArray(obj(p.awaiting).actions) ? obj(p.awaiting).actions as unknown[] : []).filter((a): a is string => typeof a === "string").slice(0, 10).map(a => a.slice(0, 200)) } : {}),
     };
   });
   const packageId = (v: unknown) => typeof v === "string" && PACKAGE_ID.test(v) ? v : null;
-  const criteria = (Array.isArray(f.criteria) ? f.criteria : []).slice(0, 8).map((raw): SprintCriterion => {
+  const criteria = (Array.isArray(f.criteria) ? f.criteria : []).slice(0, 10).map((raw): SprintCriterion => {
     const k = obj(raw);
     return { id: str(k.id, 4), text: str(k.text, 500), state: k.state === "met" || k.state === "partial" || k.state === "waived" ? k.state : "open", evidence: str(k.evidence, 600) };
+  });
+  // Ältere agile Akten kennen nur eine beste Fassung.
+  const results = (Array.isArray(f.results) ? f.results : packageId(f.best) ? [{ id: "E1", title: f.title, step: f.best }] : []).slice(0, 8).flatMap((raw): SprintResult[] => {
+    const r = obj(raw);
+    return typeof r.id === "string" && RESULT_ID.test(r.id) ? [{ id: r.id, title: str(r.title, 200), step: packages.some(p => p.id === r.step && p.result) ? packageId(r.step) : null, waived: r.waived === true }] : [];
   });
   const rounds = (Array.isArray(f.rounds) ? f.rounds : []).slice(-60).map((raw): SprintRound => {
     const r = obj(raw);
@@ -293,18 +307,25 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
     testMode: f.testMode === true, owner: own, teamId: typeof f.teamId === "string" && TEAM_ID.test(f.teamId) ? f.teamId : null, createdAt: iso(f.createdAt),
     guardrails: (Array.isArray(f.guardrails) ? f.guardrails : []).filter((g): g is string => typeof g === "string").slice(0, 10).map(g => g.slice(0, 500)),
     limits: limits(f.limits), usage: usage(f.usage), planning: obj(f.planning).open === true,
-    approach: f.approach === "agile" || f.approach === "plan" ? f.approach : null, approachReason: str(f.approachReason, 400), criteria, rounds, best: packageId(f.best), finalCheck: f.phase === "final", packages, pending, rules: entries(f.rules),
+    approach: SPRINT_APPROACHES.includes(f.approach as SprintApproach) ? f.approach as SprintApproach : null, approachReason: str(f.approachReason, 400), criteria, rounds, results, checking: f.phase === "compare" || f.phase === "final" ? f.phase : null, packages, pending, rules: entries(f.rules),
     log: (Array.isArray(f.log) ? f.log : []).slice(-200).map(e => { const x = obj(e); return { at: str(x.at, 40), actor: who(x.actor, viewer, own), action: str(x.action, 40), detail: str(x.detail, 300) }; }),
   };
 }
 // ---------- Darstellung ----------
-export const approachLabel: Record<SprintApproach, string> = { agile: "Agil", plan: "Fester Plan" };
+export const approachLabel: Record<SprintApproach, string> = { agile: "Agil", plan: "Fester Plan", single: "Allein" };
+export const approachText: Record<SprintApproach, string> = {
+  agile: "Nach jedem Schritt entscheidet die Auftragsleitung neu, was dem Ziel am meisten hilft. Ein zweites Teammitglied prüft den Ansatz.",
+  plan: "Das Team arbeitet die freigegebenen Pakete der Reihe nach ab.",
+  single: "Ein KI-Mitarbeiter erledigt den Auftrag allein, danach folgt eine unabhängige Prüfung. Schneller und günstiger.",
+};
+export const stepKindLabel: Record<StepKind, string> = { result: "Ergebnis", insight: "Erkenntnis", challenge: "Gegenprüfung" };
 export const criterionLabel: Record<CriterionState, string> = { open: "Offen", partial: "Teilweise", met: "Erfüllt", waived: "Entfällt" };
 export const criterionDone = (k: Pick<SprintCriterion, "state">) => k.state === "met" || k.state === "waived";
 /** Was die Auftragsleitung gerade tut, wenn agil kein Schritt offen ist. */
-export const evaluationText = (o: Pick<SprintOrder, "approach" | "status" | "pending" | "planning" | "finalCheck" | "packages">) =>
+export const evaluationText = (o: Pick<SprintOrder, "approach" | "status" | "pending" | "planning" | "checking" | "packages">) =>
   o.approach !== "agile" || o.status !== "running" || o.pending || o.planning || o.packages.some(p => p.status === "open") ? null
-    : o.finalCheck ? "Alle Erfolgskriterien gelten als erfüllt. Jetzt prüft eine unabhängige Stelle das Endergebnis." : "Die Auftragsleitung misst den Stand und entscheidet den nächsten Schritt.";
+    : o.checking === "compare" ? "Alle Erfolgskriterien gelten als erfüllt. Eine unabhängige Stelle vergleicht das Ergebnis blind mit der ersten Fassung."
+    : o.checking === "final" ? "Alle Erfolgskriterien gelten als erfüllt. Jetzt prüft eine unabhängige Stelle das Endergebnis." : "Die Auftragsleitung misst den Stand und entscheidet den nächsten Schritt.";
 export type BoardColumn = "open" | "working" | "waiting" | "done";
 export const BOARD_COLUMNS: { id: BoardColumn; title: string }[] = [
   { id: "open", title: "Offen" }, { id: "working", title: "In Arbeit" }, { id: "waiting", title: "Wartet auf dich" },

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ChatMarkdown } from "./chat-markdown";
 import { useConfirmAction } from "./confirm-dialog";
 import {
-  approachLabel, bestAvailable, BOARD_COLUMNS, boardColumns, costLabel, criterionDone, criterionLabel, dependentPackages, evaluationText, isFinalSprint, packageColumn, pendingTitle,
+  approachLabel, approachText, bestAvailable, BOARD_COLUMNS, boardColumns, costLabel, criterionDone, criterionLabel, dependentPackages, evaluationText, isFinalSprint, packageColumn, pendingTitle, SPRINT_APPROACHES, stepKindLabel,
   type BoardColumn, type SprintApproach, type SprintOrder, type SprintPackage, type SprintPending,
 } from "@/lib/sprint-policy";
 import { Avatars, Meter, pct, sprintApi, SprintApiError, StatusPill, useSprintSync, when, initials, type SprintDetailData } from "./sprint-ui";
@@ -90,7 +90,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
       : <div className="sprint-readonly-note"><strong>{order.pending.packageId ? order.pending.packageId + " · " + (order.packages.find(p => p.id === order.pending?.packageId)?.title ?? "") : pendingTitle[order.pending.kind]}</strong> wartet auf Freigabe durch {order.owner?.displayName ?? "den Verantwortlichen"} (Verantwortlicher).</div>)}
     {order.planning && !order.pending && order.status === "running" && <p className="sprint-readonly-note" role="status">Die Auftragsleitung bereitet das Vorgehen vor. Danach liegt es dir zur Freigabe vor.</p>}
     {evaluating && <p className="sprint-readonly-note" role="status">{evaluating}</p>}
-    {order.status === "done" && <p className="success">{!agile ? "Sprint abgeschlossen: alle Arbeitspakete sind erledigt oder gestrichen." : met === order.criteria.length ? "Sprint abgeschlossen: Die unabhängige Endprüfung bestätigt alle Erfolgskriterien." : "Sprint abgeschlossen: Die beste Fassung wurde mit offenen Kriterien übernommen."}</p>}
+    {order.status === "done" && <p className="success">{!agile ? "Sprint abgeschlossen: alle Arbeitspakete sind erledigt oder gestrichen." : met === order.criteria.length ? "Sprint abgeschlossen: Die unabhängige Endprüfung bestätigt alle Erfolgskriterien." : "Sprint abgeschlossen: Der erreichte Stand wurde mit offenen Kriterien übernommen."}</p>}
     {order.status === "cancelled" && <p className="sprint-muted">Sprint abgebrochen.</p>}
     {agile && order.pending?.kind !== "plan" && !order.planning && <GoalProgress order={order} open={setSelected} />}
     <div className="sprint-board-head"><h2>{agile ? "Schritte" : "Arbeitspakete"}</h2>
@@ -101,7 +101,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
         <div className="sprint-column-head"><span><i aria-hidden="true" />{c.title}</span><span>{cols[c.id].length}</span></div>
         {cols[c.id].map(p => <button type="button" key={p.id} className="sprint-card" data-column={c.id} data-dropped={p.status === "dropped"} onClick={() => setSelected(p.id)}>
           <span className="sprint-card-title"><small>{p.id}</small><b>{p.title}</b></span>
-          {agile && p.id === order.best && <span className="sprint-tag">beste Fassung</span>}
+          {agile && p.kind && <span className="sprint-tag">{stepKindLabel[p.kind]}{p.target && order.results.length > 1 ? ": " + (order.results.find(r => r.id === p.target)?.title ?? p.target) : ""}{order.results.some(r => r.step === p.id) ? " · gültige Fassung" : ""}</span>}
           {p.awaiting && p.status === "open" && <span className="sprint-scheduled">Freigabe offen{p.awaiting.length ? ": " + p.awaiting.join(", ") : ""}</span>}
           <span className="sprint-card-foot"><span className="sprint-person"><span className="sprint-avatar" aria-hidden="true">{initials(p.assignee)}</span>{p.assignee}</span>
             {p.status === "dropped" ? <span className="sprint-tag">gestrichen</span> : p.status === "passed" ? <span className="sprint-done" aria-label="erledigt">✓</span>
@@ -122,10 +122,11 @@ function Crumbs({ title }: { title: string }) {
   return <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufträge</Link><span>/</span><Link href="/dashboard/tasks/sprints">Team-Sprints</Link>{title && <><span>/</span><strong className="sprint-clamp" title={title}>{title}</strong></>}</nav>;
 }
 
-/** Agil: Stand je Erfolgskriterium und die Entscheidungen der Auftragsleitung, neueste zuerst. */
+/** Agil: Ergebnisse, Stand je Erfolgskriterium und die Entscheidungen der Auftragsleitung, neueste zuerst. */
 function GoalProgress({ order, open }: { order: SprintOrder; open: (id: string) => void }) {
   return <section className="sprint-goal" aria-label="Stand am Ziel">
-    <div><h2>Erfolgskriterien</h2><ul className="sprint-criteria">{order.criteria.map(k => <li key={k.id} data-state={k.state}><span className="sprint-state">{criterionLabel[k.state]}</span><div><b>{k.text}</b>{k.evidence && <small>{k.evidence}</small>}</div></li>)}</ul></div>
+    <div>{order.results.length > 1 && <><h2>Ergebnisse</h2><ul className="sprint-criteria sprint-results">{order.results.map(r => <li key={r.id} data-state={r.waived ? "waived" : r.step ? "met" : "open"}><span className="sprint-state">{r.waived ? "Entfällt" : r.step ? "Liegt vor" : "Steht aus"}</span><div><b>{r.title}</b>{r.step && <button type="button" className="link-button" onClick={() => open(r.step!)}>{r.step} ansehen ↗</button>}</div></li>)}</ul></>}
+      <h2>Erfolgskriterien</h2><ul className="sprint-criteria">{order.criteria.map(k => <li key={k.id} data-state={k.state}><span className="sprint-state">{criterionLabel[k.state]}</span><div><b>{k.text}</b>{k.evidence && <small>{k.evidence}</small>}</div></li>)}</ul></div>
     <div><h2>Warum dieser Schritt</h2>{!order.rounds.length && <p className="sprint-muted">Nach dem ersten Ergebnis steht hier, was die Auftragsleitung daraus gelernt hat und wie sie weitermacht.</p>}
       <ol className="sprint-rounds">{[...order.rounds].reverse().map(r => <li key={r.round}><small>Runde {r.round} · {r.met} von {r.total} erfüllt · {when(r.at)}</small><p>{r.why}</p>
         {r.learned && <p className="sprint-muted">Erkenntnis: {r.learned}</p>}{r.next && <button type="button" className="link-button" onClick={() => open(r.next!)}>{r.next} · {order.packages.find(p => p.id === r.next)?.title ?? "Schritt"} ↗</button>}</li>)}</ol></div>
@@ -140,24 +141,25 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
   const reject = () => pkg && askConfirm({ title: "Ablehnen und " + pkg.id + " streichen?", danger: true, confirmLabel: "Ablehnen",
     description: <DropWarning order={order} id={pkg.id} />, onConfirm: () => void act({ action: "package", packageId: pkg.id, op: "drop", ...(text.trim() ? { text } : {}) }, d => "Abgelehnt, " + pkg.id + " gestrichen." + (d.blocked?.length ? " Blockiert: " + d.blocked.join(", ") + "." : "")) });
   const textarea = (label: string, placeholder: string) => <label className="sprint-field">{label}<textarea rows={3} maxLength={8000} value={text} onChange={e => setText(e.target.value)} placeholder={placeholder} /></label>;
-  // Agil: an jeder offenen Entscheidung lässt sich die bisher beste Fassung übernehmen.
-  const acceptButton = bestAvailable(order) && <button className="secondary" disabled={busy} onClick={() => askConfirm({ title: "Beste Fassung übernehmen?", confirmLabel: "Übernehmen und beenden",
-    description: <p>Der Sprint endet mit dem Ergebnis von {order.best}. Offene Kriterien bleiben offen: {order.criteria.filter(k => !criterionDone(k)).map(k => k.text).join(" · ") || "keine"}.</p>, onConfirm: () => reply("accept", {}, "Übernommen.") })}>Beste Fassung übernehmen</button>;
+  // Agil: an jeder offenen Entscheidung lässt sich der erreichte Stand übernehmen.
+  const acceptButton = bestAvailable(order) && <button className="secondary" disabled={busy} onClick={() => askConfirm({ title: "Stand übernehmen?", confirmLabel: "Übernehmen und beenden",
+    description: <p>Der Sprint endet mit: {order.results.filter(r => r.step).map(r => r.title).join(" · ")}.{order.results.some(r => !r.step && !r.waived) && " Es fehlt: " + order.results.filter(r => !r.step && !r.waived).map(r => r.title).join(" · ") + "."} Offene Kriterien bleiben offen: {order.criteria.filter(k => !criterionDone(k)).map(k => k.text).join(" · ") || "keine"}.</p>, onConfirm: () => reply("accept", {}, "Übernommen.") })}>Stand übernehmen</button>;
   let body: ReactNode = null, buttons: ReactNode = null;
   if (pending.kind === "plan") {
-    const agile = order.approach === "agile", change = approach !== order.approach;
+    const agile = order.approach === "agile", single = order.approach === "single", change = approach !== order.approach;
     body = <>
-      {order.approach && <div className="sprint-approach"><b>Vorgehensweise</b><div className="sprint-tabs" role="group" aria-label="Vorgehensweise">{(["agile", "plan"] as const).map(a => <button key={a} type="button" aria-pressed={approach === a} aria-selected={approach === a} disabled={busy} onClick={() => setApproach(a)}>{approachLabel[a]}</button>)}</div>
-        <small>{approach === "agile" ? "Nach jedem Ergebnis entscheidet die Auftragsleitung neu, was dem Ziel am meisten hilft." : "Das Team arbeitet die freigegebenen Pakete der Reihe nach ab."}{!change && order.approachReason && " Begründung: " + order.approachReason}</small></div>}
+      {order.approach && <div className="sprint-approach"><b>Vorgehensweise</b><div className="sprint-tabs" role="group" aria-label="Vorgehensweise">{SPRINT_APPROACHES.map(a => <button key={a} type="button" aria-pressed={approach === a} aria-selected={approach === a} disabled={busy} onClick={() => setApproach(a)}>{approachLabel[a]}</button>)}</div>
+        <small>{approach && approachText[approach]}{!change && order.approachReason && " Begründung: " + order.approachReason}</small></div>}
+      {!change && order.results.length > 0 && <div><b>{order.results.length === 1 ? "Ergebnis" : "Ergebnisse"}</b><ul className="sprint-plan">{order.results.map(r => <li key={r.id}>{r.title}</li>)}</ul></div>}
       {order.criteria.length > 0 && <div><b>Erfolgskriterien</b><ul className="sprint-plan">{order.criteria.map(k => <li key={k.id}>{k.text}</li>)}</ul></div>}
-      {!change && <b>{agile ? "Erster Schritt" : "Arbeitspakete"}</b>}
+      {!change && <b>{agile ? "Erster Schritt" : single ? "Auftrag" : "Arbeitspakete"}</b>}
       {!change && <ol className="sprint-plan">{order.packages.map(p => <li key={p.id}><button type="button" className="link-button" onClick={() => open(p.id)}>{p.title}</button><span className="sprint-muted">{p.type === "approval" ? "Deine Freigabe" : p.assignee}{p.dependsOn.length ? " · nach " + p.dependsOn.join(", ") : ""}</span></li>)}</ol>}
       {textarea("Hinweis oder Änderungswunsch", change ? "Optional" : "Optional bei Freigabe, Pflicht bei „Plan ändern lassen“")}
-      {!change && <small>{agile ? "Bearbeiter wechseln: Schritt öffnen." : "Bearbeiter wechseln oder Pakete streichen: Paket öffnen."}</small>}
+      {!change && <small>{agile ? "Bearbeiter wechseln: Schritt öffnen." : single ? "Bearbeiter wechseln: Auftrag öffnen." : "Bearbeiter wechseln oder Pakete streichen: Paket öffnen."}</small>}
     </>;
     buttons = <>
       {change ? <button disabled={busy} onClick={() => reply("revise", { approach }, "Die Auftragsleitung stellt das Vorgehen um und legt es dir erneut vor.")}>Vorgehen umstellen</button> : <>
-        <button disabled={busy} onClick={() => reply("approve", {}, agile ? "Freigegeben. Das Team beginnt mit dem ersten Schritt." : "Plan freigegeben. Das Team beginnt.")}>{agile ? "Ziel freigeben und starten" : "Plan freigeben"}</button>
+        <button disabled={busy} onClick={() => reply("approve", {}, agile ? "Freigegeben. Das Team beginnt mit dem ersten Schritt." : single ? "Freigegeben. " + order.packages[0]?.assignee + " beginnt." : "Plan freigegeben. Das Team beginnt.")}>{agile ? "Ziel freigeben und starten" : single ? order.packages[0]?.assignee + " beauftragen" : "Plan freigeben"}</button>
         <button className="secondary" disabled={busy || !text.trim()} onClick={() => reply("revise", {}, "Die Auftragsleitung überarbeitet den Plan.")}>Plan ändern lassen</button></>}
       <button className="sprint-danger-link" disabled={busy} onClick={cancel}>Sprint abbrechen …</button>
     </>;
@@ -196,7 +198,7 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
   return <section className="sprint-decision" aria-label="Deine Entscheidung">
     <div className="sprint-decision-main">
       <span className="sprint-decision-badge">DEINE ENTSCHEIDUNG{pending.packageId ? " · " + pending.packageId : ""}</span>
-      <h2>{pkg?.title ?? (pending.kind === "plan" && order.approach === "agile" ? "Ziel und Vorgehen freigeben" : pendingTitle[pending.kind])}</h2>
+      <h2>{pkg?.title ?? (pending.kind === "plan" && order.approach === "agile" ? "Ziel und Vorgehen freigeben" : pending.kind === "plan" && order.approach === "single" ? "Ein KI-Mitarbeiter reicht" : pendingTitle[pending.kind])}</h2>
       <p className="sprint-prewrap">{pending.text}</p>
       {body}
     </div>
