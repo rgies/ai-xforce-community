@@ -10,7 +10,7 @@ export type TaskAccessActor = Readonly<{
 }>;
 export type TaskAccessRow = Readonly<{
   createdBy: string;
-  assigneeType: "agent" | "team" | "workflow";
+  assigneeType: "human" | "agent" | "team" | "workflow";
   assigneeId: string;
   teamContextId: string;
   status: string;
@@ -26,17 +26,21 @@ const editable = (status: string) => status === "open" || status === "waiting";
 export function taskTeamId(task: Pick<TaskAccessRow, "assigneeType" | "assigneeId" | "teamContextId">): string {
   return task.assigneeType === "team" ? task.assigneeId : task.teamContextId;
 }
-export type TaskScope = "all" | "mine" | "team" | "workflow";
+/** `mine` = von mir beauftragt (bestehender Vertrag), `assigned` = an mich selbst. */
+export type TaskScope = "all" | "assigned" | "mine" | "team" | "workflow";
 /** Presentation filter over already authorized task rows; never grants access. */
-export function matchesTaskScope(task: Pick<TaskAccessRow, "assigneeType" | "assigneeId" | "teamContextId"> & {mine:boolean}, scope: TaskScope): boolean {
+export function matchesTaskScope(task: Pick<TaskAccessRow, "assigneeType" | "assigneeId" | "teamContextId"> & {mine:boolean;assigned?:boolean}, scope: TaskScope): boolean {
   switch(scope){
     case "all": return true;
+    case "assigned": return task.assigned === true;
     case "mine": return task.mine;
     case "team": return !!taskTeamId(task);
     case "workflow": return task.assigneeType === "workflow";
   }
 }
 export function canReadTask(actor: TaskAccessActor, row: TaskAccessRow): boolean {
+  // Aufgaben für Menschen sind persönlich: Auch Administratoren sehen fremde nur im Teamkontext.
+  if(row.assigneeType==="human")return row.createdBy===actor.personId||row.assigneeId===actor.personId||(!!row.teamContextId&&(actor.role==="admin"||actor.teamIds.includes(row.teamContextId)));
   if(row.assigneeType==="workflow")return actor.role==="admin";
   const teamId = taskTeamId(row);
   return actor.role === "admin" || row.createdBy === actor.personId ||
@@ -45,6 +49,13 @@ export function canReadTask(actor: TaskAccessActor, row: TaskAccessRow): boolean
 /** Access decision only; assignment validity and revision CAS are separate invariants. */
 export function canActOnTask(actor: TaskAccessActor, row: TaskAccessRow, action: string): boolean {
   if (action === "detail") return canReadTask(actor, row);
+  if(row.assigneeType==="human"){
+    if(!canReadTask(actor,row))return false;
+    const manage=actor.role==="admin"||row.createdBy===actor.personId;
+    if(action==="work")return manage||row.assigneeId===actor.personId;
+    if(!manage)return false;
+    return ["edit","cancel"].includes(action)?["backlog","open","inProgress","blocked"].includes(row.status):action==="reopen"?archived(row.status):action==="delete"&&actor.role==="admin"&&archived(row.status);
+  }
   if(row.assigneeType==="workflow"&&actor.role!=="admin")return false;
   if (actor.role !== "admin" && row.createdBy !== actor.personId) return false;
   switch (action) {
@@ -68,6 +79,8 @@ export function mayAssignTask(actor: TaskAccessActor, task: TaskAssignment,
   const allowedAgents = actor.role === "admin" ? live :
     new Set(teams.flatMap(t => t.agentIds).filter(id => live.has(id)));
   const team = teams.find(t => t.id === taskTeamId(task));
+  // Die Person selbst prüft die Route gegen das Portal-Benutzerverzeichnis.
+  if (task.assigneeType === "human") return !task.teamContextId || !!team;
   if (task.assigneeType === "workflow") {
     // The Tasks facade revalidates the live tag and published graph at every start.
     if(actor.role!=="admin"||task.teamContextId)return false;
@@ -85,8 +98,12 @@ export function mayAssignTask(actor: TaskAccessActor, task: TaskAssignment,
 }
 
 /** The facade projects permissions without exposing stored owner IDs or delegation secrets. */
-export function validTaskProjection(actor: TaskAccessActor, row: Pick<TaskAccessRow,"assigneeType"|"assigneeId"|"teamContextId"|"status"> & {mine:boolean;canManage:boolean;canDelete:boolean}): boolean {
+export function validTaskProjection(actor: TaskAccessActor, row: Pick<TaskAccessRow,"assigneeType"|"assigneeId"|"teamContextId"|"status"> & {mine:boolean;canManage:boolean;canDelete:boolean;assigned?:boolean;canWork?:boolean}): boolean {
   const team=taskTeamId(row);
+  if(row.assigneeType==="human"){
+    const admin=actor.role==="admin",visible=row.mine||row.assigned===true||!!team&&(admin||actor.teamIds.includes(team));
+    return visible&&row.canManage===(row.mine||admin)&&row.canWork===(row.canManage||row.assigned===true)&&row.canDelete===(admin&&archived(row.status))&&(row.assigned===true)===(row.assigneeId===actor.personId);
+  }
   if(row.assigneeType==="workflow"&&actor.role!=="admin")return false;
   if(actor.role==="admin")return row.canManage && row.canDelete===archived(row.status);
   return (row.mine||!!team&&actor.teamIds.includes(team)) && row.canManage===row.mine && !row.canDelete;

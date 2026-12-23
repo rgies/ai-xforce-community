@@ -28,10 +28,9 @@ test("every UI label named in the portal guide still exists in the portal code",
   assert.deepEqual(missing, [], "Bezeichnungen im Bedienleitfaden gibt es im Portal nicht mehr");
 });
 
-// Entscheidung 2026-12-12: Arbeit für KI-Mitarbeiter heißt „Aufträge“, nicht „Aufgaben“ (keine persönlichen To-dos).
+// Entscheidung 2026-12-23: Der Bereich heißt „Aufträge“, auch für die Arbeit von Menschen; „Aufgabe“ nur für einen Auftrag an einen Menschen.
 test("Tasks heißen im Portal Aufträge", () => {
   assert.match(read("src/app/dashboard/layout.tsx"), /<Link href="\/dashboard\/tasks">Aufträge<\/Link>/);
   assert.match(guide, /## Aufträge\n/);
-  assert.match(guide, /keine persönlichen To-dos/);
-  assert.doesNotMatch(read("src/components/task-workspace.tsx"), /Aufgabe/);
+  assert.match(guide, /Mensch/);
 });

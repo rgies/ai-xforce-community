@@ -1,0 +1,133 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+// Aufgaben für Menschen: Fachlogik direkt aus der Vorlage der Tasks API, dazu Vertrag, Rechte, Board und Nachrichten im Portal.
+const wf=f=>JSON.parse(readFileSync(new URL("../n8n/workflows/"+f+".json",import.meta.url),"utf8"));
+const api=wf("tasks-api"),read=f=>readFileSync(new URL("../src/"+f,import.meta.url),"utf8");
+const items=v=>(Array.isArray(v)?v:[v]).map(json=>({json}));
+function run(name,input,nodes={}){
+ const n=api.nodes.find(x=>x.name===name);assert.ok(n,name);
+ const wrap=v=>({all:()=>items(v),first:()=>items(v)[0],isExecuted:true});
+ return new Function("$json","$input","$",n.parameters.jsCode)(items(input)[0]?.json,wrap(input),k=>k in nodes?wrap(nodes[k]):{isExecuted:false,all(){throw Error(k);},first(){throw Error(k);}}).map(x=>x.json);
+}
+const ME="portal:"+"a".repeat(40),YOU="portal:"+"b".repeat(40),BOSS="portal:"+"c".repeat(40);
+const people={[ME]:["Ada","user",["default"]],[YOU]:["Bo","user",["default"]],[BOSS]:["Chef","admin",[]]};
+const body=(who,action,x={},source="portal")=>{const [displayName,role,teamIds]=people[who];return {action,workspaceVersion:2,userContext:{personId:who,displayName,role,type:"human",channel:"PortalChat"},taskAccess:{version:1,source,teamIds},...(source==="agent"?{agentScope:{callerWorkflowId:"runtime-1",teamId:"global"}}:{}),...x};};
+const draft=x=>({title:"Fahrtenbuch",description:"",expectedOutcome:"",tags:[],assigneeType:"human",assigneeId:ME,teamContextId:"",priority:"normal",dueAt:null,triggerType:"manual",completionMode:"auto",reviewerId:"",...x});
+/** Eine Anfrage gegen vorhandene Zeilen: Antwort ({status,error}) oder die Zeile, die geschrieben würde. */
+function call(rows,b){const c=run("Configuration",{body:b},{"Task API":{body:b}})[0];return run("Prepare Action",rows,{"Task API":{body:b},Configuration:c})[0];}
+const store=(p,id=7)=>{assert.ok(p.row,JSON.stringify(p));return {createdAt:"2026-12-01T08:00:00.000Z",updatedAt:"2026-12-01T08:00:00.000Z",id,...p.row};};
+const create=(who,x={},extra={})=>store(call([],body(who,"createV3",{task:draft(x),...extra})));
+const work=(row,who,op,x={})=>call([row],body(who,"work",{id:row.id,revision:row.revision,op,...x}));
+const bad=(p,status)=>{assert.ok(!p.row,"keine Änderung erwartet");assert.equal(p.status??p.statusCode??p.code,status,JSON.stringify(p).slice(0,300));};
+const day=n=>new Date(Date.now()+n*864e5).toISOString();
+
+test("Aufgabe anlegen: Zuständiger, Checkliste und Backlog; kein Lauf, keine Abnahme",()=>{
+ const r=create(ME,{checklist:[{text:"Fahrten"},{text:"Belege",done:true}],completionMode:"review"}),w=JSON.parse(r.work);
+ assert.equal(r.status,"open");assert.equal(r.completionMode,"auto");assert.equal(r.nextRunAt,null);
+ assert.deepEqual(w.checklist.map(x=>x.done),[false,true]);assert.equal(w.name,"Ada");assert.ok(w.seenAt,"eigene Aufgabe braucht keine Nachricht");
+ assert.equal(create(ME,{backlog:true}).status,"backlog");
+ const other=create(ME,{assigneeId:YOU},{assigneeName:"Bo"});assert.equal(JSON.parse(other.work).seenAt,null);
+ bad(call([],body(ME,"createV3",{task:draft({assigneeId:YOU})})),400);
+});
+
+test("Schritte: nur aus dem passenden Stand, nur Zuständiger oder Auftraggeber, Revision schützt",()=>{
+ let r=create(ME,{assigneeId:YOU,teamContextId:""},{assigneeName:"Bo"});
+ bad(work(r,YOU,"promote"),409);
+ r=store(work(r,YOU,"start"));assert.equal(r.status,"inProgress");
+ bad(work(r,YOU,"block"),400);
+ r=store(work(r,YOU,"block",{reason:"Rückmeldung fehlt",resolver:"Amt"}));assert.equal(r.status,"blocked");
+ bad(work(r,YOU,"finish"),409);
+ const old=r;r=store(work(r,ME,"resolve",{text:"kam an"}));assert.equal(r.status,"inProgress");
+ bad(work({...r},YOU,"finish",{revision:old.revision}),409);
+ assert.ok(work(r,YOU,"comment",{text:"Notiz",revision:old.revision}).row,"Kommentar hängt nicht vom Stand ab");
+ bad(call([r],body(YOU,"cancel",{id:r.id,revision:r.revision})),403);
+ r=store(work(r,YOU,"finish"));assert.equal(r.status,"done");assert.ok(r.completedAt);
+ bad(call([r],body(ME,"start",{id:r.id,revision:r.revision,runId:"12345678-1234-4123-8123-123456789abc"})),409);
+});
+
+test("Serie bleibt ein Auftrag: ein Termin nach dem anderen oder alle bis heute",()=>{
+ const r=create(ME,{triggerType:"recurring",checklist:[{text:"Fahrten",done:true}],schedule:{firstAt:day(-20),frequency:"weekly",timeZone:"Europe/Berlin",paused:false}});
+ const one=store(work(r,ME,"finish")),all=store(work(r,ME,"finish",{all:true}));
+ assert.equal(one.status,"open");assert.equal(JSON.parse(one.work).checklist[0].done,false,"Checkliste beginnt von vorn");
+ assert.ok(Date.parse(JSON.parse(one.work).next)<Date.now());assert.ok(Date.parse(JSON.parse(all.work).next)>Date.now());
+ bad(work(r,ME,"shelve"),409);
+});
+
+test("Kein Zeitplaner kann eine Aufgabe für Menschen starten, auch kein älterer: der Termin steht nie in nextRunAt",()=>{
+ const due={triggerType:"once",schedule:{firstAt:day(-1),frequency:"once",timeZone:"Europe/Berlin",paused:false}};
+ let r=create(ME,due);assert.ok(JSON.parse(r.work).next);
+ for(const op of ["start","finish","reopen"]){assert.equal(r.nextRunAt,null,op);r=store(work(r,ME,op));}assert.equal(r.nextRunAt,null);
+ const edited=store(call([r],body(ME,"editV3",{id:r.id,revision:r.revision,task:draft(due)})));assert.equal(edited.nextRunAt,null);
+ const read=wf("tasks-schedule").nodes.find(n=>n.name==="Read Due Tasks").parameters.filters.conditions;
+ assert.ok(read.some(c=>c.keyName==="nextRunAt"&&c.condition==="lt"));
+});
+
+test("Persönlich: Administratoren sehen fremde Aufgaben nur im Teamkontext; ältere Portale erhalten keine",()=>{
+ const own=create(ME),team=create(ME,{teamContextId:"default"});
+ const list=(who,x={})=>call([{...own,id:7},{...team,id:8}],{...body(who,"list"),...x});
+ const ids=p=>(p.tasks??p.body?.tasks).map(t=>t.id);
+ assert.deepEqual(ids(list(ME)),[7,8]);assert.deepEqual(ids(list(BOSS)),[8]);assert.deepEqual(ids(list(YOU)),[8]);
+ assert.deepEqual(ids(list(ME,{workspaceVersion:undefined})),[]);
+ assert.ok(!JSON.stringify(list(ME)).includes('"createdBy"'));
+});
+
+test("KI-Mitarbeiter legen Aufgaben nur für die Person an, mit der sie arbeiten; jede Änderung läuft als interne Aktion durchs Autonomie-Gate",()=>{
+ assert.equal(store(call([],body(ME,"createV3",{task:draft({assigneeId:""})},"agent"))).assigneeId,ME);
+ bad(call([],body(ME,"createV3",{task:draft({assigneeId:YOU}),assigneeName:"Bo"},"agent")),400);
+ const tool=n=>wf("agent-tools").nodes.find(x=>x.name===n).parameters.workflowInputs.value;
+ assert.equal(tool("Task_Update").effect,"internal");assert.equal(JSON.parse(tool("Task_Create").effect).default,"internal");
+ assert.ok(!Object.keys(JSON.parse(tool("Task_Create").effect).map).includes("personal"));
+});
+
+const u=f=>JSON.stringify(new URL("../src/lib/"+f,import.meta.url).href);
+function ts(code){const r=spawnSync(process.execPath,["--experimental-strip-types","--no-warnings","--input-type=module","-e",'import assert from "node:assert/strict";'+code],{encoding:"utf8"});assert.equal(r.status,0,r.stderr);}
+const ROW=`const row=x=>({id:1,revision:1,title:"T",description:"",expectedOutcome:"",tags:"[]",assigneeType:"human",assigneeId:"portal:"+"a".repeat(40),teamContextId:"",priority:"normal",dueAt:null,triggerType:"manual",completionMode:"auto",reviewerId:"",scheduleRule:"",status:"open",result:"",executionId:"",runId:"",runHistory:"[]",createdAt:"2026-12-01T08:00:00Z",updatedAt:"2026-12-01T08:00:00Z",lastRunAt:null,completedAt:null,nextRunAt:null,mine:true,canManage:true,canDelete:false,assigned:true,canWork:true,ownerName:"Ada",work:{assigneeName:"Ada",assignedBy:"Ada",due:true,missed:0,notice:null,block:null,done:0,total:0,comments:0},...x});`;
+
+test("Vertrag: Arbeitsschritte streng geprüft; nach einem Rollback der Workforce bleibt die Übersicht nutzbar",()=>ts(`
+import {parseTaskWork as p,parseTaskList as list,canStartTask} from ${u("task-contract.ts")};${ROW}
+assert.deepEqual(p({op:"finish",all:true,status:"done"}),{op:"finish",all:true});
+for(const x of [{},{op:"delete"},{op:"block"},{op:"comment",text:""},{op:"check",item:"../x",done:true}])assert.throws(()=>p(x));
+const ai=row({id:2,assigneeType:"agent",assigneeId:"agent-1",work:undefined}),base={version:1,nextCursor:null,automationAvailable:true,taskAccessVersion:1};
+const now=list({...base,taskWorkspaceVersion:2,tasks:[row({status:"inProgress"}),ai]},true);
+assert.equal(now.workspaceAvailable,true);assert.equal(now.tasks.length,2);assert.equal(canStartTask(now.tasks[0]),false);
+const old=list({...base,tasks:[row({status:"uncertain",work:undefined}),ai]},true);
+assert.equal(old.workspaceAvailable,false);assert.deepEqual(old.tasks.map(t=>t.id),[2]);`));
+
+test("Rechte im Portal: Zuständiger arbeitet, Auftraggeber verwaltet, Administrator nur im Teamkontext",()=>ts(`
+import {canReadTask as see,canActOnTask as act} from ${u("task-access-policy.ts")};
+const who=(personId,role="user",teamIds=[])=>({personId,role,teamIds}),t={createdBy:"a",assigneeType:"human",assigneeId:"b",teamContextId:"",status:"open"};
+assert.ok(see(who("a"),t)&&see(who("b"),t)&&!see(who("c","admin"),t)&&!see(who("d","user",["x"]),t));
+assert.ok(see(who("c","admin"),{...t,teamContextId:"x"})&&see(who("d","user",["x"]),{...t,teamContextId:"x"}));
+assert.ok(act(who("b"),t,"work")&&!act(who("b"),t,"edit")&&!act(who("b"),t,"cancel")&&act(who("a"),t,"edit")&&!act(who("d","user",["x"]),{...t,teamContextId:"x"},"work"));
+assert.ok(!act(who("a"),t,"start")&&!act(who("a"),t,"complete"));`));
+
+test("Board ist eine Sicht: Spalten folgen dem Stand, ziehen lassen sich nur Aufgaben für Menschen",()=>ts(`
+import {boardColumn as c,boardTasks,humanMoves,moveTo,dueLabel} from ${u("task-board.ts")};
+const w={due:true,block:null},h=x=>({id:1,assigneeType:"human",status:"open",triggerType:"manual",canWork:true,schedule:null,work:w,priority:"normal",dueAt:null,nextRunAt:null,updatedAt:"2026-12-01",completedAt:null,...x}),ai=x=>h({assigneeType:"agent",work:null,canWork:false,...x});
+assert.equal(c(h({})),"todo");assert.equal(c(h({work:{due:false}})),null);assert.equal(c(h({status:"backlog"})),null);
+assert.equal(c(ai({status:"running"})),"doing");assert.equal(c(ai({status:"running"}),{pending:true,status:"active"}),"review");assert.equal(c(ai({status:"uncertain"})),"blocked");
+assert.deepEqual(humanMoves(ai({})),[]);assert.deepEqual(humanMoves(h({canWork:false})),[]);
+assert.equal(moveTo(h({}),"doing").op,"start");assert.equal(moveTo(h({}),"review"),null);assert.ok(!humanMoves(h({schedule:{}})).some(m=>m.op==="shelve"));
+const b=boardTasks([ai({id:1,triggerType:"recurring"}),h({id:2}),h({id:3,priority:"high"})],{},false);assert.deepEqual(b.todo.map(t=>t.id),[3,2]);
+assert.equal(boardTasks([ai({id:1,triggerType:"recurring"})],{},true).todo.length,1);
+const now=new Date(2026,11,23,12);assert.equal(dueLabel(h({dueAt:new Date(2026,11,22,9).toISOString()}),now).urgent,true);assert.equal(dueLabel(h({dueAt:new Date(2026,11,24,9).toISOString()}),now).text,"Morgen");
+assert.equal(dueLabel(h({status:"done",dueAt:new Date(2026,11,22,9).toISOString()}),now).urgent,false);`));
+
+test("Nachrichtenzentrale: nur der Zuständige, ein Eintrag je Anlass",()=>ts(`
+import {workMessages as m} from ${u("approval-policy.ts")};
+const r=(notice,x={})=>({id:4,title:"T",assigned:true,work:{assignedBy:"Bo",missed:2,notice},...x}),n=kind=>({kind,at:"2026-12-23T08:00:00.000Z"});
+assert.deepEqual(m([r(null),r(n("assigned"),{assigned:false})]),[]);
+const [a,s]=m([r(n("assigned")),r(n("slot"))]);assert.equal(a.context,"von Bo");assert.match(s.context,/2 weitere Termine/);assert.equal(a.href,"/dashboard/tasks?task=4");`));
+
+test("Wem man eine Aufgabe geben darf, folgt derselben Regel wie der Chat; der Name kommt vom Server",()=>{
+ assert.match(read("lib/task-people.ts"),/canSendDirect\(me,/);
+ const route=read("app/api/workforce/tasks/route.ts");
+ assert.match(route,/taskPeople\(\{id:userId,admin\}/);assert.match(route,/payload\.assigneeName=person\.name/);assert.doesNotMatch(route,/body\.assigneeName/);
+});
+
+test("Board am Handy eine Spalte, jeder Schritt auch ohne Ziehen",()=>{
+ const board=read("components/task-board.tsx");
+ assert.match(board,/aria-label="Spalte"/);assert.match(board,/data-waiting=\{waitsOnOwner\(t\.status\)\|\|!!sprint\?\.pending\}/);assert.match(board,/MoveMenu/);
+});

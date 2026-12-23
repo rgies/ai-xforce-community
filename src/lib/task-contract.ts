@@ -1,4 +1,4 @@
-export const TASK_STATUSES=["open","running","approval","review","agentReview","reviewing","waiting","uncertain","done","cancelled"] as const;
+export const TASK_STATUSES=["open","running","approval","review","agentReview","reviewing","waiting","uncertain","done","cancelled","backlog","inProgress","blocked"] as const;
 export type TaskStatus=typeof TASK_STATUSES[number];
 export type TaskTrigger="manual"|"manualRepeat"|"once"|"recurring";
 export type TaskCompletion="review"|"auto"|"agent";
@@ -7,25 +7,39 @@ export type TaskRating=""|"good"|"ok"|"bad";
 export type TaskReview={rating:TaskRating;note:string};
 export const TASK_RATING_LABEL:Record<Exclude<TaskRating,"">,string>={good:"Gut",ok:"Brauchbar",bad:"Unbrauchbar"};
 export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string;executionId:string;resultPreview:string;reviewNote:string;rating:TaskRating;ratingNote:string;reviewedBy:string};
-export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:"agent"|"team"|"workflow";assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null};
-export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean};
-export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1};
+export type TaskAssigneeType="human"|"agent"|"team"|"workflow";
+export type TaskCheckItem={id?:string;text:string;done:boolean};
+export type TaskActivity={id:string;at:string;by:string;kind:"event"|"comment";text:string};
+/** Nur Aufgaben für Menschen: Zustand außerhalb jedes KI-Laufs. `checklist` und `activity` liefert nur die Detailabfrage. */
+export type TaskWork={assigneeName:string;assignedBy:string;due:boolean;missed:number;notice:{kind:"assigned"|"slot"|"due";at:string}|null;block:{reason:string;resolver:string;at:string|null;by:string;from:"open"|"inProgress"}|null;done:number;total:number;comments:number;checklist:Required<TaskCheckItem>[];activity:TaskActivity[]};
+export type TaskView="active"|"archive"|"recent";
+export const TASK_WORK_OPS=["start","return","block","resolve","finish","shelve","promote","reopen","check","comment","seen"] as const;
+export type TaskWorkOp=typeof TASK_WORK_OPS[number];
+export type TaskPerson={id:string;name:string;image:string|null;self:boolean};
+export const TASK_CHECKLIST_MAX=60;
+export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:TaskAssigneeType;assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null;checklist?:TaskCheckItem[];backlog?:boolean};
+export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean;assigned:boolean;canWork:boolean;work:TaskWork|null};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean};
 export type TaskWorkflow={id:string;name:string};
 export type TaskAgent={id:string;name:string;image?:string;jobTitle?:string};
 export type TaskTeam={id:string;name:string;agentIds:string[];mission?:string};
-export const taskStatusLabel:Record<TaskStatus,string>={open:"Offen",running:"In Arbeit",approval:"Planfreigabe",review:"Zur Abnahme",agentReview:"KI-Abnahme ausstehend",reviewing:"KI prüft Ergebnis",waiting:"Wartet",uncertain:"Status unklar",done:"Erledigt",cancelled:"Archiviert"};
+export const taskStatusLabel:Record<TaskStatus,string>={open:"Offen",running:"In Arbeit",approval:"Planfreigabe",review:"Zur Abnahme",agentReview:"KI-Abnahme ausstehend",reviewing:"KI prüft Ergebnis",waiting:"Wartet",uncertain:"Status unklar",done:"Erledigt",cancelled:"Archiviert",backlog:"Backlog",inProgress:"In Arbeit",blocked:"Blockiert"};
+export const isHumanTask=(t:Pick<TaskDraft,"assigneeType">)=>t.assigneeType==="human";
+const HUMAN_OPEN:readonly TaskStatus[]=["backlog","open","inProgress","blocked"];
 export const isActiveTask=(t:Pick<Task,"status">)=>t.status!=="done"&&t.status!=="cancelled";
 export const canDeleteTask=(t:Pick<Task,"status">)=>!isActiveTask(t);
-export const canStartTask=(t:Pick<Task,"status">)=>t.status==="open"||t.status==="waiting";
-export const canEditTask=canStartTask;
+/** Start eines KI-Laufs; Aufgaben für Menschen beginnen über `work`. */
+export const canStartTask=(t:Pick<Task,"status">&Partial<Pick<Task,"assigneeType">>)=>t.assigneeType!=="human"&&(t.status==="open"||t.status==="waiting");
+export const canEditTask=(t:Pick<Task,"status">&Partial<Pick<Task,"assigneeType">>)=>t.assigneeType==="human"?HUMAN_OPEN.includes(t.status):canStartTask(t);
 /** Wartet auf den Auftraggeber: Abnahme oder Planfreigabe (Nachrichtenzentrale). */
 export const waitsOnOwner=(s:TaskStatus)=>s==="review"||s==="approval";
 /** Ist seit dem letzten Stand ein schon bekannter Auftrag in einen Wartezustand für den Auftraggeber gewechselt? */
 export function enteredOwnerWait(before:readonly Pick<Task,"id"|"status">[],after:readonly Pick<Task,"id"|"status">[]):boolean{const old=new Map(before.map(t=>[t.id,t.status]));return after.some(t=>{const s=old.get(t.id);return s!==undefined&&!waitsOnOwner(s)&&waitsOnOwner(t.status);});}
-export const canCloseTask=(t:Pick<Task,"status">)=>["open","waiting","review"].includes(t.status);
+export const canCloseTask=(t:Pick<Task,"status">&Partial<Pick<Task,"assigneeType">>)=>t.assigneeType==="human"?HUMAN_OPEN.includes(t.status):["open","waiting","review"].includes(t.status);
 export const validTaskId=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=2147483647;
 const teamId=(v:unknown):v is string=>typeof v==="string"&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(v);
 const agentId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{3,80}$/.test(v);
+export const personId=(v:unknown):v is string=>typeof v==="string"&&/^portal:[a-f0-9]{40}$/.test(v);
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const record=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Ungültiges Auftragsformat.");return v as Record<string,unknown>;};
 const clean=(v:unknown,max:number,required=false):string=>{if(typeof v!=="string"||v.length>max||(required&&!v.trim())||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("Ungültiges Auftragsfeld.");return v.trim();};
@@ -56,16 +70,37 @@ export function localScheduleToIso(value:string,timeZone:string):string{
 }
 export function parseTaskDraft(value:unknown,compact=false):TaskDraft{
  const t=record(value),type=t.assigneeType,id=t.assigneeId,ctx=t.teamContextId??"";
- if((type!=="agent"&&type!=="team"&&type!=="workflow")||(type==="team"?!teamId(id):!agentId(id))||typeof ctx!=="string"||(type!=="agent"&&ctx!=="")||(type==="agent"&&ctx!==""&&!teamId(ctx)))throw Error("Ungültige Auftrags-Zuordnung.");
+ if((type!=="human"&&type!=="agent"&&type!=="team"&&type!=="workflow")||(type==="human"?!personId(id):type==="team"?!teamId(id):!agentId(id))||typeof ctx!=="string"||(type!=="agent"&&type!=="human"&&ctx!=="")||(ctx!==""&&!teamId(ctx)))throw Error("Ungültige Auftrags-Zuordnung.");
  if(t.priority!=="normal"&&t.priority!=="high")throw Error("Ungültige Priorität.");
- const triggerType=t.triggerType??"manual",completionMode=t.completionMode??"review";
+ const human=type==="human",triggerType=t.triggerType??"manual",completionMode=human?"auto":t.completionMode??"review";
  if(!["manual","manualRepeat","once","recurring"].includes(String(triggerType))||!["review","auto","agent"].includes(String(completionMode)))throw Error("Ungültige Ausführung oder Freigabe.");
+ if(human&&triggerType==="manualRepeat")throw Error("Dauerhaft manuell gibt es nur für KI-Aufträge.");
+ if(!human&&(t.checklist!==undefined||t.backlog!==undefined))throw Error("Checkliste und Backlog gibt es nur für Aufgaben an Menschen.");
  const reviewerId=completionMode==="agent"?t.reviewerId:"";
  const expectedOutcome=clean(t.expectedOutcome??"",2000);
  if(completionMode==="agent"&&(!agentId(reviewerId)||(!expectedOutcome&&!compact)||(type!=="team"&&reviewerId===id)))throw Error("Unabhängiger Prüfer und erwartetes Ergebnis erforderlich.");
  const schedule=parseSchedule(t.schedule,triggerType as TaskTrigger);
- const autonomy=t.autonomy??null;if(autonomy!==null&&!(typeof autonomy==="number"&&Number.isInteger(autonomy)&&autonomy>=1&&autonomy<=5))throw Error("Ungültige Autonomiestufe.");
- return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt),autonomy:autonomy as number|null};
+ const autonomy=human?null:t.autonomy??null;if(autonomy!==null&&!(typeof autonomy==="number"&&Number.isInteger(autonomy)&&autonomy>=1&&autonomy<=5))throw Error("Ungültige Autonomiestufe.");
+ return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt),autonomy:autonomy as number|null,...(human&&t.checklist!==undefined?{checklist:parseChecklist(t.checklist)}:{}),...(human&&t.backlog===true?{backlog:true}:{})};
+}
+function parseChecklist(v:unknown):TaskCheckItem[]{if(!Array.isArray(v)||v.length>TASK_CHECKLIST_MAX)throw Error("Höchstens "+TASK_CHECKLIST_MAX+" Checklistenpunkte.");return v.map(x=>{const o=record(x),id=o.id;if(id!==undefined&&!(typeof id==="string"&&/^[a-z0-9]{4,12}$/.test(id)))throw Error("Ungültiger Checklistenpunkt.");return {...(id?{id:id as string}:{}),text:clean(o.text,500,true),done:o.done===true};});}
+/** Aktion an einer Aufgabe für Menschen: nur die Felder, die zur Aktion gehören. */
+export function parseTaskWork(value:unknown):Record<string,unknown>&{op:TaskWorkOp}{
+ const b=record(value),op=b.op as TaskWorkOp;if(!TASK_WORK_OPS.includes(op))throw Error("Ungültige Aufgabenaktion.");
+ if(op==="block")return {op,reason:clean(b.reason,500,true),resolver:clean(b.resolver??"",120)};
+ if(op==="comment")return {op,text:clean(b.text,2000,true)};
+ if(op==="resolve")return {op,text:clean(b.text??"",500)};
+ if(op==="finish")return {op,...(b.all===true?{all:true}:{})};
+ if(op==="check"){if(typeof b.item!=="string"||!/^[a-z0-9]{4,12}$/.test(b.item)||typeof b.done!=="boolean")throw Error("Ungültiger Checklistenpunkt.");return {op,item:b.item,done:b.done};}
+ return {op};
+}
+const count=(v:unknown,max:number)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0?Math.min(v,max):0;
+const plain=(v:unknown,max:number)=>typeof v==="string"?v.slice(0,max):"";
+function parseWork(value:unknown):TaskWork{
+ const w=record(value),b=w.block&&typeof w.block==="object"?record(w.block):null,n=w.notice&&typeof w.notice==="object"?record(w.notice):null,kind=n?.kind,at=n?date(n.at):null;
+ return {assigneeName:plain(w.assigneeName,120),assignedBy:plain(w.assignedBy,120),due:w.due===true,missed:count(w.missed,99),notice:at&&(kind==="assigned"||kind==="slot"||kind==="due")?{kind,at}:null,block:b?{reason:plain(b.reason,500),resolver:plain(b.resolver,120),at:date(b.at),by:plain(b.by,120),from:b.from==="inProgress"?"inProgress":"open"}:null,done:count(w.done,TASK_CHECKLIST_MAX),total:count(w.total,TASK_CHECKLIST_MAX),comments:count(w.comments,100),
+  checklist:Array.isArray(w.checklist)?w.checklist.map(x=>{const o=record(x);return {id:plain(o.id,12),text:plain(o.text,500),done:o.done===true};}):[],
+  activity:Array.isArray(w.activity)?w.activity.map(x=>{const o=record(x);return {id:plain(o.id,12),at:date(o.at)??"",by:plain(o.by,120),kind:o.kind==="comment"?"comment" as const:"event" as const,text:plain(o.text,2000)};}):[]};
 }
 export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Task{
  const t=record(value);
@@ -81,7 +116,11 @@ export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Ta
  const ownerName=typeof t.ownerName==="string"?clean(t.ownerName,120):"";
  const mine=requireAccess?t.mine===true:true,canManage=requireAccess?t.canManage===true:true,canDelete=requireAccess?t.canDelete===true:!isActiveTask({status:t.status as TaskStatus});
  if(canDelete&&(!canManage||isActiveTask({status:t.status as TaskStatus})))throw Error("Ungültige Auftrags-Löschberechtigung.");
- return {...draft,id:t.id,revision:t.revision,status:t.status as TaskStatus,nextRunAt:date(t.nextRunAt),reviewNote,runHistory,result:t.result,executionId:t.executionId,runId:t.runId as string,createdAt,updatedAt,lastRunAt,completedAt,ownerName,mine,canManage,canDelete};
+ const human=draft.assigneeType==="human";
+ // Backlog, In Arbeit und Blockiert gibt es nur bei Menschen, Laufzustände nur bei KI-Aufträgen.
+ if(human?!["open","done","cancelled",...HUMAN_OPEN].includes(t.status as TaskStatus):["backlog","inProgress","blocked"].includes(t.status as string))throw Error("Auftragszustand passt nicht zur Zuständigkeit.");
+ if(human&&(!requireAccess||typeof t.assigned!=="boolean"||typeof t.canWork!=="boolean"))throw Error("Ungültige Aufgabenberechtigungen.");
+ return {...draft,id:t.id,revision:t.revision,status:t.status as TaskStatus,nextRunAt:date(t.nextRunAt),reviewNote,runHistory,result:t.result,executionId:t.executionId,runId:t.runId as string,createdAt,updatedAt,lastRunAt,completedAt,ownerName,mine,canManage,canDelete,assigned:human&&t.assigned===true,canWork:human&&t.canWork===true,work:human?parseWork(t.work):null};
 }
 /** Bewertung bei der Abnahme: Stufe optional, ein Satz bis 300 Zeichen; leer = keine Bewertung. */
 export function parseTaskReview(value:unknown):TaskReview|null{const v=record(value);if(Object.keys(v).some(k=>k!=="rating"&&k!=="note"))throw Error("Ungültige Bewertung.");const rating=v.rating??"";if(rating!==""&&rating!=="good"&&rating!=="ok"&&rating!=="bad")throw Error("Ungültige Bewertung.");const note=clean(v.note??"",300).trim().replace(/\s+/g," ");return rating||note?{rating,note}:null;}
@@ -92,15 +131,18 @@ export function parseTaskList(value:unknown,requireAccess=false):TaskList{
  const o=record(value);if(o.version!==1||!Array.isArray(o.tasks)||o.tasks.length>200||!(o.nextCursor===null||validTaskId(o.nextCursor)))throw Error("Ungültige Auftragsliste.");
  if(requireAccess&&o.taskAccessVersion!==1)throw Error("Auftragsberechtigungen nicht bestätigt.");
  const scoped=o.taskAccessVersion===1;
- const tasks=o.tasks.map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Auftrags-ID.");
- return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{})};
+ const workspace=scoped&&o.taskWorkspaceVersion===2;
+ // Nach einem Rollback der Workforce liefert die ältere API Aufgaben für Menschen ohne Arbeitsstand: auslassen statt die Übersicht zu verlieren.
+ const tasks=(workspace?o.tasks:o.tasks.filter(v=>record(v).assigneeType!=="human")).map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Auftrags-ID.");
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace};
 }
 export function parseTaskWorkflowDirectory(value:unknown):TaskWorkflow[]{
  const o=record(value);if(o.version!==1||o.workflowTasksAvailable!==true||!Array.isArray(o.workflows)||o.workflows.length>1000)throw Error("Workflow-Verzeichnis nicht bestätigt.");
  const rows=o.workflows.map(v=>{const w=record(v);if(!agentId(w.id))throw Error("Ungültige Workflow-ID.");return {id:w.id,name:clean(w.name,200,true)};});
  if(new Set(rows.map(w=>w.id)).size!==rows.length)throw Error("Doppelte Workflow-ID.");return rows;
 }
-export function assignmentAvailable(t:Pick<TaskDraft,"assigneeType"|"assigneeId"|"teamContextId">&Partial<Pick<TaskDraft,"completionMode"|"reviewerId">>,agents:readonly TaskAgent[],teams:readonly TaskTeam[],workflows:readonly TaskWorkflow[]=[]):boolean{
+export function assignmentAvailable(t:Pick<TaskDraft,"assigneeType"|"assigneeId"|"teamContextId">&Partial<Pick<TaskDraft,"completionMode"|"reviewerId">>,agents:readonly TaskAgent[],teams:readonly TaskTeam[],workflows:readonly TaskWorkflow[]=[],people:readonly Pick<TaskPerson,"id">[]=[]):boolean{
+ if(t.assigneeType==="human")return people.some(p=>p.id===t.assigneeId)&&(!t.teamContextId||teams.some(x=>x.id===t.teamContextId));
  const ids=new Set(agents.map(a=>a.id));
  if(t.completionMode==="agent"&&(!t.reviewerId||!ids.has(t.reviewerId)||(t.assigneeType!=="team"?t.reviewerId===t.assigneeId:teams.find(a=>a.id===t.assigneeId)?.agentIds.includes(t.reviewerId))))return false;
  if(t.assigneeType==="workflow")return !t.teamContextId&&workflows.some(w=>w.id===t.assigneeId);

@@ -372,6 +372,22 @@ export function taskMessages(rows: readonly { id: number; title: string; status:
     };
   });
 }
+const WORK_NOTICES = { assigned: "Neue Aufgabe", slot: "Aufgabe ist dran", due: "Heute fällig" } as const;
+/**
+ * Aufgaben an diesen Menschen: neu zugewiesen, Termin erreicht oder fällig, solange er sie noch nicht geöffnet hat.
+ * Den Anlass bestimmt n8n (`work.notice`); jeder Anlass ist eine eigene Nachricht, damit E-Mail und Push ihn einmal melden.
+ */
+export function workMessages(rows: readonly { id: number; title: string; assigned: boolean; work: { assignedBy: string; missed: number; notice: { kind: keyof typeof WORK_NOTICES; at: string } | null } | null }[]): InboxMessage[] {
+  return rows.flatMap(r => {
+    const n = r.work?.notice;
+    if (!r.assigned || !n || !Number.isSafeInteger(r.id) || r.id < 1) return [];
+    return [{
+      id: "work:" + r.id + ":" + Date.parse(n.at), kind: "task" as const, label: WORK_NOTICES[n.kind], title: r.title,
+      context: n.kind === "assigned" ? "von " + (r.work?.assignedBy || "einem anderen Menschen") : n.kind === "slot" ? (r.work?.missed ? r.work.missed + (r.work.missed === 1 ? " weiterer Termin ist" : " weitere Termine sind") + " seitdem fällig geworden" : "steht jetzt in deinem To-do") : "Fälligkeit erreicht",
+      href: "/dashboard/tasks?task=" + r.id, at: time(n.at),
+    }];
+  });
+}
 // ---------- Freigabe im Chat ----------
 /** Stände, in denen die Freigabekarte im Gespräch steht; abgeschlossene erscheinen als Ergebnis-Nachricht. */
 const CHAT_OPEN = new Set<ApprovalStatus>(["pending", "approved", "executing"]);

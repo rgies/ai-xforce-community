@@ -232,6 +232,10 @@
         {
           "name": "autonomy",
           "type": "number"
+        },
+        {
+          "name": "work",
+          "type": "string"
         }
       ],
       "rows": []

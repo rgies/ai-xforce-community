@@ -44,7 +44,7 @@ test("tasks: autonomy per task is null (agent level) or 1–5; the editor says w
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
  const ui=readFileSync("src/components/task-workspace.tsx","utf8");
  assert.match(ui,/Autonomiestufe für diesen Auftrag/);
- assert.match(ui,/autonomyKept\?"Auftrag gespeichert\.":/);
+ assert.match(ui,/autonomyKept\?\(.*"Auftrag gespeichert\."\):"Auftrag gespeichert\. Die Autonomiestufe unterstützt/);
 });
 
 test("contact person: only a portal person id or null, admins pick from portal users, hidden from non-admins",()=>{
