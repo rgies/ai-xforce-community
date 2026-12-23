@@ -10,13 +10,13 @@ import { useConfirmAction } from "@/components/confirm-dialog";
 import { PageHero } from "@/components/page-hero";
 import { RoleBadge, UserDialog, UmIcon } from "@/components/user-dialog";
 import { UsageBadge, UsageBar, UsageMeterView } from "@/components/usage-meter";
-import { PRESET_HINTS, PRESET_LABELS, usagePercent, USAGE_PRESETS, type Presets, type UsageCardView, type UsagePreset } from "@/lib/usage-policy";
+import { PRESET_HINTS, PRESET_LABELS, usagePercent, USAGE_PRESETS, type Presets, type UsageCardView, type UsageMode, type UsagePreset } from "@/lib/usage-policy";
 
 type UserRow = { id: string; name: string; email: string; image?: string | null; role?: string | null; banned?: boolean | null };
 type ListResult = { users: UserRow[]; total: number; page: number; size: number; counts: { all: number; active: number; banned: number } };
 type PortalRole = "user" | "operator" | "admin";
 type UserUsage = UsageCardView & { assigned: UsagePreset | null; credits: { h4: number; d7: number } };
-type UsageData = { presets: Presets; users: Record<string, UserUsage> };
+type UsageData = { mode: UsageMode; presets: Presets; users: Record<string, UserUsage> };
 type Query = { q: string; role: UserRoleFilter; status: UserStatusFilter; sort: "asc" | "desc"; page: number; size: number };
 type Dialog = { kind: "create" } | { kind: "role" | "password" | "access" | "usage"; user: UserRow } | null;
 const ROLE_OPTIONS: PortalRole[] = ["user", "operator", "admin"];
@@ -242,7 +242,7 @@ export function UsersManager({ currentUserId, canManageAdmins }: { currentUserId
       onChanged={() => { setDialog(null); setNotice("Passwort geändert und Sitzungen widerrufen. Neues Passwort sicher übermitteln."); }} />}
     {dialog?.kind === "access" && <AgentAccessEditor key={dialog.user.id} user={dialog.user} onClose={() => setDialog(null)}
       onSaved={text => { setDialog(null); setNotice(text); }} />}
-    {dialog?.kind === "usage" && usage?.users[dialog.user.id] && <UsageDialog user={dialog.user} usage={usage.users[dialog.user.id]} presets={usage.presets} onClose={() => setDialog(null)}
+    {dialog?.kind === "usage" && usage?.users[dialog.user.id] && <UsageDialog user={dialog.user} usage={usage.users[dialog.user.id]} presets={usage.presets} mode={usage.mode} onClose={() => setDialog(null)}
       onSaved={() => { setDialog(null); setNotice("Verbrauchslimit gespeichert."); void refresh(); }} />}
     {notice && <div className="um-toast" role="status"><UmIcon name="check" />{notice}</div>}
   </>;
@@ -256,7 +256,7 @@ function UsageCell({ usage, name }: { usage: UserUsage | undefined; name: string
 }
 
 /** Preset wählen; die Balken zeigen den bisherigen Verbrauch im gewählten Preset. */
-function UsageDialog({ user, usage, presets, onClose, onSaved }: { user: UserRow; usage: UserUsage; presets: Presets; onClose: () => void; onSaved: () => void }) {
+function UsageDialog({ user, usage, presets, mode, onClose, onSaved }: { user: UserRow; usage: UserUsage; presets: Presets; mode: UsageMode; onClose: () => void; onSaved: () => void }) {
   const [preset, setPreset] = useState<UsagePreset>(usage.preset);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   // Auch die ausdrückliche Zuweisung des geltenden Standards ist eine Änderung: sie folgt dem Standard danach nicht mehr.
@@ -285,7 +285,7 @@ function UsageDialog({ user, usage, presets, onClose, onSaved }: { user: UserRow
       <UsageMeterView label="4 Stunden" meter={h4} note={usage.h4 && preset !== usage.preset ? `bisher ${usage.h4.percent} %` : h4.resetsAt ? undefined : "Kein laufendes Zeitfenster"} />
       <UsageMeterView label="7 Tage" meter={d7} note={usage.d7 && preset !== usage.preset ? `bisher ${usage.d7.percent} %` : d7.resetsAt ? undefined : "Kein laufendes Zeitfenster"} /></>
       : <p className="um-muted">Der Verbrauch wird weiter gemessen und zählt zum Verbrauch der Installation.</p>}
-    <div className="um-note"><UmIcon name="info" /><span>Zurzeit wird nur gemessen. Gesperrt wird niemand.</span></div>
+    <div className="um-note"><UmIcon name="info" /><span>{mode === "enforce" ? "Bei 100 % pausieren neue Anfragen bis zum Reset. Ein größeres Preset gilt sofort." : "Zurzeit wird nur gemessen. Gesperrt wird niemand."}</span></div>
     {error && <p className="error" role="alert">{error}</p>}
   </UserDialog>;
 }

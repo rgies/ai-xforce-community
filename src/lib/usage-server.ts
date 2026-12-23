@@ -2,6 +2,8 @@ import { readWorkforceConfig, type WorkforceConfig } from "@/lib/workforce-confi
 import { portalDataPool } from "@/lib/chat-store";
 import { isSystemAdministrator } from "@/lib/agent-access-policy";
 import { portalPersonId } from "@/lib/sprint-server";
+import { readProviderCosts } from "@/lib/activity-server";
+import { parseUsageMe, priceBasis, type PriceBasis, type UsageBlock, type UsageSettings } from "@/lib/usage-policy";
 
 /** Geschützte Usage API in n8n (`…/usage`, Header X-Internal-Token), nur serverseitig. n8n führt, das Portal speichert nichts. */
 export class UsageError extends Error {
@@ -17,7 +19,7 @@ export async function callUsage(payload: Record<string, unknown>, timeoutMs = 10
   const url = new URL(config.directoryUrl);
   if (!url.pathname.endsWith("/directory")) throw new UsageError(409, "Ungültige Verzeichnis-URL.", true);
   url.pathname = url.pathname.slice(0, -"/directory".length) + "/usage";
-  const read = ["me", "users", "settings"].includes(String(payload.action));
+  const read = ["me", "users", "settings", "suggest"].includes(String(payload.action));
   if (read && missing?.url === config.directoryUrl && Date.now() - missing.at < missingTtlMs) throw new UsageError(404, "Die Verbrauchsmessung ist in dieser Installation nicht eingerichtet.", true);
   let response: Response;
   try {
@@ -30,7 +32,7 @@ export async function callUsage(payload: Record<string, unknown>, timeoutMs = 10
   const contract = data?.version === 1;
   if (response.ok && contract) { missing = null; return data; }
   if (response.status === 404 && !contract) { missing = { url: config.directoryUrl, at: Date.now() }; throw new UsageError(404, "Die Verbrauchsmessung ist in dieser Installation nicht eingerichtet.", true); }
-  if (contract && [400, 403, 409].includes(response.status) && typeof data?.error === "string") throw new UsageError(response.status, data.error.slice(0, 200));
+  if (contract && [400, 403, 409, 502].includes(response.status) && typeof data?.error === "string") throw new UsageError(response.status, data.error.slice(0, 200));
   throw new UsageError(502, read ? "Verbrauchsdaten sind gerade nicht verfügbar." : "Speichern nicht bestätigt. Bitte Stand prüfen.");
 }
 
@@ -48,4 +50,17 @@ export async function readPortalUserRole(id: string): Promise<{ role: string | n
 export async function readPortalPersonIds(): Promise<string[]> {
   const { rows } = await portalDataPool().query('SELECT id FROM ai_portal."user"');
   return rows.map(r => portalPersonId(String(r.id)));
+}
+
+/** Preis je Credit aus der OpenAI-Rechnung. Die Costs API antwortet teils sehr langsam; gewartet wird nur kurz, sonst gilt der Startwert. */
+export async function usagePrice(settings: UsageSettings): Promise<PriceBasis> {
+  const config = readWorkforceConfig();
+  const costs = config ? await Promise.race([readProviderCosts(config).then(c => c.days, () => null), new Promise<null>(resolve => setTimeout(() => resolve(null), 6000))]) : null;
+  return priceBasis(settings.openAiCreditsByDay, costs, settings.measuringSince, new Date());
+}
+export const USAGE_BLOCKED = 429;
+export const usageBlockedText = (block: UsageBlock) => (block.scope === "installation" ? "Das Oberlimit der Installation ist erreicht." : "Dein Verbrauchslimit ist erreicht.") + " Neue Anfragen sind nach dem Reset wieder möglich; den Zeitpunkt nennt der Hinweis oben auf der Seite.";
+/** Sperre vor einem neuen Agentenauftrag. Nur ein bestätigtes Limit sperrt; ist der Stand unbekannt, geht es weiter (n8n prüft selbst). */
+export async function readUsageBlock(userId: string): Promise<UsageBlock | null> {
+  try { return parseUsageMe(await callUsage({ action: "me", personId: portalPersonId(userId) }, 4000)).person.block; } catch { return null; }
 }

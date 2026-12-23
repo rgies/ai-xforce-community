@@ -11,6 +11,7 @@ export async function postTaskRequest(config:WorkforceConfig,payload:Record<stri
    if(response.status===404)throw new TaskGatewayError(payload.action==="detail"?404:503,payload.action==="detail"?"Auftrag nicht verfügbar.":"Auftrags-API nicht eingerichtet oder nicht erreichbar.");
    if(response.status===403)throw new TaskGatewayError(403,"Für diese Auftragsaktion fehlt die Berechtigung.");
    if(response.status===409)throw new TaskGatewayError(409,"Auftragsstatus oder Zuordnung hat sich geändert. Bitte erneut öffnen und prüfen.");
+   if(response.status===429)throw new TaskGatewayError(429,"Verbrauchslimit erreicht. Der Auftrag bleibt offen und kann nach dem Reset gestartet werden; den Zeitpunkt nennt der Hinweis oben auf der Seite.");
    if(response.status===400)throw new TaskGatewayError(400,"Auftrags-Eingabe wurde abgelehnt.");
    throw new TaskGatewayError(502,"Auftrags-Schnittstelle nicht verfügbar oder Änderung nicht bestätigt.");
  }

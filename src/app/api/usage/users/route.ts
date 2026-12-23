@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
   if (!ids.length || ids.length > 50 || !ids.every(id => USER_ID.test(id))) return json({ error: "Ungültige Benutzer." }, 400);
   try {
     const data = parseUsageUsers(await callUsage({ action: "users", personIds: ids.map(portalPersonId) }));
-    return json({ presets: data.presets, users: project(data, ids) });
+    return json({ mode: data.mode, presets: data.presets, users: project(data, ids) });
   } catch (error) { return failed(error); }
 }
 
@@ -46,6 +46,6 @@ export async function PUT(request: NextRequest) {
     if (!isSystemAdministrator(session.user.role) && (body.userId === session.user.id || isSystemAdministrator(target.role)))
       return json({ error: "Dieses Limit kann nur ein Administrator ändern." }, 403);
     const data = parseUsageUsers(await callUsage({ action: "assign", personId: portalPersonId(body.userId), preset: body.preset, expectedPreset: body.expectedPreset, actor: usageActor(session.user) }));
-    return json({ presets: data.presets, users: project(data, [body.userId]) });
+    return json({ mode: data.mode, presets: data.presets, users: project(data, [body.userId]) });
   } catch (error) { return failed(error); }
 }

@@ -8,8 +8,11 @@ export type Budget = { h4: number; d7: number };
 export type Presets = Record<BudgetPreset, Budget>;
 export type UsageWindow = { credits: number; withoutPerson?: number; resetsAt: string };
 export type UsageWindows = { h4: UsageWindow | null; d7: UsageWindow | null };
-export type UsagePerson = { personId: string; preset: UsagePreset | null; windows: UsageWindows };
-type Base = { defaultPreset: UsagePreset; presets: Presets };
+/** `measure`: nur anzeigen. `enforce`: bei 100 % pausieren neue Anfragen bis zum Reset (geprüft in n8n). */
+export type UsageMode = "measure" | "enforce";
+export type UsageBlock = { scope: "person" | "installation"; resetsAt: string };
+export type UsagePerson = { personId: string; preset: UsagePreset | null; windows: UsageWindows; block: UsageBlock | null };
+type Base = { mode: UsageMode; defaultPreset: UsagePreset; presets: Presets };
 export type UsageMe = Base & { person: UsagePerson; installation: { limit: number | null; d7: UsageWindow | null } };
 export type UsageUsers = Base & { persons: UsagePerson[] };
 export type UsageSettings = Base & {
@@ -36,6 +39,7 @@ const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 export const validCredits = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 1 && (v as number) <= MAX_CREDITS;
 export const isPreset = (v: unknown): v is UsagePreset => v === "none" || (USAGE_PRESETS as readonly unknown[]).includes(v);
+export const isMode = (v: unknown): v is UsageMode => v === "measure" || v === "enforce";
 const isTier = (v: unknown): v is ModelTier => (MODEL_TIERS as readonly unknown[]).includes(v);
 const fail = (): never => { throw Error("Ungültige Antwort der Verbrauchsmessung."); };
 
@@ -52,24 +56,28 @@ function parseWindow(v: unknown): UsageWindow | null {
   if (!record(v) || !finite(v.credits) || typeof v.resetsAt !== "string" || Number.isNaN(Date.parse(v.resetsAt))) return fail();
   return { credits: v.credits, resetsAt: v.resetsAt, ...(finite(v.withoutPerson) ? { withoutPerson: v.withoutPerson } : {}) };
 }
+export function parseBlock(v: unknown): UsageBlock | null {
+  if (v === null || v === undefined) return null;
+  if (!record(v) || (v.scope !== "person" && v.scope !== "installation") || typeof v.resetsAt !== "string" || Number.isNaN(Date.parse(v.resetsAt))) return fail();
+  return { scope: v.scope, resetsAt: v.resetsAt };
+}
 function parsePerson(v: unknown): UsagePerson {
   if (!record(v) || typeof v.personId !== "string" || !PERSON.test(v.personId) || !(v.preset === null || isPreset(v.preset)) || !record(v.windows)) return fail();
-  return { personId: v.personId, preset: v.preset, windows: { h4: parseWindow(v.windows.h4), d7: parseWindow(v.windows.d7) } };
+  return { personId: v.personId, preset: v.preset, windows: { h4: parseWindow(v.windows.h4), d7: parseWindow(v.windows.d7) }, block: parseBlock(v.block) };
 }
 function parseBase(v: unknown): Base & Record<string, unknown> {
-  // Eine spätere Fassade mit Sperre (anderer `mode`) wird abgelehnt, statt eine Pause zu verschweigen.
-  if (!record(v) || v.version !== 1 || v.mode !== "measure" || !isPreset(v.defaultPreset)) return fail();
-  return { ...v, defaultPreset: v.defaultPreset, presets: parsePresets(v.presets) };
+  if (!record(v) || v.version !== 1 || !isMode(v.mode) || !isPreset(v.defaultPreset)) return fail();
+  return { ...v, mode: v.mode, defaultPreset: v.defaultPreset, presets: parsePresets(v.presets) };
 }
 export function parseUsageMe(v: unknown): UsageMe {
   const b = parseBase(v), i = b.installation;
   if (!record(i) || !(i.limit === null || validCredits(i.limit))) return fail();
-  return { defaultPreset: b.defaultPreset, presets: b.presets, person: parsePerson(b.person), installation: { limit: i.limit, d7: parseWindow(i.d7) } };
+  return { mode: b.mode, defaultPreset: b.defaultPreset, presets: b.presets, person: parsePerson(b.person), installation: { limit: i.limit, d7: parseWindow(i.d7) } };
 }
 export function parseUsageUsers(v: unknown): UsageUsers {
   const b = parseBase(v);
   if (!Array.isArray(b.persons) || b.persons.length > 50) return fail();
-  return { defaultPreset: b.defaultPreset, presets: b.presets, persons: b.persons.map(parsePerson) };
+  return { mode: b.mode, defaultPreset: b.defaultPreset, presets: b.presets, persons: b.persons.map(parsePerson) };
 }
 export function parseModelTiers(v: unknown): Record<string, ModelTier> {
   if (!record(v) || Object.keys(v).length > 200 || !Object.entries(v).every(([id, tier]) => /^[a-z0-9._-]{1,128}$/.test(id) && isTier(tier))) throw Error("Ungültige Modellstufen.");
@@ -83,7 +91,7 @@ export function parseUsageSettings(v: unknown): UsageSettings {
   const days = Array.isArray(b.openAiCreditsByDay) ? b.openAiCreditsByDay.filter((d): d is { day: string; credits: number } => record(d) && typeof d.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.day) && finite(d.credits)) : [];
   const count = (k: string) => record(q) && finite(q[k]) ? q[k] as number : 0;
   return {
-    defaultPreset: b.defaultPreset, presets: b.presets, revision: b.revision as number, modelTiers: parseModelTiers(b.modelTiers), tierWeights: w as Record<ModelTier, number>,
+    mode: b.mode, defaultPreset: b.defaultPreset, presets: b.presets, revision: b.revision as number, modelTiers: parseModelTiers(b.modelTiers), tierWeights: w as Record<ModelTier, number>,
     installLimit: b.installLimit as number | null, installation: parseWindow(b.installation), measuringSince: b.measuringSince, assignments, openAiCreditsByDay: days,
     quality: { measured: count("measured"), partial: count("partial"), unavailable: count("unavailable") },
   };
@@ -133,4 +141,49 @@ export function readCreditInput(text: string): number | null {
   if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(t)) return null;
   const n = Number(t.replaceAll(".", ""));
   return validCredits(n) ? n : null;
+}
+
+/** „Limits vorschlagen“: Das Modell in n8n liest aus dem Text nur Personen je Preset und Monatsbudget; gerechnet wird hier. */
+export type UsageIntent = { people: Record<UsagePreset, number>; monthlyUsd: number | null; note: string };
+export function parseUsageIntent(v: unknown): UsageIntent {
+  const count = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 100_000;
+  if (!record(v) || v.version !== 1 || !record(v.people)) return fail();
+  const p = v.people, keys = [...USAGE_PRESETS, "none"] as const;
+  if (!keys.every(k => count(p[k])) || !keys.some(k => (p[k] as number) > 0) || !(v.monthlyUsd === null || (finite(v.monthlyUsd) && v.monthlyUsd > 0))) return fail();
+  return { people: Object.fromEntries(keys.map(k => [k, p[k]])) as Record<UsagePreset, number>, monthlyUsd: v.monthlyUsd as number | null, note: typeof v.note === "string" ? v.note.slice(0, 300) : "" };
+}
+export const WEEKS_PER_MONTH = 365.25 / 12 / 7;
+/** Anteil für E-Mail, Plugins und Benutzer ohne Limit, die kein Preset begrenzt. */
+export const RESERVE_SHARE = 0.15;
+export type UsageProposal = { presets: Presets; installLimit: number; people: Record<UsagePreset, number>; userCredits: number; note: string; tight: boolean };
+/** Auf zwei gültige Stellen abrunden, damit die Summe nie über das Budget steigt. */
+const roundDown = (n: number) => { const f = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.min(MAX_CREDITS, Math.max(1, Math.floor(n / f + 1e-9) * f)); };
+/**
+ * Ohne Budget bleiben die Standardwerte, das Oberlimit deckt alle Presets samt Reserve. Mit Budget ist es das Oberlimit;
+ * reichen die Standardwerte nicht hinein, werden alle Presets im gleichen Verhältnis kleiner. Größer werden sie nie.
+ */
+export function proposeLimits(intent: UsageIntent, price: Pick<PriceBasis, "usdPer1000">): UsageProposal {
+  const sum = (p: Presets) => USAGE_PRESETS.reduce((n, k) => n + p[k].d7 * intent.people[k], 0);
+  const wanted = sum(DEFAULT_PRESETS), budget = intent.monthlyUsd === null ? null : intent.monthlyUsd / WEEKS_PER_MONTH / price.usdPer1000 * 1000;
+  const factor = budget === null || !wanted ? 1 : Math.min(1, budget * (1 - RESERVE_SHARE) / wanted);
+  const presets = Object.fromEntries(USAGE_PRESETS.map(k => {
+    const d7 = factor === 1 ? DEFAULT_PRESETS[k].d7 : roundDown(DEFAULT_PRESETS[k].d7 * factor);
+    return [k, { h4: Math.min(d7, factor === 1 ? DEFAULT_PRESETS[k].h4 : roundDown(DEFAULT_PRESETS[k].h4 * factor)), d7 }];
+  })) as Presets;
+  const userCredits = sum(presets), installLimit = budget !== null ? roundDown(Math.max(1, budget)) : Math.min(MAX_CREDITS, Math.max(1, Math.ceil((userCredits || DEFAULT_PRESETS.max.d7) / (1 - RESERVE_SHARE) / 100) * 100));
+  // Unter einem großen Lauf je 4 Stunden ist ein genutztes Preset praktisch unbrauchbar.
+  return { presets, installLimit, people: intent.people, userCredits, note: intent.note, tight: USAGE_PRESETS.some(k => intent.people[k] > 0 && presets[k].h4 < LARGE_RUN_CREDITS) };
+}
+
+/** Hinweis für Administratoren in der Nachrichtenzentrale ab 80 % des Oberlimits; je Zeitfenster und Stufe eine Nachricht. */
+export type UsageNotice = { id: string; kind: "usage"; label: string; title: string; context: string; href: string; at: string | null };
+export function installationNotice(me: Pick<UsageMe, "mode" | "installation">): UsageNotice[] {
+  const { limit, d7 } = me.installation;
+  if (limit === null || !d7) return [];
+  const percent = usagePercent(d7.credits, limit);
+  if (percent < WARN_PERCENT) return [];
+  const full = percent >= 100;
+  return [{ id: `usage:${d7.resetsAt.slice(0, 16)}:${full ? 100 : WARN_PERCENT}`, kind: "usage", label: "Oberlimit der Installation", title: full ? "Oberlimit erreicht" : `Oberlimit zu ${percent} % verbraucht`,
+    context: `${formatCredits(d7.credits)} von ${formatCredits(limit)} Credits. ` + (me.mode === "measure" ? "Es wird nur gemessen, niemand ist gesperrt." : full ? "Neue Anfragen pausieren bis zum Reset." : "Bei 100 % pausieren neue Anfragen aller Benutzer."),
+    href: "/dashboard/limits", at: null }];
 }
