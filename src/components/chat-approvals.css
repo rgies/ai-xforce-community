@@ -1,6 +1,10 @@
 /* Freigabe im Chat: Karte im Gesprächsverlauf. Nur Design-Tokens aus globals.css. */
 .chat-approvals{display:grid;gap:var(--space-2);max-width:min(640px,100%)}
 .chat-approval{display:grid;gap:var(--space-2);min-width:0;background:var(--color-surface);border:1px solid var(--color-border);border-left:4px solid var(--color-autonomy-2);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);box-shadow:var(--shadow-sm)}
+/* Wartet auf einen Menschen: gleicher Farbton wie die Entscheidungskarte im Team-Sprint. */
+.chat-approval[data-status=pending]{background:var(--color-sprint-decision-bg);border-color:var(--color-sprint-decision-border);border-left-color:var(--color-accent)}
+.chat-approval[data-status=pending] :is(.chat-approval-reason,.chat-approval-hint,.chat-approval-status small){color:var(--color-text)}
+.chat-approval[data-status=pending] .chat-approval-args{background:var(--color-surface);border-color:var(--color-sprint-decision-border)}
 .chat-approval[data-effect=external]{border-left-color:var(--color-accent)}
 .chat-approval[data-status=approved],.chat-approval[data-status=executing]{border-left-color:var(--color-success)}
 .chat-approval-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2)}
