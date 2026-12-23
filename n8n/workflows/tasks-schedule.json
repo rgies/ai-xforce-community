@@ -32,7 +32,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "return [{json:{baseUrl:\"{{CONFIG:Internal n8n URL}}/webhook/ai-xforce\",batchLimit:10,teamLimit:50,now:new Date().toISOString(),teamCutoff:new Date(Date.now()-30000).toISOString()}}];"
+        "jsCode": "return [{json:{baseUrl:\"{{CONFIG:Internal n8n URL}}/webhook/ai-xforce\",batchLimit:10,dueReadLimit:200,teamLimit:50,now:new Date().toISOString(),teamCutoff:new Date(Date.now()-30000).toISOString()}}];"
       }
     },
     {
@@ -71,7 +71,7 @@
           ]
         },
         "returnAll": false,
-        "limit": "={{ $('Configuration').first().json.batchLimit }}",
+        "limit": "={{ $('Configuration').first().json.dueReadLimit }}",
         "orderBy": true,
         "orderByColumn": "nextRunAt",
         "orderByDirection": "ASC"
@@ -234,7 +234,7 @@
         -300
       ],
       "parameters": {
-        "content": "## Zentraler Aufgaben-Scheduler\n**Funktion:** Prüft fällige offene Aufgaben, laufende Teams und ausstehende KI-Ergebnisfreigaben. Ruft die bestehende Tasks-API auf; keine eigene LLM- oder Ausführungslogik.\n**Übergabeparameter:** Keine externen Eingaben; `action`, Aufgaben-ID, Revision und bei Start stabile Run-ID an Tasks API.\n**Konfiguration:** Minutenintervall, interne Fassade, maximal 10 Datensätze je Pfad (`batchLimit`), 50 laufende Teamaufträge (`teamLimit`, Team-Sprints können tagelang auf Menschen warten). Tasks Data Table, bestehende Portal-Header-Credential.\n**Besonderheiten:** Ausführung unabhängig vom Webportal. Ausschließlich explizit gespeicherte Aufträge; atomare Beanspruchung in der Tasks-API. Keine direkten Agentenstarts, keine erneute Freigabe eines beanspruchten Laufs, keine LLM-Aufrufe ohne fälligen Auftrag.\n**Ausführungslegitimation:** `taskAuthorization` liefert die dauerhaft delegierte Identität für fällige Starts bzw. die gespeicherte Laufidentität für Statusabgleich und Ergebnisprüfung. Der Scheduler übernimmt exakt Rolle und Team-IDs, meldet sich nicht als angemeldeter Administrator an. Ungültige gespeicherte Legitimation wird nicht versendet. Aufgaben ohne diesen Wert nutzen den kompatiblen historischen Admin-Pfad.\n\n**MCP-Laufzeitkontexte:** Abgelaufene Referenzen werden im vorhandenen Minutentakt aus der technischen Kontexttabelle entfernt. Ein Fehler der Bereinigung unterbricht die Aufgabenplanung nicht.",
+        "content": "## Zentraler Aufgaben-Scheduler\n**Funktion:** Prüft fällige offene Aufgaben, laufende Teams und ausstehende KI-Ergebnisfreigaben. Ruft die bestehende Tasks-API auf; keine eigene LLM- oder Ausführungslogik.\n**Übergabeparameter:** Keine externen Eingaben; `action`, Aufgaben-ID, Revision und bei Start stabile Run-ID an Tasks API.\n**Konfiguration:** Minutenintervall, interne Fassade, maximal 10 Datensätze je Pfad (`batchLimit`), 50 laufende Teamaufträge (`teamLimit`, Team-Sprints können tagelang auf Menschen warten). Tasks Data Table, bestehende Portal-Header-Credential.\n**Besonderheiten:** Ausführung unabhängig vom Webportal. Ausschließlich explizit gespeicherte Aufträge; atomare Beanspruchung in der Tasks-API. Keine direkten Agentenstarts, keine erneute Freigabe eines beanspruchten Laufs, keine LLM-Aufrufe ohne fälligen Auftrag.\n**Ausführungslegitimation:** `taskAuthorization` liefert die dauerhaft delegierte Identität für fällige Starts bzw. die gespeicherte Laufidentität für Statusabgleich und Ergebnisprüfung. Der Scheduler übernimmt exakt Rolle und Team-IDs, meldet sich nicht als angemeldeter Administrator an. Ungültige gespeicherte Legitimation wird nicht versendet. Aufgaben ohne diesen Wert nutzen den kompatiblen historischen Admin-Pfad.\n\n**MCP-Laufzeitkontexte:** Abgelaufene Referenzen werden im vorhandenen Minutentakt aus der technischen Kontexttabelle entfernt. Ein Fehler der Bereinigung unterbricht die Aufgabenplanung nicht.\n\n**Verbrauchslimit:** *Skip Paused Tasks* lässt fällige Aufträge gesperrter Personen aus; sie starten nach dem Reset von selbst. `dueReadLimit` = gelesene fällige Aufträge, `batchLimit` = Starts je Minute.",
         "width": 560,
         "height": 380
       }
@@ -259,6 +259,55 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Personen, deren Limit vor dem Start zählt.\nconst person=r=>{try{const a=JSON.parse(r.taskAuthorization);if(a?.delegation?.personId)return a.delegation.personId;}catch{}return r.createdBy??'';};\nreturn [{json:{persons:JSON.stringify([...new Set($input.all().map(i=>person(i.json)).filter(p=>/^portal:[a-f0-9]{40}$/.test(p)))])}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -160
+      ],
+      "name": "List Task Owners"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_usage_blocked($1::jsonb) AS blocked;",
+        "options": {
+          "queryReplacement": "={{ [ $json.persons ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        560,
+        -160
+      ],
+      "name": "Check Usage Limits",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verbrauchslimit: Aufträge gesperrter Personen bleiben fällig und starten nach dem Reset von selbst. Sie belegen keinen Platz im Stapel.\nconst person=r=>{try{const a=JSON.parse(r.taskAuthorization);if(a?.delegation?.personId)return a.delegation.personId;}catch{}return r.createdBy??'';};\nconst blocked=$input.first()?.json?.blocked??{};\nreturn $('Read Due Tasks').all().filter(i=>!blocked[person(i.json)]).slice(0,$('Configuration').first().json.batchLimit);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -160
+      ],
+      "name": "Skip Paused Tasks"
     }
   ],
   "connections": {
@@ -303,7 +352,7 @@
       "main": [
         [
           {
-            "node": "Prepare Task Requests",
+            "node": "List Task Owners",
             "type": "main",
             "index": 0
           }
@@ -333,6 +382,39 @@
       ]
     },
     "Read Pending Reviews": {
+      "main": [
+        [
+          {
+            "node": "Prepare Task Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Task Owners": {
+      "main": [
+        [
+          {
+            "node": "Check Usage Limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Usage Limits": {
+      "main": [
+        [
+          {
+            "node": "Skip Paused Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Paused Tasks": {
       "main": [
         [
           {

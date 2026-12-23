@@ -10,7 +10,7 @@ const u = await import("data:text/javascript;base64," + Buffer.from(out.outputFi
 const P = "portal:" + "a".repeat(40), reset = "2026-12-23T17:00:00.000Z";
 const base = { version: 1, mode: "measure", defaultPreset: "normal", presets: u.DEFAULT_PRESETS };
 
-// Verbrauch je Benutzer, Stufe 1 (Entscheidung 2026-12-23): messen und anzeigen, keine Sperre.
+// Verbrauch je Benutzer (Entscheidung 2026-12-23): messen, anzeigen, bei mode „enforce“ neue Arbeit bis zum Reset pausieren.
 test("Prozent werden abgerundet, der Browser des Benutzers bekommt keine Credits", () => {
   assert.equal(u.usagePercent(399.9, 400), 99); assert.equal(u.usagePercent(400, 400), 100); assert.equal(u.usagePercent(9999, 400), 100); assert.equal(u.usagePercent(0, 400), 0);
   const card = u.usageCard("normal", u.DEFAULT_PRESETS, { h4: { credits: 248, resetsAt: reset }, d7: null });
@@ -20,12 +20,15 @@ test("Prozent werden abgerundet, der Browser des Benutzers bekommt keine Credits
   assert.doesNotMatch(read("src/app/api/usage/route.ts"), /credits/);
 });
 
-test("Antworten der Fassade werden streng geprüft; eine Fassade mit Sperre wird nicht als Messung gezeigt", () => {
+test("Antworten der Fassade werden streng geprüft, die Sperre kommt an", () => {
   const person = { personId: P, preset: null, windows: { h4: { credits: 1, startedAt: reset, resetsAt: reset }, d7: null } };
   assert.equal(u.parseUsageMe({ ...base, person, installation: { limit: null, d7: null } }).person.windows.h4.credits, 1);
-  for (const bad of [{ ...base, version: 2 }, { ...base, mode: "enforce" }, { ...base, defaultPreset: "gold" }, { ...base, presets: { normal: { h4: 1, d7: 1 } } }])
+  for (const bad of [{ ...base, version: 2 }, { ...base, mode: "block" }, { ...base, defaultPreset: "gold" }, { ...base, presets: { normal: { h4: 1, d7: 1 } } }])
     assert.throws(() => u.parseUsageMe({ ...bad, person, installation: { limit: null, d7: null } }));
   assert.throws(() => u.parseUsageMe({ ...base, person: { ...person, personId: "x" }, installation: { limit: null, d7: null } }));
+  const blocked = u.parseUsageMe({ ...base, mode: "enforce", person: { ...person, block: { scope: "person", kind: "h4", resetsAt: reset } }, installation: { limit: null, d7: null } });
+  assert.equal(blocked.mode, "enforce"); assert.deepEqual(blocked.person.block, { scope: "person", resetsAt: reset });
+  assert.throws(() => u.parseBlock({ scope: "team", resetsAt: reset }));
   assert.throws(() => u.parsePresets({ ...u.DEFAULT_PRESETS, pro: { h4: 20, d7: 10 } }));
   assert.throws(() => u.parseModelTiers({ "gpt-x": "huge" }));
 });
@@ -96,8 +99,8 @@ test("Sammler: ohne Modellaufruf und Sperre, gleiches Schema wie der Installer, 
   assert.match(node(collect, "Read Pending Runs").parameters.query, /measuring_since/);
   assert.match(node(collect, "Read Pending Runs").parameters.query, /left\(l\.person_id,47\)/);
   assert.match(read("n8n/seed/usage.sql"), /ON CONFLICT \(execution_id\) DO NOTHING/);
-  assert.match(read("n8n/seed/usage.sql"), /CHECK \(mode IN \('measure'\)\)/);
-  for (const slug of ["agent-master-runtime", "autonomy-gate", "order-step"]) assert.doesNotMatch(read(`n8n/workflows/${slug}.json`), /ai_xforce_usage/, "Stufe 1 ändert keinen bestehenden Workflow");
+  assert.match(read("n8n/seed/usage.sql"), /CHECK \(mode IN \('measure','enforce'\)\)/);
+  assert.match(read("n8n/seed/usage.sql"), /mode text NOT NULL DEFAULT 'measure'/, "nach der Installation wird nur gemessen");
 });
 
 const api = wf("usage-api"), validate = body => new Function("$", node(api, "Validate Request").parameters.jsCode)(name => ({
@@ -131,4 +134,63 @@ test("Portal: Person und Rolle aus der Sitzung, Schreiben nur mit Berechtigung",
   assert.doesNotMatch(read("src/lib/usage-server.ts"), /\b(INSERT|UPDATE|DELETE|CREATE)\b/, "das Portal speichert keine Verbrauchsdaten");
   assert.match(read("src/components/mission-control.tsx"), /<UsageCard\/>/);
   assert.match(read("src/app/dashboard/limits/page.tsx"), /<UsageSettingsPanel \/>/);
+});
+
+const RESET = "2026-12-30T10:00:00.000Z", person = { scope: "person", kind: "h4", resetsAt: RESET };
+const DateTime = { fromISO: () => ({ setZone: () => ({ toFormat: () => "30.12.2026 11:00" }) }) };
+test("Runtime: neue Anfragen pausieren, laufende Arbeit und eine fehlende Messung nicht", () => {
+  const rt = wf("agent-master-runtime"), js = node(rt, "Stop If Limit Reached").parameters.jsCode;
+  const stop = (block, request, start = {}) => new Function("$input", "$", "$now", "DateTime", js)({ first: () => ({ json: block === undefined ? { error: "x" } : { block } }) },
+    n => ({ all: () => [{ json: request, binary: { a: 1 } }], first: () => ({ json: start }) }), { zoneName: "Europe/Berlin" }, DateTime);
+  const chat = { sourceChannel: "PortalChat", sessionId: "portal_chat_" + "a".repeat(40) };
+  assert.throws(() => stop(person, chat), /Verbrauchslimit ist erreicht\. Neue Anfragen sind ab 30\.12\.2026 11:00/);
+  assert.throws(() => stop({ ...person, scope: "installation" }, { sourceChannel: "Email", sessionId: "" }), /Oberlimit der Installation/);
+  assert.equal(stop(null, chat)[0].binary.a, 1, "Anhänge bleiben erhalten"); assert.equal(stop(undefined, chat).length, 1, "ohne Messung frei");
+  assert.equal(stop(person, { ...chat, sourceChannel: "TeamDelegation" }).length, 1); assert.equal(stop(person, chat, { continuation: true }).length, 1);
+  assert.equal(stop(person, { ...chat, sessionId: "portal_chat_00000000" + "a".repeat(32) }).length, 1, "Auftragslauf wurde vor dem Start geprüft");
+  assert.deepEqual(rt.connections["Stop If Limit Reached"].main[0].map(c => c.node), ["Email Request?"]);
+  assert.equal(node(rt, "Check Usage Limit").onError, "continueRegularOutput"); assert.equal(node(rt, "Read System Halt").onError, undefined, "der Notaus bleibt streng");
+  assert.equal(node(wf("autonomy-continue"), "Call Agent").parameters.workflowInputs.value.continuation, true);
+});
+test("Aufträge: Start wartet mit 429, Zeitplan lässt gesperrte Personen aus und blockiert andere nicht", () => {
+  const tasks = wf("tasks-api"), apply = (block, p) => new Function("$", "$input", node(tasks, "Apply Usage Limit").parameters.jsCode)(() => ({ first: () => ({ json: p }) }), { first: () => ({ json: { block } }) })[0].json;
+  const r = apply(person, { kind: "agent" }); assert.equal(r.limited, true); assert.equal(r.status, 429); assert.deepEqual(r.body.block, { scope: "person", resetsAt: RESET });
+  assert.equal(apply(person, { kind: "review" }).limited, false); assert.equal(apply(null, { kind: "agent" }).kind, "agent");
+  assert.deepEqual(tasks.connections["Limit Reached?"].main.map(o => o.map(c => c.node)), [["Respond Task JSON"], ["Claim Task"]]);
+  assert.match(read("src/lib/task-gateway.ts"), /status===429/);
+  const s = wf("tasks-schedule"), Q = "portal:" + "b".repeat(40), due = [...Array(12)].map((_, id) => ({ json: { id, createdBy: P, taskAuthorization: "" } })).concat({ json: { id: 99, createdBy: P, taskAuthorization: JSON.stringify({ delegation: { personId: Q } }) } });
+  const list = new Function("$input", node(s, "List Task Owners").parameters.jsCode)({ all: () => due })[0].json; assert.deepEqual(JSON.parse(list.persons), [P, Q]);
+  const skip = blocked => new Function("$", "$input", node(s, "Skip Paused Tasks").parameters.jsCode)(n => n === "Configuration" ? { first: () => ({ json: { batchLimit: 10 } }) } : { all: () => due }, { first: () => ({ json: { blocked } }) }).map(i => i.json.id);
+  assert.deepEqual(skip({ [P]: person }), [99]); assert.equal(skip({}).length, 10); assert.equal(skip(undefined).length, 10);
+});
+test("Vorschlag: Budget wird nie überschritten, ohne Budget bleiben die Standardwerte", () => {
+  const intent = (people, monthlyUsd = null) => ({ people: { limited: 0, normal: 0, pro: 0, max: 0, none: 0, ...people }, monthlyUsd, note: "" }), price = { usdPer1000: 2.2 };
+  const p = u.proposeLimits(intent({ normal: 8, pro: 2 }, 300), price);
+  assert.ok(u.creditsUsd(p.installLimit, price) * u.WEEKS_PER_MONTH <= 300); assert.ok(p.userCredits <= p.installLimit * 0.87, `${p.userCredits} ${p.installLimit}`);
+  assert.equal(p.userCredits, 8 * p.presets.normal.d7 + 2 * p.presets.pro.d7);
+  for (const usd of [1, 5, 20, 77, 1000, 1e6]) { const q = u.proposeLimits(intent({ limited: 3, normal: 40, max: 1, none: 1 }, usd), price); u.parsePresets(q.presets); assert.ok(u.creditsUsd(q.installLimit, price) * u.WEEKS_PER_MONTH <= Math.max(usd, 0.01), String(usd)); for (const k of u.USAGE_PRESETS) assert.ok(q.presets[k].d7 <= u.DEFAULT_PRESETS[k].d7); }
+  const free = u.proposeLimits(intent({ normal: 5 }), price); assert.deepEqual(free.presets, u.DEFAULT_PRESETS); assert.ok(free.installLimit >= 10000 / 0.85);
+  assert.equal(u.proposeLimits(intent({ normal: 100 }, 20), price).tight, true);
+  assert.throws(() => u.parseUsageIntent({ version: 1, people: { normal: -1 }, monthlyUsd: null })); assert.throws(() => u.parseUsageIntent({ version: 1, people: { limited: 0, normal: 0, pro: 0, max: 0, none: 0 }, monthlyUsd: null }));
+});
+test("Vorschlag in n8n: nur Administratoren, Modellantwort streng geprüft, gespeichert wird nichts", () => {
+  const ask = { action: "suggest", text: "Zehn Leute", people: 10 };
+  assert.equal(validate({ ...ask, actor: { name: "Anna", role: "admin" } }).route, "suggest");
+  assert.equal(validate({ ...ask, actor: { name: "Ben", role: "operator" } }).status, 403); assert.equal(validate({ ...ask, text: " ", actor: { name: "Anna", role: "admin" } }).status, 400);
+  const check = text => new Function("$input", node(api, "Check Intent").parameters.jsCode)({ first: () => ({ json: { output: [{ content: [{ text }] }] } }) })[0].json;
+  assert.equal(check('{"people":{"normal":8,"pro":2},"monthlyUsd":300,"note":"ok"}').body.people.max, 0);
+  for (const bad of ["kein json", '{"people":{"normal":"8"}}', '{"people":{}}', '{"people":{"normal":1},"monthlyUsd":-5}']) assert.equal(check(bad).status, 502, bad);
+  const save = { action: "saveSettings", expectedRevision: 1, presets: u.DEFAULT_PRESETS, defaultPreset: "normal", installLimit: null, actor: { name: "Anna", role: "admin" } };
+  assert.equal(JSON.parse(validate({ ...save, mode: "enforce" }).change).mode, "enforce"); assert.equal(JSON.parse(validate(save).change).mode, undefined); assert.equal(validate({ ...save, mode: "x" }).status, 400);
+});
+test("Hinweis an Administratoren ab 80 % des Oberlimits, je Stufe einmal", () => {
+  const n = (credits, mode = "enforce", limit = 1000) => u.installationNotice({ mode, installation: { limit, d7: { credits, resetsAt: reset } } });
+  assert.deepEqual(n(799), []); assert.deepEqual(n(5000, "enforce", null), []);
+  assert.equal(n(800)[0].id, n(950)[0].id); assert.notEqual(n(950)[0].id, n(1000)[0].id); assert.match(n(1000)[0].context, /pausieren bis zum Reset/); assert.match(n(1000, "measure")[0].context, /nur gemessen/);
+  assert.match(read("src/lib/inbox-server.ts"), /isSystemAdministrator\(user\.role\) \? callUsage/);
+});
+test("Chat: die Sperre greift vor dem Speichern der Nachricht", () => {
+  const chat = read("src/app/api/workforce/chat/route.ts"); assert.ok(chat.indexOf("readUsageBlock(") > 0 && chat.indexOf("readUsageBlock(session.user.id)") < chat.indexOf("await beginUserMessage("));
+  assert.match(read("src/app/dashboard/layout.tsx"), /<UsageBanner \/>/);
+  assert.match(read("src/app/api/usage/suggest/route.ts"), /guardWorkforceRequest\(request, \{ system: true, write: true \}\)/);
 });

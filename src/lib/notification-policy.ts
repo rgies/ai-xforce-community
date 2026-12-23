@@ -6,7 +6,7 @@
 export type NotificationMode = "off" | "instant" | "daily";
 export type NotificationSettings = { mode: NotificationMode; dailyTime: string; timeZone: string };
 /** Ausschnitt aus `InboxMessage` (approval-policy), damit diese Datei ohne Imports testbar bleibt. */
-export type NotifiableMessage = { id: string; kind: "approval" | "sprint" | "task" | "direct" | "reminder"; label: string; title: string; context: string; href: string };
+export type NotifiableMessage = { id: string; kind: "approval" | "sprint" | "task" | "direct" | "reminder" | "usage"; label: string; title: string; context: string; href: string };
 export type NotificationMail = { subject: string; text: string; html: string };
 
 export const NOTIFICATION_MODES: readonly NotificationMode[] = ["off", "instant", "daily"];
@@ -67,7 +67,7 @@ export const unsentMessages = <T extends { id: string }>(messages: readonly T[],
  * der Aktion oder Texte von KI-Mitarbeitern enthalten. Aufträge zusätzlich mit Zuständigem und Status.
  */
 export function mailLine(m: NotifiableMessage): { label: string; title: string; context: string; href: string } {
-  return { label: m.label, title: m.title, context: m.kind === "task" || m.kind === "direct" ? m.context : "", href: m.href };
+  return { label: m.label, title: m.title, context: m.kind === "task" || m.kind === "direct" || m.kind === "usage" ? m.context : "", href: m.href };
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));

@@ -13,6 +13,7 @@ import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-polic
 import { ActivityProvider } from "@/components/activity-provider";
 import { ManualHelper } from "@/components/manual-helper";
 import { CurrentUserAvatarProvider, UserAvatar } from "@/components/user-avatar";
+import { UsageBanner } from "@/components/usage-banner";
 import { SystemHaltBanner, SystemHaltProvider } from "@/components/system-halt";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <div className="account"><InboxIndicator /><SettingsMenu isAdmin={isAdmin} isSystemAdmin={isSystemAdmin} /><Link href="/dashboard/profile" className="portal-avatar-name" title="Mein Profil" aria-label="Mein Profil"><UserAvatar size={32}/><span className="account-name">{session.user.name}</span></Link><SignOutButton /></div>
     </header>
     <SystemHaltBanner />
+    <UsageBanner />
     <main className="content"><ActivityProvider admin={isAdmin}>{children}</ActivityProvider></main>
     <ManualHelper />
   </div></SystemHaltProvider></CurrentUserAvatarProvider>;

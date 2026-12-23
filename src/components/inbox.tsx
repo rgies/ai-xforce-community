@@ -102,7 +102,7 @@ export function InboxList() {
       <span className="inbox-row-main"><small>{m.label}</small><strong className="inbox-clamp" title={m.title}>{m.title}</strong>{m.context && <span className="inbox-clamp" title={m.context}>{m.context}</span>}</span>
       <span className="inbox-row-side"><button className="secondary inbox-done" disabled={busy !== null} onClick={() => void done(m)}>{busy === m.id ? "Wird erledigt …" : "Erledigt"}</button><small>{when(m.at)}</small></span>
     </div> : <Link key={m.id} href={m.href} className="inbox-row" data-kind={m.kind}>
-      <span className="inbox-icon" aria-hidden="true">{m.kind === "approval" ? "✓" : m.kind === "task" ? "☑" : m.kind === "direct" ? "✉" : "◷"}</span>
+      <span className="inbox-icon" aria-hidden="true">{m.kind === "approval" ? "✓" : m.kind === "task" ? "☑" : m.kind === "direct" ? "✉" : m.kind === "usage" ? "%" : "◷"}</span>
       <span className="inbox-row-main"><small>{m.label}</small><strong className="inbox-clamp" title={m.title}>{m.title}</strong>{m.context && <span className="inbox-clamp" title={m.context}>{m.context}</span>}</span>
       <span className="inbox-row-side"><b>{m.kind === "sprint" ? "Öffnen" : m.kind === "direct" ? "Antworten" : "Prüfen"} →</b><small>{when(m.at)}</small></span>
     </Link>)}</div>

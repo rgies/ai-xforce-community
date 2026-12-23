@@ -33,7 +33,7 @@ function plan(file, answer) {
   return { prep, ...run(step, "Apply Plan", {}, { "Pick Order": o, Configuration: c, "Prepare Plan": prep, "Create Plan": { ...USED, output: [REASONING, { content: [{ text: answer }] }] }, "Price Plan": PRICES })[0] };
 }
 const approved = () => { const f = build(request(startBody())).row; const p = plan(JSON.parse(f.file), PLAN).file; return saved(act(p, { action: "reply", orderId: ORDER, actor, decision: "approve" })); };
-const pick = (rows, db = {}) => run(step, "Pick Order", { halted: false, approvals: [], ...db }, { Configuration: cfg(), "Read Active Orders": rows, "List Package Sessions": run(step, "List Package Sessions", rows, { Configuration: cfg() })[0] ?? { sessions: {} } });
+const pick = (rows, db = {}, blocked = {}) => run(step, "Pick Order", { blocked }, { Configuration: cfg(), "Read Halt and Approvals": { halted: false, approvals: [], ...db }, "Read Active Orders": rows, "List Package Sessions": run(step, "List Package Sessions", rows, { Configuration: cfg() })[0] ?? { sessions: {} } });
 const row = (file, x = {}) => ({ id: 1, orderId: ORDER, status: file.status, steps: 1, lockUntilMs: 0, updatedAt: "1", file: JSON.stringify(file), ...x });
 
 test("Start: geprüfte Identität ist Pflicht, gleiche Lauf-ID legt keinen zweiten Sprint an", () => {
@@ -196,4 +196,22 @@ test("Execution - Trace: Szenariowert zum Standardtarif, solange der Anbieter no
   assert.equal(s.llmCallCount, 1); assert.equal(s.bestAvailableCostUsd, null, "kein Ist-Wert ohne bestätigten Tarif"); assert.equal(s.standardScenarioCostUsd, 0.06);
   assert.equal(ask(nodes), false, "frische Läufe warten nicht auf leere Verbrauchsdaten");
   assert.equal(ask({ ...nodes, "Read Execution Trace": { ...exec, stoppedAt: new Date(now - 120000).toISOString() } }), true);
+});
+
+test("Verbrauchslimit: Planung und neue Pakete pausieren, begonnene Arbeit wird abgeschlossen", () => {
+  const planning = JSON.parse(build(request(startBody())).row.file), work = approved(), block = { [ME]: { scope: "person", resetsAt: "2026-12-30T00:00:00Z" } };
+  assert.equal(pick([row(planning)])[0].action, "plan"); assert.deepEqual(pick([row(planning)], {}, block), []);
+  assert.equal(pick([row(work)])[0].action, "work"); assert.deepEqual(pick([row(work)], {}, block), []);
+  assert.equal(pick([row(work)], {}, { ["portal:" + "b".repeat(40)]: block[ME] })[0].action, "work", "fremdes Limit sperrt nicht");
+  const broken = structuredClone(work); broken.packages[0].running = { at: "2026-12-23T00:00:00Z" };
+  assert.equal(pick([row(broken)], {}, block)[0].action, "interrupted");
+  // Ein pausierter Sprint hält Sprints anderer Auftraggeber nicht auf.
+  const other = structuredClone(work); other.authorization.personId = "portal:" + "b".repeat(40);
+  assert.equal(pick([row(work), row(other, { orderId: "OTHER", updatedAt: "2" })], {}, block)[0].orderId, "OTHER");
+});
+test("Planung und Prüfung buchen ihren Verbrauch auf den Auftraggeber", () => {
+  const file = approved(), booked = run(step, "Collect Review Usage", {}, { "Pick Order": { file }, "Review Result": USED });
+  assert.equal(booked.length, 1);
+  const c = JSON.parse(booked[0].call); assert.deepEqual([c.id, c.personId, c.model, c.tokens], ["1:review", ME, "gpt-6.2-sol", 2500]);
+  assert.deepEqual(run(step, "Collect Review Usage", {}, { "Pick Order": { file } }), [], "Testlauf ohne Modell bucht nichts");
 });
