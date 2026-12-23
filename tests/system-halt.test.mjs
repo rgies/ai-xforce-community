@@ -74,7 +74,7 @@ test("Gate, Runtime and Email Send refuse to work while halted",()=>{
  assert.match(node(gate,"Claim Approval").parameters.query,/AND NOT EXISTS \(SELECT 1 FROM public\.ai_xforce_system_halt h WHERE h\.id=1 AND h\.halted\)/);
  const rt=wf("agent-master-runtime");
  assert.deepEqual(rt.connections["Validate Request"].main[0].map(c=>c.node),["Read System Halt"]);
- assert.deepEqual(rt.connections["Stop If Halted"].main[0].map(c=>c.node),["Email Request?"]);
+ assert.deepEqual(rt.connections["Stop If Halted"].main[0].map(c=>c.node),["Check Usage Limit"]);
  const stop=node(rt,"Stop If Halted").parameters.jsCode;
  assert.throws(()=>new Function("$input","$",stop)({first:()=>({json:{halted:true}})},()=>({all:()=>[]})),/Notaus/);
  assert.deepEqual(new Function("$input","$",stop)({first:()=>({json:{halted:false}})},()=>({all:()=>[{json:{a:1}}]})),[{json:{a:1}}]);

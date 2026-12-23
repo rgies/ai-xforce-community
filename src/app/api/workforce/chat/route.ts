@@ -23,6 +23,7 @@ import { createWorkforceGateway, type WorkforceUserContext } from "@/lib/workfor
 import { presentSmartAssetReferences } from "@/lib/chat-attachment-policy";
 import { canUseSmartFile, smartFileScope, verifySmartOriginal, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
 import { isSystemHalted } from "@/lib/system-halt-server";
+import { readUsageBlock, USAGE_BLOCKED, usageBlockedText } from "@/lib/usage-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,6 +66,9 @@ export async function POST(request: NextRequest) {
 
     const config = readWorkforceConfig();
     if (!config) return NextResponse.json({ error: "AI-Workforce ist noch nicht verbunden." }, { status: 409 });
+    // Verbrauchslimit vor dem Speichern: die Nachricht bleibt im Eingabefeld. Gilt auch für KI-Mitarbeiter mit eigenem Workflow.
+    const usageBlock = await readUsageBlock(session.user.id);
+    if (usageBlock) return NextResponse.json({ error: usageBlockedText(usageBlock) }, { status: USAGE_BLOCKED });
 
     // Agentenname dient nur der Anzeige im privaten Chatprotokoll.
     // Der ausführende Workflow wird in n8n über die agentId verifiziert.

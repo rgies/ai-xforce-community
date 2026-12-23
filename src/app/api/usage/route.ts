@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return json({ error: "Anmeldung erforderlich." }, 401);
     const me = parseUsageMe(await callUsage({ action: "me", personId: portalPersonId(session.user.id) }));
-    return json({ available: true, usage: usageCard(me.person.preset ?? me.defaultPreset, me.presets, me.person.windows) });
+    return json({ available: true, mode: me.mode, block: me.person.block, usage: usageCard(me.person.preset ?? me.defaultPreset, me.presets, me.person.windows) });
   } catch (error) {
     if (error instanceof UsageError && error.unavailable) return json({ available: false });
     return json({ error: "Verbrauch gerade nicht verfügbar." }, 502);

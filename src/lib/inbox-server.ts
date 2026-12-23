@@ -9,7 +9,9 @@ import { createWorkforceGateway, shareRead } from "@/lib/workforce-gateway";
 import { getDirectoryAccess } from "@/lib/agent-access";
 import { postOrderRequest } from "@/lib/sprint-gateway";
 import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/lib/sprint-policy";
-import { isAdministrator } from "@/lib/agent-access-policy";
+import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
+import { callUsage, UsageError } from "@/lib/usage-server";
+import { installationNotice, parseUsageMe } from "@/lib/usage-policy";
 import { postTaskRequest, TaskGatewayError } from "@/lib/task-gateway";
 import { parseTaskList, type Task } from "@/lib/task-contract";
 import { unreadSharedConversations } from "@/lib/chat-store";
@@ -43,7 +45,7 @@ async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partia
   const direct = await unreadSharedConversations(user.id).then(sharedInboxMessages).catch(() => null);
   const ctx = approvalContext(user);
   if (!ctx) return { messages: sortInbox(direct ?? []), partial: direct === null };
-  const [approvals, sprints, tasks, reminders] = await Promise.allSettled([
+  const [approvals, sprints, tasks, reminders, usage] = await Promise.allSettled([
     postApprovalRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(async v => {
       const list = parseApprovalList(v);
       await deliverApprovalOutcomes(user, ctx.config, list).catch(() => { /* Zustellung ist optional; nächster Abruf versucht es erneut. */ });
@@ -61,11 +63,14 @@ async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partia
     // Eigene fällige Erinnerungen (Werkzeug `Reminder_Manage`); fehlt die Reminders API, liefert die Quelle nichts.
     postReminderRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(v => reminderMessages(parseReminderList(v)) as InboxMessage[])
       .catch(error => { if (error instanceof ReminderGatewayError && error.unavailable) return [] as InboxMessage[]; throw error; }),
+    // Oberlimit der Installation ab 80 %, nur für Administratoren; ohne Verbrauchsmessung liefert die Quelle nichts.
+    isSystemAdministrator(user.role) ? callUsage({ action: "me", personId: ctx.viewer.personId }, 8000).then(v => installationNotice(parseUsageMe(v)) as InboxMessage[])
+      .catch(error => { if (error instanceof UsageError && error.unavailable) return [] as InboxMessage[]; throw error; }) : Promise.resolve([] as InboxMessage[]),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T[]>) => r.status === "fulfilled" ? r.value : [];
   return {
-    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : []), ...ok(reminders)]),
-    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete) || reminders.status === "rejected",
+    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : []), ...ok(reminders), ...ok(usage)]),
+    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete) || reminders.status === "rejected" || usage.status === "rejected",
   };
 }
 

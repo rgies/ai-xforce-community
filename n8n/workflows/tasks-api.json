@@ -2358,7 +2358,7 @@
         1120
       ],
       "parameters": {
-        "content": "## Aufgabenverwaltung\n**Funktion:** Versionierte Aufgaben, atomarer Start, Agenten-/Teamaufträge, Ergebnisabnahme und Terminsteuerung.\n**Übergabeparameter:** `action`, geprüfter `userContext`, `id`, `revision`, `task`, `runId` je Aktion. Aktionen `createV2`/`editV2`, `scheduledStart`, `reviewResult` zusätzlich zu den bisherigen Aktionen.\n**Konfiguration:** interne Basis-URL im Configuration-Node; Tasks-Tabelle, vorhandene Header-Credential; Zeitregeln, Freigeber und nächste Ausführung je Aufgabe.\n**Besonderheiten:** Scheduler startet nur fällige offene Aufgaben; Teamaufträge laufen als Team-Sprint (`POST /order`, Auftrags-ID `O`+Lauf-ID): Planfreigabe und Entscheidungen dort, `teamStatus` übernimmt Stand (`sprint`) und Endergebnis. KI-Ergebnisprüfung im eingeschränkten Dialogmodus ohne operative Tools; bei Ablehnung/unklarem Ergebnis persönliche Abnahme. Keine automatischen Wiederholungen unklarer Läufe. Maximal 20 kompakte Laufbelege pro Aufgabe; verpasste Serientermine werden nicht nachgeholt.\n**Erweiterte Zeitregeln:** `createV3`/`editV3` und `extendedScheduleAvailable`. Intervall 1–365, mehrere Wochentage oder monatlicher Wochentag entsprechend dem ersten Start. Legacy-Regeln bleiben unverändert; ältere Clients dürfen erweiterte Regeln nicht überschreiben.\n**Agenten-Aufgabenwerkzeuge:** Nur die interne authentifizierte Bridge setzt `agentScope` aus dem Laufzeitkontext. Die API begrenzt Suche, Detail, Anlage, Änderung und Archivierung auf den Auftraggeber sowie bei Teamkontext auf dieses Team. Keine Ausführung/Freigabe über Agenten-Tools. CAS bleibt verbindlich.\n**Endgültiges Löschen:** `delete` nur menschlicher Admin, archivierte Aufgabe im verifizierten Portalvertrag oder eigene archivierte Altaufgabe (`done`/`cancelled`), atomare Filter ID/Eigentümer/Revision/Status; expliziter Löschbeleg `deletedId`. Externe Ausführungsprotokolle bleiben unberührt.\n**KI-Ergebnisprüfung:** expliziter Ausführungszweck `task_review` mit strukturierten Prüfdaten; die menschliche Rolle wird nicht verändert. Nur Antwortmodus `review` und ein eindeutiges Prüfurteil werden akzeptiert. Kein operativer Agentenaufruf. Bei abweichendem Vertrag oder unklarer Antwort persönliche Abnahme.\n**Aufgabenrechte:** Vertrauenswürdige `taskAccess` (Version 1, Quelle portal/scheduler/agent, Team-IDs) trennt Besitzer, lesende Teammitglieder und Administratoren. Nur Besitzer oder Admin ändern (Agentenwerkzeuge weiterhin im eigenen Auftraggeber-/Teamkontext); neue Zuordnungen/Freigeber gegen aktuelle Teammitgliedschaften prüfen. Team-Leserechte werden vor Rückgabe gefiltert, Scan-Cursor bleibt auch bei leeren Seiten nutzbar. `taskAuthorization` speichert delegierende und ausführende Identität (Rolle, Team-IDs, Anmeldeadresse als Ziel für „Email_Send“; erneuert beim Speichern der Aufgabe) sowie optional den begrenzten, verifizierten Profil-Snapshot bei Anlage/Bearbeitung oder manuellem Start. Geplante Starts beziehen den persönlichen Kontext aus der gespeicherten Delegation, nicht aus einem Scheduler-Payload. Profil-Snapshots werden nur bei autorisierter Bearbeitung erneuert; ältere Aufgaben bleiben ohne Snapshot ausführbar. Ergebnisprüfung erhält keine persönlichen Profiltexte. Scheduler-Aufrufe müssen exakt mit der gespeicherten Legitimation übereinstimmen. Altfassade bleibt auf eigene Admin-Aufgaben beschränkt; historische Dienstaufträge werden nicht automatisch gestartet. API-Antworten geben keine internen Legitimationsdaten aus.\n**Gemeinsame Runtime:** Einzeln zugewiesene Aufgaben und separate Ergebnisprüfungen im globalen Admin-Kontext. Teamplan-Ausführungen mit Runtime-Mitarbeitern sind bis zur Team-Routing-Integration ausgeschlossen. Sonstige Aufgaben- und Rollenregeln bleiben unverändert.\n\n**Workflow-Aufgaben:** Nur Admin-Aufträge aus Portal/Scheduler. Der n8n-Tag `XForce Task`, die veröffentlichte und unveränderte Version, ein freier Subworkflow-Einstieg und der deaktivierte eigene Zeittrigger werden dynamisch geprüft. Der bestehende Claim schützt vor Doppelstart. Die Ausführung erhält nur Task- und Run-ID; optionales `taskResult` wird als Ergebnis übernommen. Fehler bleiben unklar, ohne automatischen Neustart.\n\n**Manuell dauerhaft:** `manualRepeat` ohne Zeitplan. Nach erfolgreicher Abnahme Laufbeleg speichern und auf `open` zurücksetzen; keine automatische Ausführung. Capability `manualRepeatAvailable`.\n\n**Autonomiestufe:** `task.autonomy` (1–5 oder null = Stufe der Personalakte) ist nur aus dem Portal setzbar; Agentenwerkzeuge und ältere Portale behalten den gespeicherten Wert. Das Autonomy Gate liest die Spalte beim Aufgabenlauf."
+        "content": "## Aufgabenverwaltung\n**Funktion:** Versionierte Aufgaben, atomarer Start, Agenten-/Teamaufträge, Ergebnisabnahme und Terminsteuerung.\n**Übergabeparameter:** `action`, geprüfter `userContext`, `id`, `revision`, `task`, `runId` je Aktion. Aktionen `createV2`/`editV2`, `scheduledStart`, `reviewResult` zusätzlich zu den bisherigen Aktionen.\n**Konfiguration:** interne Basis-URL im Configuration-Node; Tasks-Tabelle, vorhandene Header-Credential; Zeitregeln, Freigeber und nächste Ausführung je Aufgabe.\n**Besonderheiten:** Scheduler startet nur fällige offene Aufgaben; Teamaufträge laufen als Team-Sprint (`POST /order`, Auftrags-ID `O`+Lauf-ID): Planfreigabe und Entscheidungen dort, `teamStatus` übernimmt Stand (`sprint`) und Endergebnis. KI-Ergebnisprüfung im eingeschränkten Dialogmodus ohne operative Tools; bei Ablehnung/unklarem Ergebnis persönliche Abnahme. Keine automatischen Wiederholungen unklarer Läufe. Maximal 20 kompakte Laufbelege pro Aufgabe; verpasste Serientermine werden nicht nachgeholt.\n**Erweiterte Zeitregeln:** `createV3`/`editV3` und `extendedScheduleAvailable`. Intervall 1–365, mehrere Wochentage oder monatlicher Wochentag entsprechend dem ersten Start. Legacy-Regeln bleiben unverändert; ältere Clients dürfen erweiterte Regeln nicht überschreiben.\n**Agenten-Aufgabenwerkzeuge:** Nur die interne authentifizierte Bridge setzt `agentScope` aus dem Laufzeitkontext. Die API begrenzt Suche, Detail, Anlage, Änderung und Archivierung auf den Auftraggeber sowie bei Teamkontext auf dieses Team. Keine Ausführung/Freigabe über Agenten-Tools. CAS bleibt verbindlich.\n**Endgültiges Löschen:** `delete` nur menschlicher Admin, archivierte Aufgabe im verifizierten Portalvertrag oder eigene archivierte Altaufgabe (`done`/`cancelled`), atomare Filter ID/Eigentümer/Revision/Status; expliziter Löschbeleg `deletedId`. Externe Ausführungsprotokolle bleiben unberührt.\n**KI-Ergebnisprüfung:** expliziter Ausführungszweck `task_review` mit strukturierten Prüfdaten; die menschliche Rolle wird nicht verändert. Nur Antwortmodus `review` und ein eindeutiges Prüfurteil werden akzeptiert. Kein operativer Agentenaufruf. Bei abweichendem Vertrag oder unklarer Antwort persönliche Abnahme.\n**Aufgabenrechte:** Vertrauenswürdige `taskAccess` (Version 1, Quelle portal/scheduler/agent, Team-IDs) trennt Besitzer, lesende Teammitglieder und Administratoren. Nur Besitzer oder Admin ändern (Agentenwerkzeuge weiterhin im eigenen Auftraggeber-/Teamkontext); neue Zuordnungen/Freigeber gegen aktuelle Teammitgliedschaften prüfen. Team-Leserechte werden vor Rückgabe gefiltert, Scan-Cursor bleibt auch bei leeren Seiten nutzbar. `taskAuthorization` speichert delegierende und ausführende Identität (Rolle, Team-IDs, Anmeldeadresse als Ziel für „Email_Send“; erneuert beim Speichern der Aufgabe) sowie optional den begrenzten, verifizierten Profil-Snapshot bei Anlage/Bearbeitung oder manuellem Start. Geplante Starts beziehen den persönlichen Kontext aus der gespeicherten Delegation, nicht aus einem Scheduler-Payload. Profil-Snapshots werden nur bei autorisierter Bearbeitung erneuert; ältere Aufgaben bleiben ohne Snapshot ausführbar. Ergebnisprüfung erhält keine persönlichen Profiltexte. Scheduler-Aufrufe müssen exakt mit der gespeicherten Legitimation übereinstimmen. Altfassade bleibt auf eigene Admin-Aufgaben beschränkt; historische Dienstaufträge werden nicht automatisch gestartet. API-Antworten geben keine internen Legitimationsdaten aus.\n**Gemeinsame Runtime:** Einzeln zugewiesene Aufgaben und separate Ergebnisprüfungen im globalen Admin-Kontext. Teamplan-Ausführungen mit Runtime-Mitarbeitern sind bis zur Team-Routing-Integration ausgeschlossen. Sonstige Aufgaben- und Rollenregeln bleiben unverändert.\n\n**Workflow-Aufgaben:** Nur Admin-Aufträge aus Portal/Scheduler. Der n8n-Tag `XForce Task`, die veröffentlichte und unveränderte Version, ein freier Subworkflow-Einstieg und der deaktivierte eigene Zeittrigger werden dynamisch geprüft. Der bestehende Claim schützt vor Doppelstart. Die Ausführung erhält nur Task- und Run-ID; optionales `taskResult` wird als Ergebnis übernommen. Fehler bleiben unklar, ohne automatischen Neustart.\n\n**Manuell dauerhaft:** `manualRepeat` ohne Zeitplan. Nach erfolgreicher Abnahme Laufbeleg speichern und auf `open` zurücksetzen; keine automatische Ausführung. Capability `manualRepeatAvailable`.\n\n**Autonomiestufe:** `task.autonomy` (1–5 oder null = Stufe der Personalakte) ist nur aus dem Portal setzbar; Agentenwerkzeuge und ältere Portale behalten den gespeicherten Wert. Das Autonomy Gate liest die Spalte beim Aufgabenlauf.\n\n**Verbrauchslimit:** Vor dem Beanspruchen prüft *Check Usage Limit* die ausführende Person. Ist die Sperre aktiv und das Limit erreicht, antwortet `start`/`scheduledStart` mit 429 und `block.resetsAt`; der Auftrag bleibt offen."
       }
     },
     {
@@ -2690,6 +2690,76 @@
         "height": 200,
         "width": 460
       }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_usage_block(NULLIF(left($1,47),'')) AS block;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.parse($json.row.taskAuthorization || '{}').run?.personId || $('Configuration').first().json.owner ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1904,
+        784
+      ],
+      "name": "Check Usage Limit",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verbrauchslimit: ein neuer Start wartet bis zum Reset; der Auftrag bleibt unverändert offen. Eine Prüfung durch einen Freigeber gehört zur laufenden Arbeit.\nconst p=$('Validate Assignment').first().json,b=$input.first()?.json?.block;\nif(b?.resetsAt&&p.kind!=='review')return [{json:{limited:true,status:429,body:{version:1,error:'Verbrauchslimit erreicht.',block:{scope:b.scope,resetsAt:new Date(b.resetsAt).toISOString()}}}}];\nreturn [{json:{...p,limited:false}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        784
+      ],
+      "name": "Apply Usage Limit"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-limited",
+              "leftValue": "={{ $json.limited }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2128,
+        784
+      ],
+      "name": "Limit Reached?"
     }
   ],
   "connections": {
@@ -2823,7 +2893,7 @@
         ],
         [
           {
-            "node": "Claim Task",
+            "node": "Check Usage Limit",
             "type": "main",
             "index": 0
           }
@@ -3150,6 +3220,46 @@
         [
           {
             "node": "Route Task Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Usage Limit": {
+      "main": [
+        [
+          {
+            "node": "Apply Usage Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Usage Limit": {
+      "main": [
+        [
+          {
+            "node": "Limit Reached?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit Reached?": {
+      "main": [
+        [
+          {
+            "node": "Respond Task JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim Task",
             "type": "main",
             "index": 0
           }

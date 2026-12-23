@@ -168,7 +168,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Configuration').first().json,db=$input.first().json;\nif(db.halted===true)return []; // Notaus: keine Planung, kein Agentenlauf\nconst run=['running','active','waiting'],sessions=$('List Package Sessions').first().json.sessions,approvals=Array.isArray(db.approvals)?db.approvals:[];\nconst own=(orderId,p)=>approvals.filter(a=>p.awaiting.ids.includes(a.id)||sessions[a.session]===orderId+':'+p.id&&Date.parse(a.createdAt)>=Date.parse(p.awaiting.since));\n// Erledigt ist eine Freigabe erst, wenn auch die Fortsetzung des KI-Mitarbeiters (Autonomy - Continue) beendet ist.\nconst settled=a=>a.status==='expired'||['executed','failed','rejected','changes_requested'].includes(a.status)&&(['done','failed'].includes(a.followup?.status)||c.nowMs-Date.parse(a.decidedAt??a.createdAt)>c.followupGraceMinutes*60000);\nconst rows=$('Read Active Orders').all().map(i=>i.json).filter(r=>r.id!==undefined&&run.includes(r.status)&&(Number(r.lockUntilMs)||0)<c.nowMs)\n  .sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt)));\nfor(const r of rows){\n  const f=JSON.parse(r.file),L=f.limits??{};\n  f.limits={maxRuns:Number.isInteger(L.maxRuns)?L.maxRuns:(L.maxSteps??null),maxCostUsd:typeof L.maxCostUsd==='number'?L.maxCostUsd:null,endsAt:L.endsAt??null};\n  f.usage={runs:0,costUsd:0,costUnknownRuns:0,...(f.usage??{})};\n  f.rules=f.rules??[];f.log=f.log??[];f.decisions=f.decisions??[];\n  for(const p of f.packages){p.hints=p.hints??[];p.feedback=p.feedback??[];p.history=p.history??[];}\n  const steps=(Number(r.steps)||0)+1,u=f.usage,l=f.limits;\n  const passed=new Set(f.packages.filter(p=>p.status==='passed').map(p=>p.id));\n  const ready=p=>p.status==='open'&&!p.awaiting&&p.dependsOn.every(d=>passed.has(d));\n  const limitReason=l.endsAt&&c.nowMs>Date.parse(l.endsAt)?'Sprintende '+l.endsAt+' erreicht':l.maxRuns!==null&&u.runs>=l.maxRuns?'Laufbudget erreicht ('+u.runs+'/'+l.maxRuns+' Läufe)':l.maxCostUsd!==null&&u.costUsd>=l.maxCostUsd?'Kostenbudget erreicht ('+u.costUsd.toFixed(2)+'/'+l.maxCostUsd+' USD)':null;\n  let action=null,pkg=null,evidence=[];\n  if(!f.pending){\n    // 1) Entschiedene Freigaben: Paket mit dem Ergebnis der Fortsetzung prüfen.\n    for(const p of f.packages.filter(p=>p.awaiting&&p.status==='open')){const list=own(r.orderId,p);if(list.every(settled)){action='settle';pkg=p;evidence=list;break;}}\n    const broken=f.packages.find(p=>p.running&&p.status==='open');\n    // 2) Abgerissener Lauf (Sperre abgelaufen, kein Ergebnis): nie von selbst wiederholen.\n    if(action){}\n    else if(broken){action='interrupted';pkg=broken;}\n    else if(f.planning?.open)action='plan';\n    else{\n      for(const p of f.packages){if(!ready(p))continue;if(p.type==='approval'){action='approval';pkg=p;}else{action=limitReason?'limit':'work';pkg=limitReason?null:p;}break;}\n      if(!action){\n        if(f.packages.every(p=>['passed','dropped'].includes(p.status)))action='finish';\n        else if(f.packages.some(p=>p.awaiting))continue; // wartet nur noch auf Freigaben\n        else action='stuck';\n      }\n    }\n  }\n  if(!action)continue; // offene Entscheidung des Auftraggebers\n  if(action==='work')pkg.running={at:new Date(c.nowMs).toISOString()};\n  return [{json:{orderId:r.orderId,steps,status:r.status,oldLock:Number(r.lockUntilMs)||0,lockUntilMs:c.nowMs+c.lockMinutes*60000,action,packageId:pkg?.id??null,evidence,limitReason,test:f.testMode===true,file:f,fileJson:JSON.stringify(f)}}];\n}\nreturn [];"
+        "jsCode": "const c=$('Configuration').first().json,db=$('Read Halt and Approvals').first().json,blocked=$input.first()?.json?.blocked??{};\nif(db.halted===true)return []; // Notaus: keine Planung, kein Agentenlauf\nconst run=['running','active','waiting'],sessions=$('List Package Sessions').first().json.sessions,approvals=Array.isArray(db.approvals)?db.approvals:[];\nconst own=(orderId,p)=>approvals.filter(a=>p.awaiting.ids.includes(a.id)||sessions[a.session]===orderId+':'+p.id&&Date.parse(a.createdAt)>=Date.parse(p.awaiting.since));\n// Erledigt ist eine Freigabe erst, wenn auch die Fortsetzung des KI-Mitarbeiters (Autonomy - Continue) beendet ist.\nconst settled=a=>a.status==='expired'||['executed','failed','rejected','changes_requested'].includes(a.status)&&(['done','failed'].includes(a.followup?.status)||c.nowMs-Date.parse(a.decidedAt??a.createdAt)>c.followupGraceMinutes*60000);\nconst rows=$('Read Active Orders').all().map(i=>i.json).filter(r=>r.id!==undefined&&run.includes(r.status)&&(Number(r.lockUntilMs)||0)<c.nowMs)\n  .sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt)));\nfor(const r of rows){\n  const f=JSON.parse(r.file),L=f.limits??{};\n  f.limits={maxRuns:Number.isInteger(L.maxRuns)?L.maxRuns:(L.maxSteps??null),maxCostUsd:typeof L.maxCostUsd==='number'?L.maxCostUsd:null,endsAt:L.endsAt??null};\n  f.usage={runs:0,costUsd:0,costUnknownRuns:0,...(f.usage??{})};\n  f.rules=f.rules??[];f.log=f.log??[];f.decisions=f.decisions??[];\n  for(const p of f.packages){p.hints=p.hints??[];p.feedback=p.feedback??[];p.history=p.history??[];}\n  const steps=(Number(r.steps)||0)+1,u=f.usage,l=f.limits;\n  const passed=new Set(f.packages.filter(p=>p.status==='passed').map(p=>p.id));\n  const ready=p=>p.status==='open'&&!p.awaiting&&p.dependsOn.every(d=>passed.has(d));\n  const limitReason=l.endsAt&&c.nowMs>Date.parse(l.endsAt)?'Sprintende '+l.endsAt+' erreicht':l.maxRuns!==null&&u.runs>=l.maxRuns?'Laufbudget erreicht ('+u.runs+'/'+l.maxRuns+' Läufe)':l.maxCostUsd!==null&&u.costUsd>=l.maxCostUsd?'Kostenbudget erreicht ('+u.costUsd.toFixed(2)+'/'+l.maxCostUsd+' USD)':null;\n  let action=null,pkg=null,evidence=[];\n  if(!f.pending){\n    // 1) Entschiedene Freigaben: Paket mit dem Ergebnis der Fortsetzung prüfen.\n    for(const p of f.packages.filter(p=>p.awaiting&&p.status==='open')){const list=own(r.orderId,p);if(list.every(settled)){action='settle';pkg=p;evidence=list;break;}}\n    const broken=f.packages.find(p=>p.running&&p.status==='open');\n    // 2) Abgerissener Lauf (Sperre abgelaufen, kein Ergebnis): nie von selbst wiederholen.\n    if(action){}\n    else if(broken){action='interrupted';pkg=broken;}\n    else if(f.planning?.open)action='plan';\n    else{\n      for(const p of f.packages){if(!ready(p))continue;if(p.type==='approval'){action='approval';pkg=p;}else{action=limitReason?'limit':'work';pkg=limitReason?null:p;}break;}\n      if(!action){\n        if(f.packages.every(p=>['passed','dropped'].includes(p.status)))action='finish';\n        else if(f.packages.some(p=>p.awaiting))continue; // wartet nur noch auf Freigaben\n        else action='stuck';\n      }\n    }\n  }\n  if(!action)continue; // offene Entscheidung des Auftraggebers\n  // Verbrauchslimit des Auftraggebers: keine neue Planung, kein neues Paket; begonnene Arbeit wird geprüft und gespeichert. Nach dem Reset geht es von selbst weiter.\n  if(['plan','work'].includes(action)&&blocked[f.authorization?.personId])continue;\n  if(action==='work')pkg.running={at:new Date(c.nowMs).toISOString()};\n  return [{json:{orderId:r.orderId,steps,status:r.status,oldLock:Number(r.lockUntilMs)||0,lockUntilMs:c.nowMs+c.lockMinutes*60000,action,packageId:pkg?.id??null,evidence,limitReason,test:f.testMode===true,file:f,fileJson:JSON.stringify(f)}}];\n}\nreturn [];"
       }
     },
     {
@@ -1309,11 +1309,72 @@
         1160
       ],
       "parameters": {
-        "content": "## Team-Sprints – Arbeitsschleife\n**Funktion:** Bearbeitet je Ausführung genau einen Schritt eines laufenden Sprints und startet danach sofort den nächsten; der Minutentakt fängt fällige und liegengebliebene Schritte auf. Schritte: Plan erstellen und zur Freigabe vorlegen, ein Paket von einem KI-Mitarbeiter bearbeiten und unabhängig prüfen lassen, nach einer Freigabe weiterprüfen oder eine Entscheidung anfordern. Pakete ohne Abhängigkeit laufen weiter, während ein anderes auf eine Freigabe wartet.\n**Übergabeparameter:** Keine (Start durch Zeitplan, Order - API oder den vorherigen Schritt); liest und schreibt `Orders` (`status`, `file`, `steps`, `lockUntilMs`). KI-Mitarbeiter laufen wie Einzelaufträge: Kanal `PortalChat`, Identität des Auftraggebers (`authorization`), echtes Team, Sitzung `portal_chat_00000000`+Paketkennung (Agent Log: `automation`).\n**Konfiguration:** Knoten Configuration: `enabled` (nur Sprints anhalten), `maxAttempts`, `planAttempts`, `lockMinutes`, `followupGraceMinutes`, `maxPackages`, `maxDependencyChars`, `costTracking`, `testFailMarker`. Modellklasse `reasoning` für Planung und Prüfung, weil beide über die Qualität des ganzen Sprints entscheiden.\n**Besonderheiten:** Aktionen mit Außenwirkung laufen nur über die Werkzeuge der KI-Mitarbeiter und das Autonomy Gate; offene Freigaben stehen in `awaiting`, die Fortsetzung übernimmt Autonomy - Continue. Der Notaus stoppt Planung und Läufe. Ein abgerissener Lauf wird nie von selbst wiederholt, sondern vorgelegt. Stopp und Abbruch während eines Laufs stehen in der Statusspalte und haben beim Speichern Vorrang. Verbrauch: Agent, Fortsetzung, Prüfung und Planung zählen je als Lauf. Kosten: Planung und Prüfung aus der Verbrauchsangabe der Modellantwort, der Agentenlauf über Execution - Trace (bestätigter Wert oder Szenario zum Standardtarif); Fortsetzungen und nicht bestimmbare Läufe stehen in `costUnknownRuns`. Der Prüfer erhält Leitplanken, Hinweise und Vorarbeiten. Testaufträge (`testMode`) laufen ohne Agent und Modell.\n",
+        "content": "## Team-Sprints – Arbeitsschleife\n**Funktion:** Bearbeitet je Ausführung genau einen Schritt eines laufenden Sprints und startet danach sofort den nächsten; der Minutentakt fängt fällige und liegengebliebene Schritte auf. Schritte: Plan erstellen und zur Freigabe vorlegen, ein Paket von einem KI-Mitarbeiter bearbeiten und unabhängig prüfen lassen, nach einer Freigabe weiterprüfen oder eine Entscheidung anfordern. Pakete ohne Abhängigkeit laufen weiter, während ein anderes auf eine Freigabe wartet.\n**Übergabeparameter:** Keine (Start durch Zeitplan, Order - API oder den vorherigen Schritt); liest und schreibt `Orders` (`status`, `file`, `steps`, `lockUntilMs`). KI-Mitarbeiter laufen wie Einzelaufträge: Kanal `PortalChat`, Identität des Auftraggebers (`authorization`), echtes Team, Sitzung `portal_chat_00000000`+Paketkennung (Agent Log: `automation`).\n**Konfiguration:** Knoten Configuration: `enabled` (nur Sprints anhalten), `maxAttempts`, `planAttempts`, `lockMinutes`, `followupGraceMinutes`, `maxPackages`, `maxDependencyChars`, `costTracking`, `testFailMarker`. Modellklasse `reasoning` für Planung und Prüfung, weil beide über die Qualität des ganzen Sprints entscheiden.\n**Besonderheiten:** Aktionen mit Außenwirkung laufen nur über die Werkzeuge der KI-Mitarbeiter und das Autonomy Gate; offene Freigaben stehen in `awaiting`, die Fortsetzung übernimmt Autonomy - Continue. Der Notaus stoppt Planung und Läufe. Ein abgerissener Lauf wird nie von selbst wiederholt, sondern vorgelegt. Stopp und Abbruch während eines Laufs stehen in der Statusspalte und haben beim Speichern Vorrang. Verbrauch: Agent, Fortsetzung, Prüfung und Planung zählen je als Lauf. Kosten: Planung und Prüfung aus der Verbrauchsangabe der Modellantwort, der Agentenlauf über Execution - Trace (bestätigter Wert oder Szenario zum Standardtarif); Fortsetzungen und nicht bestimmbare Läufe stehen in `costUnknownRuns`. Der Prüfer erhält Leitplanken, Hinweise und Vorarbeiten. Testaufträge (`testMode`) laufen ohne Agent und Modell.\n\n**Verbrauchslimit:** Ist das Limit des Auftraggebers erreicht (`ai_xforce_usage_blocked`), pausieren Planung und neue Pakete bis zum Reset; der Sprint läuft danach von selbst weiter. Planung und Prüfung buchen ihren Verbrauch selbst (*Book Review Usage*).",
         "color": 7,
         "width": 1320,
         "height": 640
       }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_usage_blocked($1::jsonb) AS blocked;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($('Read Active Orders').all().map(i => { try { return JSON.parse(i.json.file).authorization?.personId } catch { return null } }).filter(p => /^portal:[a-f0-9]{40}$/.test(p ?? ''))) ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1210,
+        740
+      ],
+      "name": "Check Usage Limits",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Planung und Prüfung haben kein Agentenprotokoll: ihr Verbrauch wird hier direkt auf den Auftraggeber gebucht.\nconst o=$('Pick Order').first().json,out=[];\nfor(const [name,part] of [['Create Plan','Planung'],['Review Result','Prüfung']]){\n if(!$(name).isExecuted)continue;\n const r=$(name).first().json,u=r?.usage,tokens=(Number(u?.input_tokens)||0)+(Number(u?.output_tokens)||0);\n if(tokens>0)out.push({json:{call:JSON.stringify({id:$execution.id+':'+(part==='Planung'?'plan':'review'),personId:o.file.authorization?.personId??null,agentName:'Team-Sprint '+part,channel:'PortalChat',at:new Date().toISOString(),model:String(r.model??''),tokens})}});\n}\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4920,
+        900
+      ],
+      "name": "Collect Review Usage"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_usage_book_call($1::jsonb) AS booked;",
+        "options": {
+          "queryReplacement": "={{ [ $json.call ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5140,
+        900
+      ],
+      "name": "Book Review Usage",
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -1398,7 +1459,7 @@
       "main": [
         [
           {
-            "node": "Pick Order",
+            "node": "Check Usage Limits",
             "type": "main",
             "index": 0
           }
@@ -1526,6 +1587,11 @@
         [
           {
             "node": "Read Current Order",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Collect Review Usage",
             "type": "main",
             "index": 0
           }
@@ -1728,6 +1794,11 @@
             "node": "Read Current Order",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Collect Review Usage",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1803,6 +1874,28 @@
         [
           {
             "node": "Apply Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Usage Limits": {
+      "main": [
+        [
+          {
+            "node": "Pick Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Review Usage": {
+      "main": [
+        [
+          {
+            "node": "Book Review Usage",
             "type": "main",
             "index": 0
           }
