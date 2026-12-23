@@ -105,7 +105,7 @@ test("Header shows the effective model only when it is known",()=>{
  assert.equal(headerModel({},null),null);assert.equal(headerModel({}),null);
 });
 test("Grundfähigkeiten: Alltagssprache statt Werkzeugnamen, alte und neue n8n-Stände, Unbekanntes bleibt lesbar",()=>{
- assert.equal(basicAbilities([{name:"Agent History Search"},{name:"Internal Message Send"},{name:"Email_Send"}]),"Eigene Gesprächshistorie durchsuchen · Andere KI-Mitarbeiter anschreiben · E-Mails an die auftraggebende Person senden (wenn E-Mail eingerichtet ist)");
- assert.equal(basicAbilities([{name:"Send email"},{name:"Email_Send"},{name:"Company Brain Ask"},{name:"Eigenes_Werkzeug"}]),"E-Mails an die auftraggebende Person senden (wenn E-Mail eingerichtet ist) · Firmenwissen nachschlagen · Eigenes Werkzeug");
+ assert.equal(basicAbilities([{name:"Agent History Search"},{name:"Internal Message Send"},{name:"Email_Send"}]),"Eigene Gesprächshistorie durchsuchen · Andere KI-Mitarbeiter anschreiben · E-Mails schreiben und beantworten (wenn E-Mail eingerichtet ist)");
+ assert.equal(basicAbilities([{name:"Send email"},{name:"Email_Send"},{name:"Company Brain Ask"},{name:"Eigenes_Werkzeug"}]),"E-Mails schreiben und beantworten (wenn E-Mail eingerichtet ist) · Firmenwissen nachschlagen · Eigenes Werkzeug");
  assert.deepEqual(normalizeCapabilityPolicy(policy({Tools:["Company_Brain_Capture","Company_Brain_Ask"]})).groups.Tools,["Company_Brain_Ask","Company_Brain_Capture"]);
 });

@@ -14,6 +14,19 @@ export const AUTONOMY_EFFECT_LABELS: Record<AutonomyEffect, string> = { free: "S
 export const validAutonomy = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5;
 export const autonomyName = (level: number) => AUTONOMY_LEVELS.find(l => l.level === level)?.name ?? "";
 export const autonomyLabel = (level: number) => "Stufe " + level + " · " + autonomyName(level);
+/**
+ * An wen ein KI-Mitarbeiter E-Mails schreibt, wie das Autonomy Gate entscheidet: die interne Person, die den Auftrag gibt,
+ * immer ohne Freigabe; sonst nach Stufe, bei Public nach außen nie ohne Freigabe. Nur Anzeige, keine eigene Regel.
+ */
+export function mailRecipients(level: number, reachability: "internal" | "public"): { who: string; effect: AutonomyEffect }[] {
+  const effects = AUTONOMY_LEVELS.find(l => l.level === level)?.effects;
+  if (!effects) return [];
+  return [
+    { who: "Interne Person, die den Auftrag gibt", effect: "free" },
+    { who: "Andere interne Adressen der Whitelist", effect: effects.internal },
+    { who: "Externe Adressen der Whitelist", effect: reachability === "public" && effects.external === "free" ? "approval" : effects.external },
+  ];
+}
 /** Wirkung eines Werkzeugs, wie das Autonomy Gate sie auswertet. */
 export type ToolEffect = "read" | "internal" | "external";
 export const TOOL_EFFECTS: readonly ToolEffect[] = ["read", "internal", "external"];

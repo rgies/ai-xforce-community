@@ -39,6 +39,12 @@ test("nach einem Abbruch zwischen Schreiben und Umstellen holt das nächste Upda
   assert.deepEqual(s.tools(), [BOTH]);
 });
 
+test("Email_Reply entfällt aus den Personalakten, alles andere bleibt", async () => {
+  const s = setup({ rows: [row(1, ["Email_Reply", "Web_Search"]), row(2, ["Web_Search"])], liveNodes: ["AI Agent"] });
+  await s.run();
+  assert.deepEqual(s.tools(), [["Web_Search"], ["Web_Search"]]);
+});
+
 test("Reihenfolge: merken vor dem Schreiben der Workflows, umstellen nach dem Veröffentlichen", () => {
   const main = src.slice(src.indexOf("async function main()"));
   const at = (s) => { const i = main.indexOf(s); assert.ok(i > 0, s); return i; };

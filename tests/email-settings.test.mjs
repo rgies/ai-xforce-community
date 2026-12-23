@@ -10,7 +10,7 @@ const node = (name) => send.nodes.find((n) => n.name === name);
 // Runs the Validate Request code of Email - Send with a table result and an input.
 function validate(rows, input = {}, accounts = []) {
   const cfg = {
-    callerWorkflowId: "runtime-1", toEmail: "", subject: "Hallo", html: "<p>Text</p>", attachmentIds: "",
+    callerWorkflowId: "runtime-1", recipientType: "requester", toEmail: "", subject: "Hallo", html: "<p>Text</p>", attachmentIds: "",
     maxSubjectChars: 200, maxHtmlChars: 200000, maxAttachments: 3, fileContext: "null",
     runtimeMailContext: JSON.stringify({ role: "admin", sourceChannel: "PortalChat", workflowId: "runtime-1", agentName: "Lena", personEmail: "robin@example.com" }),
     ...input,
@@ -60,6 +60,7 @@ test("mode 1, unsupported modes and missing or ambiguous settings are rejected",
 test("the existing guards stay in place", () => {
   assert.match(validate([row], { runtimeMailContext: "{}" }).error, /Admin-Chat/);
   assert.match(validate([row], { toEmail: "x@example.com" }).error, /nicht wählbar/);
+  assert.match(validate([row], { recipientType: "" }).error, /Empfängertyp/);
   assert.match(validate([row], { attachmentIds: "a" }).error, /Dateiauswahl/);
   assert.match(validate([row], { subject: "a\nb" }).error, /Betreff/);
 });
