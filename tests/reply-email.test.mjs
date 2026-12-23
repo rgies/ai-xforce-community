@@ -103,6 +103,15 @@ test("Context Access: identity, receipt and files come from the verified context
   assert.match(node(access, "Read Email Receipt").parameters.options.queryReplacement, /context\?\.xforce\?\.approved === true \? 'approved' : ''/);
 });
 
+test("Verify Context: Email_Send needs no entry in the tool list of the run context, other tools and own workflows do", () => {
+  const verify = (tool, callerWorkflowId = "runtime-21", Tools = []) => new Function("$", "$input", node(access, "Verify Context").parameters.jsCode)(() => ({ first: () => ({ json: { tool } }) }),
+    { first: () => ({ json: { context: { version: 1, purpose: "agent-task", agentName: "Eva", callerWorkflowId, capabilityPolicy: { version: 1, groups: { Tools } } } } }) })[0].json;
+  assert.deepEqual(verify("Email_Send"), { callerWorkflowId: "runtime-21", agentName: "Eva" });
+  assert.throws(() => verify("Email_Send", "eigenerWorkflow"), /freigegebener Kontext/);
+  assert.throws(() => verify("Office_File_Create"), /freigegebener Kontext/);
+  assert.equal(verify("Office_File_Create", "runtime-21", ["Office_File_Create"]).agentName, "Eva");
+});
+
 test("Gate and context: no second mail tool and no extra e-mail branch", () => {
   assert.doesNotMatch(node(gate, "Decide").parameters.jsCode, /Reply_email|Email_Reply/);
   assert.equal(node(sgc, "Email Run Context?"), undefined);

@@ -154,7 +154,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const c=$('Configuration').first().json,ctx=$input.first().json.context;if(!ctx||ctx.version!==1||ctx.purpose!=='agent-task'||!Array.isArray(ctx.capabilityPolicy?.groups?.Tools)||!ctx.capabilityPolicy.groups.Tools.includes(c.tool)||typeof ctx.callerWorkflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(ctx.callerWorkflowId)||typeof ctx.agentName!=='string'||!ctx.agentName.trim())throw Error('Agent Tool: kein gültiger freigegebener Kontext.');return [{json:{callerWorkflowId:ctx.callerWorkflowId,agentName:ctx.agentName}}];"
+        "jsCode": "const c=$('Configuration').first().json,ctx=$input.first().json.context;// Email_Send ist Grundfähigkeit der Runtime und steht deshalb nicht in der Werkzeugliste des Kontexts.\nconst basic=c.tool==='Email_Send'&&(/^runtime-[0-9]+$/.test(String(ctx?.callerWorkflowId??''))||ctx?.callerWorkflowId==='{{WORKFLOW:Agent Master Runtime}}');if(!ctx||ctx.version!==1||ctx.purpose!=='agent-task'||!Array.isArray(ctx.capabilityPolicy?.groups?.Tools)||!basic&&!ctx.capabilityPolicy.groups.Tools.includes(c.tool)||typeof ctx.callerWorkflowId!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(ctx.callerWorkflowId)||typeof ctx.agentName!=='string'||!ctx.agentName.trim())throw Error('Agent Tool: kein gültiger freigegebener Kontext.');return [{json:{callerWorkflowId:ctx.callerWorkflowId,agentName:ctx.agentName}}];"
       }
     },
     {

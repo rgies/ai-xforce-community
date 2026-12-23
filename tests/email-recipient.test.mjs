@@ -31,8 +31,9 @@ function send(portalUser, params = {}, allow = []) {
   const values = { Subject: "Bericht", HTML: "<p>x</p>", ...params };
   const args = new Function("$", "$fromAI", "return " + expr)(lookup({ "Prepare Agent": [{ emailSender: null }] }), (name, _d, _t, def) => (name in values ? values[name] : def));
   const conf = run("agent-tools-context-access", "Configuration", [{ ...args, mcpContextHeader: "v1.12345678-1234-1234-1234-123456789abc" }]);
-  const context = { callerWorkflowId: "runtime-21", agentName: "Eva", sourceChannel: "PortalChat", teamId: "global", sessionId: "Eva_portal_chat_" + hex, userContext: portalUser, smartFiles: null };
+  const context = { version: 1, purpose: "agent-task", capabilityPolicy: { version: 1, groups: { Tools: [] } }, callerWorkflowId: "runtime-21", agentName: "Eva", sourceChannel: "PortalChat", teamId: "global", sessionId: "Eva_portal_chat_" + hex, userContext: portalUser, smartFiles: null };
   const row = { id: 1, memberId: 21, workflowId: "runtime-21", name: "Eva", email: "eva@example.com", profile: '{"employeeType":"AI"}', tools: "[]" };
+  assert.deepEqual(run("agent-tools-context-access", "Verify Context", [{ context }], { Configuration: [conf] }), { callerWorkflowId: "runtime-21", agentName: "Eva" });
   const input = run("agent-tools-context-access", "Prepare Authorized Tool Input", [{}], { Configuration: [conf], "Resolve MCP Context": [{ context }], "Read Caller Personnel": [row] });
   const cfg = { maxSubjectChars: 200, maxHtmlChars: 200000, maxAttachments: 3, ...input };
   return run("email-send", "Validate Request", [{}], { Configuration: [cfg], "Read Email Settings": [{ mode: 2, senderEmail: "system@example.com" }], "Read Email Accounts": [], "Read Ingress": [{}], "Read Allowlist": allow });
