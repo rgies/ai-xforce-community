@@ -216,17 +216,21 @@ test("Planung und Prüfung buchen ihren Verbrauch auf den Auftraggeber", () => {
   assert.equal(booked.length, 1);
   const c = JSON.parse(booked[0].call); assert.deepEqual([c.id, c.personId, c.model, c.tokens], ["1:review", ME, "gpt-6.2-sol", 2500]);
   assert.deepEqual(run(step, "Collect Review Usage", {}, { "Pick Order": { file } }), [], "Testlauf ohne Modell bucht nichts");
-  for (const [node, id] of [["Assess Progress", "1:assess"], ["Final Check", "1:final"]]) assert.equal(JSON.parse(run(step, "Collect Review Usage", {}, { "Pick Order": { file }, [node]: USED })[0].call).id, id, "auch das agile Vorgehen zählt ins Limit");
+  for (const [node, id] of [["Assess Progress", "1:assess"], ["Compare Versions", "1:compare"], ["Final Check", "1:final"]]) assert.equal(JSON.parse(run(step, "Collect Review Usage", {}, { "Pick Order": { file }, [node]: USED })[0].call).id, id, "auch das agile Vorgehen zählt ins Limit");
   for (const n of ["Apply Plan", "Apply Review", "Apply Assessment"]) assert.ok(step.connections[n].main[0].some(x => x.node === "Collect Review Usage"), n);
 });
 
 // ---------- Agiles Vorgehen ----------
-const AGILE = { approach: "agile", approachReason: "Der Weg ist offen.", goal: "Leitfaden", criteria: ["Beispiele sofort ausprobierbar", "Höchstens 400 Wörter", "Prüfschritt je Beispiel"], guardrails: [], packages: [P("P1", { assignee: "Rudi" })] };
+const AGILE = { approach: "agile", approachReason: "Der Weg ist offen.", goal: "Leitfaden", criteria: ["Beispiele sofort ausprobierbar", "Höchstens 400 Wörter", "Prüfschritt je Beispiel"], guardrails: [], results: [{ id: "E1", title: "Leitfaden" }], packages: [P("P1", { assignee: "Rudi", kind: "result", target: "E1" })] };
 const answered = x => ({ ...USED, output: [REASONING, { content: [{ text: x }] }] });
 const freshFile = () => JSON.parse(build(request(startBody())).row.file);
 const agileFile = () => saved(act(plan(freshFile(), AGILE).file, { action: "reply", orderId: ORDER, actor, decision: "approve" }));
 const K = (...states) => states.map((state, i) => ({ id: "K" + (i + 1), state, evidence: state === "open" ? "" : "Beleg " + (i + 1) }));
-const STEP = { title: "Aufträge ergänzen", description: "Je Beispiel einen fertigen Auftrag an die KI", acceptance: "Drei Aufträge", assignee: "Rudi", dependsOn: ["P1"] };
+const STEP = { title: "Aufträge ergänzen", description: "Je Beispiel einen fertigen Auftrag an die KI", acceptance: "Drei Aufträge", assignee: "Rudi", dependsOn: ["P1"], kind: "result", target: "E1" };
+const CHALLENGE = { kind: "challenge", title: "Ansatz angreifen", description: "Was ist austauschbar?", acceptance: "Höchstens drei Punkte", assignee: "Berta", dependsOn: ["P1"] };
+/** Blindvergleich: Urteil über die gültige Fassung, unabhängig davon, ob sie als A oder B gezeigt wird. */
+const judge = (...verdicts) => prep => ({ comparisons: prep.pairs.map((p, i) => ({ id: p.id, better: verdicts[i] === "equal" ? "equal" : (p.A === older(p)) === (verdicts[i] === "worse") ? "A" : "B", why: "Grund " + p.id })) });
+const older = p => Number(p.A.slice(1)) < Number(p.B.slice(1)) ? p.A : p.B;
 /** Ein Agentenlauf: Das Ergebnis liegt vor, ohne Paketprüfung. */
 function worked(file, text = "Fassung") {
   const [o] = pick([row(file)]); assert.equal(o.action, "work"); const c = cfg(), f = JSON.parse(o.fileJson);
@@ -235,17 +239,19 @@ function worked(file, text = "Fassung") {
   return run(step, "Apply Review", {}, { Configuration: c, "Pick Order": { ...o, file: f }, "Collect Result": pr, "Trace Agent Cost": { summary: { standardScenarioCostUsd: 0.05 } } })[0].file;
 }
 function assess(file, answer, people = TEAM, classes = [{ classKey: "fast", modelId: "klein" }]) {
-  const [o] = pick([row(file)]), c = cfg(); assert.ok(["assess", "final"].includes(o.action), o.action);
+  const [o] = pick([row(file)]), c = cfg(); assert.ok(["assess", "compare", "final"].includes(o.action), o.action);
   const prep = run(step, "Prepare Plan", {}, { "Pick Order": o, Configuration: c, "Read Plan Personnel": people, "Read Plan Team": { id: 1, name: "Team" }, "Resolve Model Classes": classes })[0];
-  const node = o.action === "final" ? "Final Check" : "Assess Progress";
-  return { action: o.action, payload: JSON.parse(prep.payload), ...run(step, "Apply Assessment", {}, { "Pick Order": o, Configuration: c, "Prepare Plan": prep, [node]: answered(answer), "Price Assessment": PRICES })[0] };
+  const node = { final: "Final Check", compare: "Compare Versions", assess: "Assess Progress" }[o.action];
+  if (typeof answer === "function") answer = answer(prep);
+  return { action: o.action, prep, payload: JSON.parse(prep.payload), ...run(step, "Apply Assessment", {}, { "Pick Order": o, Configuration: c, "Prepare Plan": prep, [node]: answered(answer), "Price Assessment": PRICES })[0] };
 }
-const go = (states, x = {}) => ({ best: "P1", criteria: K(...states), learned: "L", why: "W", decision: "work", step: STEP, ...x });
+const E = (...steps) => steps.map((step, i) => ({ id: "E" + (i + 1), step }));
+const go = (states, x = {}) => ({ results: E("P1"), criteria: K(...states), learned: "L", why: "W", decision: "work", step: STEP, ...x });
 
 test("Agil: Freigabe von Ziel, Kriterien und Budget; geplant ist nur der erste Schritt", () => {
   const p = plan(freshFile(), AGILE).file;
-  assert.equal(p.approach, "agile"); assert.match(p.pending.text, /agil, 3 Erfolgskriterien, höchstens 21 Läufe und 1 US\$/); assert.deepEqual(p.criteria[0], { id: "K1", text: AGILE.criteria[0], state: "open", evidence: "" });
-  for (const bad of [{ packages: PLAN.packages }, { criteria: [] }, { approach: undefined }]) assert.equal(plan(freshFile(), { ...AGILE, ...bad }).file.pending, null, "unbrauchbare Planung wird wiederholt");
+  assert.equal(p.approach, "agile"); assert.match(p.pending.text, /agil, 1 Ergebnis und 3 Erfolgskriterien, höchstens 21 Läufe und 1 US\$/); assert.deepEqual(p.criteria[0], { id: "K1", text: AGILE.criteria[0], state: "open", evidence: "" });
+  for (const bad of [{ packages: PLAN.packages }, { criteria: [] }, { approach: undefined }, { results: [] }, { results: [{ id: "E2", title: "x" }] }, { packages: [P("P1")] }]) assert.equal(plan(freshFile(), { ...AGILE, ...bad }).file.pending, null, "unbrauchbare Planung wird wiederholt");
   assert.equal(plan(freshFile(), PLAN).file.limits.maxCostUsd, 1); assert.equal(plan(freshFile(), { ...PLAN, packages: ["P1", "P2", "P3", "P4", "P5", "P6"].map(id => P(id)) }).file.limits.maxCostUsd, 1.5);
   assert.equal(plan(JSON.parse(build(request(startBody({ limits: { maxCostUsd: 3 } }))).row.file), AGILE).file.limits.maxCostUsd, 3, "eigene Vorgabe bleibt");
 });
@@ -260,42 +266,97 @@ test("Umschalten der Vorgehensweise plant neu und gilt auch für weitere Änderu
   assert.equal(saved(act(q, reply({ decision: "revise", text: "kürzer" }))).planning.approach, "plan");
 });
 
-test("Agile Schleife: messen, nächster Schritt, unabhängige Endprüfung, beste Fassung als Ergebnis", () => {
+test("Agile Schleife: messen, Gegenprüfung, Blindvergleich, unabhängige Endprüfung", () => {
   let f = worked(agileFile(), "Leitfaden Version eins"); assert.equal(f.packages[0].status, "passed"); assert.equal(f.packages[0].assessed, false);
-  let a = assess(f, go(["partial", "met", "open"])); f = a.file;
-  assert.equal(a.action, "assess"); assert.equal(a.payload.neueErgebnisse[0].ergebnis, "Leitfaden Version eins"); assert.equal(a.payload.neueErgebnisse[0].woerter, 3);
-  assert.deepEqual(f.packages.map(p => [p.id, p.status, p.assignee]), [["P1", "passed", "Rudi"], ["P2", "open", "Rudi"]]); assert.equal(f.best, "P1"); assert.equal(f.rounds[0].next, "P2"); assert.equal(f.usage.costUnknownRuns, 0);
-  const task = run(step, "Prepare Agent Task", {}, { "Pick Order": { orderId: ORDER, packageId: "P2", file: f, test: false }, Configuration: cfg(), "Read Personnel": TEAM })[0].chatInput;
-  assert.match(task, /Beispiele sofort ausprobierbar \(teilweise: Beleg 1\)/); assert.match(task, /Leitfaden Version eins/); assert.match(task, /- L\n/);
-  f = worked(f, "Leitfaden Version zwei"); a = assess(f, go(["met", "met", "met"], { best: "P2", decision: "work" })); f = a.file;
-  assert.equal(f.phase, "final", "alles erfüllt: Endprüfung statt weiterer Schritte"); assert.equal(f.packages.length, 2); assert.equal(a.payload.besteFassung.ergebnis, "Leitfaden Version eins");
-  a = assess(f, { criteria: K("met", "met", "met"), verdict: "pass", reason: "gut" });
+  let a = assess(f, go(["met", "met", "met"], { decision: "finish" })); assert.match(a.file.assessing.error, /ohne Gegenprüfung/, "erfüllte Kriterien allein genügen nicht");
+  assert.equal(a.payload.gegenpruefung, "fehlt noch"); assert.equal(a.payload.neueSchritte[0].inhalt, "Leitfaden Version eins"); assert.equal(a.payload.neueSchritte[0].woerter, 3);
+  assert.match(assess(structuredClone(f), go(["met", "met", "met"], { step: { ...CHALLENGE, assignee: "Rudi" } })).file.assessing.error, /anderen Bearbeiter/);
+  f = assess(a.file, go(["met", "met", "met"], { step: CHALLENGE })).file; assert.deepEqual([f.packages[1].kind, f.packages[1].assignee, f.results[0].step], ["challenge", "Berta", "P1"]);
+  const task = id => run(step, "Prepare Agent Task", {}, { "Pick Order": { orderId: ORDER, packageId: id, file: f, test: false }, Configuration: cfg(), "Read Personnel": TEAM })[0].chatInput;
+  assert.match(task("P2"), /Greife den Ansatz an/); assert.match(task("P2"), /Leitfaden Version eins/); assert.doesNotMatch(task("P1"), /Greife den Ansatz an/);
+  f = worked(f, "Könnte jeder schreiben"); a = assess(f, go(["met", "met", "met"], { raise: "Zeigt je Beispiel die gesparte Zeit", step: STEP })); f = a.file;
+  assert.equal(a.payload.gegenpruefung, "liegt vor"); assert.deepEqual(f.criteria.at(-1), { id: "K4", text: "Zeigt je Beispiel die gesparte Zeit", state: "open", evidence: "" }); assert.equal(f.stall, 0); assert.equal(f.packages.at(-1).id, "P3");
+  f = worked(f, "Leitfaden Version zwei"); a = assess(f, go(["met", "met", "met", "met"], { results: E("P3") })); f = a.file;
+  assert.equal(f.phase, "compare"); assert.equal(f.packages.length, 3); assert.equal(a.payload.ergebnisse[0].gueltigeFassung.inhalt, "Leitfaden Version eins"); assert.match(a.payload.fruehereSchritte[0].inhalt, /Könnte jeder/);
+  a = assess(f, judge("better")); f = a.file; assert.equal(a.action, "compare"); assert.deepEqual([a.payload.vergleiche[0].A, a.payload.vergleiche[0].B].sort(), ["Leitfaden Version eins", "Leitfaden Version zwei"]);
+  assert.doesNotMatch(JSON.stringify(a.payload), /Rudi|P1|P3|verlauf|Beleg/, "Der Vergleich ist blind"); assert.equal(f.comparison.pass, true); assert.equal(f.phase, "final");
+  a = assess(f, { criteria: K("met", "met", "met", "met"), verdict: "pass", reason: "gut" });
   assert.equal(a.action, "final"); assert.deepEqual(a.payload.erfolgskriterien[0], { id: "K1", text: AGILE.criteria[0] }); assert.doesNotMatch(JSON.stringify(a.payload), /Beleg|verlauf|"L"/, "Endprüfung kennt die Einschätzung der Leitung nicht");
   assert.equal(a.status, "done"); assert.equal(act({ ...a.file, status: "done" }, { action: "get", orderId: ORDER }).body.order.result, "Leitfaden Version zwei");
+});
+
+/** Stand nach Fassung eins, Gegenprüfung und Fassung zwei; alle Kriterien erfüllt. */
+function revised() {
+  let f = assess(worked(agileFile(), "eins"), go(["met", "partial", "met"], { step: CHALLENGE })).file;
+  f = assess(worked(f, "Kritik"), go(["met", "partial", "met"], { step: { ...STEP, dependsOn: ["P1", "P2"] } })).file;
+  return assess(worked(f, "zwei"), go(["met", "met", "met"], { results: E("P3") })).file;
+}
+test("Blindvergleich: ohne klaren Gewinn geht es mit neuem Ansatz weiter, erst ein besseres Ergebnis kommt zur Endprüfung", () => {
+  for (const [verdict, text] of [["worse", /die erste Fassung überzeugt mehr \(P1\)\. Grund E1/], ["equal", /kein klarer Unterschied/]]) for (let i = 0; i < 6; i++) {
+    const f = assess(revised(), judge(verdict)).file; assert.equal(f.phase, undefined); assert.equal(f.comparison.pass, false); assert.match(f.finalCheck.reason, text);
+    const again = assess(structuredClone(f), go(["met", "met", "met"], { results: E("P3"), decision: "finish" })); assert.match(again.payload.endpruefung.befund, text); assert.match(again.file.assessing.error, /ohne neue Fassung/);
+    assert.equal(assess(f, go(["met", "met", "met"], { results: E("P3"), step: { ...STEP, dependsOn: ["P1"] } })).file.packages.at(-1).id, "P4");
+  }
+  const bad = assess(revised(), { comparisons: [] }).file; assert.match(bad.assessing.error, /Vergleich unvollständig/); assert.equal(pick([row(bad)])[0].action, "compare");
+  let g = assess(worked(agileFile(), "eins"), go(["met", "met", "met"], { step: CHALLENGE })).file; g = assess(worked(g, "hält stand"), go(["met", "met", "met"], { decision: "finish" })).file;
+  assert.equal(g.phase, "final", "ohne Überarbeitung gibt es nichts zu vergleichen");
+});
+
+test("Mehrere Ergebnisse: jedes hat seine gültige Fassung, alle gehören zur Lieferung", () => {
+  const big = { ...AGILE, results: [{ id: "E1", title: "Strategie" }, { id: "E2", title: "Mailfolge" }], packages: [P("P1", { assignee: "Rudi", kind: "insight" })] };
+  const p = plan(freshFile(), big).file; assert.deepEqual([p.limits.maxRuns, p.limits.maxCostUsd], [27, 1.5]); assert.match(p.pending.text, /2 Ergebnisse/);
+  let f = saved(act(p, { action: "reply", orderId: ORDER, actor, decision: "approve" })); assert.deepEqual(f.approvedPlan.results, big.results); assert.equal(f.approvedPlan.packages[0].kind, "insight");
+  f = assess(worked(f, "Zielgruppe ist anders"), go(["open", "open", "open"], { results: E(null, null) })).file; assert.equal(f.stall, 1);
+  assert.match(assess(worked(structuredClone(f), "S1"), go(["met", "open", "open"], { results: E("P2", "P2") })).file.assessing.error, /gehört zu einem anderen Ergebnis/);
+  f = assess(worked(f, "Strategie eins"), go(["met", "met", "open"], { results: E("P2", null), step: { ...CHALLENGE, dependsOn: ["P2"] } })).file; assert.equal(f.stall, 0);
+  f = assess(worked(f, "Kritik"), go(["met", "met", "open"], { results: E("P2", null), step: { ...STEP, target: "E2", assignee: "Alex", dependsOn: ["P2"] } })).file;
+  const m = assess(worked(f, "Mail eins"), go(["met", "partial", "partial"], { results: E("P2", "P4"), step: { ...STEP, dependsOn: ["P2", "P4"] } })).file;
+  assert.deepEqual(m.results.map(r => r.step), ["P2", "P4"], "ein neues Ergebnis bleibt, auch wenn es einen Widerspruch aufdeckt"); assert.equal(m.criteria[1].state, "partial"); assert.equal(m.stall, 0);
+  assert.match(assess(worked(structuredClone(f), "Mail eins"), go(["met", "met", "met"], { results: E("P2", null), decision: "finish" })).file.assessing.error, /Ergebnisse offen/);
+  const d = assess(worked(m, "Strategie zwei"), go(["met", "met", "met"], { results: E("P5", "P4") })).file; assert.equal(d.phase, "compare");
+  const c = assess(d, judge("better")); assert.equal(c.payload.vergleiche.length, 1, "nur überarbeitete Ergebnisse"); assert.equal(c.file.phase, "final");
+  const e = assess(c.file, { criteria: K("met", "met", "met"), verdict: "pass", reason: "" }); assert.deepEqual(e.payload.endergebnisse.map(x => [x.titel, x.inhalt]), [["Strategie", "Strategie zwei"], ["Mailfolge", "Mail eins"]]);
+  assert.equal(act({ ...e.file, status: "done" }, { action: "get", orderId: ORDER }).body.order.result, "## Strategie\n\nStrategie zwei\n\n## Mailfolge\n\nMail eins");
+});
+
+test("Ein KI-Mitarbeiter reicht: Die Leitung rät vom Team ab, der Auftraggeber kann umschalten", () => {
+  const solo = { ...AGILE, approach: "single", packages: [P("P1", { assignee: "Rudi" })] }, p = plan(freshFile(), solo).file;
+  assert.equal(p.approach, "single"); assert.equal(p.results, undefined); assert.match(p.pending.text, /reicht Rudi allein/); assert.equal(p.packages[0].kind, undefined);
+  assert.equal(plan(freshFile(), { ...solo, packages: PLAN.packages }).file.pending, null); assert.equal(plan(freshFile(), { ...PLAN, packages: [P("P1")] }).file.approach, "single", "ein Plan aus einem Paket ist Einzelarbeit");
+  const reply = x => act(p, { action: "reply", orderId: ORDER, actor, ...x }), f = saved(reply({ decision: "approve" })); assert.equal(pick([row(f)])[0].action, "work"); assert.equal(f.approvedPlan.approach, "single");
+  assert.equal(saved(reply({ decision: "revise", approach: "agile" })).planning.approach, "agile");
+  const q = saved(reply({ decision: "revise", approach: "plan" })); assert.equal(plan(q, { ...PLAN, packages: [P("P1")] }).file.approach, "plan", "die Wahl des Auftraggebers gilt");
 });
 
 test("Messung: ohne Beleg offen, kein Rückschritt, Einwand der Endprüfung gilt an derselben Fassung weiter", () => {
   const one = worked(agileFile());
   const noProof = assess(structuredClone(one), go(["met", "met", "met"], { criteria: K("met", "met", "met").map(k => ({ ...k, evidence: "" })) })).file; assert.deepEqual(noProof.criteria.map(k => k.state), ["open", "open", "open"]); assert.equal(noProof.phase, undefined);
   assert.equal(assess(structuredClone(one), go(["waived", "met", "met"])).file.criteria[0].state, "open", "nur der Auftraggeber streicht Kriterien");
+  assert.equal(assess(structuredClone(one), go(["met", "met", "open"], { raise: "höher" })).file.criteria.length, 3, "die Messlatte steigt nur nach einer Gegenprüfung");
   let f = assess(one, go(["met", "partial", "met"])).file; f = worked(f, "schwächer");
-  const worse = assess(structuredClone(f), go(["open", "partial", "met"], { best: "P2" })).file; assert.equal(worse.best, "P1"); assert.equal(worse.criteria[0].state, "met");
-  f = assess(f, go(["met", "met", "met"], { best: "P2" })).file;
+  const worse = assess(f, go(["open", "partial", "met"], { results: E("P2") })).file; assert.equal(worse.results[0].step, "P1"); assert.equal(worse.criteria[0].state, "met");
+  f = assess(revised(), judge("better")).file;
   f = assess(f, { criteria: K("met", "partial", "met"), verdict: "fail", reason: "520 Wörter" }).file; assert.equal(f.finalCheck.pass, false); assert.equal(f.status, "running"); assert.equal(f.phase, undefined);
-  const again = assess(structuredClone(f), go(["met", "met", "met"], { best: "P2", decision: "finish" })); assert.match(again.payload.endpruefung.befund, /520/); assert.match(again.file.assessing.error, /ohne neue Fassung/);
-  const next = assess(f, go(["met", "met", "met"], { best: "P2", step: { ...STEP, dependsOn: ["P2"] } })).file; assert.equal(next.criteria[1].state, "partial"); assert.equal(next.packages.at(-1).id, "P3"); assert.equal(next.stall, 0, "ohne neues Ergebnis zählt keine Runde");
+  const again = assess(structuredClone(f), go(["met", "met", "met"], { results: E("P3"), decision: "finish" })); assert.match(again.payload.endpruefung.befund, /520/); assert.match(again.file.assessing.error, /ohne neue Fassung/);
+  const next = assess(f, go(["met", "met", "met"], { results: E("P3"), step: { ...STEP, dependsOn: ["P3"] } })).file; assert.equal(next.criteria[1].state, "partial"); assert.equal(next.packages.at(-1).id, "P4"); assert.equal(next.stall, 0, "ohne neues Ergebnis zählt keine Runde");
 });
 
-test("Stillstand, Rückfrage und Übernahme der besten Fassung", () => {
+test("Stillstand, Rückfrage und Übernahme des Stands", () => {
   const answer = (f, x) => act(f, { action: "reply", orderId: ORDER, actor, ...x });
-  let f = assess(worked(agileFile(), "Stand"), go(["met", "open", "open"])).file; f = assess(worked(f), go(["met", "open", "open"])).file; assert.equal(f.pending, null);
-  f = assess(worked(f), go(["met", "open", "open"])).file; assert.equal(f.pending.kind, "stalled"); assert.match(f.pending.text, /1 von 3 Kriterien[\s\S]*Vorschlag der Auftragsleitung: Aufträge ergänzen \(Rudi\)/); assert.deepEqual(pick([row(f)]), []);
+  let f = assess(worked(agileFile(), "Stand"), go(["met", "open", "open"])).file; for (let i = 0; i < 3; i++) f = assess(worked(f), go(["met", "open", "open"])).file; assert.equal(f.pending, null);
+  f = assess(worked(f), go(["met", "open", "open"])).file; assert.equal(f.pending.kind, "stalled"); assert.match(f.pending.text, /4 Runden ohne Fortschritt: 1 von 3 Kriterien[\s\S]*Vorschlag der Auftragsleitung: Aufträge ergänzen \(Rudi\)/); assert.deepEqual(pick([row(f)]), []);
   const on = saved(answer(f, { decision: "answer", text: "K2 entfällt" })); assert.equal(on.stall, 0); assert.equal(on.pending, null);
   const w = assess(on, go(["met", "waived", "open"])); assert.deepEqual(w.payload.hinweiseDesAuftraggebers, ["K2 entfällt"]); assert.equal(w.file.criteria[1].state, "waived");
   const done = answer(f, { decision: "accept" }); assert.equal(done.status, 200); assert.equal(done.row.status, "done"); assert.equal(done.body.order.result, "Stand");
   assert.equal(answer(plan(freshFile(), AGILE).file, { decision: "accept" }).status, 409);
-  const ask = assess(worked(agileFile()), go(["open", "open", "open"], { best: null, decision: "ask", question: "Für welche Branche?" })).file; assert.equal(ask.pending.kind, "lead"); assert.equal(answer(ask, { decision: "accept" }).status, 409, "ohne Fassung nichts zu übernehmen");
+  const ask = assess(worked(agileFile()), go(["open", "open", "open"], { results: E(null), decision: "ask", question: "Für welche Branche?" })).file; assert.equal(ask.pending.kind, "lead"); assert.equal(answer(ask, { decision: "accept" }).status, 409, "ohne Fassung nichts zu übernehmen");
   const limit = { ...f, pending: { type: "limit", packageId: null, text: "x", at: "" }, status: "stopped" }; assert.equal(answer(limit, { decision: "accept" }).row.status, "done");
+});
+
+test("Ältere agile Akte mit nur einer besten Fassung läuft weiter", () => {
+  const f = assess(worked(agileFile(), "alt"), go(["met", "open", "open"])).file; f.best = f.results[0].step; delete f.results; for (const p of f.packages) { delete p.kind; delete p.target; }
+  const [o] = pick([row(f)]); assert.deepEqual(o.file.results, [{ id: "E1", title: "Newsletter", step: "P1" }]); assert.equal(o.file.packages[1].target, "E1");
+  assert.equal(act({ ...f, status: "done" }, { action: "get", orderId: ORDER }).body.order.result, "alt");
 });
 
 test("Verbrauchslimit agil: Das fertige Ergebnis wird noch ausgewertet, der nächste Schritt wartet", () => {
@@ -305,7 +366,7 @@ test("Verbrauchslimit agil: Das fertige Ergebnis wird noch ausgewertet, der näc
 
 test("Unbrauchbares Lagebild wird einmal wiederholt, dann entscheidet der Auftraggeber", () => {
   const f = worked(agileFile());
-  for (const bad of ["kein json", go(["met", "met"]), go(["met", "open", "open"], { decision: "finish" }), go(["open", "open", "open"], { step: { ...STEP, assignee: "Fremd" } }), go(["open", "open", "open"], { step: { ...STEP, dependsOn: ["P9"] } }), go(["open", "open", "open"], { best: "P7" })]) {
+  for (const bad of ["kein json", go(["met", "met"]), go(["met", "open", "open"], { decision: "finish" }), go(["open", "open", "open"], { step: { ...STEP, assignee: "Fremd" } }), go(["open", "open", "open"], { step: { ...STEP, dependsOn: ["P9"] } }), go(["open", "open", "open"], { results: E("P7") }), go(["open", "open", "open"], { results: [] }), go(["open", "open", "open"], { step: { ...STEP, kind: "x" } }), go(["open", "open", "open"], { step: { ...STEP, target: "E2" } })]) {
     const one = assess(structuredClone(f), bad).file; assert.equal(one.pending, null); assert.equal(one.packages.length, 1); assert.equal(one.packages[0].assessed, false);
     const two = assess(one, bad); assert.ok(two.payload.fehlerImLetztenVersuch); assert.equal(two.file.pending.kind, "assess");
   }
@@ -314,6 +375,7 @@ test("Unbrauchbares Lagebild wird einmal wiederholt, dann entscheidet der Auftra
 test("Besetzung: Die Leitung sieht die Leistungsstufe; eigene Workflows ohne Modell gelten als stark", () => {
   const people = [{ ...TEAM[0], modelId: "klein" }, { ...TEAM[1], modelId: "gross" }, TEAM[2]];
   const p = assess(worked(agileFile()), go(["open", "open", "open"]), people).payload; assert.deepEqual(p.teammitglieder.map(m => [m.name, m.leistungsstufe]), [["Alex", "einfach"], ["Berta", "stark"], ["Rudi", "stark"]]);
+  const dna = assess(worked(agileFile()), go(["open", "open", "open"]), [{ ...TEAM[2], dna: JSON.stringify({ team: { primary: "Erfinder", secondary: "Beobachter" } }), skills: '["Kampagnen"]' }]).payload.teammitglieder[0]; assert.deepEqual([dna.teamrolle, dna.zweitrolle, dna.faehigkeiten, dna.weitereWerkzeugeMoeglich], ["Erfinder", "Beobachter", ["Kampagnen"], true]);
   for (const n of ["Create Plan", "Assess Progress"]) assert.match(step.nodes.find(x => x.name === n).parameters.responses.values[0].content, /mindestens die Stufe des Autors/);
   assert.match(wf("agent-tools").nodes.find(n => n.name === "Task_Create").parameters.description, /keine KI-Mitarbeiter, die der Benutzer nicht selbst genannt hat/);
 });
@@ -324,5 +386,5 @@ test("Wiederkehrender agiler Auftrag: Freigabe gilt weiter, Kriterien beginnen o
   assert.equal(g.approach, "agile"); assert.equal(g.planning, null); assert.equal(g.limits.maxCostUsd, 1); assert.deepEqual(g.criteria.map(k => k.state), ["open", "open", "open"]); assert.equal(pick([row(g)])[0].action, "work");
   const old = structuredClone(f); delete old.approvedPlan.maxCostUsd; delete old.approvedPlan.approach; assert.equal(JSON.parse(build(request(startBody({ runId: "22345678-1234-4123-8123-123456789abc" })), [{ id: 1, orderId: ORDER, file: JSON.stringify(old) }]).row.file).limits.maxCostUsd, 10, "ältere Freigaben behalten ihr Budget");
   const list = run(api, "Build List", [row({ ...f, criteria: K("met", "open", "waived") })], { Configuration: request({ action: "list", viewer: { personId: ME, role: "admin", teamIds: [] } }) })[0].body.rows[0]; assert.deepEqual([list.approach, list.progress], ["agile", { done: 2, total: 3 }]);
-  const re = saved(act(assess(worked(f), go(["met", "open", "open"])).file, { action: "package", orderId: ORDER, actor, packageId: "P1", op: "restart" })); assert.equal(re.best, null); assert.equal(re.criteria[0].state, "open");
+  const re = saved(act(assess(worked(f), go(["met", "open", "open"])).file, { action: "package", orderId: ORDER, actor, packageId: "P1", op: "restart" })); assert.equal(re.results[0].step, null); assert.equal(re.criteria[0].state, "open"); assert.deepEqual(g.results, [{ id: "E1", title: "Leitfaden", step: null }]);
 });
