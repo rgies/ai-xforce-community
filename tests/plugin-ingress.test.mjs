@@ -103,3 +103,32 @@ test("Plugin Ingress: Sprachnachricht erst nach den Prüfungen transkribieren, n
   assert.equal(node(ing, "Transcribe Audio").parameters.workflowId.value, "{{WORKFLOW:Model Transcribe}}");
   assert.deepEqual(ing.connections["Accepted?"].main[0].map((c) => c.node), ["Build Agent Request"]);
 });
+
+test("Plugin Ingress: Vorprüfung (check) ohne Beleg und Lauf, älterer Aufruf ohne Nachrichten-ID unverändert", () => {
+  const check = (over = {}, ...rest) => { const k = classify(msg({ operation: "check", externalId: "", text: "", ...over }), ...rest); assert.equal(k.hasMessageId, false); return run(ing, "No Message Id", { "Classify Message": [{ json: k }] })[0].json; };
+  assert.deepEqual(check(), { status: "allowed", reason: "", ingressId: null, output: "" });
+  assert.deepEqual([check({ sender: "+491600000000" }).status, check({ sender: "+491600000000" }).reason], ["ignored", "not_allowed"]);
+  assert.equal(check({}, [trig({ status: "paused" })]).reason, "paused");
+  assert.equal(check({ externalId: "wamid.ABC" }).status, "allowed", "auch mit Nachrichten-ID nie ein Beleg");
+  assert.throws(() => check({ routeKey: "1" }), /nicht eindeutig zugeordnet/);
+  const old = classify(msg({ externalId: "" }));
+  assert.deepEqual(run(ing, "No Message Id", { "Classify Message": [{ json: old }] })[0].json, { status: "ignored", reason: "no_message_id", ingressId: null, output: "" });
+  assert.deepEqual(ing.connections["Has Message Id?"].main[1].map((c) => c.node), ["No Message Id"]);
+});
+
+test("Plugin Ingress: abgebrochene Eingänge nur für eigene Auslöser schließen und einmal melden", () => {
+  const c2 = { json: Object.fromEntries(node(ing, "Configuration").parameters.assignments.assignments.map((a) => [a.name, a.value])) };
+  const plan = (before, t, wfId = "WaHook1", p = plugins, c = c2) => run(ing, "Plan Interrupted", { Configuration: [c], "Receive Message": [{ json: { triggerWorkflowId: wfId, operation: "interrupted", before } }], "Read Triggers": t, "Read Plugins": p })[0].json.params;
+  const start = "2026-12-23T01:00:00.000Z", age = (p) => Math.round((Date.now() - Date.parse(p[1])) / 1000);
+  assert.deepEqual(plan(start, [trig(), trig({ id: 8, routeKey: "2" })]), ["{7,8}", start]);
+  assert.ok(Math.abs(age(plan("2999-01-01T00:00:00.000Z", [trig()]))) <= 2, "nie in der Zukunft"); assert.equal(age(plan("quatsch", [trig()])), 3600);
+  assert.equal(age(plan(start, [trig()], "WaHook1", plugins, { json: { ...c2.json, restartDetection: false } })), 3600, "mit Workern nur die Zeitgrenze");
+  assert.equal(plan(undefined, [trig({ status: "paused" })])[0], "{7}"); assert.equal(age(plan(undefined, [trig()])), 3600);
+  for (const args of [[[trig()], "Other"], [[trig()], ""], [[trig()], "WaHook1", []], [[trig({ type: "email" })]], [[]]]) assert.equal(plan(start, ...args)[0], "{}", JSON.stringify(args));
+  const q = node(ing, "Close Interrupted").parameters.query;
+  assert.match(q, /trigger_id=ANY\(\$1::int\[\]\) AND status IN \('accepted','processing'\) AND received_at</); assert.doesNotMatch(q, /subject/);
+  const out = run(ing, "Interrupted Result", { "Read Triggers": [trig()] }, [{ json: { id: "5", trigger_id: 7, sender: "+4917012345678", external_id: "wamid.A", received_at: "2026-12-23T01:00:00.000Z", recent: true } }, { json: { id: "4", trigger_id: 7, sender: "+4917012345678", external_id: "wamid.0", received_at: "2026-12-20T01:00:00.000Z", recent: false } }])[0].json;
+  assert.equal(out.closed, 2); assert.deepEqual(out.entries, [{ routeKey: "1592260437299469", sender: "+4917012345678", externalId: "wamid.A", receivedAt: "2026-12-23T01:00:00.000Z" }]);
+  assert.deepEqual(run(ing, "Interrupted Result", { "Read Triggers": [trig()] }, [{ json: {} }])[0].json.entries, []);
+  assert.deepEqual(ing.connections["Interrupted?"].main.map((o) => o[0].node), ["Plan Interrupted", "Classify Message"]);
+});
