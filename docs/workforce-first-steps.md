@@ -60,7 +60,7 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 
 ## 8. Nachrichten und Freigaben
 - Wartet etwas auf dich, erscheint oben rechts neben dem Zahnrad eine Sprechblase mit roter Zahl. Sie öffnet die Seite „Nachrichten“; jede Nachricht führt an die Stelle, an der du handeln musst.
-- Auch eigene Aufträge erscheinen dort, sobald ihr Ergebnis auf deine Abnahme oder ein Teamplan auf deine Freigabe wartet; die Nachricht öffnet den Auftrag. Wiederkehrende Aufträge mit persönlicher Abnahme laufen erst danach weiter.
+- Auch eigene Aufträge erscheinen dort, sobald ihr Ergebnis auf deine Abnahme wartet; die Nachricht öffnet den Auftrag. Aufträge an ein Team laufen als Team-Sprint: Der Plan und Rückfragen des Teams erscheinen dort als eigene Nachricht und öffnen den Sprint. Wiederkehrende Aufträge mit persönlicher Abnahme laufen erst danach weiter.
 - Unter Profil › Benachrichtigungen kommt auf Wunsch zusätzlich eine E-Mail: sofort (gebündelt, höchstens alle 5 Minuten) oder als tägliche Zusammenfassung. Voraussetzung ist das Systemkonto unter System Setup › E-Mail. Ebenfalls dort schaltet jeder *Push auf diesem Gerät* ein (Mitteilung vom Betriebssystem; auf iPhone/iPad nur, wenn das Portal als Web-App auf dem Home-Bildschirm liegt).
 - Eine Freigabe zeigt, welcher KI-Mitarbeiter welches Werkzeug mit welchen Angaben ausführen möchte. „Freigeben“ führt die Aktion sofort und genau einmal aus, „Ablehnen“ verwirft sie.
 - Hast du die Anfrage selbst im Chat gestellt, steht die offene Freigabe zusätzlich als Karte unten im Gespräch und lässt sich dort freigeben oder ablehnen. Die Nachrichtenzentrale bleibt unverändert.

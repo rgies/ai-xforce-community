@@ -9,7 +9,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 | Baustein | Inhalt |
 | --- | --- |
 | Portal (`src/`, Image `ghcr.io/rgies/ai-xforce-community`) | Next.js, Login und Rollen (Better Auth), eigene Tabellen im Schema `ai_portal` |
-| n8n-Kernpaket (`n8n/`) | 88 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
+| n8n-Kernpaket (`n8n/`) | 90 Workflow-Vorlagen mit Platzhaltern, Datentabellen- und Prompt-Seeds, PostgreSQL-Schema (pgvector) |
 | Installer (`ops/`) | `n8n-install.mjs` installiert das Kernpaket in eine n8n-Instanz; `workforce-instance.sh` baut komplette Installationen (Portal + n8n + PostgreSQL) mit `compose.workforce.yaml`; `install.sh` ergänzt nur das Portal |
 
 ## Funktionsumfang
@@ -18,7 +18,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **KI-Mitarbeiter:** einstellen, Personalakte (Rolle, Mission, Agenten-DNA für Arbeitsweise und Ton, Modell, Fähigkeiten, E-Mail-Adresse, Telefon) pflegen, entlassen; Start-Mitarbeiter wird bei der Installation angelegt
 - **Teams** mit Mission und Mitgliedern (Menschen mit Teamfreigabe und KI-Mitarbeiter, Personalakte auch für Menschen); **Experten**, **Skills** und **Stakeholder** anlegen und testen, Sprachmodell je Experte und Stakeholder
 - **Aufträge:** Arbeit für KI-Mitarbeiter (keine persönlichen To-dos), einmalig oder zeitgesteuert an KI-Mitarbeiter oder Teams, mit Ergebnisabnahme; Zeitsteuerung per Schalter auf der Kachel pausieren; n8n-Workflows als Aufgaben (Tag `XForce Task`)
-- **Team-Sprints** (optional, wenn die Workforce die Order-API anbietet): größere Aufträge an ein KI-Team mit Arbeitspaketen, Prüfer, Freigaben und Grenzen für Läufe, Kosten und Termin; steuerbar unter Aufgaben
+- **Team-Sprints**: Aufträge an ein KI-Team laufen als Sprint mit Plan, einmaliger Planfreigabe, Arbeitspaketen, unabhängigem Prüfer und Grenzen für Läufe, Kosten und Termin; Aktionen nach außen gehen über das Autonomy Gate; steuerbar unter Aufträge
 - **Nachrichten und Freigaben**: eine Sprechblase in der Kopfzeile zeigt, was auf den angemeldeten Benutzer wartet (Freigaben von Werkzeugaufrufen, Abnahmen und Planfreigaben eigener Aufträge, Entscheidungen in Team-Sprints, fällige Erinnerungen, die ein KI-Mitarbeiter auf Bitte angelegt hat); Freigeben führt die gespeicherte Aktion genau einmal aus. Auf Wunsch je Benutzer zusätzlich per E-Mail (sofort gebündelt oder täglich, über das Systemkonto des Portals). Freigaben erscheinen, wenn die Workforce die Approvals API anbietet Auf Wunsch zusätzlich per E-Mail oder als Web-Push aufs Gerät (je Gerät unter Profil › Benachrichtigungen).
 - **Freigabe im Chat**: Freigaben, die eine eigene Chat-Nachricht ausgelöst hat, stehen zusätzlich als Karte im Gespräch und lassen sich dort freigeben oder ablehnen (gleiche Prüfung wie in der Nachrichtenzentrale)
 - **Wissen:** Company Brain – firmenspezifisches Wissen, das für alle Mitarbeitenden wertvoll ist (fragen, erfassen, pflegen, Wissensgraph; lernt nachts automatisch aus den Gesprächen), Innovation Brain (Ideen versioniert pflegen und bewerten), Learning Brain (Beobachtungen aus Gesprächen mit Menschen, Hypothesen zur Freigabe in der Nachrichtenzentrale, Messpläne)
@@ -33,7 +33,7 @@ AI-XForce macht eine AI-Workforce auf n8n-Basis für Menschen nutzbar: KI-Mitarb
 - **Autonomiestufen und Freigaben** (n8n-Kern; Bedienung im Portal folgt): fünf Stufen je KI-Mitarbeiter, überschreibbar je Auftrag; jedes Werkzeug erklärt seine Wirkung (lesen, intern, außen), ein zentrales Gate führt aus, sperrt oder legt eine Freigabe an, die genau einmal ausgeführt wird
 - **Sicherheit:** Header-Auth für alle Webhooks und für die MCP-Server mit Agentenfähigkeiten (offen ist nur das reine Statussignal `ai-xforce-capability-status`), serverseitige Rechteprüfung, kein Token im Browser
 
-**Grenzen:** E-Mail-Empfang (Auslöser) nur in Modus 4 mit eigenem Postfach je KI-Mitarbeiter; weitere Auslöser-Arten (Webhook, Zeitplan) gibt es noch nicht. Artikel- und Verbesserungsentwürfe aus dem Learning Brain (Transfer) sind nicht enthalten. Team-Pläne über mehrere Agenten und die Order-API für Team-Sprints sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
+**Grenzen:** E-Mail-Empfang (Auslöser) nur in Modus 4 mit eigenem Postfach je KI-Mitarbeiter; weitere Auslöser-Arten (Webhook, Zeitplan) gibt es noch nicht. Artikel- und Verbesserungsentwürfe aus dem Learning Brain (Transfer) sind nicht enthalten. Die früheren Team-Pläne im Chat (`POST /team`) sind nicht im Kernpaket. OpenAI-Rechnungskosten im Activity Center brauchen einen OpenAI-Admin-Key.
 
 ## Installation
 

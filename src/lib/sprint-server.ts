@@ -3,10 +3,14 @@ import { getDirectoryAccess } from "@/lib/agent-access";
 import { createWorkforceGateway } from "@/lib/workforce-gateway";
 import { readWorkforceConfig, type WorkforceConfig } from "@/lib/workforce-config";
 import { sprintCapability } from "@/lib/sprint-gateway";
-import { sprintViewer, type SprintOwner, type SprintViewer } from "@/lib/sprint-policy";
+import { sprintViewer, type SprintAuthorization, type SprintViewer } from "@/lib/sprint-policy";
+import { isAdministrator } from "@/lib/agent-access-policy";
+import { contextEmail } from "@/lib/agent-mail";
+import { toPersonalContext } from "@/lib/personal-context";
+import { readPersonalProfile } from "@/lib/profile-store";
 
 export type SprintTeam = { id: string; name: string; members: { id: string; name: string }[] };
-export type SprintContext = { config: WorkforceConfig; viewer: SprintViewer; owner: SprintOwner; teams: SprintTeam[] };
+export type SprintContext = { config: WorkforceConfig; viewer: SprintViewer; teams: SprintTeam[] };
 
 /** Gleiche Personenkennung wie Chat und Aufträge: aus der Portal-Benutzer-ID abgeleitet, nie vom Browser. */
 export const portalPersonId = (userId: string) => "portal:" + createHash("sha256").update(userId).digest("hex").slice(0, 40);
@@ -25,7 +29,15 @@ export async function sprintContext(user: { id: string; name: string; role?: str
   const personId = portalPersonId(user.id);
   return {
     config, teams, viewer: sprintViewer(personId, user.role, teams.map(t => t.id)),
-    owner: { personId, displayName: user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer" },
+  };
+}
+
+/** Identität des Auftraggebers für einen neuen Sprint, wie bei Aufträgen: Rolle, Teamfreigaben, Anmeldeadresse und persönlicher Kontext. */
+export async function sprintAuthorization(ctx: SprintContext, user: { id: string; name: string; email: string; role?: string | null }): Promise<SprintAuthorization> {
+  return {
+    personId: ctx.viewer.personId, displayName: user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer",
+    role: isAdministrator(user.role) ? "admin" : "user", teamIds: ctx.viewer.teamIds, ...contextEmail(user.email),
+    personalContext: toPersonalContext(await readPersonalProfile(user.id, user.name)),
   };
 }
 

@@ -237,6 +237,37 @@
       "rows": []
     },
     {
+      "key": "Orders",
+      "name": "Orders",
+      "columns": [
+        {
+          "name": "orderId",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "type": "string"
+        },
+        {
+          "name": "steps",
+          "type": "number"
+        },
+        {
+          "name": "lockUntilMs",
+          "type": "number"
+        }
+      ],
+      "rows": []
+    },
+    {
       "key": "Teams",
       "name": "Teams",
       "columns": [

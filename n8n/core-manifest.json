@@ -88,7 +88,9 @@
     "workforce-capabilities-get",
     "xforce-manual-api",
     "xforce-manual-ask",
-    "xforce-manual-index-get"
+    "xforce-manual-index-get",
+    "order-api",
+    "order-step"
   ],
   "placeholders": [
     "CONFIG:Activity Agent Workflow Mappings",
@@ -131,6 +133,7 @@
     "TABLE:Email Settings",
     "TABLE:Model Pricing",
     "TABLE:Model Settings",
+    "TABLE:Orders",
     "TABLE:Personnel",
     "TABLE:Personnel - Departures",
     "TABLE:Prompts",
