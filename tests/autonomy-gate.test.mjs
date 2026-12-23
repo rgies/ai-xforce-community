@@ -323,3 +323,15 @@ test("effect per recipient: the internal person who asks is free on every level,
   const approval = go(other, chat, 3, { allow: [entry] });
   assert.equal(approval.params[4], "internal", "gespeicherte Wirkung ist die ermittelte");
 });
+
+test("team orders from the chat: a superfluous teamContextId is dropped, a refusal names its reason", () => {
+  const access = read("n8n/workflows/tasks-agent-access.json"), TEAM = "6c3796f3-b483-4d04-b834-162144dde437";
+  const person = { id: 1, workflowId: "wfMarc", memberId: 3, profile: JSON.stringify({ employeeType: "AI" }), tools: JSON.stringify(["Task_Create"]) };
+  const build = (task) => run(code(access, "Configuration"), [person], { "When Executed by Another Workflow": [{ callerWorkflowId: "wfMarc", sourceChannel: "PortalChat", sessionId: "portal_chat_" + "a".repeat(40), teamId: TEAM, tool: "Task_Create",
+    userContext: JSON.stringify({ personId: ME, displayName: "Robin", role: "admin", type: "human", channel: "PortalChat" }), capabilityPolicy: JSON.stringify({ version: 1, groups: { Tools: ["Task_Create"] } }), payload: JSON.stringify({ task }) }] })[0].body.task;
+  assert.deepEqual(build({ title: "T", assigneeType: "team", assigneeId: TEAM, teamContextId: TEAM }), { title: "T", assigneeType: "team", assigneeId: TEAM, teamContextId: "" });
+  assert.equal(build({ title: "T", assigneeType: "agent", assigneeId: "wfRudi", teamContextId: TEAM }).teamContextId, TEAM);
+  const reply = (body) => run(code(access, "Format Task Result"), [{ statusCode: 400, body }], { Configuration: [{ body: { action: "createV3" } }] })[0].error;
+  assert.equal(reply({ version: 1, error: "Ungültige Zuordnung." }), "Aufgabenparameter ungültig: Ungültige Zuordnung.");
+  assert.equal(reply(undefined), "Aufgabenparameter ungültig.");
+});
