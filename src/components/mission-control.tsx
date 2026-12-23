@@ -35,7 +35,7 @@ async function ActivityChart({userId}:Identity){const a=await dashboardActivity(
 async function Health({userId,role}:Identity){const [d,p,a]=await Promise.all([dashboardDirectory(userId,role),dashboardPrompt(role),dashboardActivity(userId)]);
   const rows=[["AI-XForce Portal","Seite erreichbar",true],["Teamverzeichnis",d.status==="ready"?"Erreichbar":d.status==="not-configured"?"Nicht eingerichtet":d.status==="access-unavailable"?"Freigabeprüfung fehlgeschlagen":"Nicht erreichbar",d.status==="ready"],["Portal-Chat-Historie",a?"Lesbar":"Nicht erreichbar",!!a]];
   if(p.status==="ready")rows.push(["Master Prompt","Version "+p.version,true]);else if(p.status==="unavailable")rows.push(["Master Prompt","Nicht verfügbar",false]);
-  return <section className="mc-card"><div className="mc-card-head"><h2>System Health</h2><a className="mc-small-link" href="/dashboard">↻ Neu laden</a></div>
+  return <section className="mc-card"><div className="mc-card-head"><h2>System Health</h2><a className="mc-small-link" href="/dashboard?view=overview">↻ Neu laden</a></div>
     {rows.map(([label,value,ok])=><div key={String(label)} className="mc-status"><strong>{label}</strong><span className={ok?"mc-ok":"mc-warn"}>{value}</span></div>)}
     <p className="mc-muted">Status beim Laden dieser Seite. Keine Agenten-Ausführung ausgelöst.</p></section>;
 }

@@ -27,6 +27,8 @@
 --color-sprint-hero:#172f4b;--color-sprint-hero-end:#102033;--color-sprint-hero-ink:#d6e0ec;--color-sprint-hero-glass:#ffffff12;--color-sprint-hero-line:#ffffff40;
 --color-sprint-decision-bg:#ffe9cc;--color-sprint-decision-border:#f3c48d;--color-sprint-decision-badge:#c2551a;--color-sprint-wait-bg:#fff1de;--color-sprint-wait-ink:#8a4a0e;
 --color-sprint-running:#1f7fc4;--color-sprint-running-soft:#c9dbef;--color-sprint-scheduled:#0e7490;--color-sprint-idle:#94a3b8;--color-sprint-idle-bg:#eef1f5;--color-sprint-column:#e9edf2;--color-overlay:#0f1d2e73;
+--color-home-bg:#0c1522;--color-home-bg-mid:#101f31;--color-home-bg-glow:#153750;--color-home-ink:#f1f8ff;--color-home-muted:#b7c8dd;--color-home-card:#152b40;--color-home-line:#3c5e7b;--color-home-control:#1c344b;--color-home-primary:#b5e9ff;--color-home-on-primary:#0f1d2c;--color-home-mic:#5cc4ff;--color-home-mic-end:#2a86d1;--color-home-link:#8be0ff;
+--color-home-idle:#71d8ff;--color-home-listen:#8be9ff;--color-home-transcribe:#9bb2ff;--color-home-route:#69bbff;--color-home-speak:#9bf3ee;--color-home-confirm:#ffb475;--color-home-success:#66e2bc;--color-home-error:#ff9da7;
 --color-network-line:#d99b7b;--color-network-node:#f5a270;
 --color-autonomy-panel:#192d43;--color-autonomy-panel-ink:#c9d6e5;--color-autonomy-track:#2d4863;
 --color-autonomy-1:#64748b;--color-autonomy-1-strong:#64748b;--color-autonomy-1-bg:#f1f5f9;--color-autonomy-1-ink:#475569;--color-autonomy-1-light:#cbd5e1;--color-autonomy-1-on:var(--color-on-primary);

@@ -4,6 +4,8 @@ export const LIVE_CHANNEL = "ai_portal_live";
 export const LIVE_CHAT_EVENT = "aix:live-chat";
 /** Browser-Ereignis: Stream verbunden (`detail.connected`), damit Ansichten ihr Nachfragen abschalten oder wieder aufnehmen. */
 export const LIVE_STATUS_EVENT = "aix:live-status";
+/** Browser-Ereignis: Hilfe-Dialog (XForce AI Bot) öffnen, etwa aus dem Menü der mobilen Startseite. */
+export const HELP_EVENT = "aix:help";
 export const LIVE_PING_MS = 25_000;
 export const LIVE_MAX_MS = 10 * 60_000;
 

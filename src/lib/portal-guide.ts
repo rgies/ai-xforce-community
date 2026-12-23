@@ -3,7 +3,7 @@
 export const portalGuide = String.raw`## Navigation
 Die Leiste oben führt zu Übersicht, Chat, Aufträge, Teams, Wissen und (für Administratoren und Systembetreuer) Aktivität; rechts liegen bei offenen Vorgängen die Nachrichten, außerdem Einstellungen, das eigene Profil und Abmelden.
 - Menüpunkte erscheinen nur, wenn die Funktion in der Installation verfügbar ist und du sie nutzen darfst. Fehlt ein Menüpunkt, fehlt die Berechtigung oder die Funktion.
-- Auf dem Smartphone und anderen schmalen Bildschirmen führt das Logo *AI-XForce* zur Übersicht. Chat, Aufträge, Teams und Wissen stehen direkt in der Leiste; Aktivität öffnet das Drei-Punkte-Menü (*Weitere Menüpunkte*). Rechts stehen nur Symbole: Zahnrad für Einstellungen, dein Bild für das Profil und ein Pfeil zum Abmelden.
+- Auf dem Smartphone und anderen schmalen Bildschirmen führt das Logo *AI-XForce* zur Startseite. Chat, Aufträge, Teams und Wissen stehen direkt in der Leiste; Aktivität öffnet das Drei-Punkte-Menü (*Weitere Menüpunkte*). Rechts stehen nur Symbole: Zahnrad für Einstellungen, dein Bild für das Profil und ein Pfeil zum Abmelden.
 - Der XForce AI Bot unten rechts beantwortet Fragen zum System. Er führt nichts aus.
 
 ## Nachrichten und Freigaben
@@ -13,12 +13,16 @@ Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint n
 - Eine Freigabe entsteht, wenn ein KI-Mitarbeiter etwas tun will, das er nach seiner Autonomiestufe nicht ohne Zustimmung tun darf. Die Seite sagt in einem Satz, was er vorhat und warum er fragt, und listet unter *Das soll passieren* die Angaben in verständlicher Form, etwa Aufgabe, Zuständig, Start und Abnahme, mit Namen statt IDs. Hast du die Anfrage selbst im Chat ausgelöst, siehst du ein angehängtes Bild direkt als Vorschau. *Technische Details* zeigt Werkzeug und Angaben unverändert.
 - *Freigeben* erlaubt dem KI-Mitarbeiter die angefragte Aktion; du führst selbst nichts aus. Nach einer Rückfrage erledigt das System sie sofort und genau einmal und zeigt danach, ob sie gelungen ist, oder die Fehlermeldung. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
 - Entscheiden darf, wer den Lauf ausgelöst hat; gibt es keinen Auslöser, die in der Personalakte hinterlegte Person, sonst Administratoren und Systembetreuer. Offene Freigaben verfallen nach einigen Tagen.
-- Freigabe im Chat: Hast du die Anfrage selbst im Chat gestellt, erscheint die Freigabe zusätzlich als Karte unten im Gespräch, mit denselben Angaben wie auf der Freigabeseite. *Freigeben* oder *Ablehnen* (Grund freiwillig) direkt dort; danach stehen Ergebnis und die Antwort des KI-Mitarbeiters im Gespräch. Die Sprechblase und die Seite *Nachrichten* bleiben der Standardweg; *Details* öffnet die Freigabeseite.
-- Hast du die Anfrage im Chat ausgelöst, erscheint das Ergebnis danach auch in diesem Gespräch: erledigt (mit Datei als Download, falls eine entstanden ist), fehlgeschlagen, abgelehnt oder abgelaufen.
+- Freigabe im Chat: Hast du die Anfrage selbst im Chat gestellt, erscheint die Freigabe zusätzlich als Karte unten im Gespräch, mit denselben Angaben wie auf der Freigabeseite. *Freigeben* oder *Ablehnen* (Grund freiwillig) direkt dort; danach stehen Ergebnis (mit Datei als Download) und die Antwort des KI-Mitarbeiters im Gespräch. Die Sprechblase und die Seite *Nachrichten* bleiben der Standardweg; *Details* öffnet die Freigabeseite.
 - Ist nach dem Freigeben unklar, ob die Aktion ausgeführt wurde, steht die Freigabe auf *Wird ausgeführt*. Sie wird nicht automatisch wiederholt; prüfe das Ergebnis am Ziel, bevor du den Auftrag neu gibst.
 
+## Startseite auf dem Smartphone
+Auf dem Smartphone startet das Portal mit Mikrofon oder Text; die Übersicht steht dort im Menü.
+- „Was steht heute an?“ und „Öffne die Aufträge“ wirken sofort, alles andere beantwortet der passende KI-Mitarbeiter im Chat. *Neues Gespräch* wählt neu aus.
+- Der Lautsprecher schaltet *Vorlesen* ein (iPhone: Stummmodus aus). *Status prüfen* liest nur nach.
+
 ## Übersicht
-Die Startseite zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gespräch direkt im Chat), Kennzahlen und den Systemzustand.
+Sie zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gespräch direkt im Chat), Kennzahlen und den Systemzustand.
 - *＋ Chat starten* öffnet einen neuen Chat, *Team entdecken* führt zu den Teams.
 - *Mein Verbrauch*: genutzter Anteil deines Budgets (4 Stunden, 7 Tage). Bei aktiven Limits pausieren ab 100 % neue Anfragen bis zum Reset.
 - Unter *System Health* siehst du, ob die AI-Workforce erreichbar ist.
@@ -27,7 +31,7 @@ Die Startseite zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gesp
 Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
 - Den Empfänger wählst du über das Feld mit seinem Namen links neben dem Eingabefeld oder indem du im Eingabefeld „@“ tippst und einen KI-Mitarbeiter oder ein Team aus der Liste wählst. Jede Nachricht geht an genau einen Empfänger.
 - Im selben Auswahlmenü optional einen *Teamkontext* wählen: Der KI-Mitarbeiter arbeitet dann mit der Mission und den Kollegen dieses Teams.
-- Das Eingabefeld bleibt unten sichtbar und wächst mit dem Text. Hast du im Verlauf nach oben gescrollt, bringt dich *Zur neuesten Nachricht* zurück ans Ende.
+- Nach dem Hochscrollen bringt dich *Zur neuesten Nachricht* zurück ans Ende.
 - Mit *+ Neuer Chat* beginnt ein neues Gespräch; frühere Gespräche stehen links unter *Deine Gespräche* (auf dem Smartphone öffnet der Knopf mit dem Namen des aktuellen Gesprächs neben *+ Neuer Chat* die Liste). Das Suchfeld darüber filtert nach Namen. Fährst du mit der Maus über ein Gespräch, erscheint rechts ein Menü mit drei Punkten: *Umbenennen* (auch per Doppelklick; Enter speichert, Esc bricht ab), *Anheften* (angeheftete Gespräche stehen oben unter *Angeheftet*, *Lösen* hebt das auf) und *Löschen*. Das Löschen entfernt nur den Portal-Verlauf, nicht das Gedächtnis des KI-Mitarbeiters.
 - Dateien und Bilder lassen sich an eine Nachricht anhängen.
 - Das Mikrofon neben der Büroklammer nimmt eine Sprachnachricht auf (bis 5 Minuten; erneuter Klick beendet, *✕* verwirft). Sie wird als Text (🎙️) sofort gesendet, ohne Entwurf und Anhänge; *↻* wandelt nach einem Fehler erneut um. Ohne HTTPS kein Mikrofon.
@@ -40,12 +44,11 @@ Im Chat schreibst du einem KI-Mitarbeiter oder einem ganzen Team eine Nachricht.
 
 ## Ein Team im Chat ansprechen
 Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @Team (das gewählte Team) oder @alle (alle deine Teams). Dann antwortet der KI-Mitarbeiter, der fachlich am besten passt.
-- Unter seiner Antwort steht, über welches Team er gewählt wurde und warum. Mit *Andere fragen* wählst du einen anderen KI-Mitarbeiter, etwa einen der vorgeschlagenen.
+- Unter seiner Antwort steht, über welches Team er gewählt wurde und warum. Mit *Andere fragen* wählst du einen anderen; deine Frage steht dann im Eingabefeld, Enter schickt sie ab.
 - Folgefragen gehen an denselben KI-Mitarbeiter. Neu gewählt wird erst, wenn du wieder ein Team ansprichst.
 - Beginnt deine Nachricht mit dem Namen eines KI-Mitarbeiters im Team (etwa „Rudi, …“), antwortet er direkt.
 - In gemeinsamen Gesprächen stehen nur Teams zur Wahl, die alle Menschen darin nutzen dürfen; @alle nur, wenn alle Administratoren sind.
 - Aufträge für ein Team legst du unter *Aufträge* an. Im Chat kann ein KI-Mitarbeiter ihn vorschlagen.
-- *Andere fragen* übernimmt deine Frage gleich ins Eingabefeld; du schickst sie mit Enter an den anderen KI-Mitarbeiter.
 
 ## Aufträge
 Unter *Aufträge* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder Menschen, einmalig oder zeitgesteuert. Ein Auftrag an einen Menschen heißt Aufgabe.

@@ -1,0 +1,107 @@
+// Mobile Startseite: Auswahl des Geräts, feste Befehle ohne Modell, Tagesüberblick, Vorlesen und Klärung offener Anfragen.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { build } from "esbuild";
+const root = new URL("../", import.meta.url).pathname;
+const read = p => readFileSync(root + p, "utf8");
+const out = await build({ entryPoints: [root + "src/lib/mobile-home-policy.ts"], bundle: true, format: "esm", platform: "neutral", write: false, absWorkingDir: root, tsconfig: root + "tsconfig.json" });
+const p = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+
+test("Nur Smartphones bekommen die mobile Startseite", () => {
+  const safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
+  assert.equal(p.isPhone(safari), true);
+  assert.equal(p.isPhone("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36"), true);
+  assert.equal(p.isPhone("Mozilla/5.0 (Linux; Android 15; Tab) AppleWebKit/537.36 Chrome/140 Safari/537.36"), false);
+  assert.equal(p.isPhone("Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) Mobile/15E148"), false);
+  assert.equal(p.isPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"), false);
+  assert.equal(p.isPhone("Mozilla/5.0 (X11; Linux x86_64) Chrome/140", "?0"), false);
+  assert.equal(p.isPhone(null), false);
+});
+
+test("Feste Befehle: nur ganze, eindeutige Sätze, und nur erlaubte Ziele", () => {
+  const all = p.HOME_DESTINATIONS, run = t => p.homeCommand(t, all);
+  for (const t of ["Was steht heute an?", "Was steht an", "was liegt heute an", "Was habe ich heute zu tun?", "Mein Tag", "Gib mir einen Tagesüberblick.", "Welche Aufträge sind noch offen?"])
+    assert.deepEqual(run(t), { kind: "overview" }, t);
+  assert.equal(run("Öffne die Aufträge").href, "/dashboard/tasks");
+  assert.equal(run("Zeig mir bitte das Team.").href, "/dashboard/teams");
+  assert.equal(run("Gehe zur Übersicht").href, "/dashboard?view=overview");
+  assert.equal(run("Zeig mir meine Nachrichten an").href, "/dashboard/inbox");
+  for (const t of ["Zeig mir die Aufträge von Paula aus dem Mai", "Was steht heute an Terminen bei Kunde Meier an?", "Lass Sam den Systemstatus prüfen", "Wissen", "Was ist unsere Produktvision?", ""])
+    assert.equal(run(t), null, t);
+  assert.equal(p.homeCommand("Öffne das Wissen", all.filter(d => d.href !== "/dashboard/knowledge")), null, "ohne Recht kein Ziel");
+});
+
+test("Ein genannter KI-Mitarbeiter wird direkt gefragt, sonst entscheidet die Auswahl", () => {
+  const agents = [{ name: "Sam" }, { name: "Paula" }, { name: "Paula-alt" }];
+  assert.equal(p.namedAgent("Lass Sam den Systemstatus prüfen", agents)?.name, "Sam");
+  assert.equal(p.namedAgent("Paula, schreib mir einen Entwurf", agents)?.name, "Paula");
+  assert.equal(p.namedAgent("Bitte frag Paula-alt nach dem Stand", agents)?.name, "Paula-alt");
+  assert.equal(p.namedAgent("Samstag passt mir gut", agents), null);
+  assert.equal(p.namedAgent("Was sagt Paula dazu?", agents), null);
+});
+
+const now = new Date(2026, 11, 24, 9, 0), at = (d, h = 12) => new Date(2026, 11, d, h).toISOString();
+const task = o => ({ id: 1, title: "Auftrag", status: "open", assigneeType: "agent", assigneeId: "a", mine: true, canManage: true, assigned: false, triggerType: "manual", schedule: null, priority: "normal", dueAt: null, nextRunAt: null, work: null, ...o });
+test("Tagesüberblick zählt nur, was dieser Mensch entscheiden oder tun muss", () => {
+  const tasks = [
+    task({ id: 1, title: "Webinar-Konzept", status: "review" }), task({ id: 2, title: "Fremd", status: "review", mine: false }),
+    task({ id: 3, title: "Rechnung prüfen", assigneeType: "human", assigned: true, dueAt: at(23), work: { due: true } }),
+    task({ id: 4, title: "Folien", assigneeType: "human", assigned: true, dueAt: at(28), status: "inProgress", work: { due: true } }),
+    task({ id: 5, title: "Für Eva", assigneeType: "human", assigned: false, dueAt: at(24), work: { due: true } }),
+    task({ id: 6, status: "running" }), task({ id: 7, triggerType: "recurring", schedule: { paused: false }, nextRunAt: at(24, 18) }),
+    task({ id: 8, triggerType: "recurring", schedule: { paused: true }, nextRunAt: at(24, 18) }),
+  ];
+  const o = p.dayOverview({ tasks, messages: 1, partial: false }, now);
+  assert.equal(o.headline, "3 offene Aufträge.");
+  assert.deepEqual(o.lines, ["Einer wartet auf deine Entscheidung.", "Eine Aufgabe ist heute fällig oder überfällig.", "Ein KI-Auftrag läuft gerade.", "Ein KI-Auftrag startet heute noch.", "Dazu wartet eine Nachricht auf dich."]);
+  assert.deepEqual(o.items.map(i => i.id), [1, 3, 4]);
+  assert.equal(o.items[0].href, "/dashboard/tasks?task=1"); assert.equal(o.items[1].urgent, true);
+  assert.match(o.spoken, /Als Erstes: Webinar-Konzept; Rechnung prüfen; Folien\.$/);
+  const empty = p.dayOverview({ tasks: [], messages: 0, partial: false }, now);
+  assert.equal(empty.headline, "Bei den Aufträgen ist nichts offen."); assert.deepEqual(empty.lines, []);
+  const broken = p.dayOverview({ tasks: null, messages: 2, partial: true }, now);
+  assert.equal(broken.headline, "Aufträge sind gerade nicht verfügbar."); assert.match(broken.lines.join(" "), /unvollständig/);
+});
+
+test("Vorlesen: ohne Markdown, begrenzt, in kurzen Abschnitten und nur mit Gerätestimme", () => {
+  assert.equal(p.speakable("## Stand\n\n- **Alles** läuft ✅\n- [Bericht](https://x.test/a)\n\n```js\ncode()\n```\n| a | b |\n|---|---|\nhttps://x.test"), "Stand. Alles läuft. Bericht.");
+  const long = p.speakable("Das ist ein Satz mit Inhalt. ".repeat(60));
+  assert.ok(long.length < 760); assert.match(long, /Inhalt\. Den Rest findest du im Text\.$/);
+  const parts = p.speechParts("Kurz. " + "wort ".repeat(120) + "Ende. Noch ein Satz.");
+  assert.ok(parts.length > 2); assert.ok(parts.every(x => x.length <= 200)); assert.match(parts.join(" "), /Noch ein Satz\.$/);
+  const voices = [{ lang: "de-DE", localService: false, name: "online" }, { lang: "de_AT", localService: true, name: "at" }, { lang: "de-DE", localService: true, name: "Anna" }];
+  assert.equal(p.localGermanVoice(voices).name, "Anna"); assert.equal(p.localGermanVoice(voices.slice(0, 1)), null);
+});
+
+test("Offene Anfrage: Stand kommt nur aus dem Verlauf", () => {
+  const user = { id: "r1", role: "user", status: "completed", agentId: "", agentName: "alle", content: "?" };
+  const reply = { id: "x", role: "agent", status: "completed", agentId: "a", agentName: "Eva", content: "Ja" };
+  assert.deepEqual(p.settledRequest([user, reply], "r1"), { state: "answered", agentId: "a", agentName: "Eva", reply: "Ja" });
+  assert.equal(p.settledRequest([{ ...user, status: "pending" }], "r1").state, "pending");
+  assert.equal(p.settledRequest([{ ...user, status: "uncertain" }], "r1").state, "uncertain");
+  assert.equal(p.settledRequest([reply], "r1").state, "missing");
+});
+
+test("Ergebnis einer Freigabe färbt die Startseite wie der Verlauf", async () => {
+  const b = await build({ entryPoints: [root + "src/lib/approval-policy.ts"], bundle: true, format: "esm", platform: "neutral", write: false, tsconfig: root + "tsconfig.json" });
+  const { approvalOutcomeText: text } = await import("data:text/javascript;base64," + Buffer.from(b.outputFiles[0].text).toString("base64"));
+  const a = { id: 5, tool: "Task_Create", effect: "internal", args: { mode: "propose", title: "Prüfen" }, result: { ok: true, task: { id: 9 } }, note: null, display: null, agentName: "Eva" };
+  assert.equal(p.outcomeTone(text({ ...a, status: "executed" })), "success"); assert.equal(p.outcomeTone(text({ ...a, status: "failed" })), "error");
+  assert.equal(p.outcomeTone(text({ ...a, status: "rejected" })), null); assert.equal(p.outcomeTone(text({ ...a, tool: "Email_Send", args: {}, status: "executed" })), "success");
+  assert.equal(p.outcomeTone("Ausgeführt: alles gut"), null);
+});
+
+test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deckt die Kopfzeile ab", () => {
+  const page = read("src/app/dashboard/page.tsx"), ui = read("src/components/mobile-home.tsx"), menu = read("src/components/mobile-home-menu.tsx"), css = read("src/components/mobile-home.css"), speech = read("src/lib/speech.ts");
+  assert.match(page, /view !== "overview" && isPhone\(/); assert.match(page, /<MissionControl userId/);
+  const links = s => [...s.matchAll(/"(\/dashboard[a-z/]*)(?:\?view=overview)?"/g)].map(m => m[1]);
+  const known = new Set(links(menu));
+  for (const href of [...links(read("src/app/dashboard/layout.tsx")), ...links(read("src/components/settings-menu.tsx"))]) assert.ok(known.has(href), href + " fehlt im Menü der mobilen Startseite");
+  assert.match(menu, /<SignOutButton \/>/); assert.match(menu, /openHalt\(\)/); assert.match(menu, /HELP_EVENT/); assert.match(ui, /<InboxIndicator \/>/);
+  // Genau eine Stelle sendet; nach Fehlern wird nur gelesen.
+  assert.equal((ui.match(/"\/api\/workforce\/chat"/g) ?? []).length, 1);
+  assert.doesNotMatch(ui, /\/api\/workforce\/tasks", \{ action: "(create|start)/);
+  assert.match(css, /prefers-reduced-motion/); assert.match(css, /data-moving=false/); assert.match(css, /font-size:16px/, "iOS zoomt sonst beim Tippen");
+  assert.match(speech, /volume = 0/); assert.match(speech, /localGermanVoice/);
+});
