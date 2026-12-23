@@ -80,6 +80,11 @@ test("Sammler: Lücken werden gekennzeichnet, nie als 0 behauptet; nicht lesbare
   assert.equal(measure({ 10: { ...trace("10", [["gpt-6-luna", 1, 0]]), execution: { executionId: "10", status: "running" } } }).booked.length, 0);
   assert.equal(measure({}, []), null);
 });
+test("Sammler: ein nicht lesbarer Unterlauf macht den Hauptlauf teilweise gemessen, die übrigen zählen weiter", () => {
+  const s = measure({ 10: trace("10", [["gpt-6-luna", 50000, 0]], ["11", "12"]), 12: trace("12", [["gpt-6-luna", 50000, 0]]) });
+  assert.deepEqual(s.booked.map(b => [b.execution_id, b.status, b.credits]), [["10", "partial", 1], ["12", "measured", 1], ["11", "unavailable", 0]]);
+  assert.deepEqual(s.failed, []);
+});
 test("Sammler: Kreisverweise, Tiefe und Menge sind begrenzt; Web Search zählt nur im Hauptlauf", () => {
   const loop = measure({ 10: trace("10", [], ["11"]), 11: trace("11", [], ["10", "11"]) });
   assert.deepEqual(loop.booked.map(b => b.execution_id), ["10", "11"]);
