@@ -245,6 +245,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const recipientRef = useRef<HTMLDivElement>(null);
   const recipientChipRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Neuer Chat und gezielter Einstieg: Das Eingabefeld ist bis zum Ende des Ladens gesperrt und nimmt erst danach den Fokus an.
+  const focusAfterLoad = useRef<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
   const threadRef = useRef<HTMLDivElement>(null);
   const sendingRef = useRef(false);
   const activeRef = useRef<string | null>(null);
@@ -307,6 +310,10 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
           const first = requested ?? withPerson ?? (initialAgentId || initialPersonId ? null : initialTeamId ? null : mostRecent(historyResult.value.conversations)?.id || null);
           activeRef.current = first;
           setActiveConversationId(first);
+          // Beim Öffnen des Chats direkt losschreiben, mit vorhandenem Verlauf erst nach dessen Laden. Ein gezielt geöffnetes Gespräch dient zuerst dem Lesen.
+          if (!requested) {
+            if (first) focusAfterLoad.current = first; else setFocusRequest(n => n + 1);
+          }
         } else {
           setError(historyResult.reason instanceof Error
             ? historyResult.reason.message : "Chat-Historie konnte nicht geladen werden.");
@@ -354,7 +361,9 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     }).catch(cause => {
       if (!cancelled) setSyncError(cause instanceof Error ? cause.message : "Verlauf konnte nicht geladen werden.");
     }).finally(() => {
-      if (!cancelled) setLoadingMessages(false);
+      if (cancelled) return;
+      setLoadingMessages(false);
+      if (focusAfterLoad.current === activeConversationId) { focusAfterLoad.current = null; setFocusRequest(n => n + 1); }
     });
     return () => { cancelled = true; };
   // Agents are initialized before the initial conversation ID is set.
@@ -389,6 +398,8 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [loadingConversations, listOpen]);
+
+  useEffect(() => { if (focusRequest) inputRef.current?.focus(); }, [focusRequest]);
 
   // Auto-grow the composer up to its CSS max-height.
   useEffect(() => {
@@ -627,8 +638,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     if (sending || mutating) return;
     setMutating(true); setError(""); setQuery(""); setListOpen(false);
     try {
-      await createConversation();
-      inputRef.current?.focus();
+      focusAfterLoad.current = (await createConversation()).id;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Neuer Chat konnte nicht erstellt werden.");
     } finally { setMutating(false); }
