@@ -33,6 +33,13 @@ test("every placeholder in templates and configuration resolves", () => {
   for (const s of sources) for (const [, kind, name] of s.matchAll(PH)) assert.ok(known[kind].has(name), `${kind}:${name}`);
 });
 
+test("node ids are unique within a template (n8n rejects duplicates on install)", () => {
+  for (const f of files) {
+    const ids = read("n8n/workflows/" + f).nodes.map((n) => n.id).filter(Boolean);
+    assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], f);
+  }
+});
+
 test("templates contain no raw instance identifiers", () => {
   for (const f of files) {
     const s = readFileSync(new URL("../n8n/workflows/" + f, import.meta.url), "utf8");
