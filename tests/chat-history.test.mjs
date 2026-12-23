@@ -185,3 +185,12 @@ test("Conversations can be pinned by their owner; pinned ones are listed first w
   assert.match(css, /\.chat-conversation-row:is\(:hover,:focus-within,\.menu-open\) \.chat-conversation-more\{display:grid\}/);
   assert.match(css, /@media\(hover:none\)\{\.chat-conversation-more\{display:grid\}/);
 });
+
+test("New chat focuses the composer only after loading has unlocked it", () => {
+  const panel = read("src/components/chat-panel.tsx");
+  assert.ok(panel.includes("focusAfterLoad.current = (await createConversation()).id;"));
+  assert.match(panel, /setLoadingMessages\(false\);\s+if \(focusAfterLoad\.current === activeConversationId\)/);
+  assert.ok(panel.includes("if (focusRequest) inputRef.current?.focus();"));
+  // Jeder Einstieg in den Chat (Personalakte, Dashboard, Team, Menü) außer einem gezielt geöffneten Gespräch.
+  assert.match(panel, /if \(!requested\) \{\s+if \(first\) focusAfterLoad\.current = first; else setFocusRequest/);
+});
