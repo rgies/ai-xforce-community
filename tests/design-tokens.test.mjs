@@ -8,7 +8,7 @@ const globals = read("src/app/globals.css");
 const TOKEN_BLOCK = /^\/\* Design-Tokens[\s\S]*?\n\}\n/;
 
 // Stand bei Einführung der Tokens. Darf nur sinken: wer Literalwerte auf Tokens umstellt, senkt die Zahl.
-const LITERAL_COLOR_BASELINE = 1067;
+const LITERAL_COLOR_BASELINE = 1057;
 
 test("design tokens are defined once at the top of globals.css", () => {
   const block = globals.match(TOKEN_BLOCK)?.[0];

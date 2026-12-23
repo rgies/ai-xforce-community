@@ -270,3 +270,15 @@ test("Review rating at acceptance: optional level and one sentence, kept in the 
  const w=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  assert.match(w,/selected\.status==="review"&&selected\.canManage&&reviewRatingAvailable&&<TaskReviewInput/);
 });
+
+test("Task overview header is one row; the filter button names archive and tags and the search survives a status change",()=>{
+ const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
+ const toolbar=ui.slice(ui.indexOf('<div className="task-toolbar">'),ui.indexOf("＋ Neuer Auftrag"));
+ for(const part of ["task-scope","task-search","<TaskFilterMenu"])assert.ok(toolbar.includes(part),part);
+ assert.doesNotMatch(ui,/className="task-(tabs|filters|heading)/);
+ assert.ok(ui.includes('applied=[...(active?[]:["Archiv"]),...selectedTags]'));
+ assert.ok(ui.includes('const tab=(v:boolean)=>{setActive(v);setSelectedTags([]);};'));
+ assert.ok(ui.includes("geladener Ausschnitt"));
+ assert.match(css,/\.task-filter-panel\{[^}]*overscroll-behavior:contain/);
+});
