@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssetValue } from "@/components/inbox";
 import {
-  approvalReason, approvalTitle, argEntries, displayFields, effectLabel, INBOX_EVENT, isTaskProposal, parseChatApprovals, proposalCard, statusLabel, type Approval,
+  approvalReason, approvalTitle, argEntries, CHAT_CONTINUE_MS, displayFields, effectLabel, INBOX_EVENT, isTaskProposal, parseChatApprovals, proposalCard, statusLabel, type Approval,
 } from "@/lib/approval-policy";
 import "./chat-approvals.css";
 
@@ -15,7 +15,8 @@ import "./chat-approvals.css";
  */
 type Data = { approvals: Approval[]; continuing: string[]; names: Record<string, string> };
 const EMPTY: Data = { approvals: [], continuing: [], names: {} };
-const POLL_MS = 5000, POLL_MAX = 36;
+// Nachsehen, solange der Server „arbeitet weiter“ melden kann; ein Abruf mehr, damit danach sicher der letzte Stand steht.
+const POLL_MS = 5000, POLL_MAX = CHAT_CONTINUE_MS / POLL_MS + 1;
 const fullDate = (iso: string) => new Date(iso).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " Uhr";
 const until = (iso: string) => new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -70,12 +71,16 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
   }, [conversationId, load]);
 
   // Solange eine Aktion läuft oder der KI-Mitarbeiter weiterarbeitet, zeitlich begrenzt nachsehen (Rückfall ohne Live-Signal).
+  // Als Intervall und unabhängig von `data`: Ein Abruf ohne Änderung zeichnet nicht neu und darf das Nachsehen nicht beenden.
   const working = data.continuing.length > 0 || data.approvals.some(a => a.status === "approved" || a.status === "executing");
   useEffect(() => {
-    if (!working || !conversationId || polls.current >= POLL_MAX) return;
-    const timer = setTimeout(() => { if (document.visibilityState === "visible") { polls.current++; void load(); } }, POLL_MS);
-    return () => clearTimeout(timer);
-  }, [working, data, conversationId, load]);
+    if (!working || !conversationId) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible" || polls.current >= POLL_MAX) return;
+      polls.current++; void load();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [working, conversationId, load]);
 
   // Eine neue offene Freigabe holt den Verlauf ans Ende, damit die Karte sichtbar ist; sonst nur mitlaufen, wenn er schon am Ende stand.
   useEffect(() => {
