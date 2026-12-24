@@ -46,6 +46,18 @@ export function taskMoves(t:Movable):TaskMove[]{
   default:return [];
  }
 }
+const AFTER_HUMAN:Partial<Record<TaskMove["op"],Task["status"]>>={start:"inProgress",return:"open",block:"blocked",resolve:"open",finish:"done",submit:"review",accept:"done",reject:"inProgress",shelve:"backlog",promote:"open",reopen:"open"};
+const AFTER_AGENT:Partial<Record<TaskMove["op"],Task["status"]>>={run:"running",block:"blocked",resolve:"open",reject:"waiting"};
+/** Erwarteter Stand nach einem Schritt, damit die Karte sofort umzieht. Die Revision bleibt: Gültig ist die Vorschau nur, bis n8n antwortet. `null`: Der Schritt bewegt nichts. */
+export function movedTask(t:Task,op:TaskMove["op"],extra:Record<string,unknown>={},now=new Date().toISOString()):Task|null{
+ const human=t.assigneeType==="human",w=t.work,back=op==="resolve"&&w?.block?.from==="inProgress"||op==="return"&&t.status==="review",status=human&&back?"inProgress":(human?AFTER_HUMAN:AFTER_AGENT)[op];if(!status)return null;
+ const text=(v:unknown)=>typeof v==="string"?v:"";
+ return {...t,status,completedAt:status==="done"?now:null,work:w&&{...w,due:w.due||status==="open",
+  block:op==="block"?{reason:text(extra.reason),resolver:text(extra.resolver),at:now,by:"",from:t.status==="inProgress"?"inProgress":"open",mine:false}:null,
+  returned:op==="reject"?{reason:text(extra.reason),by:"",at:now}:["finish","submit","accept","run"].includes(op)?null:w.returned}};
+}
+/** Steht der Auftrag gerade auf dem Board? */
+export const onBoard=(t:Task,series:boolean)=>boardColumn(t)!==null&&(series||!isRestingSeries(t));
 export const moveTo=(t:Task,to:BoardColumn)=>taskMoves(t).find(m=>m.to===to&&!m.menuOnly)??null;
 export const canDrag=(t:Task)=>taskMoves(t).some(m=>!m.menuOnly);
 export function boardTasks(tasks:readonly Task[],sprints:Readonly<Record<number,SprintState>>,series:boolean):Record<BoardColumn,Task[]>{
