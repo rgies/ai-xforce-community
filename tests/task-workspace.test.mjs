@@ -299,3 +299,9 @@ test("Aufgaben öffnen gleich im heutigen Aufbau, ohne Sprung nach der ersten An
  assert.match(ui,/data-compact=\{modern\}/);
  assert.match(ui,/\{modern\?<div className="xf-hero-metrics task-personal"/);
 });
+
+test("Kennzahlen im Aufgabenkopf werden nie schmaler als ihr längstes Wort",()=>{
+ const css=readFileSync(new URL("../src/components/task-board.css",import.meta.url),"utf8");
+ assert.match(css,/\.xf-hero-metrics\{[^}]*grid-template-columns:repeat\(3,minmax\(min-content,1fr\)\)/);
+ assert.match(css,/@media\(max-width:980px\)\{[^\n]*\.task-hero-motion\{display:none\}/);
+});
