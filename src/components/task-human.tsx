@@ -36,12 +36,12 @@ function WorkDialog({title,children,actions,onCancel}:{title:string;children:Rea
 }
 function BlockDialog({task,people,onCancel,onBlock}:{task:Task;people:TaskPerson[];onCancel:()=>void;onBlock:(extra:{reason:string;resolver?:string;resolverId?:string})=>void}){
  const [reason,setReason]=useState(""),[resolver,setResolver]=useState(""),[who,setWho]=useState(""),human=task.assigneeType==="human",others=people.filter(p=>!p.self&&p.id!==task.assigneeId);
- return <WorkDialog title={human?"Aufgabe blockieren":"Auftrag blockieren"} onCancel={onCancel} actions={<button type="button" className="xf-primary" disabled={!reason.trim()} onClick={()=>onBlock({reason:reason.trim(),...(who&&who!=="text"?{resolverId:who}:{resolver:who==="text"||!others.length?resolver.trim():""})})}>Blockieren</button>}>
+ return <WorkDialog title={"Aufgabe blockieren"} onCancel={onCancel} actions={<button type="button" className="xf-primary" disabled={!reason.trim()} onClick={()=>onBlock({reason:reason.trim(),...(who&&who!=="text"?{resolverId:who}:{resolver:who==="text"||!others.length?resolver.trim():""})})}>Blockieren</button>}>
   <p>{human?"„"+task.title+"“ bleibt liegen, bis die Blockade gelöst ist.":"„"+task.title+"“ startet nicht mehr, auch nicht nach Zeitplan, bis die Blockade gelöst ist. Der Zeitplan bleibt erhalten."}</p>
   <label>Was fehlt?<textarea autoFocus rows={3} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} placeholder="z. B. Rückmeldung der Zulassungsstelle"/></label>
   {others.length>0&&<label>Auf wen wartest du? (optional)<select value={who} onChange={e=>setWho(e.target.value)}><option value="">Niemand Bestimmtes</option>{others.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="text">Andere Stelle …</option></select></label>}
   {(who==="text"||!others.length)&&<label>{others.length?"Welche Stelle?":"Auf wen wartest du? (optional)"}<input maxLength={120} value={resolver} onChange={e=>setResolver(e.target.value)} placeholder="Person oder Stelle"/></label>}
-  {who&&who!=="text"&&<p className="task-muted">Die Person bekommt eine Nachricht, sieht den Auftrag und darf die Blockade lösen.</p>}
+  {who&&who!=="text"&&<p className="task-muted">Die Person bekommt eine Nachricht, sieht die Aufgabe und darf die Blockade lösen.</p>}
  </WorkDialog>;
 }
 function FinishDialog({task,onCancel,onFinish}:{task:Task;onCancel:()=>void;onFinish:(all:boolean)=>void}){

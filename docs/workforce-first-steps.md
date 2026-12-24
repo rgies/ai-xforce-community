@@ -40,9 +40,9 @@ Auf dem Smartphone startet das Portal mit einer eigenen Startseite für Sprache 
 - *Entlassen* in der Personalakte archiviert einen KI-Mitarbeiter. Seine Chats und Arbeitsergebnisse bleiben erhalten.
 - *Exportieren* in der Personalakte speichert einen KI-Mitarbeiter als Datei (`<name>.xforce-agent.json`), etwa als Sicherung oder für ein anderes System. Die Datei enthält Rolle und Verhaltensregeln im Klartext. Import: *Teams → ＋ Neues Teammitglied → Aus Datei importieren*. Dateien aus älteren Versionen lassen sich einlesen. Installiere benötigte Plugins und Skills am besten vorher; was fehlt, zeigt der Dialog vor dem Import. E-Mail-Adresse, Telefonnummer, Bezugsperson, Erreichbarkeit und Auslöser richtest du danach neu ein.
 
-## 5. Aufträge
+## 5. Aufgaben
 
-*Aufträge* verteilt Arbeit an KI-Mitarbeiter, Teams und Menschen, einmalig oder zeitgesteuert. In der Ansicht *Board* notierst du unter *To-do* eigene Aufgaben mit einem Titel und Enter; der *Kalender* zeigt Starts und Fälligkeiten und legt mit *+* einen Auftrag für den Tag an; ein KI-Mitarbeiter mit den Auftragswerkzeugen legt sie auf Bitte ebenfalls an. Ein Auftrag kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
+Unter *Aufgaben* verteilst du Arbeit an KI-Mitarbeiter, Teams und Menschen, einmalig oder zeitgesteuert. In der Ansicht *Board* notierst du unter *To-do* eigene Aufgaben mit einem Titel und Enter; der *Kalender* zeigt Starts und Fälligkeiten und legt mit *+* eine Aufgabe für den Tag an; ein KI-Mitarbeiter mit den Aufgabenwerkzeugen legt sie auf Bitte ebenfalls an. Eine Aufgabe kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
 
 - das Tag `XForce Task`,
 - den Trigger *When Executed by Another Workflow* mit *Input data mode: Accept all data*,
@@ -64,7 +64,7 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 
 ## 8. Nachrichten und Freigaben
 - Wartet etwas auf dich, erscheint oben rechts neben dem Zahnrad eine Sprechblase mit roter Zahl. Sie öffnet die Seite „Nachrichten“; jede Nachricht führt an die Stelle, an der du handeln musst.
-- Auch eigene Aufträge erscheinen dort, sobald ihr Ergebnis auf deine Abnahme wartet; die Nachricht öffnet den Auftrag. Aufträge an ein Team laufen als Team-Sprint: Die Auftragsleitung schlägt Ziel, Erfolgskriterien und Vorgehensweise vor (agil, fester Plan oder ein KI-Mitarbeiter allein, umschaltbar). Dieser Vorschlag und Rückfragen des Teams erscheinen dort als eigene Nachricht und öffnen den Sprint. Wiederkehrende Aufträge mit persönlicher Abnahme laufen erst danach weiter.
+- Auch eigene Aufgaben erscheinen dort, sobald ihr Ergebnis auf deine Abnahme wartet; die Nachricht öffnet die Aufgabe. Aufgaben für ein Team laufen als Team-Sprint: Die Auftragsleitung schlägt Ziel, Erfolgskriterien und Vorgehensweise vor (agil, fester Plan oder ein KI-Mitarbeiter allein, umschaltbar). Dieser Vorschlag und Rückfragen des Teams erscheinen dort als eigene Nachricht und öffnen den Sprint. Wiederkehrende Aufgaben mit persönlicher Abnahme laufen erst danach weiter.
 - Unter Profil › Benachrichtigungen kommt auf Wunsch zusätzlich eine E-Mail: sofort (gebündelt, höchstens alle 5 Minuten) oder als tägliche Zusammenfassung. Voraussetzung ist das Systemkonto unter System Setup › E-Mail. Ebenfalls dort schaltet jeder *Push auf diesem Gerät* ein (Mitteilung vom Betriebssystem; auf iPhone/iPad nur, wenn das Portal als Web-App auf dem Home-Bildschirm liegt).
 - Eine Freigabe zeigt, welcher KI-Mitarbeiter welches Werkzeug mit welchen Angaben ausführen möchte. „Freigeben“ führt die Aktion sofort und genau einmal aus, „Ablehnen“ verwirft sie.
 - Hast du die Anfrage selbst im Chat gestellt, steht die offene Freigabe zusätzlich als Karte unten im Gespräch und lässt sich dort freigeben oder ablehnen. Die Nachrichtenzentrale bleibt unverändert.

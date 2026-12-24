@@ -265,7 +265,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
         : phase === "transcribing" ? { title: "Ich schreibe mit.", sub: "Deine Aufnahme wird in Text umgewandelt.", status: "Transkribiert", tone: "transcribe" }
           : view === "intro" ? { title: "Mikrofon erlauben", sub: "Sprich deinen Auftrag direkt ein.", status: "Mikrofon aus", tone: "idle" }
             : view === "text" ? { title: "Wie kann ich helfen?", sub: "Du kannst deinen Auftrag auch tippen.", status: "Texteingabe", tone: "idle" }
-              : view === "loading" ? { title: "Einen Moment.", sub: "Ich sehe in deinen Aufträgen nach.", status: "Überblick wird geladen", tone: "route" }
+              : view === "loading" ? { title: "Einen Moment.", sub: "Ich sehe in deinen Aufgaben nach.", status: "Überblick wird geladen", tone: "route" }
                 : view === "thinking" ? { title: "Einen Moment.", sub: "Der passende KI-Mitarbeiter arbeitet daran.", status: "Anfrage wird verarbeitet", tone: "route" }
                   : view === "overview" ? { title: "Hier ist dein Überblick.", sub: "Du kannst direkt nachfragen.", status: speaking ? "Spricht" : "Überblick bereit", tone: speaking ? "speak" : "idle" }
                     : view === "answer" ? open ? { title: "Deine Entscheidung.", sub: "Prüfe die Angaben vor der Ausführung.", status: "Bestätigung erforderlich", tone: "confirm" }
@@ -307,7 +307,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
           {overview.lines.map(line => <p key={line}>{line}</p>)}
           {overview.items.length > 0 && <ul className="mh-items">{overview.items.map(i => <li key={i.id}><Link href={i.href}><span title={i.title}>{i.title}</span><small data-urgent={i.urgent}>{i.note}</small></Link></li>)}</ul>}
           {overview.more > 0 && <small>und {overview.more} weitere</small>}
-          <div className="mh-actions">{access.tasks && <Link className="mh-button mh-soft" href="/dashboard/tasks">Aufträge öffnen</Link>}{canSpeak && !speaking && <button type="button" className="mh-soft" onClick={() => say(overview.spoken)}>Vorlesen</button>}</div></div>}
+          <div className="mh-actions">{access.tasks && <Link className="mh-button mh-soft" href="/dashboard/tasks">Aufgaben öffnen</Link>}{canSpeak && !speaking && <button type="button" className="mh-soft" onClick={() => say(overview.spoken)}>Vorlesen</button>}</div></div>}
         {idle && view === "answer" && answer && <div className="mh-card"><b className="mh-label">{answer.agentName}</b><p className="mh-question">„{question}“</p><ChatMarkdown text={answer.text} />
           <div className="mh-actions"><Link className="mh-button mh-soft" href={chatHref}>Im Chat öffnen</Link>{canSpeak && !speaking && <button type="button" className="mh-soft" onClick={() => say(answer.text)}>Vorlesen</button>}<button type="button" className="mh-soft" onClick={newConversation}>Neues Gespräch</button></div>
           <small>KI kann Fehler machen. Inhalte können gespeichert werden.</small></div>}

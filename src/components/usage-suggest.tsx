@@ -22,7 +22,7 @@ export function UsageSuggest({ onClose, onApply }: { onClose: () => void; onAppl
   return <UserDialog drawer title="Limits vorschlagen" description="Beschreibe, wer wie viel arbeitet und was es kosten darf." busy={busy} onClose={onClose} onSubmit={() => { if (p) onApply(p); }}
     footer={<><button type="button" className="um-button" disabled={busy} onClick={onClose}>Abbrechen</button><button type="submit" className="um-button um-primary" disabled={!p || busy}>Werte ins Formular übernehmen</button></>}>
     <label className="usage-suggest-text">Deine Vorgabe<textarea rows={5} maxLength={1500} value={text} disabled={busy} onChange={e => setText(e.target.value)}
-      placeholder="Zum Beispiel: Wir sind 10 Personen. Zwei arbeiten täglich viel mit Aufträgen und Team-Sprints, die anderen stellen eher Fragen. Mehr als 300 $ im Monat wollen wir nicht ausgeben." /></label>
+      placeholder="Zum Beispiel: Wir sind 10 Personen. Zwei arbeiten täglich viel mit KI-Aufträgen und Team-Sprints, die anderen stellen eher Fragen. Mehr als 300 $ im Monat wollen wir nicht ausgeben." /></label>
     <div className="usage-suggest-go"><AIGenerateButton state={busy ? "loading" : error ? "error" : p ? "success" : "idle"} disabled={!text.trim()} onGenerate={() => void suggest()} label="Limits vorschlagen" /><span>{busy ? "Vorgabe wird ausgewertet …" : p ? "Neu vorschlagen" : "Vorschlag erstellen"}</span></div>
     {error && <p className="error" role="alert">{error}</p>}
     {p && <div className="stack" role="status">

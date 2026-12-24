@@ -29,7 +29,7 @@ export async function POST(request:NextRequest){
     if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return error("Ungültige Team-Anfrage.",400);
     const body=parsed as Record<string,unknown>;
     action=typeof body.action==="string"?body.action:"";
-    if(retired.includes(action))return error("Team-Pläne im Chat gibt es nicht mehr. Bitte das Team per @ ansprechen oder unter Aufträge einen Team-Auftrag anlegen.",410);
+    if(retired.includes(action))return error("Team-Pläne im Chat gibt es nicht mehr. Bitte das Team per @ ansprechen oder unter Aufgaben einen Team-Auftrag anlegen.",410);
     if(!actions.includes(action))return error("Ungültige Team-Aktion.",400);
     const session=await getAuth().api.getSession({headers:request.headers});
     if(!session)return error("Anmeldung erforderlich.",401);

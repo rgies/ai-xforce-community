@@ -18,7 +18,7 @@ export type HomeDestination = { href: string; label: string; words: readonly str
 export const HOME_DESTINATIONS: readonly HomeDestination[] = [
   { href: "/dashboard?view=overview", label: "Übersicht", words: ["übersicht", "dashboard"] },
   { href: "/dashboard/chat", label: "Chat", words: ["chat", "chats", "gespräche"] },
-  { href: "/dashboard/tasks", label: "Aufträge", words: ["aufträge", "auftragsübersicht", "aufgaben"] },
+  { href: "/dashboard/tasks", label: "Aufgaben", words: ["aufgaben", "aufgabenübersicht", "aufträge", "auftragsübersicht"] },
   { href: "/dashboard/teams", label: "Teams", words: ["team", "teams"] },
   { href: "/dashboard/knowledge", label: "Wissen", words: ["wissen", "company brain"] },
   { href: "/dashboard/activity", label: "Aktivität", words: ["aktivität", "aktivitäten"] },
@@ -77,7 +77,7 @@ export function dayOverview(input: { tasks: readonly Task[] | null; messages: nu
   const later = ai.filter(t => t.status === "open" && !t.schedule?.paused && t.nextRunAt && Date.parse(t.nextRunAt) >= now.getTime() && Date.parse(t.nextRunAt) < end).length;
   const open = decide.length + solve.length + todo.length;
   const lines = [
-    decide.length ? count(decide.length, "Einer wartet auf deine Entscheidung.", "warten auf deine Entscheidung.") : "",
+    decide.length ? count(decide.length, "Eine wartet auf deine Entscheidung.", "warten auf deine Entscheidung.") : "",
     solve.length ? count(solve.length, "Eine Blockade wartet auf dich.", "Blockaden warten auf dich.") : "",
     due.length ? count(due.length, "Eine Aufgabe ist heute fällig oder überfällig.", "Aufgaben sind heute fällig oder überfällig.") : "",
     running ? count(running, "Ein KI-Auftrag läuft gerade.", "KI-Aufträge laufen gerade.") : "",
@@ -85,8 +85,8 @@ export function dayOverview(input: { tasks: readonly Task[] | null; messages: nu
     input.messages ? count(input.messages, "Dazu wartet eine Nachricht auf dich.", "weitere Nachrichten warten auf dich.") : "",
     input.partial ? "Eine Quelle war gerade nicht erreichbar, der Überblick kann unvollständig sein." : "",
   ].filter(Boolean);
-  const headline = !input.tasks ? "Aufträge sind gerade nicht verfügbar."
-    : open ? count(open, "Ein offener Auftrag.", "offene Aufträge.") : "Bei den Aufträgen ist nichts offen.";
+  const headline = !input.tasks ? "Aufgaben sind gerade nicht verfügbar."
+    : open ? count(open, "Eine offene Aufgabe.", "offene Aufgaben.") : "Bei den Aufgaben ist nichts offen.";
   const rows: DayItem[] = [
     ...decide.map(t => ({ id: t.id, title: t.title, note: t.status === "approval" ? "Plan freigeben" : "Ergebnis abnehmen", urgent: true, href: "/dashboard/tasks?task=" + t.id })),
     ...solve.map(t => ({ id: t.id, title: t.title, note: "Blockade lösen", urgent: true, href: "/dashboard/tasks?task=" + t.id })),
@@ -128,9 +128,9 @@ export function localGermanVoice<T extends { lang: string; localService: boolean
   return local.find(v => /^de[-_]DE$/i.test(v.lang)) ?? local[0] ?? null;
 }
 
-/** Ergebnis einer Freigabe im Verlauf (`approvalOutcomeText`): gelungen, gescheitert oder eine gewöhnliche Antwort. */
+/** Ergebnis einer Freigabe im Verlauf (`approvalOutcomeText`): gelungen, gescheitert oder eine gewöhnliche Antwort. Ältere Nachrichten sagen „Auftrag“. */
 export function outcomeTone(text: string): "success" | "error" | null {
-  return /^\*\*(Ausgeführt|Auftrag angelegt):\*\*/.test(text) ? "success" : /^\*\*(Nicht ausgeführt|Auftrag nicht angelegt):\*\*/.test(text) ? "error" : null;
+  return /^\*\*(Ausgeführt|(Aufgabe|Auftrag) angelegt):\*\*/.test(text) ? "success" : /^\*\*(Nicht ausgeführt|(Aufgabe|Auftrag) nicht angelegt):\*\*/.test(text) ? "error" : null;
 }
 
 type StoredMessage = { id: string; role: "user" | "agent"; status: "pending" | "completed" | "uncertain"; agentId: string; agentName: string; content: string };

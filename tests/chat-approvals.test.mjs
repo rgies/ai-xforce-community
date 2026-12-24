@@ -111,14 +111,14 @@ test("task proposal: own wording, link to the created task, no other tool can po
   assert.deepEqual(displayFields(a,{default:"Marketing"},x=>x).map(f=>[f.label,f.value]),[["Titel","Webinar"],["Begründung","Konzept, Text und Seite."],["Anweisung","Plane es"],["Art","Teamauftrag"],["Zuständig","Marketing"]]);
   const done=one({...base,status:"executed",result:[{ok:true,task:{id:42}}]});
   assert.equal(createdTaskId(done),42);
-  assert.equal(approvalOutcomeText(done),"**Auftrag angelegt:** Webinar · [Auftrag öffnen](/dashboard/tasks?task=42) · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
-  assert.equal(approvalOutcomeText(one({...base,status:"executed",result:[{ok:false,error:"Aufgabenparameter ungültig."}]})),"**Auftrag nicht angelegt:** Webinar · Fehler: Aufgabenparameter ungültig. · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
+  assert.equal(approvalOutcomeText(done),"**Aufgabe angelegt:** Webinar · [Aufgabe öffnen](/dashboard/tasks?task=42) · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
+  assert.equal(approvalOutcomeText(one({...base,status:"executed",result:[{ok:false,error:"Aufgabenparameter ungültig."}]})),"**Aufgabe nicht angelegt:** Webinar · Fehler: Aufgabenparameter ungültig. · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
   assert.equal(approvalOutcomeText(one({...base,status:"rejected"})),"**Vorschlag abgelehnt:** Webinar · [Freigabe Nr. 9](/dashboard/inbox/approvals/9)");
   assert.match(approvalOutcomeText(one({...base,status:"rejected",note:"lieber als Team"})),/ · Grund: lieber als Team · /);
   assert.match(approvalOutcomeText(one({...base,status:"expired"})),/^\\*\\*Vorschlag abgelaufen:/);
   // Kompakte Karte: nichts Freizugebendes geht verloren.
   const c=proposalCard(a,{default:"Marketing"},x=>x);
-  assert.deepEqual(c,{title:"Webinar",reason:"Konzept, Text und Seite.",who:"Marketing · Teamauftrag",when:"Du startest ihn selbst",details:[{label:"Anweisung",value:"Plane es",long:false}]});
+  assert.deepEqual(c,{title:"Webinar",reason:"Konzept, Text und Seite.",who:"Marketing · Teamauftrag",when:"Du startest sie selbst",details:[{label:"Anweisung",value:"Plane es",long:false}]});
   const timed=t=>proposalCard(one({...base,args:{...base.args,payload:JSON.stringify({task:{title:"W",assigneeType:"agent",assigneeId:"x1",...t}})}}),{x1:"Tessa"},x=>"D").when;
   assert.equal(timed({triggerType:"recurring",schedule:{firstAt:"2026-12-28T08:00:00Z",frequency:"weekly"}}),"Wöchentlich, erstmals D");
   assert.equal(timed({triggerType:"once",schedule:{firstAt:"2026-12-28T08:00:00Z",frequency:"once"}}),"Einmalig, D");

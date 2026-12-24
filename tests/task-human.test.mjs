@@ -124,6 +124,8 @@ for(const t of [h({}),h({status:"inProgress"}),h({status:"blocked",work:{due:fal
  if(m.op==="open"){assert.equal(movedTask(t,m.op),null);continue;}
  const next=movedTask({...t,revision:4},m.op,{reason:"Grund"});assert.equal(c(next)??"backlog",m.to,t.assigneeType+" "+t.status+" "+m.op);assert.equal(next.revision,4);}
 assert.equal(movedTask(h({}),"block",{reason:"Budget fehlt"}).work.block.reason,"Budget fehlt");assert.ok(movedTask(h({}),"finish").completedAt);assert.equal(movedTask(h({}),"comment"),null);
+// Knöpfe nennen die Handlung, nicht den Stand: „Erledigt“ in der Spalte „In Arbeit“ las sich wie ein Status.
+assert.equal(taskMoves(h({status:"inProgress"}))[0].label,"Erledigen");
 assert.ok(onBoard(h({}),false));assert.ok(!onBoard(h({work:{due:false}}),false));assert.ok(!onBoard(ai({triggerType:"recurring"}),false));
 const b=boardTasks([ai({id:1,triggerType:"recurring"}),h({id:2}),h({id:3,priority:"high"})],{},false);assert.deepEqual(b.todo.map(t=>t.id),[3,2]);
 assert.equal(boardTasks([ai({id:1,triggerType:"recurring"})],{},true).todo.length,1);

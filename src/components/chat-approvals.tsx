@@ -115,9 +115,9 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout, onState }
     {data.approvals.map(a => {
       const fields = displayFields(a, data.names, fullDate) ?? argEntries(a.args).map(e => ({ label: e.key, value: e.value, long: e.long }));
       const open = a.status === "pending", proposal = isTaskProposal(a), card = proposalCard(a, data.names, fullDate);
-      return <section key={a.id} className="chat-approval" data-effect={a.effect} data-status={a.status} aria-label={(proposal ? "Auftragsvorschlag Nr. " : "Freigabe Nr. ") + a.id}>
+      return <section key={a.id} className="chat-approval" data-effect={a.effect} data-status={a.status} aria-label={(proposal ? "Aufgabenvorschlag Nr. " : "Freigabe Nr. ") + a.id}>
         <header className="chat-approval-head">
-          <span className="chat-approval-eyebrow">{proposal ? "Auftragsvorschlag von " + a.agentName : (open ? "Freigabe nötig" : "Freigabe") + " · " + effectLabel[a.effect]}</span>
+          <span className="chat-approval-eyebrow">{proposal ? "Aufgabenvorschlag von " + a.agentName : (open ? "Freigabe nötig" : "Freigabe") + " · " + effectLabel[a.effect]}</span>
           <Link className="chat-approval-link" href={"/dashboard/inbox/approvals/" + a.id}>Details</Link>
         </header>
         <strong className="chat-approval-title">{card ? card.title : approvalTitle(a)}</strong>
@@ -137,7 +137,7 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout, onState }
           {a.status === "executing" && <small> · Ausgang noch nicht bestätigt, wird nicht automatisch wiederholt</small>}
         </p>
         {open && a.canDecide && rejecting !== a.id && <div className="chat-approval-actions">
-          <button type="button" disabled={busy !== null} onClick={() => void decide(a, "approve")}>{busy === a.id ? (proposal ? "Wird angelegt …" : "Wird freigegeben …") : proposal ? "Auftrag anlegen" : "Freigeben"}</button>
+          <button type="button" disabled={busy !== null} onClick={() => void decide(a, "approve")}>{busy === a.id ? (proposal ? "Wird angelegt …" : "Wird freigegeben …") : proposal ? "Aufgabe anlegen" : "Freigeben"}</button>
           <button type="button" className="secondary" disabled={busy !== null} onClick={() => { setRejecting(a.id); setNote(""); }}>Ablehnen</button>
         </div>}
         {open && a.canDecide && rejecting === a.id && <form className="chat-approval-reject" onSubmit={e => { e.preventDefault(); void decide(a, "reject"); }}>

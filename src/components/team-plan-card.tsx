@@ -58,6 +58,6 @@ export function TeamPlanCard({run,teamName}:{run:TeamRun;teamName:string}){
     {run.status==="uncertain"&&<p className="team-plan-note">Der letzte Schritt ist nicht bestätigt. Keine automatische Wiederholung; bitte Ausführung in n8n prüfen.</p>}
     {run.status==="blocked"&&<p className="team-plan-note">Der Plan wurde an einer Blockade gestoppt. Weitere Schritte werden nicht automatisch gestartet.</p>}
     {run.status==="failed"&&<p className="team-plan-note">Die Planung ist fehlgeschlagen. Es wurden keine Agenten gestartet.</p>}
-    {(canApproveTeam(run)||canReviseTeam(run))&&<p className="team-plan-note">Team-Pläne im Chat gibt es nicht mehr. Lege einen Team-Auftrag unter „Aufträge“ an oder sprich das Team per @ an.</p>}
+    {(canApproveTeam(run)||canReviseTeam(run))&&<p className="team-plan-note">Team-Pläne im Chat gibt es nicht mehr. Lege einen Team-Auftrag unter „Aufgaben“ an oder sprich das Team per @ an.</p>}
   </article>;
 }

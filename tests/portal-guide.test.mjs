@@ -28,9 +28,9 @@ test("every UI label named in the portal guide still exists in the portal code",
   assert.deepEqual(missing, [], "Bezeichnungen im Bedienleitfaden gibt es im Portal nicht mehr");
 });
 
-// Entscheidung 2026-12-23: Der Bereich heißt „Aufträge“, auch für die Arbeit von Menschen; „Aufgabe“ nur für einen Auftrag an einen Menschen.
-test("Tasks heißen im Portal Aufträge", () => {
-  assert.match(read("src/app/dashboard/layout.tsx"), /<Link href="\/dashboard\/tasks">Aufträge<\/Link>/);
-  assert.match(guide, /## Aufträge\n/);
+// Entscheidung 2026-12-24: „Aufgabe“ ist der Oberbegriff; „KI-Auftrag“ und „Teamauftrag“ bezeichnen nur die Art.
+test("Tasks heißen im Portal Aufgaben", () => {
+  assert.match(read("src/app/dashboard/layout.tsx"), /<Link href="\/dashboard\/tasks">Aufgaben<\/Link>/);
+  assert.match(guide, /## Aufgaben\n/);
   assert.match(guide, /Mensch/);
 });

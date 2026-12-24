@@ -23,7 +23,7 @@ export type UsageSettings = Base & {
 
 export const PRESET_LABELS: Record<UsagePreset, string> = { limited: "Limitiert", normal: "Normal", pro: "Pro", max: "Max", none: "Ohne Limit" };
 export const PRESET_HINTS: Record<UsagePreset, string> = {
-  limited: "Gelegentliche Fragen", normal: "Tägliche Arbeit", pro: "Viele Aufträge und Team-Sprints", max: "Dauerbetrieb",
+  limited: "Gelegentliche Fragen", normal: "Tägliche Arbeit", pro: "Viele KI-Aufträge und Team-Sprints", max: "Dauerbetrieb",
   none: "Wird gemessen, nur das Oberlimit der Installation gilt",
 };
 export const DEFAULT_PRESETS: Presets = { limited: { h4: 100, d7: 400 }, normal: { h4: 400, d7: 2000 }, pro: { h4: 2000, d7: 10000 }, max: { h4: 8000, d7: 40000 } };

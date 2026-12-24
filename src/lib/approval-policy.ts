@@ -102,12 +102,12 @@ export function approvalOutcomeText(a: Approval): string | null {
   const hint = approvalPreview(a);
   const subject = what + (hint ? " – " + hint : "");
   const link = "[Freigabe Nr. " + a.id + "](/dashboard/inbox/approvals/" + a.id + ")", task = createdTaskId(a);
-  const open = task ? " · [Auftrag öffnen](/dashboard/tasks?task=" + task + ")" : "";
+  const open = task ? " · [Aufgabe öffnen](/dashboard/tasks?task=" + task + ")" : "";
   if (isTaskProposal(a)) {
-    const title = hint || "Auftrag", first = Array.isArray(a.result) ? a.result[0] : a.result;
-    if (a.status === "executed" && obj(first).ok === false) return "**Auftrag nicht angelegt:** " + title + " · Fehler: " + failureMessage(first) + " · " + link;
-    if (a.status === "executed") return "**Auftrag angelegt:** " + title + open + " · " + link;
-    if (a.status === "failed") return "**Auftrag nicht angelegt:** " + title + " · Fehler: " + failureMessage(a.result) + " · " + link;
+    const title = hint || "Aufgabe", first = Array.isArray(a.result) ? a.result[0] : a.result;
+    if (a.status === "executed" && obj(first).ok === false) return "**Aufgabe nicht angelegt:** " + title + " · Fehler: " + failureMessage(first) + " · " + link;
+    if (a.status === "executed") return "**Aufgabe angelegt:** " + title + open + " · " + link;
+    if (a.status === "failed") return "**Aufgabe nicht angelegt:** " + title + " · Fehler: " + failureMessage(a.result) + " · " + link;
     if (a.status === "rejected") return "**Vorschlag abgelehnt:** " + title + (a.note ? " · Grund: " + a.note : "") + " · " + link;
     if (a.status === "expired") return "**Vorschlag abgelaufen:** " + title + " · " + link;
     return null;
@@ -162,7 +162,7 @@ export const statusLabel: Record<ApprovalStatus, string> = {
 export const isTaskProposal = (a: Pick<Approval, "tool" | "effect" | "args">): boolean => a.tool === "Task_Create" && a.effect === "internal" && a.args.mode === "propose";
 /** Warum braucht diese Aktion eine Freigabe? Ein ganzer Satz für Menschen, die Stufe in Klammern. */
 export function approvalReason(a: Pick<Approval, "agentName" | "level" | "effect" | "tool" | "args">): string {
-  if (isTaskProposal(a)) return "Vorschlag von " + a.agentName + ". Der Auftrag wird erst angelegt, wenn du ihn annimmst. Ohne Zeitplan startest du ihn danach unter Aufträge.";
+  if (isTaskProposal(a)) return "Vorschlag von " + a.agentName + ". Die Aufgabe wird erst angelegt, wenn du sie annimmst. Ohne Zeitplan startest du sie danach unter Aufgaben.";
   const what = a.effect === "external" ? "Aktionen mit Wirkung nach außen" : a.effect === "internal" ? "Änderungen im System" : "diese Aktion";
   return a.agentName + " darf " + what + " nur mit Zustimmung ausführen" + (a.level ? " (Autonomiestufe " + a.level + " „" + levelName[a.level] + "“)." : ".");
 }
@@ -280,7 +280,7 @@ export function proposalCard(a: Pick<Approval, "tool" | "effect" | "args" | "dis
   if (!title || !who) return null;
   const frequency = value(T + "schedule.frequency"), timed = ["once", "recurring"].includes(String(at(unwrap(a.args, 0), T + "triggerType")));
   return { title, reason: value("reason"), who: who + (kind ? " · " + kind : ""),
-    when: timed && first ? (frequency && frequency !== "Einmalig" ? frequency + ", erstmals " : "Einmalig, ") + first : "Du startest ihn selbst",
+    when: timed && first ? (frequency && frequency !== "Einmalig" ? frequency + ", erstmals " : "Einmalig, ") + first : "Du startest sie selbst",
     details: displayFields({ display: { ...a.display, fields: a.display.fields.filter(f => !used.has(f.path)) }, args: a.args }, names, formatDate) ?? [] };
 }
 

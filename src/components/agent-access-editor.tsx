@@ -87,7 +87,7 @@ export function AgentAccessEditor({ user, onClose, onSaved }: { user: Target; on
           </label>)}
         </div>
       </fieldset>
-      <div className="um-note"><UmIcon name="info" /><span>Aufträge richten sich nach Teamfreigaben. Bereits delegierte Auftragsserien bleiben unabhängig vom Login aktiv; bei Austritt oder Teamwechsel im Auftragsbereich prüfen und bei Bedarf übernehmen oder pausieren.</span></div>
+      <div className="um-note"><UmIcon name="info" /><span>Aufgaben richten sich nach Teamfreigaben. Bereits delegierte Serien bleiben unabhängig vom Login aktiv; bei Austritt oder Teamwechsel unter Aufgaben prüfen und bei Bedarf übernehmen oder pausieren.</span></div>
     </>}
   </UserDialog>;
 }

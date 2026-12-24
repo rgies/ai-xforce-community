@@ -20,7 +20,7 @@ export function TaskCalendar(p:Props){
  const days=useMemo(()=>calendarDays(mode,anchor),[mode,anchor]);
  const entries=useMemo(()=>calendarEntries(data?.events??[],new Map(filter(data?.tasks??[]).map(t=>[t.id,t])),show),[data,filter,show]);
  const today=dayKey(new Date()),zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
- const add=(key:string,text:string)=>p.onNew&&<button type="button" className="cal-add" aria-label={"Neuer Auftrag am "+dayLong(new Date(key+"T12:00:00"))} onClick={()=>p.onNew!(key)}>{text}</button>;
+ const add=(key:string,text:string)=>p.onNew&&<button type="button" className="cal-add" aria-label={"Neue Aufgabe am "+dayLong(new Date(key+"T12:00:00"))} onClick={()=>p.onNew!(key)}>{text}</button>;
  const chip=(e:CalendarEntry,i:number)=><button type="button" key={e.id+e.kind+e.at+i} className="cal-event" data-kind={e.kind} data-late={late(e)} title={eventTime(e)+" · "+e.task.title+" · "+p.assigneeName(e.task)+" · "+kindLabel(e)} onClick={()=>p.onOpen(e.task)}><b>{eventTime(e)}</b> <span>{e.task.title}</span></button>;
  return <section className="cal" data-mode={mode} aria-label="Kalender">
   <header className="cal-head"><h2 aria-live="polite">{calendarTitle(mode,anchor)}</h2><div className="cal-nav"><button type="button" className="secondary" aria-label="Zurück" onClick={()=>setAnchor(shiftCalendar(mode,anchor,-1))}>‹</button><button type="button" className="secondary" aria-label="Weiter" onClick={()=>setAnchor(shiftCalendar(mode,anchor,1))}>›</button><button type="button" className="secondary" onClick={()=>setAnchor(new Date())}>Heute</button></div>
@@ -34,7 +34,7 @@ export function TaskCalendar(p:Props){
      <div className="cal-day-head">{mode==="week"?<><small>{weekdayShort(d)}</small><strong>{d.getDate()}</strong></>:<button type="button" className="cal-day-number" aria-label={dayLong(d)+": Agenda öffnen"} onClick={()=>{setAnchor(d);p.onMode("agenda");}}>{d.getDate()}</button>}{mode==="month"&&add(key,"+")}</div>
      {list.length>0&&mode==="month"&&<div className="cal-dots" aria-hidden="true">{list.slice(0,4).map((e,i)=><i key={i} data-kind={e.kind}/>)}</div>}
      <div className="cal-events">{(full||rest<=1?list:list.slice(0,SHOWN)).map(chip)}{!full&&rest>1&&<button type="button" className="cal-more" onClick={()=>setOpen(key)}>+ {rest} weitere</button>}{open===key&&mode==="month"&&rest>1&&<button type="button" className="cal-more" onClick={()=>setOpen("")}>Weniger</button>}</div>
-     {mode==="week"&&add(key,"+ Auftrag")}
+     {mode==="week"&&add(key,"+ Aufgabe")}
     </section>;})}</div>}
   <footer className="cal-foot"><div>{[...LEGEND,...(show.paused?["paused" as const]:[]),...(show.runs?["run" as const]:[])].map(k=><span key={k}><i data-kind={k} aria-hidden="true"/>{KIND_LABEL[k]}</span>)}</div><span>Startzeit · keine Laufdauer{data?.nextCursor?" · geladener Ausschnitt":""}</span></footer>
  </section>;

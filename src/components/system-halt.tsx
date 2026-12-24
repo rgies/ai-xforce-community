@@ -91,7 +91,7 @@ export function SystemHaltProvider({ children }: { children: ReactNode }) {
         <p>Wirkt sofort für alle KI-Mitarbeiter und Prozesse:</p>
         <ul>
           <li>Laufende Ausführungen werden abgebrochen{preview && preview !== "error" && preview.running !== null ? " (aktuell " + preview.running + ")" : ""}.</li>
-          <li>Keine neuen Agentenläufe: Chat, Aufträge und Werkzeuge sind gesperrt.</li>
+          <li>Keine neuen Agentenläufe: Chat, KI-Aufträge und Werkzeuge sind gesperrt.</li>
           <li>{preview === null ? "Selbststartende Workflows werden ermittelt …" : preview === "error" ? "Alle selbststartenden Workflows (Zeitpläne, Postfächer, App-Auslöser) werden angehalten." : preview.workflows.length + " selbststartende Workflows (Zeitpläne, Postfächer, App-Auslöser) werden angehalten."}</li>
           <li>Kein E-Mail-Versand der KI-Mitarbeiter.</li>
         </ul>
@@ -107,7 +107,7 @@ export function SystemHaltProvider({ children }: { children: ReactNode }) {
         <p>Es wird genau der Stand vor dem Notaus wiederhergestellt:</p>
         <ul className="halt-facts">
           <li><span>Selbststartende Workflows</span><strong>{typeof paused === "number" ? paused + " wieder aktiv" : "wieder aktiv"}</strong></li>
-          <li><span>Chat, Aufträge und Werkzeuge</span><strong>wieder offen</strong></li>
+          <li><span>Chat, KI-Aufträge und Werkzeuge</span><strong>wieder offen</strong></li>
           <li><span>E-Mail-Versand</span><strong>wieder erlaubt</strong></li>
         </ul>
         <p className="muted">Abgebrochene Läufe starten nicht neu. Workflows, die während des Stopps in n8n wieder veröffentlicht wurden, bleiben unverändert.</p>

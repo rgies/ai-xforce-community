@@ -23,7 +23,7 @@ test("Feste Befehle: nur ganze, eindeutige Sätze, und nur erlaubte Ziele", () =
   const all = p.HOME_DESTINATIONS, run = t => p.homeCommand(t, all);
   for (const t of ["Was steht heute an?", "Was steht an", "was liegt heute an", "Was habe ich heute zu tun?", "Mein Tag", "Gib mir einen Tagesüberblick.", "Welche Aufträge sind noch offen?"])
     assert.deepEqual(run(t), { kind: "overview" }, t);
-  assert.equal(run("Öffne die Aufträge").href, "/dashboard/tasks");
+  for (const t of ["Öffne die Aufgaben", "Öffne die Aufträge"]) assert.equal(run(t).href, "/dashboard/tasks");
   assert.equal(run("Zeig mir bitte das Team.").href, "/dashboard/teams");
   assert.equal(run("Gehe zur Übersicht").href, "/dashboard?view=overview");
   assert.equal(run("Zeig mir meine Nachrichten an").href, "/dashboard/inbox");
@@ -53,8 +53,8 @@ test("Tagesüberblick zählt nur, was dieser Mensch entscheiden oder tun muss", 
     task({ id: 8, triggerType: "recurring", schedule: { paused: true }, nextRunAt: at(24, 18) }),
   ];
   const o = p.dayOverview({ tasks, messages: 1, partial: false }, now);
-  assert.equal(o.headline, "3 offene Aufträge.");
-  assert.deepEqual(o.lines, ["Einer wartet auf deine Entscheidung.", "Eine Aufgabe ist heute fällig oder überfällig.", "Ein KI-Auftrag läuft gerade.", "Ein KI-Auftrag startet heute noch.", "Dazu wartet eine Nachricht auf dich."]);
+  assert.equal(o.headline, "3 offene Aufgaben.");
+  assert.deepEqual(o.lines, ["Eine wartet auf deine Entscheidung.", "Eine Aufgabe ist heute fällig oder überfällig.", "Ein KI-Auftrag läuft gerade.", "Ein KI-Auftrag startet heute noch.", "Dazu wartet eine Nachricht auf dich."]);
   assert.deepEqual(o.items.map(i => i.id), [1, 3, 4]);
   assert.equal(o.items[0].href, "/dashboard/tasks?task=1"); assert.equal(o.items[1].urgent, true);
   assert.match(o.spoken, /Als Erstes: Webinar-Konzept; Rechnung prüfen; Folien\.$/);
@@ -62,11 +62,11 @@ test("Tagesüberblick zählt nur, was dieser Mensch entscheiden oder tun muss", 
   const named = { status: "review", completionMode: "human" };
   assert.deepEqual(p.dayOverview({ tasks: [task({ id: 1, ...named, canReview: false }), task({ id: 2, ...named, mine: false, canManage: false, reviewing: true })], messages: 0, partial: false }, now).items.map(i => i.id), [2]);
   const blocked = p.dayOverview({ tasks: [task({ id: 3, mine: false, status: "blocked", work: { block: { mine: true } } }), task({ id: 4, status: "blocked", assigneeType: "human", assigned: true, work: { block: { mine: true } } })], messages: 0, partial: false }, now);
-  assert.equal(blocked.headline, "2 offene Aufträge."); assert.deepEqual(blocked.lines, ["2 Blockaden warten auf dich."]);
+  assert.equal(blocked.headline, "2 offene Aufgaben."); assert.deepEqual(blocked.lines, ["2 Blockaden warten auf dich."]);
   const empty = p.dayOverview({ tasks: [], messages: 0, partial: false }, now);
-  assert.equal(empty.headline, "Bei den Aufträgen ist nichts offen."); assert.deepEqual(empty.lines, []);
+  assert.equal(empty.headline, "Bei den Aufgaben ist nichts offen."); assert.deepEqual(empty.lines, []);
   const broken = p.dayOverview({ tasks: null, messages: 2, partial: true }, now);
-  assert.equal(broken.headline, "Aufträge sind gerade nicht verfügbar."); assert.match(broken.lines.join(" "), /unvollständig/);
+  assert.equal(broken.headline, "Aufgaben sind gerade nicht verfügbar."); assert.match(broken.lines.join(" "), /unvollständig/);
 });
 
 test("Vorlesen: ohne Markdown, begrenzt, in kurzen Abschnitten und nur mit Gerätestimme", () => {
