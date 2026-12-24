@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChatApprovals } from "@/components/chat-approvals";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { InboxIndicator } from "@/components/inbox";
@@ -9,7 +9,7 @@ import { MobileHomeMenu, type HomeAccess } from "@/components/mobile-home-menu";
 import { useVoiceRecorder, type VoiceProblem } from "@/components/use-voice-recorder";
 import { INBOX_EVENT, type Approval, type InboxMessage } from "@/lib/approval-policy";
 import { dayOverview, HOME_DESTINATIONS, homeCommand, namedAgent, outcomeTone, settledRequest, speakable, type DayOverview, type Settled } from "@/lib/mobile-home-policy";
-import { ORB_LAYERS, ORB_VIEWBOX } from "@/lib/mobile-home-orb";
+import { mountNeuralCore, type CoreState as Tone, type NeuralCore } from "@/lib/neural-core";
 import { primeSpeech, speak, speechSupported, stopSpeech } from "@/lib/speech";
 import type { Task, TaskList } from "@/lib/task-contract";
 import { VOICE_PREFIX } from "@/lib/voice-policy";
@@ -21,7 +21,6 @@ import "./mobile-home.css";
  * Nachricht in den Portal-Chat (Rechte, Verbrauch, Notaus, Deduplizierung dort). Aufträge entstehen nur über die Freigabekarte.
  */
 type View = "ready" | "intro" | "text" | "loading" | "thinking" | "overview" | "answer" | "unclear" | "micBlocked" | "misheard" | "failed";
-type Tone = "idle" | "listen" | "transcribe" | "route" | "speak" | "confirm" | "success" | "error";
 type Agent = { id: string; name: string };
 type Directory = { agents: Agent[]; teams: { id: string }[]; route: boolean };
 type Stored = Parameters<typeof settledRequest>[0][number];
@@ -59,16 +58,12 @@ const StopIcon = () => <svg viewBox="0 0 24 24" width="28" height="28" fill="cur
 const KeyboardIcon = () => <Icon><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8" /></Icon>;
 const SoundIcon = ({ on }: { on: boolean }) => <Icon><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />{on ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /> : <path d="m16 10 4.5 4.5M20.5 10 16 14.5" />}</Icon>;
 
-/** Bewegt sich nur bei sichtbarem Tab und ohne „Bewegung reduzieren“ (CSS). */
-function Orb({ tone, moving }: { tone: Tone; moving: boolean }) {
-  const layer = (name: keyof typeof ORB_LAYERS) => <svg className={"mh-orb-" + name} viewBox={ORB_VIEWBOX} dangerouslySetInnerHTML={{ __html: ORB_LAYERS[name] }} />;
-  return <div className="mh-orb" data-tone={tone} data-moving={moving} aria-hidden="true">
-    <div className="mh-orb-box">{layer("back")}{layer("orbit")}{layer("core")}
-      {tone === "confirm" ? <svg className="mh-orb-sign" viewBox={ORB_VIEWBOX}><g transform="translate(144 120) scale(1.333)" strokeWidth="1.7"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></g></svg>
-        : tone === "success" ? <svg className="mh-orb-sign" viewBox={ORB_VIEWBOX}><path d="m138 136 14 14 31-31" strokeWidth="5" /></svg>
-          : tone === "error" ? <svg className="mh-orb-sign" viewBox={ORB_VIEWBOX}><path d="M160 120v18m0 9v3" strokeWidth="4" /></svg> : layer("wave")}
-    </div>
-  </div>;
+/** Schmuck: Den Zustand nennt immer der Text darunter. Der Pegel geht am Rendern vorbei direkt an die Zeichnung. */
+function Orb({ tone, core }: { tone: Tone; core: RefObject<NeuralCore | null> }) {
+  const canvas = useRef<HTMLCanvasElement>(null), first = useRef(tone);
+  useEffect(() => { const mounted = core.current = mountNeuralCore(canvas.current!, first.current); return () => { mounted.destroy(); core.current = null; }; }, [core]);
+  useEffect(() => { core.current?.setState(tone); }, [tone, core]);
+  return <div className="mh-orb" data-tone={tone} aria-hidden="true"><canvas ref={canvas} /></div>;
 }
 
 export function MobileHome({ userId, name, access }: { userId: string; name: string; access: HomeAccess }) {
@@ -78,7 +73,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
   const [answer, setAnswer] = useState<Answer | null>(null), [overview, setOverview] = useState<DayOverview | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null), [approvals, setApprovals] = useState<Approval[]>([]);
   const [sound, setSound] = useState(false), [canSpeak, setCanSpeak] = useState(false), [speaking, setSpeaking] = useState(false), [soundNote, setSoundNote] = useState("");
-  const [phoneHint, setPhoneHint] = useState(false), [visible, setVisible] = useState(true), [checking, setChecking] = useState(false);
+  const [phoneHint, setPhoneHint] = useState(false), [checking, setChecking] = useState(false);
   const soundRef = useRef(false), directory = useRef<Promise<Directory> | null>(null), partner = useRef<Agent | null>(null);
   const conversation = useRef<string | null>(null), pending = useRef<string | null>(null), pendingText = useRef("");
   // Jede neue Eingabe oder jedes Weggehen macht ältere Antworten ungültig: Sie bleiben im Chat, springen hier aber nicht mehr auf.
@@ -119,16 +114,18 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
     if (soundRef.current && document.visibilityState === "visible") say(outcomeTone(text) ? text.split(" · [")[0] : text);
   }, [say]);
 
+  const core = useRef<NeuralCore | null>(null);
   const voice = useVoiceRecorder({
     onText: text => void ask(text, true),
     onError: (message: string, problem: VoiceProblem) => { setError(message); setView(problem === "mic" ? "micBlocked" : "misheard"); },
+    onLevel: level => core.current?.setLevel(level),
   });
   const { phase } = voice, recording = phase === "recording", busy = phase === "starting" || phase === "transcribing" || view === "thinking" || view === "loading";
   const recorderStop = useRef(voice.stop); recorderStop.current = voice.stop;
   // Beim Wechsel in eine andere App endet die Aufnahme sofort; das Gesagte bleibt erhalten. Vorlesen stoppt ebenfalls.
   useEffect(() => {
-    const change = () => { const on = document.visibilityState === "visible"; setVisible(on); if (!on) { recorderStop.current(); silence(); } };
-    change(); document.addEventListener("visibilitychange", change);
+    const change = () => { if (document.visibilityState !== "visible") { recorderStop.current(); silence(); } };
+    document.addEventListener("visibilitychange", change);
     return () => document.removeEventListener("visibilitychange", change);
   }, [silence]);
 
@@ -288,8 +285,8 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
       <span className="mh-top-actions"><InboxIndicator /><MobileHomeMenu access={access} /></span>
     </header>
     <div className="mh-stage" data-compact={result || idle && view === "text"}>
-      <div className="mh-head"><h1>{text.title}</h1><p>{text.sub}</p></div>
-      <Orb tone={text.tone} moving={visible} />
+      <div className="mh-head"><span className="mh-eyebrow">Smart Assistant</span><h1>{text.title}</h1><p>{text.sub}</p></div>
+      <Orb tone={text.tone} core={core} />
       <p className="mh-status" data-tone={text.tone}><i aria-hidden="true" /><span role="status">{text.status}</span>{recording && <span aria-hidden="true">· {voice.time}</span>}</p>
 
       <div className="mh-cards" ref={cardRef}>
