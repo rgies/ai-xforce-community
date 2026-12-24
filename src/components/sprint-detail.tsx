@@ -119,7 +119,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
 }
 
 function Crumbs({ title }: { title: string }) {
-  return <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufträge</Link><span>/</span><Link href="/dashboard/tasks/sprints">Team-Sprints</Link>{title && <><span>/</span><strong className="sprint-clamp" title={title}>{title}</strong></>}</nav>;
+  return <nav className="sprint-crumbs" aria-label="Pfad"><Link href="/dashboard/tasks">Aufgaben</Link><span>/</span><Link href="/dashboard/tasks/sprints">Team-Sprints</Link>{title && <><span>/</span><strong className="sprint-clamp" title={title}>{title}</strong></>}</nav>;
 }
 
 /** Agil: Ergebnisse, Stand je Erfolgskriterium und die Entscheidungen der Auftragsleitung, neueste zuerst. */

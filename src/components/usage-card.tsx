@@ -32,7 +32,7 @@ export function UsageCard() {
       {top >= WARN_PERCENT && <p className="usage-hint" role="status">{usage.mode === "enforce" ? top >= 100 ? "Dein Limit ist erreicht. Neue Anfragen pausieren bis zum Reset, laufende Arbeit wird fertig." : "Dein Limit ist bald erreicht. Bei 100 % pausieren neue Anfragen bis zum Reset."
         : (top >= 100 ? "Dein Limit wäre erreicht." : "Dein Limit ist bald erreicht.") + " Der Verbrauch wird zurzeit nur gemessen, du kannst normal weiterarbeiten."}</p>}
       <div className="usage-meters"><UsageMeterView label="4 Stunden" meter={usage.h4} /><UsageMeterView label="7 Tage" meter={usage.d7} /></div>
-      <p className="usage-note">Chats, Aufträge und Team-Sprints, die du startest, zählen zusammen. Neue Läufe erscheinen nach ein bis zwei Minuten.</p>
+      <p className="usage-note">Chats, KI-Aufträge und Team-Sprints, die du startest, zählen zusammen. Neue Läufe erscheinen nach ein bis zwei Minuten.</p>
     </> : <p className="usage-note">Für dich gilt kein persönliches Limit.</p>}
   </section>;
 }

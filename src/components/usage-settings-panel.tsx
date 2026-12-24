@@ -71,7 +71,7 @@ export function UsageSettingsPanel() {
   function submit() {
     if (!base || !draft || draft.mode !== "enforce" || base.mode === "enforce") return void save();
     confirmAction({ title: "Limits scharf schalten?", confirmLabel: "Limits aktivieren", onConfirm: () => void save(),
-      description: "Ab sofort pausieren neue Anfragen, Aufträge und Team-Sprints, sobald ein Limit erreicht ist. Wer schon darüber liegt, ist sofort bis zum Reset gesperrt, auch du. Laufende Arbeit wird fertig. Zurück auf „Nur messen“ geht jederzeit." });
+      description: "Ab sofort pausieren neue Anfragen, KI-Aufträge und Team-Sprints, sobald ein Limit erreicht ist. Wer schon darüber liegt, ist sofort bis zum Reset gesperrt, auch du. Laufende Arbeit wird fertig. Zurück auf „Nur messen“ geht jederzeit." });
   }
   function apply(p: UsageProposal) { edit({ presets: draftPresets(p.presets), installLimit: formatCredits(p.installLimit) }); setSuggesting(false); }
   const price = base?.price, used = base?.installation ?? null, limit = draft ? readCreditInput(draft.installLimit) : null;
@@ -82,7 +82,7 @@ export function UsageSettingsPanel() {
       <section className="panel stack">
         <div className="usage-head"><h2>Betriebsart</h2><span className="usage-tier" role="group" aria-label="Betriebsart">{([["measure", "Nur messen"], ["enforce", "Limits aktiv"]] as const).map(([mode, label]) =>
           <button key={mode} type="button" aria-pressed={draft.mode === mode} disabled={saving} onClick={() => edit({ mode })}>{label}</button>)}</span></div>
-        <p className="muted">{draft.mode === "enforce" ? "Bei 100 % pausieren neue Anfragen, Aufträge und Team-Sprints bis zum Reset. Laufende Arbeit wird fertig." : "Der Verbrauch wird erfasst und angezeigt, aber niemand wird gesperrt."}{draft.mode !== base.mode && <strong> Noch nicht gespeichert.</strong>}</p>
+        <p className="muted">{draft.mode === "enforce" ? "Bei 100 % pausieren neue Anfragen, KI-Aufträge und Team-Sprints bis zum Reset. Laufende Arbeit wird fertig." : "Der Verbrauch wird erfasst und angezeigt, aber niemand wird gesperrt."}{draft.mode !== base.mode && <strong> Noch nicht gespeichert.</strong>}</p>
         <p className="usage-note">Gemessen seit {new Date(base.measuringSince).toLocaleDateString("de-DE")}. In den letzten 7 Tagen: {base.quality.measured} Läufe vollständig, {base.quality.partial} teilweise und {base.quality.unavailable} nicht messbar.</p>
       </section>
       <section className="panel usage-install">

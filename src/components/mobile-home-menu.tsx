@@ -23,7 +23,7 @@ export function MobileHomeMenu({ access }: { access: HomeAccess }) {
       <nav className="mh-menu-group" aria-label="Bereiche">
         {row("/dashboard?view=overview", "Übersicht", <><path d="M4 11.5 12 4l8 7.5" /><path d="M6 10v10h12V10" /></>)}
         {row("/dashboard/chat", "Chat", <path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 8.7 8.7 0 0 1-3.9-.9L3 20.5l1.7-4.9a8.1 8.1 0 0 1-.9-3.8A8.4 8.4 0 0 1 12.5 3.5a8.4 8.4 0 0 1 8.5 8Z" />)}
-        {access.tasks && row("/dashboard/tasks", "Aufträge", <path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" />)}
+        {access.tasks && row("/dashboard/tasks", "Aufgaben", <path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" />)}
         {access.teams && row("/dashboard/teams", "Teams", <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" /></>)}
         {access.knowledge && row("/dashboard/knowledge", "Wissen", <path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2Zm0 0v14" />)}
         {access.admin && row("/dashboard/activity", "Aktivität", <path d="M3 12h4l3-8 4 16 3-8h4" />)}

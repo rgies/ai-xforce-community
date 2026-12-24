@@ -50,10 +50,10 @@ const teamId=(v:unknown):v is string=>typeof v==="string"&&/^(default|[a-f0-9]{8
 const agentId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{3,80}$/.test(v);
 export const personId=(v:unknown):v is string=>typeof v==="string"&&/^portal:[a-f0-9]{40}$/.test(v);
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
-const record=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Ungültiges Auftragsformat.");return v as Record<string,unknown>;};
-const clean=(v:unknown,max:number,required=false):string=>{if(typeof v!=="string"||v.length>max||(required&&!v.trim())||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("Ungültiges Auftragsfeld.");return v.trim();};
+const record=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Ungültiges Aufgabenformat.");return v as Record<string,unknown>;};
+const clean=(v:unknown,max:number,required=false):string=>{if(typeof v!=="string"||v.length>max||(required&&!v.trim())||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("Ungültiges Aufgabenfeld.");return v.trim();};
 const date=(v:unknown):string|null=>{if(v===null||v===undefined||v==="")return null;if(typeof v!=="string"||v.length>80||!Number.isFinite(Date.parse(v)))throw Error("Ungültiger Termin.");return new Date(v).toISOString();};
-export function normalizeTaskTags(v:unknown):string[]{if(!Array.isArray(v)||v.length>12)throw Error("Maximal 12 Tags pro Auftrag.");return [...new Map(v.map(x=>{const s=clean(x,40,true);return [s.toLocaleLowerCase("de"),s];})).values()];}
+export function normalizeTaskTags(v:unknown):string[]{if(!Array.isArray(v)||v.length>12)throw Error("Maximal 12 Tags pro Aufgabe.");return [...new Map(v.map(x=>{const s=clean(x,40,true);return [s.toLocaleLowerCase("de"),s];})).values()];}
 function parseSchedule(value:unknown,trigger:TaskTrigger):TaskSchedule|null{
  if(trigger==="manual"||trigger==="manualRepeat")return null;
  const s=record(value);const firstAt=date(s.firstAt);
@@ -79,7 +79,7 @@ export function localScheduleToIso(value:string,timeZone:string):string{
 }
 export function parseTaskDraft(value:unknown,compact=false):TaskDraft{
  const t=record(value),type=t.assigneeType,id=t.assigneeId,ctx=t.teamContextId??"";
- if((type!=="human"&&type!=="agent"&&type!=="team"&&type!=="workflow")||(type==="human"?!personId(id):type==="team"?!teamId(id):!agentId(id))||typeof ctx!=="string"||(type!=="agent"&&type!=="human"&&ctx!=="")||(ctx!==""&&!teamId(ctx)))throw Error("Ungültige Auftrags-Zuordnung.");
+ if((type!=="human"&&type!=="agent"&&type!=="team"&&type!=="workflow")||(type==="human"?!personId(id):type==="team"?!teamId(id):!agentId(id))||typeof ctx!=="string"||(type!=="agent"&&type!=="human"&&ctx!=="")||(ctx!==""&&!teamId(ctx)))throw Error("Ungültige Aufgaben-Zuordnung.");
  if(t.priority!=="normal"&&t.priority!=="high")throw Error("Ungültige Priorität.");
  const human=type==="human",triggerType=t.triggerType??"manual",completionMode=human&&t.completionMode!=="human"?"auto":t.completionMode??"review";
  if(!["manual","manualRepeat","once","recurring"].includes(String(triggerType))||!["review","auto","agent","human"].includes(String(completionMode))||(completionMode==="human"&&type==="workflow"))throw Error("Ungültige Ausführung oder Freigabe.");
@@ -119,21 +119,21 @@ function parseWork(value:unknown):TaskWork{
 }
 export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Task{
  const t=record(value);
- if(!validTaskId(t.id)||!validTaskId(t.revision)||!TASK_STATUSES.includes(t.status as TaskStatus))throw Error("Ungültiger Auftragszustand.");
+ if(!validTaskId(t.id)||!validTaskId(t.revision)||!TASK_STATUSES.includes(t.status as TaskStatus))throw Error("Ungültiger Aufgabenzustand.");
  if(typeof t.tags!=="string")throw Error("Ungültiges Tag-Format.");
  const draft=parseTaskDraft({...t,tags:JSON.parse(t.tags),schedule:typeof t.scheduleRule==="string"&&t.scheduleRule?JSON.parse(t.scheduleRule):null},compact);
  const createdAt=date(t.createdAt),updatedAt=date(t.updatedAt),lastRunAt=date(t.lastRunAt),completedAt=date(t.completedAt);
- if(!createdAt||!updatedAt||(t.runId!==""&&!uuid(t.runId))||typeof t.executionId!=="string"||t.executionId.length>100||typeof t.result!=="string"||t.result.length>60000)throw Error("Ungültige Auftragsmetadaten.");
+ if(!createdAt||!updatedAt||(t.runId!==""&&!uuid(t.runId))||typeof t.executionId!=="string"||t.executionId.length>100||typeof t.result!=="string"||t.result.length>60000)throw Error("Ungültige Aufgabenmetadaten.");
  const runHistory:TaskRunReceipt[]=[];
  if(typeof t.runHistory==="string"&&t.runHistory){if(t.runHistory.length>100000)throw Error("Laufhistorie zu groß.");const raw=JSON.parse(t.runHistory);if(!Array.isArray(raw)||raw.length>20)throw Error("Ungültige Laufhistorie.");for(const v of raw){const h=record(v),finishedAt=date(h.finishedAt);if(!uuid(h.runId)||!finishedAt)throw Error("Ungültiger Laufbeleg.");runHistory.push({runId:h.runId,startedAt:date(h.startedAt),finishedAt,executionId:clean(h.executionId??"",100),resultPreview:typeof h.resultPreview==="string"?h.resultPreview.slice(0,600):"",reviewNote:typeof h.reviewNote==="string"?h.reviewNote.slice(0,600):"",rating:h.rating==="good"||h.rating==="ok"||h.rating==="bad"?h.rating:"",ratingNote:typeof h.ratingNote==="string"?h.ratingNote.slice(0,300):"",reviewedBy:typeof h.reviewedBy==="string"?h.reviewedBy.slice(0,120):""});}}
  const reviewNote=typeof t.reviewNote==="string"?t.reviewNote.slice(0,2000):"";
- if(requireAccess&&(typeof t.mine!=="boolean"||typeof t.canManage!=="boolean"||typeof t.canDelete!=="boolean"||typeof t.ownerName!=="string"||t.ownerName.length>120))throw Error("Ungültige Auftragsberechtigungen.");
+ if(requireAccess&&(typeof t.mine!=="boolean"||typeof t.canManage!=="boolean"||typeof t.canDelete!=="boolean"||typeof t.ownerName!=="string"||t.ownerName.length>120))throw Error("Ungültige Aufgabenberechtigungen.");
  const ownerName=typeof t.ownerName==="string"?clean(t.ownerName,120):"";
  const mine=requireAccess?t.mine===true:true,canManage=requireAccess?t.canManage===true:true,canDelete=requireAccess?t.canDelete===true:!isActiveTask({status:t.status as TaskStatus});
- if(canDelete&&(!canManage||isActiveTask({status:t.status as TaskStatus})))throw Error("Ungültige Auftrags-Löschberechtigung.");
+ if(canDelete&&(!canManage||isActiveTask({status:t.status as TaskStatus})))throw Error("Ungültige Aufgaben-Löschberechtigung.");
  const human=draft.assigneeType==="human";
  // Backlog und In Arbeit gibt es nur bei Menschen, Laufzustände nur bei KI-Aufträgen; Blockade und Abnahme bei beiden.
- if(human?!["review","done","cancelled",...HUMAN_OPEN].includes(t.status as TaskStatus):["backlog","inProgress"].includes(t.status as string))throw Error("Auftragszustand passt nicht zur Zuständigkeit.");
+ if(human?!["review","done","cancelled",...HUMAN_OPEN].includes(t.status as TaskStatus):["backlog","inProgress"].includes(t.status as string))throw Error("Aufgabenzustand passt nicht zur Zuständigkeit.");
  if(human&&(!requireAccess||typeof t.assigned!=="boolean"||typeof t.canWork!=="boolean"))throw Error("Ungültige Aufgabenberechtigungen.");
  return {...draft,id:t.id,revision:t.revision,status:t.status as TaskStatus,nextRunAt:date(t.nextRunAt),reviewNote,runHistory,result:t.result,executionId:t.executionId,runId:t.runId as string,createdAt,updatedAt,lastRunAt,completedAt,ownerName,mine,canManage,canDelete,assigned:human&&t.assigned===true,canWork:human&&t.canWork===true,reviewing:t.reviewing===true,canReview:typeof t.canReview==="boolean"?t.canReview:!human&&canManage&&t.status==="review",work:human||t.work?parseWork(t.work):null};
 }
@@ -143,12 +143,12 @@ export function parseTaskDeletion(value:unknown,id:number):number{
  const o=record(value);if(o.version!==1||!validTaskId(id)||o.deletedId!==id)throw Error("Löschung nicht bestätigt.");return id;
 }
 export function parseTaskList(value:unknown,requireAccess=false):TaskList{
- const o=record(value);if(o.version!==1||!Array.isArray(o.tasks)||o.tasks.length>200||!(o.nextCursor===null||validTaskId(o.nextCursor)))throw Error("Ungültige Auftragsliste.");
- if(requireAccess&&o.taskAccessVersion!==1)throw Error("Auftragsberechtigungen nicht bestätigt.");
+ const o=record(value);if(o.version!==1||!Array.isArray(o.tasks)||o.tasks.length>200||!(o.nextCursor===null||validTaskId(o.nextCursor)))throw Error("Ungültige Aufgabenliste.");
+ if(requireAccess&&o.taskAccessVersion!==1)throw Error("Aufgabenberechtigungen nicht bestätigt.");
  const scoped=o.taskAccessVersion===1;
  const workspace=scoped&&o.taskWorkspaceVersion===2;
  // Nach einem Rollback der Workforce liefert die ältere API Aufgaben für Menschen ohne Arbeitsstand: auslassen statt die Übersicht zu verlieren.
- const tasks=(workspace?o.tasks:o.tasks.filter(v=>record(v).assigneeType!=="human")).map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Auftrags-ID.");
+ const tasks=(workspace?o.tasks:o.tasks.filter(v=>record(v).assigneeType!=="human")).map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Aufgaben-ID.");
  return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1};
 }
 /** Kalenderzeitraum: höchstens 93 Tage (plus eine Stunde für die Zeitumstellung). */

@@ -35,8 +35,8 @@ export function TaskHeroMotion({enabled=true}:{enabled?:boolean}){
    </g>
    <g className="task-motion-card"><rect x="91" y="99" width="18" height="14" rx="3" fill="#dca56d" stroke="#ffd19e"/><path d="M96 104h8M96 108h5" stroke="#714b30" strokeWidth="1.2" strokeLinecap="round"/></g>
    <g className="task-motion-card task-motion-out"><rect x="274" y="99" width="18" height="14" rx="3" fill="#72bda9" stroke="#c3f1e0"/><path d="M279 106l3 3 5-6" stroke="#244d4b" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></g>
-   <g fontSize="10" fontWeight="600" letterSpacing="1.4" textAnchor="middle" fill="#bad0e6"><text x="54" y="177">AUFTRAG</text><text x="215" y="188">BEARBEITUNG</text><text x="371" y="177">ERGEBNIS</text></g>
+   <g fontSize="10" fontWeight="600" letterSpacing="1.4" textAnchor="middle" fill="#bad0e6"><text x="54" y="177">AUFGABE</text><text x="215" y="188">BEARBEITUNG</text><text x="371" y="177">ERGEBNIS</text></g>
   </svg>
-  <figcaption>Symbolischer Auftragsfluss</figcaption>
+  <figcaption>Symbolischer Aufgabenfluss</figcaption>
  </figure>;
 }

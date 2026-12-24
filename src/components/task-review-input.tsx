@@ -14,7 +14,7 @@ export function TaskReviewInput({value,onChange,disabled}:{value:TaskReview;onCh
   <label className="task-review-note"><span>Was war gut oder schlecht? <span className="task-muted">(optional, ein Satz)</span></span>
    <textarea rows={2} maxLength={300} disabled={disabled} value={value.note} placeholder="z. B. Kunde fand die grafische Aufbereitung überzeugend." onChange={e=>onChange({...value,note:e.target.value})}/>
   </label>
-  <p className="task-review-hint">Dein Satz geht als Beobachtung ins Learning Brain. Die Bewertung bleibt am Auftrag.</p>
+  <p className="task-review-hint">Dein Satz geht als Beobachtung ins Learning Brain. Die Bewertung bleibt an der Aufgabe.</p>
  </div>;
 }
 

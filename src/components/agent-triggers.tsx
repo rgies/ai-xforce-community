@@ -13,7 +13,7 @@ const when = (v: string | null) => v ? new Date(v).toLocaleString("de-DE", { dat
 const tone = (s: string) => s === "active" ? "ok" : s === "error" ? "error" : s === "paused" ? "warn" : "neutral";
 const AUTHSERV_HELP = "Steht in jeder Mail, die dein Postfach empfängt, im Kopf „Authentication-Results:“ vor dem ersten Semikolon (z. B. mx.example.com). Nur damit lässt sich die Echtheit eingehender Mails prüfen; ohne werden Mails nur protokolliert.";
 
-/** Personalakte › Fähigkeiten › Auslöser: was einen KI-Mitarbeiter ohne Chat oder Auftrag startet (v1 E-Mail-Eingang). Änderungen gelten sofort. */
+/** Personalakte › Fähigkeiten › Auslöser: was einen KI-Mitarbeiter ohne Chat oder Aufgabe startet (v1 E-Mail-Eingang). Änderungen gelten sofort. */
 export function AgentTriggers({ memberId, agentName, address, reachability, contactPerson, onLoaded }: Props) {
   const loadedRef = useRef(onLoaded); loadedRef.current = onLoaded;
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState("");
@@ -53,7 +53,7 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
     } catch (e) { setError(e instanceof Error ? e.message : "Nicht bestätigt."); } finally { setBusy(""); }
   }
 
-  if (!data) return <article className="panel dna-card triggers"><CardHead icon="⚡" title="Auslöser" sub="Was ohne Chat oder Auftrag startet"/>{error ? <p className="error">{error}</p> : <p role="status">Auslöser werden gelesen …</p>}</article>;
+  if (!data) return <article className="panel dna-card triggers"><CardHead icon="⚡" title="Auslöser" sub="Was ohne Chat oder Aufgabe startet"/>{error ? <p className="error">{error}</p> : <p role="status">Auslöser werden gelesen …</p>}</article>;
   const email = data.types.find(t => t.type === "email");
   const hasEmail = data.triggers.some(t => t.type === "email");
   const ready = !!email?.available && email.readyMemberIds.includes(memberId);
@@ -63,7 +63,7 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
   const plugins = data.types.filter(t => t.type !== "email"), pt = plugins.find(t => t.type === ptype), routeKey = form.routeKey.trim(), routeOk = /^[A-Za-z0-9._:+-]{1,120}$/.test(routeKey);
 
   return <article className="panel dna-card triggers" id="agent-triggers">
-    <CardHead icon="⚡" title="Auslöser" sub={data.triggers.length ? active + " aktiv · Tools bestimmen, was " + agentName + " tut, Auslöser, was " + agentName + " ohne Chat oder Auftrag startet" : "Tools bestimmen, was " + agentName + " tut, Auslöser, was " + agentName + " ohne Chat oder Auftrag startet"}
+    <CardHead icon="⚡" title="Auslöser" sub={data.triggers.length ? active + " aktiv · Tools bestimmen, was " + agentName + " tut, Auslöser, was " + agentName + " ohne Chat oder Aufgabe startet" : "Tools bestimmen, was " + agentName + " tut, Auslöser, was " + agentName + " ohne Chat oder Auftrag startet"}
       action={data.canManage && !adding ? <button type="button" className="secondary small" disabled={!!busy} onClick={() => { setAdding(1); setPtype(""); setForm({ name: "", authservId: "", routeKey: "" }); }}>＋ Auslöser hinzufügen</button> : undefined}/>
     {message && <p className="success" role="status">{message}</p>}{error && <p className="error" role="alert">{error}</p>}
 
@@ -110,7 +110,7 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
       <div className="actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => setAdding(1)}>‹ Zurück</button><button type="submit" disabled={!routeOk || !!busy}>{busy === "create" ? "Wird angelegt …" : "Aktivieren"}</button></div>
     </form>}
 
-    {!adding && !data.triggers.length && <p className="muted">Kein Auslöser. {agentName} startet nur über Chat, Aufträge und Teams.</p>}
+    {!adding && !data.triggers.length && <p className="muted">Kein Auslöser. {agentName} startet nur über Chat, Aufgaben und Teams.</p>}
     {!adding && data.triggers.map(t => <section key={t.id} className={"trigger-card " + tone(t.status)}>
       <div className="trigger-head"><span className="trigger-icon" aria-hidden="true">{t.type === "email" ? "✉️" : "🔌"}</span>
         <span><strong>{t.name || (t.type === "email" ? "E-Mail-Eingang" : t.type)}</strong>{full(t) && <small>{t.routeKey}{t.type === "email" ? " · Ordner INBOX" : ""}</small>}</span>

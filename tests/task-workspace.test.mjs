@@ -63,7 +63,7 @@ test("Task navigation, archive semantics and persistent non-mutating dialog cont
  assert.ok(layout.indexOf('href="/dashboard/chat"')<layout.indexOf('href="/dashboard/tasks"')&&layout.indexOf('href="/dashboard/tasks"')<layout.indexOf('href="/dashboard/teams"'));
  assert.match(ui,/<footer key=\{editor\?"editor":"details"\} className="task-dialog-footer">/);
  assert.match(ui,/onClick=\{closeDrawer\}>Schließen<\/button>/);
- assert.match(ui,/onClick=\{\(\)=>void mutate\("cancel",selected\)\}>Auftrag archivieren/);
+ assert.match(ui,/onClick=\{\(\)=>void mutate\("cancel",selected\)\}>Aufgabe archivieren/);
  assert.match(ui,/form="task-editor-form"/);
  assert.match(contract,/cancelled:"Archiviert"/);
  assert.match(css,/grid-template-rows:auto minmax\(0,1fr\) auto/);
@@ -76,7 +76,7 @@ test("Task hero is decorative, visibility-gated and reduced-motion aware",()=>{
  assert.match(ui,/<TaskHeroMotion enabled=\{!dialogOpen\}/);
  const visibility=readFileSync(new URL("../src/components/use-hero-motion-visibility.ts",import.meta.url),"utf8");
  assert.match(motion,/useHeroMotionVisibility/);assert.match(visibility,/IntersectionObserver/);assert.match(visibility,/visibilityState==="visible"/);
- assert.match(motion,/Symbolischer Auftragsfluss/);assert.doesNotMatch(motion,/fetch\(|setInterval\(|requestAnimationFrame\(/);
+ assert.match(motion,/Symbolischer Aufgabenfluss/);assert.doesNotMatch(motion,/fetch\(|setInterval\(|requestAnimationFrame\(/);
  assert.match(css,/prefers-reduced-motion:reduce[^\n]*task-hero-motion/);
  assert.match(css,/data-animate=true[^\n]*animation-play-state:running/);
 });
@@ -198,7 +198,7 @@ test("Only executing task cards animate, with visibility and reduced-motion safe
  assert.ok(css.includes('inset:-1px;border:2px solid var(--task-run-accent);border-radius:inherit;box-shadow:'));
  assert.ok(css.includes('@keyframes task-execution-frame{0%,100%{opacity:.35}50%{opacity:1}}'));
  assert.ok(css.includes('@media(prefers-reduced-motion:reduce){.task-card[data-animate=true]::before,.task-card[data-animate=true] .task-status::before{animation:none}}'));
- assert.ok(ui.includes('placeholder="Kurze Bezeichnung des Auftrags"'));
+ assert.ok(ui.includes('placeholder="Kurze Bezeichnung der Aufgabe"'));
  assert.ok(ui.includes('title:"",description:""'));
 });
 
@@ -275,7 +275,7 @@ test("Review rating at acceptance: optional level and one sentence, kept in the 
 test("Task overview header is one row; the filter button names archive and tags and the search survives a status change",()=>{
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
- const toolbar=ui.slice(ui.indexOf('<div className="task-toolbar">'),ui.indexOf("＋ Neuer Auftrag"));
+ const toolbar=ui.slice(ui.indexOf('<div className="task-toolbar">'),ui.indexOf("＋ Neue Aufgabe"));
  for(const part of ["task-scope","task-search","<TaskFilterMenu"])assert.ok(toolbar.includes(part),part);
  assert.doesNotMatch(ui,/className="task-(tabs|filters|heading)/);
  assert.ok(ui.includes('applied=[...(active?[]:["Archiv"]),...(status==="backlog"?["Backlog"]:[]),...KINDS'));

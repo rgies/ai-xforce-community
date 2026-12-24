@@ -103,7 +103,7 @@ async function taskInbox(user: User, config: WorkforceConfig): Promise<{ message
       throw error;
     }
     const list = parseTaskList(value, scoped);
-    if (scoped && !list.tasks.every(t => validTaskProjection(actor, t))) throw Error("Auftragsberechtigungen stimmen nicht überein.");
+    if (scoped && !list.tasks.every(t => validTaskProjection(actor, t))) throw Error("Aufgabenberechtigungen stimmen nicht überein.");
     waiting.push(...list.tasks.filter(t => WAITING.has(t.status) || !!t.work?.notice || t.work?.block?.mine));
     cursor = list.nextCursor;
     if (!cursor) break;

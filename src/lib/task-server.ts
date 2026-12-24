@@ -24,6 +24,6 @@ export async function taskRequest(config:WorkforceConfig,caller:TaskCaller,paylo
  const value=await postTaskRequest(config,{...payload,userContext:caller.userContext,...caller.base}) as {version?:unknown;task?:unknown}|null;
  if(value?.version!==1)throw Error("Ungültige API-Antwort.");
  const task=parseTaskRow(value.task,false,caller.scoped);
- if(caller.scoped&&!validTaskProjection(caller.actor,task))throw Error("Auftragsberechtigungen stimmen nicht überein.");
+ if(caller.scoped&&!validTaskProjection(caller.actor,task))throw Error("Aufgabenberechtigungen stimmen nicht überein.");
  return task;
 }

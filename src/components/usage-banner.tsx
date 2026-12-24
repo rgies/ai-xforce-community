@@ -27,5 +27,5 @@ export function UsageBanner() {
   }, [load]);
   if (!block) return null;
   return <div className="usage-banner" role="status"><strong>{block.scope === "installation" ? "Oberlimit der Installation erreicht." : "Dein Verbrauchslimit ist erreicht."}</strong>{" "}
-    <span>Neue Anfragen sind {formatReset(block.resetsAt)} wieder möglich. Aufträge und Team-Sprints laufen dann von selbst weiter.</span></div>;
+    <span>Neue Anfragen sind {formatReset(block.resetsAt)} wieder möglich. KI-Aufträge und Team-Sprints laufen dann von selbst weiter.</span></div>;
 }
