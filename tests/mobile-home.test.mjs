@@ -97,6 +97,20 @@ test("Ergebnis einer Freigabe färbt die Startseite wie der Verlauf", async () =
   assert.equal(p.outcomeTone("Ausgeführt: alles gut"), null);
 });
 
+test("Neural Core: Netz, Zustände und Ruhe ohne Bewegung oder Sicht", async () => {
+  const load = async f => { const b = await build({ entryPoints: [root + f], bundle: true, format: "esm", platform: "neutral", write: false, tsconfig: root + "tsconfig.json" }); return import("data:text/javascript;base64," + Buffer.from(b.outputFiles[0].text).toString("base64")); };
+  const { coreMesh, coreLook } = await load("src/lib/neural-core.ts"), { speechLevel } = await load("src/lib/voice-policy.ts");
+  const { points, edges } = coreMesh();
+  assert.equal(points.length, 218); assert.ok(points.every(q => Math.abs(q.x ** 2 + q.y ** 2 + q.z ** 2 - 1) < 1e-9)); assert.ok(edges.length > 300 && edges.length <= 436);
+  assert.notDeepEqual(coreLook("confirm", null).glow, coreLook("idle", null).glow); assert.ok(coreLook("route", null).speed > coreLook("idle", null).speed);
+  assert.ok(coreLook("listen", 1).amplitude > coreLook("listen", 0).amplitude); assert.equal(coreLook("idle", 1).amplitude, coreLook("idle", null).amplitude);
+  const tone = a => Uint8Array.from({ length: 512 }, (_, i) => 128 + Math.round(a * Math.sin(i / 5)));
+  assert.equal(speechLevel(tone(0)), 0); assert.equal(speechLevel(new Uint8Array(0)), 0); assert.ok(speechLevel(tone(12)) > .3 && speechLevel(tone(12)) < .8); assert.equal(speechLevel(tone(120)), 1);
+  const core = read("src/lib/neural-core.ts"), recorder = read("src/components/use-voice-recorder.ts");
+  assert.match(core, /prefers-reduced-motion/); assert.match(core, /document\.hidden/); assert.match(core, /IntersectionObserver/); assert.doesNotMatch(core, /getUserMedia|fetch\(/);
+  assert.match(recorder, /audio\.close\(\)/, "offener Audiokontext stört das Vorlesen auf iOS"); assert.doesNotMatch(read("src/components/chat-voice.tsx"), /onLevel/);
+});
+
 test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deckt die Kopfzeile ab", () => {
   const page = read("src/app/dashboard/page.tsx"), ui = read("src/components/mobile-home.tsx"), menu = read("src/components/mobile-home-menu.tsx"), css = read("src/components/mobile-home.css"), speech = read("src/lib/speech.ts");
   assert.match(page, /view !== "overview" && isPhone\(/); assert.match(page, /<MissionControl userId/);
@@ -107,6 +121,6 @@ test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deck
   // Genau eine Stelle sendet; nach Fehlern wird nur gelesen.
   assert.equal((ui.match(/"\/api\/workforce\/chat"/g) ?? []).length, 1);
   assert.doesNotMatch(ui, /\/api\/workforce\/tasks", \{ action: "(create|start)/);
-  assert.match(css, /prefers-reduced-motion/); assert.match(css, /data-moving=false/); assert.match(css, /font-size:16px/, "iOS zoomt sonst beim Tippen");
+  assert.match(css, /font-size:16px/, "iOS zoomt sonst beim Tippen");
   assert.match(speech, /volume = 0/); assert.match(speech, /localGermanVoice/);
 });
