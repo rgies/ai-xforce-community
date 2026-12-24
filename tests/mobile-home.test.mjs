@@ -118,6 +118,7 @@ test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deck
   const known = new Set(links(menu));
   for (const href of [...links(read("src/app/dashboard/layout.tsx")), ...links(read("src/components/settings-menu.tsx"))]) assert.ok(known.has(href), href + " fehlt im Menü der mobilen Startseite");
   assert.match(menu, /<SignOutButton \/>/); assert.match(menu, /openHalt\(\)/); assert.match(menu, /HELP_EVENT/); assert.match(ui, /<InboxIndicator \/>/);
+  assert.match(ui, /data-working=\{working\}/); assert.match(css, /prefers-reduced-motion:reduce\)\{\.mh-status/);
   // Genau eine Stelle sendet; nach Fehlern wird nur gelesen.
   assert.equal((ui.match(/"\/api\/workforce\/chat"/g) ?? []).length, 1);
   assert.doesNotMatch(ui, /\/api\/workforce\/tasks", \{ action: "(create|start)/);

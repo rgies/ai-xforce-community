@@ -27,6 +27,16 @@ button.mh-round[aria-pressed=true]{color:var(--color-home-on-primary);background
 .mh-cards{flex:0 1 auto;min-height:104px;width:100%;max-width:520px;display:flex;flex-direction:column;gap:var(--space-2);overflow-y:auto;overscroll-behavior:contain;padding:2px}
 .mh-stage[data-compact=true] .mh-orb{flex:0 1 96px;min-height:64px}
 .mh-stage[data-compact=true] .mh-cards{flex:1 1 0}
+.mh-status[data-working=true]{position:relative;isolation:isolate;overflow:hidden;border-color:var(--color-home-idle)}
+/* Arbeit läuft: Licht zieht durch die Zeile, Punkte wandern hinter dem Text. Nur transform und opacity, damit es auf dem Handy ruhig läuft. */
+.mh-status[data-working=true]::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,transparent 20%,var(--color-home-mic) 50%,transparent 80%);opacity:.5;animation:mh-sweep 1.9s ease-in-out infinite}
+.mh-status[data-working=true] i{animation:mh-pulse 1.9s ease-in-out infinite}
+.mh-dots{display:inline-flex;align-items:center;gap:4px}.mh-dots b{width:5px;height:5px;border-radius:50%;background:var(--color-home-primary);animation:mh-dot 1.2s ease-in-out infinite}
+.mh-dots b:nth-child(2){animation-delay:.16s}.mh-dots b:nth-child(3){animation-delay:.32s}
+@keyframes mh-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes mh-pulse{50%{transform:scale(1.5)}}
+@keyframes mh-dot{0%,60%,100%{transform:none;opacity:.35}30%{transform:translateY(-4px);opacity:1}}
+@media(prefers-reduced-motion:reduce){.mh-status[data-working=true]::before{animation:none;transform:none;opacity:.25}.mh-status i,.mh-dots b{animation:none!important}}
 /* Beim Tippen gehört der Platz über der Bildschirmtastatur dem Text. */
 .mobile-home[data-view=text] :is(.mh-orb,.mh-status,.mh-head p){display:none}
 .mh-card{flex:none;display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);border:1px solid var(--color-home-line);border-radius:var(--radius-lg);background:var(--color-home-card);font-size:var(--text-md);overflow-wrap:anywhere}

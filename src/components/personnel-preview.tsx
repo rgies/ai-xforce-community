@@ -6,7 +6,7 @@ import {useConfirmAction} from "@/components/confirm-dialog";
 import {HireAgent} from "@/components/hire-agent";
 import {providerForModel,providerLabel,descriptionForModel} from "@/lib/model-settings";
 import {fields,parsePersonnel,type Personnel,type ProfileField} from "@/lib/personnel-preview";
-import {basicAbilities,parseReadOnlyModel,headerModel,type ReadOnlyModel,editableFields,editablePersonnel,validEditableMail,applyEditable,capabilityKeys,capabilityDiff,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDisplayLabel,capabilityMatchesQuery,type CapabilityGroup,type CapabilityPolicy,type LiveCapabilities,type PersonnelHistory,isRuntimeAgentId,personnelDismissalAvailability,confirmedPersonnelDismissal} from "@/lib/personnel-management";
+import {basicAbilities,parseReadOnlyModel,headerModel,type ReadOnlyModel,editableFields,editablePersonnel,validEditableMail,applyEditable,capabilityKeys,capabilityDiff,sameCapabilityPolicy,capabilityPolicyWithinCatalog,capabilityDisplayLabel,capabilityMatchesQuery,parseLiveCapabilities,type CapabilityGroup,type CapabilityPolicy,type LiveCapabilities,type PersonnelHistory,isRuntimeAgentId,personnelDismissalAvailability,confirmedPersonnelDismissal} from "@/lib/personnel-management";
 import "./personnel-preview.css";
 import {workflowEditorUrl} from "@/lib/n8n-links";
 import {avatarDataUrl} from "@/lib/avatar-image";
@@ -21,6 +21,7 @@ import {personnelChanges,changeSummary,type PersonnelChange} from "@/lib/personn
 import {AUTONOMY_EFFECT_LABELS,DEFAULT_AUTONOMY,mailRecipients,toolEffectChip} from "@/lib/autonomy";
 import {AutonomyBadge,AutonomyControl} from "@/components/autonomy-control";
 import {AgentTriggers} from "@/components/agent-triggers";
+import {agentFileName,buildAgentFile,exportCapabilities} from "@/lib/agent-file";
 
 const tabs=["Übersicht","Profil","DNA","Fähigkeiten","Erinnerungen","Versionen"] as const;
 type Tab=typeof tabs[number];
@@ -58,7 +59,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
   const [aiBusy,setAiBusy]=useState<SuggestTopic|null>(null),[aiError,setAiError]=useState<{topic:SuggestTopic;message:string}|null>(null),[aiDone,setAiDone]=useState<SuggestTopic[]>([]);
   const [dismissEnabled,setDismissEnabled]=useState(false),[dismissibleIds,setDismissibleIds]=useState<number[]>([]),[dismissTarget,setDismissTarget]=useState<Personnel|null>(null);
   const [dismissHelpMember,setDismissHelpMember]=useState<number|null>(null);
-  const [missionEdit,setMissionEdit]=useState(false);
+  const [missionEdit,setMissionEdit]=useState(false),[exporting,setExporting]=useState(false);
   const lastLoad=useRef(0),hireRequested=useRef(initialCreate),avatarLock=useRef(false);
   const [teamNames,setTeamNames]=useState<Record<string,string>>({}),[teamBusy,setTeamBusy]=useState<string|null>(null);
   const [n8nMainUrl,setN8nMainUrl]=useState("");const [contactOptions,setContactOptions]=useState<{personId:string;name:string}[]>([]);
@@ -244,6 +245,20 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     catch(e){if(!knownRejection)setUncertain(true);setError(e instanceof Error?e.message:"Speichern fehlgeschlagen. Bitte aktuellen Stand prüfen.");setConfirmSave(false);}
     finally{setSaving(false);}
   }
+  /** Gespeicherter Stand als Datei; ohne vollständig gelesene Fähigkeiten entsteht keine. */
+  async function exportAgent(){
+    if(!admin||!base?.workflowId||dirty||saving||exporting)return;
+    const target=base;setExporting(true);setError("");setNotice("");
+    try{
+      const res=await fetch("/api/workforce/personnel?view=capabilities&memberId="+target.memberId,{cache:"no-store"});
+      const v=await res.json();if(!res.ok)throw Error(v.error||"Fähigkeiten konnten nicht gelesen werden.");
+      const {groups,incomplete}=exportCapabilities(parseLiveCapabilities(v,target.memberId));
+      const url=URL.createObjectURL(new Blob([JSON.stringify(buildAgentFile(target,groups,teamNames),null,2)],{type:"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download=agentFileName(target.profile.name);link.click();window.setTimeout(()=>URL.revokeObjectURL(url),10000);
+      setNotice(target.profile.name+" wurde exportiert."+(incomplete.length?" Ohne feste Auswahl und deshalb nicht enthalten: "+incomplete.join(", ")+".":""));
+    }catch(e){setError("Export nicht möglich. "+(e instanceof Error?e.message:""));}
+    finally{setExporting(false);}
+  }
   async function loadPrompt(){if(!admin||!p?.workflowId||detailBusy)return;const member=p.memberId;setDetailBusy(true);setDetailError("");setPreview("");try{const res=await fetch("/api/workforce/personnel?view=prompt&memberId="+member,{cache:"no-store"});const v=await res.json();if(!res.ok||v.memberId!==member||typeof v.content!=="string")throw Error(v.error||"Operativer Prompt nicht verfügbar.");setMasterVersion(v.masterVersion);setPreview(v.content);}catch(e){setDetailError(e instanceof Error?e.message:"Vorschau nicht verfügbar.");}finally{setDetailBusy(false);}}
   function textField(key:"responsibility"|"behavior",label:string){return p&&<label>{label}<textarea rows={12} value={p[key]} readOnly={!writeEnabled||saving||uncertain} onChange={e=>update(r=>({...r,[key]:e.target.value}))}/></label>;}
   return <section className="personnel stack">
@@ -251,7 +266,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
     {embedded?<div className="personnel-drawer-bar"><span className="eyebrow" id={embedded.titleId}>AI-XFORCE · PERSONALAKTE{p?" · "+p.profile.name:""}</span><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}{p&&embedded.chatHref&&p.workflowId&&embedded.chatHref(p.workflowId)?(dirty?<span className="personnel-chat disabled" title="Erst speichern oder verwerfen">Chat starten</span>:<Link className="personnel-chat" href={embedded.chatHref(p.workflowId)!}>Chat starten</Link>):null}<button type="button" className="secondary personnel-close" aria-label="Personalakte schließen" onClick={embedded.onClose}>×</button></div>:<div className="personnel-crumbs"><nav aria-label="Brotkrumen"><span>Teams</span><span aria-hidden="true">/</span><span>Personalakten</span>{p&&<><span aria-hidden="true">/</span><select aria-label="Personalakte wählen" value={p.memberId} disabled={saving||detailBusy||confirmSave||loading} onChange={e=>selectMember(Number(e.target.value))}>{data.map(r=><option key={r.memberId} value={r.memberId}>{r.profile.name}{r.profile.employeeType==="Human"?" (Mensch)":""}</option>)}</select></>}</nav><div className="personnel-heading-actions"><span className="personnel-test-label">{writeEnabled?(dirty?"Ungespeichert":"Verwaltung"):"Nur lesen"}</span>{(error||uncertain)&&<button className="secondary" disabled={loading||saving} onClick={reloadPersonnel}>Stand prüfen</button>}</div></div>}
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success" role="status">{notice}</p>}
     {avatarDialog&&p&&<AvatarDialog name={p.profile.name} generate={generateAvatar} onAccept={choice=>changeAvatar("dataUrl" in choice?{file:avatarFileFromDataUrl(choice.dataUrl)}:choice)} onClose={()=>setAvatarDialog(false)}/>}
-    {hiring&&<HireAgent teams={Object.entries(teamNames).map(([id,name])=>({id,name}))} chatHref={embedded?.chatHref} onClose={()=>{setHiring(false);setReload(v=>v+1);}} onCreated={next=>{setData(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setOriginal(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setId(next.memberId);setTab("Übersicht");setQuery("");setNotice(next.profile.name+" wurde eingestellt.");setCaps(null);setCapDraft(null);onSaved?.();}}/>}
+    {hiring&&<HireAgent existing={original} teams={Object.entries(teamNames).map(([id,name])=>({id,name}))} chatHref={embedded?.chatHref} onClose={()=>{setHiring(false);setReload(v=>v+1);}} onCreated={next=>{setData(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setOriginal(old=>[...old.filter(r=>r.memberId!==next.memberId),next]);setId(next.memberId);setTab("Übersicht");setQuery("");setNotice(next.profile.name+" wurde eingestellt.");setCaps(null);setCapDraft(null);onSaved?.();}}/>}
     {loading&&<div className="panel" role="status">Personalakten werden aus der AI-Workforce geladen …</div>}
     {!loading&&!error&&!data.length&&<div className="panel">Keine Personalakten in der AI-Workforce vorhanden.</div>}
     {!loading&&p&&base&&<div className="personnel-layout single">
@@ -366,6 +381,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
             <button type="button" className="personnel-dismiss personnel-dismiss-link" aria-label="Teammitglied entlassen" disabled={!dismissibleIds.includes(base.memberId)||dirty||saving||uncertain||loading||detailBusy||confirmSave||hiring||!!dismissTarget} onClick={beginDismiss}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M17 11h5"/></svg>Entlassen</button>
             {(!dismissibleIds.includes(base.memberId)||dirty||uncertain)&&<span className="personnel-action-help"><button type="button" className="personnel-action-info" aria-label="Hinweis zur Entlassung" aria-describedby="personnel-dismiss-help" aria-expanded={dismissHelpMember===base.memberId} onClick={()=>setDismissHelpMember(open=>open===base.memberId?null:base.memberId)}>ⓘ</button><span id="personnel-dismiss-help" className="personnel-action-tooltip" role="tooltip" data-open={dismissHelpMember===base.memberId}>{uncertain?"Der letzte Vorgang ist nicht eindeutig bestätigt. Bitte Stand prüfen.":!dismissibleIds.includes(base.memberId)?"Für diesen Mitarbeiter ist eine Entlassung derzeit nicht freigegeben. Individuelle Workflows oder operative Abhängigkeiten müssen zuerst berücksichtigt werden.":"Bitte zuerst Änderungen speichern oder verwerfen."}</span></span>}
           </div>}
+          {admin&&base.profile.employeeType==="AI"&&base.workflowId&&<button type="button" className="secondary personnel-export" title={dirty?"Erst speichern oder verwerfen":"Personalakte als Datei sichern; Import über ＋ Neues Teammitglied"} disabled={dirty||saving||uncertain||loading||exporting} onClick={()=>void exportAgent()}>{exporting?"Wird exportiert …":"Exportieren"}</button>}
           {writeEnabled&&<div className="personnel-save-actions">
             <span className={"personnel-save-status "+(uncertain?"uncertain":dirty?"dirty":"clean")} role="status" title={uncertain?"Bitte Stand prüfen.":dirty?"Veröffentlichung wird beim nächsten Agentenaufruf wirksam.":"Die strukturierte Agent DNA wird in n8n verwaltet."}><span aria-hidden="true">{uncertain?"!":saving?"…":dirty?"●":"✓"}</span>{uncertain?"Stand prüfen":saving?"Speichert …":dirty?"Ungespeichert":"Alles gespeichert"}</span>
             <button type="button" className="secondary" disabled={!dirty||saving||uncertain} onClick={()=>{setData(original);setCapDraft(caps?.policyEditable?caps.policy:null);setPreview("");setConfirmSave(false);setNotice("Änderungen verworfen.");}}>Verwerfen</button>

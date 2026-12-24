@@ -38,6 +38,7 @@ Auf dem Smartphone startet das Portal mit einer eigenen Startseite für Sprache 
 - *Teams → ＋ Neues Team* legt ein Team mit Mission und Mitgliedern an. Mitglieder sind KI-Mitarbeiter und Menschen; einen Benutzer hinzuzufügen gibt ihm die Teamfreigabe (dieselbe wie unter *Benutzer*). Im Chat kannst du anschließend das Team als Kontext wählen.
 - Unter *Teams* stehen außerdem **Experten**, **Skills** (Arbeitsmethoden) und **Stakeholder** (simulierte Ansprechpartner). Alle drei lassen sich anlegen und direkt testen. Bei Experten und Stakeholdern wählst du dabei auch das **Sprachmodell** aus den freigegebenen Modellen (*System Setup → KI-Modelle*); Experten mit Websuche brauchen ein OpenAI-Modell.
 - *Entlassen* in der Personalakte archiviert einen KI-Mitarbeiter. Seine Chats und Arbeitsergebnisse bleiben erhalten.
+- *Exportieren* in der Personalakte speichert einen KI-Mitarbeiter als Datei (`<name>.xforce-agent.json`), etwa als Sicherung oder für ein anderes System. Die Datei enthält Rolle und Verhaltensregeln im Klartext. Import: *Teams → ＋ Neues Teammitglied → Aus Datei importieren*. Dateien aus älteren Versionen lassen sich einlesen. Installiere benötigte Plugins und Skills am besten vorher; was fehlt, zeigt der Dialog vor dem Import. E-Mail-Adresse, Telefonnummer, Bezugsperson, Erreichbarkeit und Auslöser richtest du danach neu ein.
 
 ## 5. Aufgaben
 

@@ -64,6 +64,9 @@
 .hire-confirm dl{display:grid;grid-template-columns:max-content 1fr;gap:var(--space-1) var(--space-4);margin:0;font-size:var(--text-md)}
 .hire-confirm dt{color:var(--color-text-muted)}
 .hire-confirm dd{margin:0;font-weight:600}
+.import-drop{padding:var(--space-4);border-style:dashed}
+.import-head{display:flex;flex-direction:column;gap:var(--space-1);overflow-wrap:anywhere}
+.import-note{display:block}
 .hire-done{align-items:center;text-align:center}
 .hire-done-icon{width:56px;height:56px;border-radius:var(--radius-pill);display:grid;place-items:center;font-size:var(--text-xl);background:var(--color-success-bg);color:var(--color-success)}
 .hire-done .hire-actions{justify-content:center}
