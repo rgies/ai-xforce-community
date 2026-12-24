@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { VOICE_MAX_BYTES, VOICE_MAX_SECONDS } from "@/lib/voice-policy";
+import { speechLevel, VOICE_MAX_BYTES, VOICE_MAX_SECONDS } from "@/lib/voice-policy";
 
 export type VoicePhase = "idle" | "starting" | "recording" | "transcribing";
 /** mic: kein Zugriff oder nicht unterstützt; audio: aufgenommen, aber nicht in Text umgewandelt. */
@@ -9,19 +9,38 @@ export type VoiceProblem = "mic" | "audio";
 const pickMime = () => typeof MediaRecorder === "undefined" ? null
   : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported(t)) ?? null;
 
+/** Lautstärke der laufenden Aufnahme, 15-mal je Sekunde. Geht das nicht, bleibt die Anzeige bei ihrer eigenen Bewegung. */
+function meter(media: MediaStream, report: (level: number | null) => void): (() => void) | null {
+  let audio: AudioContext;
+  try { audio = new AudioContext(); } catch { return null; }
+  let timer: number | undefined;
+  try {
+    const analyser = audio.createAnalyser(); analyser.fftSize = 512;
+    audio.createMediaStreamSource(media).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    timer = window.setInterval(() => {
+      if (audio.state !== "running") return;
+      analyser.getByteTimeDomainData(samples);
+      report(speechLevel(samples));
+    }, 66);
+  } catch { /* Ohne Messung weiter aufnehmen. */ }
+  // Sofort schließen: Ein offener Audiokontext hielte auf dem iPhone den Aufnahmemodus und störte das Vorlesen danach.
+  return () => { window.clearInterval(timer); void audio.close().catch(() => undefined); report(null); };
+}
+
 /** Aufnahme und Umwandlung in Text, gemeinsam für das Mikrofon im Chat und die mobile Startseite. Das Audio wird nicht gespeichert. */
-export function useVoiceRecorder({ onText, onError }: { onText: (text: string) => void; onError: (message: string, problem: VoiceProblem) => void }) {
+export function useVoiceRecorder({ onText, onError, onLevel }: { onText: (text: string) => void; onError: (message: string, problem: VoiceProblem) => void; /** Lautstärke 0–1 während der Aufnahme, danach null; nur für die Anzeige. */ onLevel?: (level: number | null) => void }) {
   const [phase, setPhase] = useState<VoicePhase>("idle"), [seconds, setSeconds] = useState(0), [supported, setSupported] = useState(false), [retry, setRetry] = useState<Blob | null>(null);
   const recorder = useRef<MediaRecorder | null>(null), stream = useRef<MediaStream | null>(null), chunks = useRef<Blob[]>([]);
   const timer = useRef<number | undefined>(undefined), cancelled = useRef(false), unmounted = useRef(false), upRun = useRef(0);
   // Immer die aktuelle Sende-Funktion (Empfänger, Gespräch, Sperren) verwenden, nicht die vom Aufnahmestart.
-  const onTextRef = useRef(onText), onErrorRef = useRef(onError);
-  useEffect(() => { onTextRef.current = onText; onErrorRef.current = onError; });
+  const onTextRef = useRef(onText), onErrorRef = useRef(onError), onLevelRef = useRef(onLevel), stopMeter = useRef<(() => void) | null>(null);
+  useEffect(() => { onTextRef.current = onText; onErrorRef.current = onError; onLevelRef.current = onLevel; });
   useEffect(() => { setSupported(!!pickMime() && !!navigator.mediaDevices?.getUserMedia); }, []);
   useEffect(() => { unmounted.current = false; return () => { unmounted.current = true; cancelled.current = true; window.clearInterval(timer.current);
-    if (recorder.current?.state === "recording") recorder.current.stop(); stream.current?.getTracks().forEach(t => t.stop()); }; }, []);
+    stopMeter.current?.(); if (recorder.current?.state === "recording") recorder.current.stop(); stream.current?.getTracks().forEach(t => t.stop()); }; }, []);
 
-  const release = () => { stream.current?.getTracks().forEach(t => t.stop()); stream.current = null; window.clearInterval(timer.current); };
+  const release = () => { stopMeter.current?.(); stopMeter.current = null; stream.current?.getTracks().forEach(t => t.stop()); stream.current = null; window.clearInterval(timer.current); };
   async function upload(blob: Blob) {
     const run = ++upRun.current, stale = () => unmounted.current || run !== upRun.current;
     setPhase("transcribing"); setRetry(null);
@@ -60,6 +79,7 @@ export function useVoiceRecorder({ onText, onError }: { onText: (text: string) =
     rec.onstop = () => { release();
       if (!cancelled.current && !unmounted.current) void upload(new Blob(chunks.current, { type: rec.mimeType || mimeType }));
       else if (!unmounted.current) { setPhase("idle"); setSeconds(0); } };
+    if (onLevelRef.current) stopMeter.current = meter(media, level => onLevelRef.current?.(level));
     rec.start(); setPhase("recording"); setSeconds(0);
     const began = Date.now();
     timer.current = window.setInterval(() => { const s = Math.floor((Date.now() - began) / 1000); setSeconds(s); if (s >= VOICE_MAX_SECONDS && rec.state === "recording") rec.stop(); }, 500);

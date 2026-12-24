@@ -10,3 +10,11 @@ export function voiceMime(type: string): (typeof VOICE_MIMES)[number] | null {
   const base = type.split(";")[0].trim().toLowerCase();
   return (VOICE_MIMES as readonly string[]).includes(base) ? base as (typeof VOICE_MIMES)[number] : null;
 }
+
+/** Lautstärke 0–1 aus 8-Bit-Samples (128 = Stille). Normales Sprechen liegt etwa in der Mitte, Grundrauschen bleibt bei 0. */
+export function speechLevel(samples: Uint8Array): number {
+  let sum = 0;
+  for (const v of samples) sum += ((v - 128) / 128) ** 2;
+  const rms = samples.length ? Math.sqrt(sum / samples.length) : 0;
+  return Math.max(0, Math.min(1, Math.sqrt(Math.max(0, rms - .01)) * 2.2));
+}
