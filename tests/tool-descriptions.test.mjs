@@ -17,3 +17,29 @@ test("Katalog-Werkzeuge beginnen mit einem kurzen Satz als eigenem Absatz", () =
     assert.ok(first === text || first.length < text.length, `${n.name}: Leerzeile nach dem Kurzsatz`);
   }
 });
+
+// n8n meldet einen fehlerhaften Ausdruck erst beim Aufruf des Werkzeugs, nicht beim Speichern oder Import.
+test("Ausdrücke der Katalog-Werkzeuge sind gültiges JavaScript", () => {
+  let checked = 0;
+  for (const n of tools.nodes.filter((n) => n.type.endsWith(".toolWorkflow"))) {
+    for (const [field, value] of Object.entries(n.parameters.workflowInputs?.value ?? {})) {
+      const code = typeof value === "string" ? value.match(/^=\{\{([\s\S]*)\}\}$/)?.[1] : undefined;
+      if (!code || code.includes("}}")) continue;
+      assert.doesNotThrow(() => new Function(`return (${code}\n)`), `${n.name}: ${field}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 0);
+});
+
+test("Task_Update übergibt Werkzeugname und nur die benötigten Felder", () => {
+  const args = tools.nodes.find((n) => n.name === "Task_Update").parameters.workflowInputs.value.args;
+  const run = new Function("$fromAI", `return (${args.trim().replace(/^=\{\{/, "").replace(/\}\}$/, "")}\n)`);
+  const call = (given) => {
+    const { tool, payload } = run((name, _text, _type, fallback) => given[name] ?? fallback);
+    assert.equal(tool, "Task_Update");
+    return JSON.parse(payload);
+  };
+  assert.deepEqual(call({ id: 7, revision: 3, operation: "edit", task: '{"title":"Neu"}' }), { id: 7, revision: 3, operation: "edit", task: { title: "Neu" } });
+  assert.deepEqual(call({ id: 7, revision: 3, operation: "block", note: "Wartet", task: "{}" }), { id: 7, revision: 3, operation: "block", note: "Wartet" });
+});
