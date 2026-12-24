@@ -103,7 +103,8 @@ test("portal: the address comes from the session, never from the request", async
   const { contextEmail } = await import("../src/lib/agent-mail.ts");
   assert.deepEqual(contextEmail(" Robin@example.com "), { email: "Robin@example.com" });
   for (const v of [undefined, null, "", "x", 5]) assert.deepEqual(contextEmail(v), {});
-  for (const f of ["chat", "tasks"]) assert.match(text(`src/app/api/workforce/${f}/route.ts`), /\.\.\.contextEmail\(session\.user\.email\)/);
+  assert.match(text("src/app/api/workforce/chat/route.ts"), /\.\.\.contextEmail\(session\.user\.email\)/);
+  assert.match(text("src/lib/task-server.ts"), /\.\.\.contextEmail\(user\.email\?\?""\)/);
   assert.match(text("src/app/api/workforce/email-settings/route.ts"), /contextEmail\(\(await getAuth\(\)\.api\.getSession\(\{ headers: request\.headers \}\)\)\?\.user\.email\)/);
 });
 

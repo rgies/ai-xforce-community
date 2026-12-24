@@ -148,3 +148,47 @@
 .task-dialog-primary-actions .task-card-menu{position:static}
 .task-dialog-primary-actions .task-menu-panel{right:1.5rem;bottom:auto;transform:translateY(-100%);margin-top:-3.2rem}
 .task-dialog-primary-actions .task-menu-panel button{flex:none;border:0;background:transparent;color:var(--color-brand-navy);text-align:left;padding:.6rem .7rem;font-size:var(--text-sm)}
+
+/* „Mein Arbeitsbereich“: Kennzahlen im Kopf sind zugleich Filter. */
+.xf-task-hero .task-personal button{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;padding:.6rem .65rem;border:1px solid color-mix(in srgb,var(--color-on-primary) 18%,transparent);border-radius:var(--radius-sm);background:color-mix(in srgb,var(--color-on-primary) 9%,transparent);color:var(--color-on-primary);text-align:left}
+.xf-task-hero .task-personal button:hover{background:color-mix(in srgb,var(--color-on-primary) 16%,transparent)}
+.xf-task-hero .task-personal small{font-weight:500;color:var(--color-sprint-hero-ink)}
+.xf-task-hero .task-personal button[data-some=true][data-kind=decisions] strong{color:var(--color-accent-soft)}
+.xf-task-hero .task-personal button[data-some=true][data-kind=blocked]{box-shadow:inset 3px 0 0 var(--color-danger)}
+.xf-task-hero .task-personal button[aria-pressed=true]{background:var(--color-surface);border-color:var(--color-surface);color:var(--color-brand-navy)}
+.xf-task-hero .task-personal button[aria-pressed=true][data-some][data-kind] :is(small,strong){color:inherit}
+.task-filter-panel .task-inline-check{flex-direction:row;align-items:center;gap:.5rem;font-size:var(--text-sm)}
+.task-filter-panel .task-inline-check input{width:18px;height:18px;min-height:0;flex:none;margin:0}
+.task-card-human[data-waiting=true]{background:var(--color-sprint-decision-bg);border-color:var(--color-sprint-decision-border)}
+.task-block-note[data-kind=returned]{background:var(--color-warning-bg)}
+.task-block-note[data-kind=returned] strong{color:var(--color-warning)}
+.task-warn{color:var(--color-warning);font-weight:600}
+.task-work-dialog h3{margin:var(--space-2) 0 0;font-size:var(--text-sm);text-align:left}
+.task-work-dialog .task-inline-check{flex-direction:row;align-items:center}
+.task-work-dialog .task-inline-check input{width:18px;height:18px;min-height:0}
+.task-dialog-result{max-height:34dvh;overflow-y:auto;overscroll-behavior:contain;padding:.6rem .75rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);text-align:left;overflow-wrap:anywhere}
+.task-keeps{margin:0;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);background:var(--color-success-bg);color:var(--color-success);font-size:var(--text-sm)}
+.task-history>summary{cursor:pointer;font-weight:700}
+.task-files{list-style:none;margin:0 0 var(--space-2);padding:0;display:flex;flex-direction:column;gap:var(--space-1)}
+.task-files+button,.task-section input[type=file]+button{margin-right:var(--space-2)}
+.task-files li{margin:0;display:flex;align-items:center;gap:var(--space-2);padding:.45rem .6rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-surface)}
+.task-files img{width:40px;height:40px;object-fit:cover;border-radius:4px;flex:none}
+.task-files a{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere;font-size:var(--text-sm)}
+.task-files a:hover strong{color:var(--color-link)}
+.task-files a small{color:var(--color-text-muted);font-size:var(--text-xs)}
+.task-file-remove{flex:none;min-height:34px;padding:0 .7rem;font-size:var(--text-xs)}
+@media(max-width:700px){
+.task-workspace[data-compact=true] .task-personal button{flex-direction:row;align-items:center;min-height:44px;padding:.3rem .4rem;gap:.3rem}
+.task-workspace[data-compact=true] .task-personal small{font-size:.62rem;letter-spacing:-.01em}
+.task-file-remove{min-height:44px;min-width:44px}
+}
+@media(max-width:700px){
+/* Laufender Sprint am Handy: Titel und Stand in einer Zeile, darunter die Entscheidung mit ihrem Knopf. */
+.task-workspace[data-compact=true] .sprint-teaser-side{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:var(--space-2);padding:.6rem .8rem}
+.task-workspace[data-compact=true] .sprint-teaser-side strong{min-width:0;font-size:var(--text-md)}
+.task-workspace[data-compact=true] .sprint-teaser-tag{flex:none}
+.task-workspace[data-compact=true] .sprint-teaser-tag>span:first-child,.task-workspace[data-compact=true] .sprint-teaser-next p{display:none}
+.task-workspace[data-compact=true] .sprint-teaser-body{padding:.45rem}
+.task-workspace[data-compact=true] .sprint-teaser-next{display:flex;flex-flow:row nowrap;align-items:center;justify-content:space-between;gap:var(--space-1);padding:.35rem .6rem}
+.task-workspace[data-compact=true] .sprint-teaser-next :is(a,button){min-height:40px;padding:0 .75rem;font-size:var(--text-sm);white-space:nowrap}
+}
