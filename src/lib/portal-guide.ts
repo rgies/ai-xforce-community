@@ -58,7 +58,7 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen*, zu finden unter *Filter → Backlog*.
 - *Blockieren …* fragt Grund und wer helfen soll; eine gewählte Person bekommt eine Nachricht und darf die *Blockade lösen*. Blockierte KI-Aufträge starten nicht, auch nicht nach Zeitplan.
 - Details einer Aufgabe: Checkliste, *Dateien*, Kommentare, Verlauf. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
-- Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigt* auf den nächsten Termin.
+- Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigen* auf den nächsten Termin.
 - *＋ Neue Aufgabe* öffnet das Fenster mit *Titel*, *Anweisung* und *Erwartetes Ergebnis*.
 - *Wer übernimmt die Aufgabe?*: *Mensch*, *KI-Mitarbeiter*, *KI-Team* oder *Workflow* wählen. Optional: *Teamkontext*, *Custom Tags*, *Fälligkeit*, *Priorität*.
 - *Ausführung → Start*: *Manuell starten (einmalig)*, *Manuell starten (dauerhaft)*, *Zeitgesteuert einmalig* oder *Wiederkehrend*.

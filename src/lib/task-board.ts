@@ -36,7 +36,7 @@ export function taskMoves(t:Movable):TaskMove[]{
  if(t.status==="blocked"&&t.work?.block?.mine&&!t.canWork)return [{op:"resolve",to:t.work.block.from==="inProgress"?"doing":"todo",label:"Blockade lösen"}];
  if(t.status==="review")return [...(t.canReview?[{op:"accept",to:"done",label:"Abnehmen …"},{op:"reject",to:"doing",label:"Zurückgeben …"}] as TaskMove[]:[]),...(t.canWork&&t.assigned?[{op:"return",to:"doing",label:"Einreichung zurückziehen"} as TaskMove]:[])];
  if(!t.canWork)return [];
- const block:TaskMove={op:"block",to:"blocked",label:"Blockieren …"},finish:TaskMove=t.completionMode==="human"?{op:"submit",to:"review",label:"Zur Abnahme …"}:{op:"finish",to:"done",label:"Erledigt"};
+ const block:TaskMove={op:"block",to:"blocked",label:"Blockieren …"},finish:TaskMove=t.completionMode==="human"?{op:"submit",to:"review",label:"Zur Abnahme …"}:{op:"finish",to:"done",label:"Erledigen"};
  switch(t.status){
   case "open":return [{op:"start",to:"doing",label:"Beginnen"},finish,block,...(t.schedule?[]:[{op:"shelve",to:"backlog",label:"Ins Backlog legen"} as TaskMove])];
   case "inProgress":return [finish,{op:"return",to:"todo",label:"Zurück ins To-do"},block];
