@@ -120,7 +120,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
     onError: (message: string, problem: VoiceProblem) => { setError(message); setView(problem === "mic" ? "micBlocked" : "misheard"); },
     onLevel: level => core.current?.setLevel(level),
   });
-  const { phase } = voice, recording = phase === "recording", busy = phase === "starting" || phase === "transcribing" || view === "thinking" || view === "loading";
+  const { phase } = voice, recording = phase === "recording", working = phase === "transcribing" || phase === "idle" && (view === "thinking" || view === "loading"), busy = phase === "starting" || working;
   const recorderStop = useRef(voice.stop); recorderStop.current = voice.stop;
   // Beim Wechsel in eine andere App endet die Aufnahme sofort; das Gesagte bleibt erhalten. Vorlesen stoppt ebenfalls.
   useEffect(() => {
@@ -287,7 +287,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
     <div className="mh-stage" data-compact={result || idle && view === "text"}>
       <div className="mh-head"><span className="mh-eyebrow">Smart Assistant</span><h1>{text.title}</h1><p>{text.sub}</p></div>
       <Orb tone={text.tone} core={core} />
-      <p className="mh-status" data-tone={text.tone}><i aria-hidden="true" /><span role="status">{text.status}</span>{recording && <span aria-hidden="true">· {voice.time}</span>}</p>
+      <p className="mh-status" data-tone={text.tone} data-working={working}><i aria-hidden="true" /><span role="status">{text.status}</span>{recording && <span aria-hidden="true">· {voice.time}</span>}{working && <span className="mh-dots" aria-hidden="true"><b /><b /><b /></span>}</p>
 
       <div className="mh-cards" ref={cardRef}>
         {idle && view === "ready" && <button type="button" className="mh-suggestion" onClick={() => { prime(); void ask("Was steht heute an?"); }}><span>„Was steht heute an?“</span><span aria-hidden="true">→</span></button>}
