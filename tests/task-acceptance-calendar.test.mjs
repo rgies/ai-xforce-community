@@ -152,3 +152,10 @@ test("Portal: Namen von Prüfer und Löser kommen aus dem Benutzerverzeichnis, n
  const route=read("app/api/workforce/tasks/route.ts");assert.match(route,/payload\.reviewerName=person\.name/);assert.match(route,/payload\.resolverName=person\.name/);assert.doesNotMatch(route,/body\.(reviewerName|resolverName|workspaceMinor)/);
  const css=read("components/task-calendar.css");assert.match(css,/max-width:700px/);assert.doesNotMatch(css,/#[0-9a-f]{3,8}\b/i);
 });
+
+test("Jede gespeicherte Aufgabe lässt sich unverändert bearbeiten: Vorlage → Portal → Entwurf",()=>{
+ const rows=[ai(),ai({triggerType:"recurring",schedule:{firstAt:day(1),frequency:"weekly",timeZone:"Europe/Berlin",paused:false}}),create(ME,{assigneeId:YOU,completionMode:"auto",reviewerId:"",checklist:[{text:"Punkt",done:false}]})].map(r=>detail(r,ME).body.task);
+ assert.ok(rows.every(t=>t.work),"auch KI-Aufträge tragen einen Arbeitsstand");
+ ts(`import {parseTaskRow,parseTaskDraft,draftOf} from ${JSON.stringify(new URL("../src/lib/task-contract.ts",import.meta.url).href)};
+for(const r of ${JSON.stringify(rows)}){const t=parseTaskRow(r,false,true),d=parseTaskDraft(JSON.parse(JSON.stringify(draftOf(t))));assert.equal(d.checklist!==undefined,t.assigneeType==="human");}`);
+});
