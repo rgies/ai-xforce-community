@@ -292,3 +292,10 @@ test("Task cards waiting on a person share the pending colour of approvals in th
  assert.equal(background(css,".task-card[data-waiting=true]"),background(chat,".chat-approval[data-status=pending]"));
  assert.ok(css.includes(".task-card[data-waiting=true]::before{content:none}"));
 });
+
+test("Aufgaben öffnen gleich im heutigen Aufbau, ohne Sprung nach der ersten Antwort",()=>{
+ const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ assert.match(ui,/const modern=workspace\|\|!loaded;/);
+ assert.match(ui,/data-compact=\{modern\}/);
+ assert.match(ui,/\{modern\?<div className="xf-hero-metrics task-personal"/);
+});
