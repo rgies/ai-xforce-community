@@ -4,6 +4,7 @@ import {useEffect,useRef,useState,type CSSProperties} from "react";
 import Link from "next/link";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {EmojiPicker} from "@/components/personnel-dna";
+import {ImportAgent} from "@/components/import-agent";
 import {parsePersonnel,type Personnel} from "@/lib/personnel-preview";
 import {normalizeRuntimeAgentCreate,type RuntimeAgentCreate,type CapabilityGroup} from "@/lib/personnel-management";
 import {parseHireDraftResponse,hireCreateBody,type HireDraft} from "@/lib/personnel-hire";
@@ -11,7 +12,7 @@ import {dnaTraits,dnaStyles,dnaTeamRoles,dnaTraitLabels,dnaTraitAxis,dnaLevelLab
 import {identityColors} from "@/lib/agent-identity";
 import "./hire-agent.css";
 
-type Step="describe"|"review"|"confirm"|"done"|"manual";
+type Step="describe"|"review"|"confirm"|"done"|"manual"|"import";
 type Team={id:string;name:string};
 const examples:[string,string][]=[
   ["Kundenservice für Seminare","Jemand, der Anfragen zu unseren Seminaren beantwortet: Termine, Preise, freie Plätze und Anmeldung. Freundlich, aber verbindlich. Sonderwünsche und Rabatte gehen an die Leitung."],
@@ -24,12 +25,13 @@ const traitLabel=(t:DnaTrait)=>t==="composure"?dnaTraitAxis.composure:dnaTraitLa
 const emptyManual=():RuntimeAgentCreate=>({name:"",jobTitle:"",summary:"",responsibility:"",behavior:""});
 
 /** KI-gestützte Einstellung: Rolle beschreiben → Entwurf prüfen und anpassen → bestätigen. Der Entwurf schreibt nichts. */
-export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClose:()=>void;onCreated:(p:Personnel)=>void;chatHref?:(workflowId:string)=>string|null}){
+export function HireAgent({teams,existing,onClose,onCreated,chatHref}:{teams:Team[];existing:Personnel[];onClose:()=>void;onCreated:(p:Personnel)=>void;chatHref?:(workflowId:string)=>string|null}){
   const {confirmAction,confirmationDialog}=useConfirmAction();
   const [step,setStep]=useState<Step>("describe"),[description,setDescription]=useState(""),[teamIds,setTeamIds]=useState<string[]>([]);
   const [busy,setBusy]=useState<""|"draft"|"revise"|"create">(""),[error,setError]=useState(""),[unavailable,setUnavailable]=useState(false),[uncertain,setUncertain]=useState(false);
   const [draft,setDraft]=useState<HireDraft|null>(null),[name,setName]=useState(""),[custom,setCustom]=useState(false),[revision,setRevision]=useState("");
   const [open,setOpen]=useState<{dna?:boolean;role?:boolean;behavior?:boolean;identity?:boolean;emoji?:boolean}>({});
+  const [importing,setImporting]=useState(false),[importNotes,setImportNotes]=useState<string[]>([]);
   const [manual,setManual]=useState<RuntimeAgentCreate>(emptyManual),[created,setCreated]=useState<Personnel|null>(null);
   const abort=useRef<AbortController|null>(null);
   useEffect(()=>()=>abort.current?.abort(),[]);
@@ -38,7 +40,7 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
   const teamChips=teams.map(t=><button type="button" key={t.id} aria-pressed={teamIds.includes(t.id)} className={"hire-chip"+(teamIds.includes(t.id)?" on":"")} disabled={!!busy} onClick={()=>toggleTeam(t.id)}>{t.name}</button>);
   const dirty=!!draft||description.trim().length>0||Object.values(manual).some(v=>typeof v==="string"&&v.trim());
   function close(){
-    if(busy==="create")return;
+    if(busy==="create"||importing)return;
     if(step==="done"||uncertain||!dirty){abort.current?.abort();onClose();return;}
     confirmAction({title:"Einstellung abbrechen?",description:"Beschreibung und Entwurf gehen verloren. Es wurde noch niemand eingestellt.",confirmLabel:"Abbrechen und verwerfen",danger:true,onConfirm:()=>{abort.current?.abort();onClose();}});
   }
@@ -80,11 +82,11 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
   const selected=draft?.capabilities.filter(c=>c.selected)??[];
   const counts=(["Tools","Skills","Experts","Stakeholder"] as CapabilityGroup[]).map(g=>[g,selected.filter(c=>c.group===g).length] as const).filter(([,n])=>n>0);
   const swatch=(c:string)=>({"--hire-color":c}) as CSSProperties;
-  const eyebrow={describe:"ROLLE BESCHREIBEN",review:"KI-ENTWURF PRÜFEN",confirm:"EINSTELLEN",done:"EINGESTELLT",manual:"MANUELL ANLEGEN"}[step];
+  const eyebrow={describe:"ROLLE BESCHREIBEN",review:"KI-ENTWURF PRÜFEN",confirm:"EINSTELLEN",done:"EINGESTELLT",manual:"MANUELL ANLEGEN",import:"IMPORTIEREN"}[step];
 
   return <div className="hire-backdrop" role="presentation">
     <section className="hire-panel" role="dialog" aria-modal="true" aria-labelledby="hire-title">
-      <div className="hire-bar"><span className="eyebrow" id="hire-title">AI-XFORCE · NEUES TEAMMITGLIED · {eyebrow}</span>{(step==="describe"||step==="review")&&<small className="muted">Schritt {step==="describe"?1:2} von 2</small>}<button type="button" className="hire-close" aria-label="Schließen" disabled={busy==="create"} onClick={close}>×</button></div>
+      <div className="hire-bar"><span className="eyebrow" id="hire-title">AI-XFORCE · NEUES TEAMMITGLIED · {eyebrow}</span>{(step==="describe"||step==="review")&&<small className="muted">Schritt {step==="describe"?1:2} von 2</small>}<button type="button" className="hire-close" aria-label="Schließen" disabled={busy==="create"||importing} onClick={close}>×</button></div>
 
       {step==="describe"&&<form className="hire-describe" onSubmit={e=>{e.preventDefault();void requestDraft(false);}}>
         <article className="hire-card stack">
@@ -99,7 +101,7 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
           {error&&<p role="alert" className="error">{error}{unavailable&&<> <button type="button" className="link-button" onClick={()=>{setError("");setStep("manual");}}>Manuell anlegen</button></>}</p>}
           {busy==="draft"&&<p className="muted" role="status">Der Entwurf entsteht – das dauert meist etwa 20 Sekunden.</p>}
         </article>
-        <div className="hire-foot"><button type="button" className="link-button" disabled={!!busy} onClick={()=>{setError("");setStep("manual");}}>Ohne KI manuell anlegen</button><small className="muted">Noch wird nichts gespeichert.</small><span/><button type="button" className="secondary" disabled={busy==="draft"} onClick={close}>Abbrechen</button><button type="submit" className="hire-primary" disabled={!!busy||description.trim().length<20}>{busy==="draft"?"Entwurf wird erstellt …":"✨ Entwurf erstellen"}</button></div>
+        <div className="hire-foot"><button type="button" className="link-button" disabled={!!busy} onClick={()=>{setError("");setStep("manual");}}>Ohne KI manuell anlegen</button><button type="button" className="link-button" disabled={!!busy} onClick={()=>{setError("");setStep("import");}}>Aus Datei importieren</button><small className="muted">Noch wird nichts gespeichert.</small><span/><button type="button" className="secondary" disabled={busy==="draft"} onClick={close}>Abbrechen</button><button type="submit" className="hire-primary" disabled={!!busy||description.trim().length<20}>{busy==="draft"?"Entwurf wird erstellt …":"✨ Entwurf erstellen"}</button></div>
       </form>}
 
       {step==="review"&&draft&&<div className="hire-review">
@@ -175,10 +177,13 @@ export function HireAgent({teams,onClose,onCreated,chatHref}:{teams:Team[];onClo
         <div className="hire-actions">{!unavailable&&!uncertain&&<button type="button" className="link-button" disabled={!!busy} onClick={()=>{setError("");setStep("describe");}}>‹ Mit KI-Unterstützung</button>}<span/>{uncertain?<button type="button" className="secondary" onClick={onClose}>Schließen und Stand prüfen</button>:<button type="submit" className="hire-primary" disabled={!!busy}>{busy==="create"?"Wird eingestellt …":"Neues Teammitglied einstellen"}</button>}</div>
       </form>}
 
+      {step==="import"&&<ImportAgent teams={teams} existing={existing} onBack={()=>setStep("describe")} onClose={onClose} onBusy={setImporting} onImported={(next,notes)=>{setCreated(next);setImportNotes(notes);setStep("done");onCreated(next);}}/>}
+
       {step==="done"&&created&&<article className="hire-card hire-done stack">
         <span className="hire-done-icon" aria-hidden="true">✓</span>
         <h2>{created.profile.name} ist eingestellt.</h2>
         <p className="muted">Personalakte {created.version} · Ansicht und Pflege wie bei allen Teammitgliedern</p>
+        {importNotes.map(n=><p key={n} role="alert" className="error">{n}</p>)}
         <div className="hire-actions">{created.workflowId&&chatHref?.(created.workflowId)&&<Link className="hire-primary hire-link" href={chatHref(created.workflowId)!}>Chat starten</Link>}<button type="button" className="secondary" onClick={onClose}>Personalakte öffnen</button></div>
       </article>}
     </section>
