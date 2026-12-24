@@ -36,7 +36,7 @@ test("Gateway: nur Text zurück, feste Adresse, Header-Token, keine Weiterleitun
 });
 
 test("Route und Chat: angemeldet, Schreibrecht, Text geht als normale Nachricht mit 🎙️", () => {
-  const route = read("src/app/api/chat/transcribe/route.ts"), panel = read("src/components/chat-panel.tsx"), voice = read("src/components/chat-voice.tsx");
+  const route = read("src/app/api/chat/transcribe/route.ts"), panel = read("src/components/chat-panel.tsx"), voice = read("src/components/chat-voice.tsx") + read("src/components/use-voice-recorder.ts");
   assert.match(route, /guardWorkforceRequest\(request, \{ write: true \}\)/);
   assert.match(route, /getSession/); assert.match(route, /boundedBody\(request, VOICE_MAX_BYTES \+ 64 \* 1024\)/); assert.match(route, /active\.has\(session\.user\.id\)/); assert.match(route, /finally \{ if \(user\) active\.delete\(user\); \}/);
   assert.doesNotMatch(route, /export async function (GET|PUT|PATCH|DELETE)/);

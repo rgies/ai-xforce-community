@@ -1,0 +1,81 @@
+/* Mobile Startseite: füllt den sichtbaren Bildschirm, gescrollt wird nur in der Karte. Farben nur über --color-home-* aus globals.css. */
+html:has(.mobile-home){background:var(--color-home-bg)}
+/* Eigene Kopfzeile, Hilfe im Menü: gemeinsame Kopfzeile und Maskottchen entfallen hier; Hinweise zu Notaus und Limit bleiben oben stehen. */
+.site:has(.mobile-home){display:flex;flex-direction:column;min-height:0;height:var(--mh-height,100dvh);overflow:hidden;background:var(--color-home-bg)}
+.site:has(.mobile-home) :is(.topbar,.xfc-launcher){display:none}
+.site:has(.mobile-home) .content{flex:1;min-height:0;width:100%;max-width:none;margin:0;padding:0}
+.site:has(.mobile-home) .xfc-panel{bottom:max(var(--space-3),env(safe-area-inset-bottom,0px));right:var(--space-3)}
+.mobile-home{container:mobile-home/size;height:100%;display:flex;flex-direction:column;color:var(--color-home-ink);background:radial-gradient(ellipse 90% 60% at 50% 44%,var(--color-home-bg-glow),var(--color-home-bg-mid) 62%,var(--color-home-bg))}
+.mobile-home :is(button,a):focus-visible,.mh-menu-dialog :is(button,a):focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+.mh-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--color-home-control)}
+.mh-brand{display:flex;align-items:center;gap:var(--space-2);font-weight:800;letter-spacing:.02em}.mh-brand img{border-radius:var(--radius-sm)}
+.mh-top-actions{display:flex;align-items:center;gap:var(--space-2)}
+.mh-top .inbox-indicator{width:44px;height:44px;border-radius:50%;color:var(--color-home-ink);border-color:var(--color-home-line)}.mh-top .inbox-indicator:hover{background:transparent;border-color:var(--color-home-line)}
+button.mh-round{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;background:var(--color-home-control);border:1px solid var(--color-home-line);color:var(--color-home-ink)}
+button.mh-round[aria-pressed=true]{color:var(--color-home-on-primary);background:var(--color-home-primary)}
+.mh-stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-3) 0}
+.mh-head{flex:none;text-align:center}.mh-head h1{font-size:clamp(1.35rem,6.4vw,1.75rem);line-height:1.12;letter-spacing:-.02em;text-wrap:balance}.mh-head p{margin:.35rem 0 0;font-size:var(--text-md);color:var(--color-home-muted)}
+/* Die Kugel nimmt den freien Platz und schrumpft zuerst, damit Karte und Bedienung immer auf den Bildschirm passen. */
+.mh-orb{flex:1 1 0;min-height:0;max-height:300px;width:100%;display:grid;place-items:center;color:var(--color-home-idle);container-type:size;transition:color .6s ease}
+.mh-orb[data-tone=listen]{color:var(--color-home-listen)}.mh-orb[data-tone=transcribe]{color:var(--color-home-transcribe)}.mh-orb[data-tone=route]{color:var(--color-home-route)}
+.mh-orb[data-tone=speak]{color:var(--color-home-speak)}.mh-orb[data-tone=confirm]{color:var(--color-home-confirm)}.mh-orb[data-tone=success]{color:var(--color-home-success)}.mh-orb[data-tone=error]{color:var(--color-home-error)}
+.mh-orb-box{position:relative;width:min(100cqw,118.5cqh);aspect-ratio:320/270}
+.mh-orb-box>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.mh-orb-orbit{transform-origin:50% 50.74%;animation:mh-turn 18s linear infinite;will-change:transform}
+.mh-orb-core{transform-origin:50% 50.74%;animation:mh-breathe 5.2s ease-in-out infinite;will-change:transform}
+.mh-orb-wave path{transform-box:fill-box;transform-origin:center;animation:mh-wave 2.6s ease-in-out infinite alternate}
+.mh-orb-wave path:nth-child(3n){animation-delay:-.7s}.mh-orb-wave path:nth-child(3n+1){animation-delay:-1.5s}
+.mh-orb:is([data-tone=listen],[data-tone=speak]) .mh-orb-wave path{animation-duration:.6s}
+.mh-orb:is([data-tone=transcribe],[data-tone=route]) .mh-orb-wave path{animation-duration:.85s}
+.mh-orb-sign{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.mh-orb[data-moving=false] *{animation-play-state:paused}
+@keyframes mh-turn{to{transform:rotate(360deg)}}
+@keyframes mh-breathe{50%{transform:scale(1.04)}}
+@keyframes mh-wave{from{transform:scaleY(1)}to{transform:scaleY(1.7)}}
+.mh-status{flex:none;display:flex;align-items:center;gap:var(--space-2);margin:0;padding:.3rem .9rem;border:1px solid var(--color-home-line);border-radius:var(--radius-pill);background:var(--color-home-card);font-size:var(--text-sm);font-weight:650;font-variant-numeric:tabular-nums}
+.mh-status i{width:7px;height:7px;border-radius:50%;background:var(--color-home-idle)}
+.mh-status[data-tone=confirm] i{background:var(--color-home-confirm)}.mh-status[data-tone=error] i{background:var(--color-home-error)}.mh-status[data-tone=success] i{background:var(--color-home-success)}.mh-status[data-tone=listen] i{background:var(--color-home-error)}
+.mh-cards{flex:0 1 auto;min-height:104px;width:100%;max-width:520px;display:flex;flex-direction:column;gap:var(--space-2);overflow-y:auto;overscroll-behavior:contain;padding:2px}
+.mh-stage[data-compact=true] .mh-orb{flex:0 1 96px;min-height:64px}
+.mh-stage[data-compact=true] .mh-cards{flex:1 1 0}
+/* Beim Tippen gehört der Platz über der Bildschirmtastatur dem Text. */
+.mobile-home[data-view=text] :is(.mh-orb,.mh-status,.mh-head p){display:none}
+.mh-card{flex:none;display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);border:1px solid var(--color-home-line);border-radius:var(--radius-lg);background:var(--color-home-card);font-size:var(--text-md);overflow-wrap:anywhere}
+.mh-card p{margin:0}.mh-card>small{color:var(--color-home-muted);font-size:var(--text-xs)}
+.mh-card .mh-label{display:block;color:var(--color-home-link);font-size:var(--text-sm);font-weight:700}
+.mh-card .mh-question{color:var(--color-home-muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.mh-card textarea{width:100%;min-height:84px;padding:var(--space-2);border:1px solid var(--color-home-line);border-radius:var(--radius-md);background:var(--color-home-bg-mid);color:var(--color-home-ink);font:inherit;font-size:16px;line-height:1.45;resize:none}
+.mh-card textarea::placeholder{color:var(--color-home-muted);opacity:.8}
+.mh-card .chat-markdown a{color:var(--color-home-link)}
+.mh-card .chat-markdown :is(pre,code,th,blockquote){background:var(--color-home-bg-mid);color:var(--color-home-ink);border-color:var(--color-home-line)}.mh-card .chat-markdown td{border-color:var(--color-home-line)}
+.mh-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.mh-single{justify-content:center}
+.mh-actions :is(button,.mh-button){flex:1 1 auto;display:grid;place-items:center;min-height:44px;padding:0 var(--space-3);border:1px solid var(--color-home-primary);border-radius:var(--radius-md);background:var(--color-home-primary);color:var(--color-home-on-primary);font-size:var(--text-md);font-weight:700;text-align:center}
+.mh-actions :is(button,.mh-button).mh-soft{background:var(--color-home-control);border-color:var(--color-home-line);color:var(--color-home-ink);font-weight:600}
+.mh-single button{flex:0 0 auto}
+button.mh-suggestion{align-self:center;display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);width:min(100%,280px);min-height:48px;padding:0 var(--space-3);border:1px solid var(--color-home-line);border-radius:var(--radius-md);background:var(--color-home-card);color:var(--color-home-ink);font-size:var(--text-md);font-weight:600}
+button.mh-suggestion>:last-child{color:var(--color-home-link)}
+.mh-items{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;margin:0;padding:0;list-style:none;border-radius:var(--radius-md);overflow:hidden}
+.mh-items a{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-height:44px;padding:var(--space-1) var(--space-2);background:var(--color-home-control)}
+.mh-items span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mh-items small{flex:none;color:var(--color-home-muted);font-size:var(--text-xs)}.mh-items small[data-urgent=true]{color:var(--color-home-confirm);font-weight:700}
+/* Freigabekarte wie im Chat: hell auf dunkel, damit die Entscheidung heraussticht. */
+.mobile-home .chat-approvals{flex:none;max-width:100%;color:var(--color-text)}.mobile-home :is(.chat-approval-continue,.chat-approval-error){color:var(--color-home-ink)}
+.mobile-home .chat-approval-actions button{min-height:44px}
+.mh-dock{flex:none;padding:var(--space-2) var(--space-3) max(var(--space-2),env(safe-area-inset-bottom,0px));text-align:center}
+.mh-dock-row{display:flex;align-items:center;justify-content:center;gap:var(--space-4)}
+button.mh-mic{flex:none;display:grid;place-items:center;width:72px;height:72px;padding:0;border:5px solid var(--color-home-control);border-radius:50%;background:radial-gradient(circle at 38% 24%,var(--color-home-primary),var(--color-home-mic) 58%,var(--color-home-mic-end));color:var(--color-home-on-primary)}
+button.mh-mic:disabled{background:var(--color-home-control);color:var(--color-home-muted);opacity:1}
+.mh-dock-label{margin:var(--space-1) 0 0;min-height:1.4em;font-size:var(--text-sm);color:var(--color-home-muted)}
+.mobile-home[data-view=text] .mh-dock-label{display:none}
+/* Bildschirmtastatur offen: nur Eingabe und Senden, damit beides darüber sichtbar bleibt. */
+@container mobile-home (max-height:480px){.mobile-home[data-view=text] :is(.mh-dock,.mh-top){display:none}.mobile-home[data-view=text] .mh-stage{padding-bottom:var(--space-2)}}
+/* Menü */
+.mh-menu-dialog{width:100%;max-width:460px;max-height:100dvh;height:100dvh;margin:0 0 0 auto;padding:var(--space-3);padding-bottom:max(var(--space-3),env(safe-area-inset-bottom,0px));border:0;overflow-y:auto;overscroll-behavior:contain;background:var(--color-home-bg-mid);color:var(--color-home-ink)}
+.mh-menu-dialog::backdrop{background:var(--color-overlay)}
+.mh-menu-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-3)}
+.mh-menu-group{display:grid;gap:2px;margin-bottom:var(--space-3);padding:var(--space-1);border:1px solid var(--color-home-line);border-radius:var(--radius-lg);background:var(--color-home-card)}
+.mh-menu-dialog .mh-menu-row{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:48px;padding:0 var(--space-2);border:0;border-radius:var(--radius-md);background:transparent;color:var(--color-home-ink);font-size:var(--text-base);font-weight:600;text-align:left}
+.mh-menu-row>svg{flex:none;color:var(--color-home-link)}.mh-menu-row>:last-child{margin-left:auto;color:var(--color-home-muted)}
+.mh-menu-foot{display:flex;gap:var(--space-2);flex-wrap:wrap}
+.mh-menu-dialog .mh-menu-foot button{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:var(--space-2);width:auto;height:auto;min-height:48px;padding:0 var(--space-3);border:1px solid var(--color-home-line);border-radius:var(--radius-md);background:var(--color-home-control);color:var(--color-home-ink);text-decoration:none}
+.mh-menu-foot .signout-label{display:inline}.mh-menu-dialog .mh-menu-foot .mh-menu-halt{background:var(--color-halt);border-color:var(--color-halt);color:var(--color-halt-on)}
+@media(prefers-reduced-motion:reduce){.mh-orb *{animation:none!important}.mh-orb{transition:none}}

@@ -2,6 +2,7 @@
 import "./manual-helper.css";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChatMarkdown } from "@/components/chat-markdown";
+import { HELP_EVENT } from "@/lib/live-policy";
 
 // Hilfe-Maskottchen: erscheint nur, wenn die Workforce das Systemhandbuch anbietet.
 const maxQuestionLength = 1000;
@@ -36,6 +37,7 @@ export function ManualHelper() {
     return () => { cancelled = true; media.removeEventListener("change", update); };
   }, []);
 
+  useEffect(() => { const show = () => setOpen(true); window.addEventListener(HELP_EVENT, show); return () => window.removeEventListener(HELP_EVENT, show); }, []);
   useEffect(() => { if (open) { setUnread(false); inputRef.current?.focus(); } }, [open]);
   useEffect(() => { threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight }); }, [entries, busy]);
 

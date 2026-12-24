@@ -24,7 +24,7 @@ async function readJson(response: Response): Promise<{ version?: unknown; error?
   try { return await response.json(); } catch { return null; }
 }
 
-export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conversationId: string | null; onDelivered: () => void; onLayout: (force?: boolean) => void }) {
+export function ChatApprovals({ conversationId, onDelivered, onLayout, onState }: { conversationId: string | null; onDelivered: () => void; onLayout: (force?: boolean) => void; onState?: (approvals: Approval[]) => void }) {
   const [data, setData] = useState<Data>(EMPTY), [error, setError] = useState("");
   const [busy, setBusy] = useState<number | null>(null), [rejecting, setRejecting] = useState<number | null>(null), [note, setNote] = useState("");
   const active = useRef(conversationId), inFlight = useRef(false), lastLoad = useRef(0), polls = useRef(0), seen = useRef(new Set<number>());
@@ -88,6 +88,8 @@ export function ChatApprovals({ conversationId, onDelivered, onLayout }: { conve
     for (const a of data.approvals) seen.current.add(a.id);
     layout.current(fresh);
   }, [data, error, rejecting]);
+
+  useEffect(() => { onState?.(data.approvals); }, [data, onState]);
 
   async function decide(a: Approval, decision: "approve" | "reject") {
     if (busy !== null) return;
