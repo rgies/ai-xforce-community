@@ -10,7 +10,7 @@ self.addEventListener("push", event => {
   const title = typeof data.title === "string" && data.title ? data.title : "AI-XForce";
   event.waitUntil(self.registration.showNotification(title, {
     body: typeof data.body === "string" ? data.body : "Neue Nachricht im Portal.",
-    icon: "/icons/app-192.png",
+    icon: "/icons/home-galaxy-192.png",
     tag: typeof data.tag === "string" ? data.tag : undefined,
     // Gleiches Gespräch ersetzt die ältere Mitteilung, meldet sich aber erneut.
     renotify: typeof data.tag === "string",

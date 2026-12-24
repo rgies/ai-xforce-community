@@ -33,10 +33,19 @@ test('Web manifest provides same-origin Android icons and opens the portal root'
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.scope, '/');
   assert.equal(manifest.display, 'standalone');
-  assert.deepEqual(manifest.icons.map(icon => icon.sizes), ['192x192', '512x512']);
+  assert.deepEqual(manifest.icons.map(icon => [icon.sizes, icon.purpose]), [['192x192', 'any'], ['512x512', 'any'], ['512x512', 'maskable']]);
   for (const icon of manifest.icons) {
     assert.equal(icon.type, 'image/png');
-    assert.match(icon.src, /^\/icons\/app-\d+\.png$/);
+    assert.match(icon.src, /^\/icons\/home-galaxy-\d+\.png$/);
     checkPng('../public' + icon.src, Number(icon.sizes.split('x')[0]));
   }
+});
+
+test('Push-Mitteilungen tragen das App-Icon, Login und mobile Startseite das Markenbild', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+  assert.match(read('public/push-sw.js'), /icon: "\/icons\/home-galaxy-192\.png"/);
+  assert.match(read('src/components/auth-brand.tsx'), /@\/components\/portal-brand\.png/);
+  assert.match(read('src/components/mobile-home.tsx'), /\/icons\/app-192\.png/);
+  checkPng('../src/components/portal-brand.png', 64);
+  checkPng('../public/icons/app-192.png', 192);
 });

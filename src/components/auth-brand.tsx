@@ -1,5 +1,5 @@
 import Image from "next/image";
-import logo from "@/app/icon.png";
+import logo from "@/components/portal-brand.png";
 import { brandLabel } from "@/lib/brand";
 
 export function AuthBrand() {
