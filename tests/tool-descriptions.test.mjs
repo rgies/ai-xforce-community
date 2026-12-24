@@ -43,3 +43,14 @@ test("Task_Update übergibt Werkzeugname und nur die benötigten Felder", () => 
   assert.deepEqual(call({ id: 7, revision: 3, operation: "edit", task: '{"title":"Neu"}' }), { id: 7, revision: 3, operation: "edit", task: { title: "Neu" } });
   assert.deepEqual(call({ id: 7, revision: 3, operation: "block", note: "Wartet", task: "{}" }), { id: 7, revision: 3, operation: "block", note: "Wartet" });
 });
+
+// KI-Mitarbeiter übernehmen die Wortwahl der Werkzeuge; im Portal heißt jeder Eintrag „Aufgabe“ (docs/architecture.md).
+test("Aufgaben-Werkzeuge nennen Einträge Aufgabe", () => {
+  for (const name of ["Task_Create", "Task_Search", "Task_Update"]) {
+    const { description, workflowInputs } = tools.nodes.find((n) => n.name === name).parameters;
+    assert.match(description.split("\n")[0], /Aufgabe/, name);
+    assert.doesNotMatch(description.split("\n")[0], /Auftr[aä]g/, name);
+    assert.doesNotMatch(String(workflowInputs.value.display ?? ""), /"(einen Auftrag anlegen|Auftrag|Einzelauftrag)"/, name);
+  }
+  assert.match(tools.nodes.find((n) => n.name === "Task_Search").parameters.description, /own=true \(offene Aufgaben, die er selbst erledigt.*nicht sein To-do/s);
+});
