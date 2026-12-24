@@ -1,7 +1,7 @@
 import { readWorkforceConfig, type WorkforceConfig } from "@/lib/workforce-config";
 import { ApprovalGatewayError, postApprovalRequest } from "@/lib/approval-gateway";
 import { createHash } from "node:crypto";
-import { approvalFollowupText, approvalMessages, approvalOutcomeText, approvalViewer, chatApprovals, displayMemberIds, parseApprovalList, sortInbox, sprintMessages, taskMessages, workMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
+import { approvalFollowupText, approvalMessages, approvalOutcomeText, approvalViewer, chatApprovals, displayMemberIds, parseApprovalList, reviewMessages, sortInbox, sprintMessages, taskMessages, workMessages, type Approval, type ApprovalRole, type InboxMessage } from "@/lib/approval-policy";
 import { addApprovalOutcome, attachSmartImageResult, conversationsBySession } from "@/lib/chat-store";
 import { smartFileScope, smartImageCandidates, verifySmartImageResult } from "@/lib/smart-file-gateway";
 import { portalPersonId, sprintContext } from "@/lib/sprint-server";
@@ -97,19 +97,19 @@ async function taskInbox(user: User, config: WorkforceConfig): Promise<{ message
   for (let page = 0; page < TASK_PAGES; page++) {
     let value: unknown;
     try {
-      value = await postTaskRequest(config, { action: "list", userContext, ...(scoped ? { taskAccess: { version: 1, source: "portal", teamIds: actor.teamIds }, workspaceVersion: 2, view: "active" } : {}), ...(cursor ? { cursor } : {}) }, 8000);
+      value = await postTaskRequest(config, { action: "list", userContext, ...(scoped ? { taskAccess: { version: 1, source: "portal", teamIds: actor.teamIds }, workspaceVersion: 2, workspaceMinor: 1, view: "active" } : {}), ...(cursor ? { cursor } : {}) }, 8000);
     } catch (error) {
       if (error instanceof TaskGatewayError && error.status === 503) return { messages: [], complete: true };
       throw error;
     }
     const list = parseTaskList(value, scoped);
     if (scoped && !list.tasks.every(t => validTaskProjection(actor, t))) throw Error("Auftragsberechtigungen stimmen nicht überein.");
-    waiting.push(...list.tasks.filter(t => WAITING.has(t.status) || !!t.work?.notice));
+    waiting.push(...list.tasks.filter(t => WAITING.has(t.status) || !!t.work?.notice || t.work?.block?.mine));
     cursor = list.nextCursor;
     if (!cursor) break;
   }
   return {
-    messages: [...workMessages(waiting), ...taskMessages(waiting.map(t => ({ id: t.id, title: t.title, status: t.status, mine: t.mine, canManage: t.canManage, updatedAt: t.updatedAt,
+    messages: [...workMessages(waiting), ...reviewMessages(waiting, id => { const t = waiting.find(x => x.id === id); return t && t.assigneeType !== "workflow" ? names.get(t.assigneeId) ?? "" : ""; }), ...taskMessages(waiting.map(t => ({ id: t.id, title: t.title, status: t.status, mine: t.mine, canManage: t.canManage, delegated: t.completionMode === "human", updatedAt: t.updatedAt,
       assignee: t.assigneeType === "workflow" ? "" : names.get(t.assigneeId) ?? "" })))],
     complete: !cursor,
   };

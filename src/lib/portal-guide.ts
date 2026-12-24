@@ -8,7 +8,7 @@ Die Leiste oben führt zu Übersicht, Chat, Aufträge, Teams, Wissen und (für A
 
 ## Nachrichten und Freigaben
 Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint nur, wenn etwas auf dich wartet; sie öffnet die Seite *Nachrichten*.
-- Der Zähler aktualisiert sich von selbst, ohne Neuladen: neue Chat-Nachrichten sofort, Freigaben und Aufträge aus dem Hintergrund (etwa ein zeitgesteuerter Auftrag) spätestens nach einer Minute. Offene Gespräche zeigen neue Nachrichten anderer Menschen ebenfalls sofort.
+- Der Zähler aktualisiert sich von selbst, ohne Neuladen: neue Chat-Nachrichten sofort, Freigaben und Aufträge aus dem Hintergrund (etwa ein zeitgesteuerter Auftrag) spätestens nach einer Minute.
 - Jede Nachricht führt mit einem Klick an die Stelle, an der du handeln musst: eine Freigabe (*Prüfen*), ein eigener Auftrag, dessen Ergebnis auf deine Abnahme wartet (*Prüfen*, öffnet den Auftrag), oder ein Team-Sprint, dessen Plan oder Rückfrage auf dich wartet (*Öffnen*). Sie verschwindet, sobald du dort gehandelt hast. Bittest du einen KI-Mitarbeiter im Chat, dich an etwas zu erinnern („erinnere mich morgen um 9 an …“), erscheint zum Zeitpunkt eine *Erinnerung*; *Erledigt* nimmt sie aus der Liste. Per E-Mail benachrichtigt dich das Portal, wenn du das unter *Profil → Benachrichtigungen* einstellst.
 - Eine Freigabe entsteht, wenn ein KI-Mitarbeiter etwas tun will, das er nach seiner Autonomiestufe nicht ohne Zustimmung tun darf. Die Seite sagt in einem Satz, was er vorhat und warum er fragt, und listet unter *Das soll passieren* die Angaben in verständlicher Form, etwa Aufgabe, Zuständig, Start und Abnahme, mit Namen statt IDs. Hast du die Anfrage selbst im Chat ausgelöst, siehst du ein angehängtes Bild direkt als Vorschau. *Technische Details* zeigt Werkzeug und Angaben unverändert.
 - *Freigeben* erlaubt dem KI-Mitarbeiter die angefragte Aktion; du führst selbst nichts aus. Nach einer Rückfrage erledigt das System sie sofort und genau einmal und zeigt danach, ob sie gelungen ist, oder die Fehlermeldung. *Ablehnen* verwirft sie; ein Grund ist freiwillig und wird an der Freigabe festgehalten.
@@ -19,7 +19,7 @@ Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint n
 ## Startseite auf dem Smartphone
 Auf dem Smartphone startet das Portal mit Mikrofon oder Text; die Übersicht steht dort im Menü.
 - „Was steht heute an?“ und „Öffne die Aufträge“ wirken sofort, alles andere beantwortet der passende KI-Mitarbeiter im Chat. *Neues Gespräch* wählt neu aus.
-- Der Lautsprecher schaltet *Vorlesen* ein (iPhone: Stummmodus aus). *Status prüfen* liest nur nach.
+- Der Lautsprecher schaltet *Vorlesen* ein (iPhone: Stummmodus aus).
 
 ## Übersicht
 Sie zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gespräch direkt im Chat), Kennzahlen und den Systemzustand.
@@ -52,19 +52,21 @@ Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @
 
 ## Aufträge
 Unter *Aufträge* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder Menschen, einmalig oder zeitgesteuert. Ein Auftrag an einen Menschen heißt Aufgabe.
-- Ansicht *Karten* oder *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*). Aufgaben für Menschen ziehst du oder nutzt das Menü „…“; KI-Aufträge bewegt nur ihr Lauf.
-- Schnell notieren: im Board unter *To-do* einen Titel eingeben, Enter. Später: *Ins Backlog legen*, zu finden unter *Filter → Backlog*.
-- *Blockieren …* fragt Grund und wer sie lösen kann; *Blockade lösen* setzt fort. Details: Checkliste, Kommentare, Verlauf.
+- Ansichten: *Karten*, *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*) und *Kalender*. Auf dem Board ziehst du oder nutzt das Menü „…“. Offene KI-Aufträge starten nach Rückfrage; laufende bewegt nur ihr Lauf.
+- *Kalender*: *Monat*, *Woche*, *Agenda* mit Starts, Prognosen und Fälligkeiten. Klick öffnet den Auftrag, *+* legt einen für den Tag an.
+- Die Zahlen im Kopf filtern: *Meine Aufgaben*, *Entscheidungen* (warten auf dich), *Blockaden*.
+- Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen*, zu finden unter *Filter → Backlog*.
+- *Blockieren …* fragt Grund und wer helfen soll; eine gewählte Person bekommt eine Nachricht und darf die *Blockade lösen*. Blockierte KI-Aufträge starten nicht, auch nicht nach Zeitplan.
+- Details einer Aufgabe: Checkliste, *Dateien*, Kommentare, Verlauf. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
 - Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigt* auf den nächsten Termin.
-- Wer eine Aufgabe bekommt, sieht eine Nachricht. Sichtbar ist sie nur für beide, mit *Teamkontext* fürs Team.
-- *＋ Neuer Auftrag* öffnet das Auftrags-Studio. Ausfüllen: *Titel*, *Anweisung* (was zu tun ist, mit Kontext) und *Erwartetes Ergebnis*.
-- *Wer übernimmt den Auftrag?*: *Mensch*, *KI-Mitarbeiter*, *KI-Team* oder *Workflow* wählen, dann aus der Liste. Optional einen *Teamkontext*, *Custom Tags*, *Fälligkeit* und *Priorität* setzen.
-- *Ausführung → Start*: *Manuell starten (einmalig)*, *Manuell starten (dauerhaft)*, *Zeitgesteuert einmalig* (Datum und Uhrzeit) oder *Wiederkehrend* (täglich, wöchentlich, monatlich).
-- *Autonomie*: Standard ist *Wie in der Personalakte*. Ohne Häkchen wählst du eine Stufe A1–A5 nur für diesen Auftrag. Auf der Auftragskarte zeigt ein farbiger Chip eine eigene Stufe.
-- *Abnahme → Abnahme durch*: Standard für neue Aufträge ist *Keine* (erledigt nach erfolgreichem Lauf). *Mich persönlich* oder *Anderen KI-Mitarbeiter* (prüft gegen das erwartete Ergebnis) lohnt sich, wenn die Qualität zählt; Wiederkehrendes läuft dann erst nach der Abnahme weiter.
+- *＋ Neuer Auftrag* öffnet das Auftrags-Studio. mit *Titel*, *Anweisung* und *Erwartetes Ergebnis*.
+- *Wer übernimmt den Auftrag?*: *Mensch*, *KI-Mitarbeiter*, *KI-Team* oder *Workflow* wählen. Optional: *Teamkontext*, *Custom Tags*, *Fälligkeit*, *Priorität*.
+- *Ausführung → Start*: *Manuell starten (einmalig)*, *Manuell starten (dauerhaft)*, *Zeitgesteuert einmalig* oder *Wiederkehrend*.
+- *Autonomie*: Standard ist *Wie in der Personalakte*. Ohne Häkchen wählst du eine Stufe A1–A5 nur für diesen Auftrag.
+- *Abnahme → Abnahme durch*: Standard für neue Aufträge ist *Keine* (erledigt nach erfolgreichem Lauf). *Mich persönlich*, *Anderen KI-Mitarbeiter* oder *Andere Person* lohnt sich, wenn Qualität zählt; Wiederkehrendes läuft dann erst nach der Abnahme weiter. Aufgaben mit Prüfer reichst du mit *Zur Abnahme …* ein.
 - Manuelle Aufträge startest du auf der Kachel mit *▶ Auftrag starten*; zeitgesteuerte laufen von selbst, *▶ Jetzt starten* zieht sie vor. Der Schalter oben rechts pausiert die Zeitsteuerung.
-- Gelbe Kacheln warten auf einen Menschen. Liegt ein Ergebnis zur Abnahme vor, prüfst du es im Auftrag und nimmst es ab. In den Details ist die *Anweisung* eingeklappt (*Vollständig anzeigen*), darunter steht das *Ergebnis* des letzten Laufs. Bei der Abnahme kannst du das Ergebnis freiwillig bewerten (*Gut*, *Brauchbar*, *Unbrauchbar*) und kurz begründen; das steht danach in der *Ausführungshistorie*, der Satz geht ins Learning Brain. Erledigte Aufträge stehen unter *Filter → Archiv*.
-- Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Tags*, *Sortierung*; Aktives im Knopf).
+- Gelbe Kacheln warten auf einen Menschen. Liegt ein Ergebnis zur Abnahme vor, prüfst du es im Auftrag, nimmst es ab oder wählst *Zurückgeben …* mit Grund; beim nächsten Start kennt der KI-Mitarbeiter deine Rückmeldung. Freiwillig bewertest du es (*Gut*, *Brauchbar*, *Unbrauchbar*) mit einem Satz; der Satz geht ins Learning Brain. Erledigte Aufträge stehen unter *Filter → Archiv*.
+- Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Wer übernimmt*, *Fälligkeit*, *Tags*, *Sortierung*).
 
 ### Team-Sprints
 Jeder Auftrag an ein KI-Team läuft als Team-Sprint: Die Auftragsleitung schlägt Vorgehensweise, Ziel, Erfolgskriterien und Budget vor, du gibst frei. *Agil*: Nach jedem Schritt entscheidet sie neu. *Fester Plan*: Pakete der Reihe nach. *Allein*: Einer reicht. Das Ergebnis steht am Auftrag.

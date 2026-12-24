@@ -42,7 +42,7 @@ test("Ein genannter KI-Mitarbeiter wird direkt gefragt, sonst entscheidet die Au
 });
 
 const now = new Date(2026, 11, 24, 9, 0), at = (d, h = 12) => new Date(2026, 11, d, h).toISOString();
-const task = o => ({ id: 1, title: "Auftrag", status: "open", assigneeType: "agent", assigneeId: "a", mine: true, canManage: true, assigned: false, triggerType: "manual", schedule: null, priority: "normal", dueAt: null, nextRunAt: null, work: null, ...o });
+const task = o => ({ id: 1, title: "Auftrag", status: "open", assigneeType: "agent", assigneeId: "a", mine: true, canManage: true, assigned: false, triggerType: "manual", schedule: null, priority: "normal", dueAt: null, nextRunAt: null, work: null, reviewing: false, canReview: o.status === "review", completionMode: "review", ...o });
 test("Tagesüberblick zählt nur, was dieser Mensch entscheiden oder tun muss", () => {
   const tasks = [
     task({ id: 1, title: "Webinar-Konzept", status: "review" }), task({ id: 2, title: "Fremd", status: "review", mine: false }),
@@ -58,6 +58,11 @@ test("Tagesüberblick zählt nur, was dieser Mensch entscheiden oder tun muss", 
   assert.deepEqual(o.items.map(i => i.id), [1, 3, 4]);
   assert.equal(o.items[0].href, "/dashboard/tasks?task=1"); assert.equal(o.items[1].urgent, true);
   assert.match(o.spoken, /Als Erstes: Webinar-Konzept; Rechnung prüfen; Folien\.$/);
+  // Benannter Prüfer: zählt für ihn, nicht für den Auftraggeber. Blockade zählt für den Löser, nicht doppelt für den Zuständigen.
+  const named = { status: "review", completionMode: "human" };
+  assert.deepEqual(p.dayOverview({ tasks: [task({ id: 1, ...named, canReview: false }), task({ id: 2, ...named, mine: false, canManage: false, reviewing: true })], messages: 0, partial: false }, now).items.map(i => i.id), [2]);
+  const blocked = p.dayOverview({ tasks: [task({ id: 3, mine: false, status: "blocked", work: { block: { mine: true } } }), task({ id: 4, status: "blocked", assigneeType: "human", assigned: true, work: { block: { mine: true } } })], messages: 0, partial: false }, now);
+  assert.equal(blocked.headline, "2 offene Aufträge."); assert.deepEqual(blocked.lines, ["2 Blockaden warten auf dich."]);
   const empty = p.dayOverview({ tasks: [], messages: 0, partial: false }, now);
   assert.equal(empty.headline, "Bei den Aufträgen ist nichts offen."); assert.deepEqual(empty.lines, []);
   const broken = p.dayOverview({ tasks: null, messages: 2, partial: true }, now);

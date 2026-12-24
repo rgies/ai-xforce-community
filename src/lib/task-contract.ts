@@ -1,7 +1,8 @@
 export const TASK_STATUSES=["open","running","approval","review","agentReview","reviewing","waiting","uncertain","done","cancelled","backlog","inProgress","blocked"] as const;
 export type TaskStatus=typeof TASK_STATUSES[number];
 export type TaskTrigger="manual"|"manualRepeat"|"once"|"recurring";
-export type TaskCompletion="review"|"auto"|"agent";
+/** `human` = Abnahme durch eine benannte andere Person (`reviewerId` ist dann eine Personen-Kennung). */
+export type TaskCompletion="review"|"auto"|"agent"|"human";
 export type TaskSchedule={firstAt:string;frequency:"once"|"daily"|"weekly"|"monthly"|"monthlyWeekday";timeZone:string;paused:boolean;interval?:number;weekdays?:number[]};
 export type TaskRating=""|"good"|"ok"|"bad";
 export type TaskReview={rating:TaskRating;note:string};
@@ -10,16 +11,23 @@ export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string
 export type TaskAssigneeType="human"|"agent"|"team"|"workflow";
 export type TaskCheckItem={id?:string;text:string;done:boolean};
 export type TaskActivity={id:string;at:string;by:string;kind:"event"|"comment";text:string};
-/** Nur Aufgaben für Menschen: Zustand außerhalb jedes KI-Laufs. `checklist` und `activity` liefert nur die Detailabfrage. */
-export type TaskWork={assigneeName:string;assignedBy:string;due:boolean;missed:number;notice:{kind:"assigned"|"slot"|"due";at:string}|null;block:{reason:string;resolver:string;at:string|null;by:string;from:"open"|"inProgress"}|null;done:number;total:number;comments:number;checklist:Required<TaskCheckItem>[];activity:TaskActivity[]};
+export type TaskFile={id:string;name:string;mimeType:string;size:number;at:string|null;by:string};
+export const TASK_FILES_MAX=20;
+/** Zustand außerhalb jedes KI-Laufs. `checklist`, `activity` und `files` liefert nur die Detailabfrage; bei KI-Aufträgen zählen nur Blockade, Prüfer, Rückgabe und Verlauf. */
+export type TaskWork={assigneeName:string;assignedBy:string;due:boolean;missed:number;notice:{kind:TaskNoticeKind;at:string}|null;block:{reason:string;resolver:string;at:string|null;by:string;from:"open"|"inProgress";mine:boolean}|null;reviewerName:string;submittedAt:string|null;returned:{reason:string;by:string;at:string|null}|null;done:number;total:number;comments:number;fileCount:number;files:TaskFile[];checklist:Required<TaskCheckItem>[];activity:TaskActivity[]};
+export type TaskNoticeKind="assigned"|"returned"|"resolved"|"slot"|"due";
 export type TaskView="active"|"archive"|"recent";
-export const TASK_WORK_OPS=["start","return","block","resolve","finish","shelve","promote","reopen","check","comment","seen"] as const;
+export const TASK_WORK_OPS=["start","return","block","resolve","finish","shelve","promote","reopen","check","comment","seen","submit","accept","reject"] as const;
 export type TaskWorkOp=typeof TASK_WORK_OPS[number];
 export type TaskPerson={id:string;name:string;image:string|null;self:boolean};
 export const TASK_CHECKLIST_MAX=60;
 export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:TaskAssigneeType;assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null;checklist?:TaskCheckItem[];backlog?:boolean};
-export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean;assigned:boolean;canWork:boolean;work:TaskWork|null};
-export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean};
+export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean;assigned:boolean;canWork:boolean;/** Ich bin der benannte Prüfer. */reviewing:boolean;/** Ich darf das vorliegende Ergebnis abnehmen oder zurückgeben. */canReview:boolean;work:TaskWork|null};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean;/** Kalender, benannte Prüfer und Löser, Dateien, blockierte KI-Aufträge. */workspaceExtras:boolean};
+export const CALENDAR_KINDS=["next","once","forecast","due","paused","run"] as const;
+export type CalendarKind=typeof CALENDAR_KINDS[number];
+export type CalendarEvent={id:number;kind:CalendarKind;at:string};
+export type TaskCalendar={events:CalendarEvent[];tasks:Task[];nextCursor:number|null};
 export type TaskWorkflow={id:string;name:string};
 export type TaskAgent={id:string;name:string;image?:string;jobTitle?:string};
 export type TaskTeam={id:string;name:string;agentIds:string[];mission?:string};
@@ -36,6 +44,7 @@ export const waitsOnOwner=(s:TaskStatus)=>s==="review"||s==="approval";
 /** Ist seit dem letzten Stand ein schon bekannter Auftrag in einen Wartezustand für den Auftraggeber gewechselt? */
 export function enteredOwnerWait(before:readonly Pick<Task,"id"|"status">[],after:readonly Pick<Task,"id"|"status">[]):boolean{const old=new Map(before.map(t=>[t.id,t.status]));return after.some(t=>{const s=old.get(t.id);return s!==undefined&&!waitsOnOwner(s)&&waitsOnOwner(t.status);});}
 export const canCloseTask=(t:Pick<Task,"status">&Partial<Pick<Task,"assigneeType">>)=>t.assigneeType==="human"?HUMAN_OPEN.includes(t.status):["open","waiting","review"].includes(t.status);
+export const canArchiveTask=(t:Pick<Task,"status">&Partial<Pick<Task,"assigneeType">>)=>canCloseTask(t)||t.status==="blocked"||t.assigneeType==="human"&&t.status==="review";
 export const validTaskId=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=2147483647;
 const teamId=(v:unknown):v is string=>typeof v==="string"&&/^(default|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(v);
 const agentId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{3,80}$/.test(v);
@@ -72,11 +81,12 @@ export function parseTaskDraft(value:unknown,compact=false):TaskDraft{
  const t=record(value),type=t.assigneeType,id=t.assigneeId,ctx=t.teamContextId??"";
  if((type!=="human"&&type!=="agent"&&type!=="team"&&type!=="workflow")||(type==="human"?!personId(id):type==="team"?!teamId(id):!agentId(id))||typeof ctx!=="string"||(type!=="agent"&&type!=="human"&&ctx!=="")||(ctx!==""&&!teamId(ctx)))throw Error("Ungültige Auftrags-Zuordnung.");
  if(t.priority!=="normal"&&t.priority!=="high")throw Error("Ungültige Priorität.");
- const human=type==="human",triggerType=t.triggerType??"manual",completionMode=human?"auto":t.completionMode??"review";
- if(!["manual","manualRepeat","once","recurring"].includes(String(triggerType))||!["review","auto","agent"].includes(String(completionMode)))throw Error("Ungültige Ausführung oder Freigabe.");
+ const human=type==="human",triggerType=t.triggerType??"manual",completionMode=human&&t.completionMode!=="human"?"auto":t.completionMode??"review";
+ if(!["manual","manualRepeat","once","recurring"].includes(String(triggerType))||!["review","auto","agent","human"].includes(String(completionMode))||(completionMode==="human"&&type==="workflow"))throw Error("Ungültige Ausführung oder Freigabe.");
  if(human&&triggerType==="manualRepeat")throw Error("Dauerhaft manuell gibt es nur für KI-Aufträge.");
  if(!human&&(t.checklist!==undefined||t.backlog!==undefined))throw Error("Checkliste und Backlog gibt es nur für Aufgaben an Menschen.");
- const reviewerId=completionMode==="agent"?t.reviewerId:"";
+ const reviewerId=completionMode==="agent"||completionMode==="human"?t.reviewerId:"";
+ if(completionMode==="human"&&(!personId(reviewerId)||reviewerId===id))throw Error("Prüfer und zuständige Person müssen verschiedene Personen sein.");
  const expectedOutcome=clean(t.expectedOutcome??"",2000);
  if(completionMode==="agent"&&(!agentId(reviewerId)||(!expectedOutcome&&!compact)||(type!=="team"&&reviewerId===id)))throw Error("Unabhängiger Prüfer und erwartetes Ergebnis erforderlich.");
  const schedule=parseSchedule(t.schedule,triggerType as TaskTrigger);
@@ -87,7 +97,10 @@ function parseChecklist(v:unknown):TaskCheckItem[]{if(!Array.isArray(v)||v.lengt
 /** Aktion an einer Aufgabe für Menschen: nur die Felder, die zur Aktion gehören. */
 export function parseTaskWork(value:unknown):Record<string,unknown>&{op:TaskWorkOp}{
  const b=record(value),op=b.op as TaskWorkOp;if(!TASK_WORK_OPS.includes(op))throw Error("Ungültige Aufgabenaktion.");
- if(op==="block")return {op,reason:clean(b.reason,500,true),resolver:clean(b.resolver??"",120)};
+ if(op==="block"){if(b.resolverId!==undefined&&!personId(b.resolverId))throw Error("Ungültige Person.");return {op,reason:clean(b.reason,500,true),...(b.resolverId?{resolverId:b.resolverId}:{resolver:clean(b.resolver??"",120)})};}
+ if(op==="reject")return {op,reason:clean(b.reason,1000,true)};
+ if(op==="submit")return {op,text:clean(b.text,4000,true),...(b.all===true?{all:true}:{})};
+ if(op==="accept")return {op,text:clean(b.text??"",1000)};
  if(op==="comment")return {op,text:clean(b.text,2000,true)};
  if(op==="resolve")return {op,text:clean(b.text??"",500)};
  if(op==="finish")return {op,...(b.all===true?{all:true}:{})};
@@ -96,9 +109,11 @@ export function parseTaskWork(value:unknown):Record<string,unknown>&{op:TaskWork
 }
 const count=(v:unknown,max:number)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0?Math.min(v,max):0;
 const plain=(v:unknown,max:number)=>typeof v==="string"?v.slice(0,max):"";
+const NOTICES:readonly TaskNoticeKind[]=["assigned","returned","resolved","slot","due"];
 function parseWork(value:unknown):TaskWork{
- const w=record(value),b=w.block&&typeof w.block==="object"?record(w.block):null,n=w.notice&&typeof w.notice==="object"?record(w.notice):null,kind=n?.kind,at=n?date(n.at):null;
- return {assigneeName:plain(w.assigneeName,120),assignedBy:plain(w.assignedBy,120),due:w.due===true,missed:count(w.missed,99),notice:at&&(kind==="assigned"||kind==="slot"||kind==="due")?{kind,at}:null,block:b?{reason:plain(b.reason,500),resolver:plain(b.resolver,120),at:date(b.at),by:plain(b.by,120),from:b.from==="inProgress"?"inProgress":"open"}:null,done:count(w.done,TASK_CHECKLIST_MAX),total:count(w.total,TASK_CHECKLIST_MAX),comments:count(w.comments,100),
+ const w=record(value),r=w.returned&&typeof w.returned==="object"?record(w.returned):null,b=w.block&&typeof w.block==="object"?record(w.block):null,n=w.notice&&typeof w.notice==="object"?record(w.notice):null,kind=n?.kind,at=n?date(n.at):null;
+ return {assigneeName:plain(w.assigneeName,120),assignedBy:plain(w.assignedBy,120),due:w.due===true,missed:count(w.missed,99),notice:at&&NOTICES.includes(kind as TaskNoticeKind)?{kind:kind as TaskNoticeKind,at}:null,block:b?{reason:plain(b.reason,500),resolver:plain(b.resolver,120),at:date(b.at),by:plain(b.by,120),from:b.from==="inProgress"?"inProgress":"open",mine:b.mine===true}:null,reviewerName:plain(w.reviewerName,120),submittedAt:date(w.submittedAt),returned:r?{reason:plain(r.reason,1000),by:plain(r.by,120),at:date(r.at)}:null,done:count(w.done,TASK_CHECKLIST_MAX),total:count(w.total,TASK_CHECKLIST_MAX),comments:count(w.comments,100),fileCount:count(w.fileCount,TASK_FILES_MAX),
+  files:Array.isArray(w.files)?w.files.flatMap(x=>{const o=record(x);return uuid(o.id)&&typeof o.name==="string"?[{id:o.id,name:plain(o.name,200),mimeType:plain(o.mimeType,120),size:count(o.size,20971520),at:date(o.at),by:plain(o.by,120)}]:[];}):[],
   checklist:Array.isArray(w.checklist)?w.checklist.map(x=>{const o=record(x);return {id:plain(o.id,12),text:plain(o.text,500),done:o.done===true};}):[],
   activity:Array.isArray(w.activity)?w.activity.map(x=>{const o=record(x);return {id:plain(o.id,12),at:date(o.at)??"",by:plain(o.by,120),kind:o.kind==="comment"?"comment" as const:"event" as const,text:plain(o.text,2000)};}):[]};
 }
@@ -117,10 +132,10 @@ export function parseTaskRow(value:unknown,compact=false,requireAccess=false):Ta
  const mine=requireAccess?t.mine===true:true,canManage=requireAccess?t.canManage===true:true,canDelete=requireAccess?t.canDelete===true:!isActiveTask({status:t.status as TaskStatus});
  if(canDelete&&(!canManage||isActiveTask({status:t.status as TaskStatus})))throw Error("Ungültige Auftrags-Löschberechtigung.");
  const human=draft.assigneeType==="human";
- // Backlog, In Arbeit und Blockiert gibt es nur bei Menschen, Laufzustände nur bei KI-Aufträgen.
- if(human?!["open","done","cancelled",...HUMAN_OPEN].includes(t.status as TaskStatus):["backlog","inProgress","blocked"].includes(t.status as string))throw Error("Auftragszustand passt nicht zur Zuständigkeit.");
+ // Backlog und In Arbeit gibt es nur bei Menschen, Laufzustände nur bei KI-Aufträgen; Blockade und Abnahme bei beiden.
+ if(human?!["review","done","cancelled",...HUMAN_OPEN].includes(t.status as TaskStatus):["backlog","inProgress"].includes(t.status as string))throw Error("Auftragszustand passt nicht zur Zuständigkeit.");
  if(human&&(!requireAccess||typeof t.assigned!=="boolean"||typeof t.canWork!=="boolean"))throw Error("Ungültige Aufgabenberechtigungen.");
- return {...draft,id:t.id,revision:t.revision,status:t.status as TaskStatus,nextRunAt:date(t.nextRunAt),reviewNote,runHistory,result:t.result,executionId:t.executionId,runId:t.runId as string,createdAt,updatedAt,lastRunAt,completedAt,ownerName,mine,canManage,canDelete,assigned:human&&t.assigned===true,canWork:human&&t.canWork===true,work:human?parseWork(t.work):null};
+ return {...draft,id:t.id,revision:t.revision,status:t.status as TaskStatus,nextRunAt:date(t.nextRunAt),reviewNote,runHistory,result:t.result,executionId:t.executionId,runId:t.runId as string,createdAt,updatedAt,lastRunAt,completedAt,ownerName,mine,canManage,canDelete,assigned:human&&t.assigned===true,canWork:human&&t.canWork===true,reviewing:t.reviewing===true,canReview:typeof t.canReview==="boolean"?t.canReview:!human&&canManage&&t.status==="review",work:human||t.work?parseWork(t.work):null};
 }
 /** Bewertung bei der Abnahme: Stufe optional, ein Satz bis 300 Zeichen; leer = keine Bewertung. */
 export function parseTaskReview(value:unknown):TaskReview|null{const v=record(value);if(Object.keys(v).some(k=>k!=="rating"&&k!=="note"))throw Error("Ungültige Bewertung.");const rating=v.rating??"";if(rating!==""&&rating!=="good"&&rating!=="ok"&&rating!=="bad")throw Error("Ungültige Bewertung.");const note=clean(v.note??"",300).trim().replace(/\s+/g," ");return rating||note?{rating,note}:null;}
@@ -134,7 +149,17 @@ export function parseTaskList(value:unknown,requireAccess=false):TaskList{
  const workspace=scoped&&o.taskWorkspaceVersion===2;
  // Nach einem Rollback der Workforce liefert die ältere API Aufgaben für Menschen ohne Arbeitsstand: auslassen statt die Übersicht zu verlieren.
  const tasks=(workspace?o.tasks:o.tasks.filter(v=>record(v).assigneeType!=="human")).map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Auftrags-ID.");
- return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace};
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1};
+}
+/** Kalenderzeitraum: höchstens 93 Tage (plus eine Stunde für die Zeitumstellung). */
+export function parseCalendarRange(value:unknown):{from:string;to:string;history:boolean}{
+ const o=record(value),from=date(o.from),to=date(o.to);if(!from||!to||to<=from||Date.parse(to)-Date.parse(from)>93*864e5+36e5)throw Error("Ungültiger Zeitraum.");return {from,to,history:o.history===true};
+}
+export function parseTaskCalendar(value:unknown):TaskCalendar{
+ const o=record(value);if(o.version!==1||o.taskAccessVersion!==1||o.taskWorkspaceVersion!==2||!Array.isArray(o.tasks)||o.tasks.length>200||!Array.isArray(o.events)||o.events.length>25000||!(o.nextCursor===null||validTaskId(o.nextCursor)))throw Error("Kalender nicht bestätigt.");
+ const tasks=o.tasks.map(v=>parseTaskRow(v,true,true)),known=new Set(tasks.map(t=>t.id));
+ const events=o.events.map(v=>{const e=record(v),at=date(e.at);if(!at||!known.has(e.id as number)||!CALENDAR_KINDS.includes(e.kind as CalendarKind))throw Error("Ungültiger Kalendereintrag.");return {id:e.id as number,kind:e.kind as CalendarKind,at};});
+ return {tasks,events,nextCursor:o.nextCursor};
 }
 export function parseTaskWorkflowDirectory(value:unknown):TaskWorkflow[]{
  const o=record(value);if(o.version!==1||o.workflowTasksAvailable!==true||!Array.isArray(o.workflows)||o.workflows.length>1000)throw Error("Workflow-Verzeichnis nicht bestätigt.");

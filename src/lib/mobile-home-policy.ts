@@ -1,4 +1,5 @@
-import { waitsOnOwner, type Task } from "@/lib/task-contract";
+import type { Task } from "@/lib/task-contract";
+import { waitsOnMe } from "@/lib/task-access-policy";
 import { boardColumn, dueLabel } from "@/lib/task-board";
 
 /**
@@ -65,16 +66,19 @@ const ITEMS = 4;
 export function dayOverview(input: { tasks: readonly Task[] | null; messages: number; partial: boolean }, now = new Date()): DayOverview {
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   const tasks = input.tasks ?? [];
-  const decide = tasks.filter(t => t.mine && t.canManage && waitsOnOwner(t.status));
-  const todo = tasks.filter(t => t.assigneeType === "human" && t.assigned && ["todo", "doing", "blocked"].includes(boardColumn(t) ?? ""));
+  // Dieselbe Regel wie der Filter „Entscheidungen“: benannte Prüfer zählen für sich, nicht für den Auftraggeber.
+  const decide = tasks.filter(t => waitsOnMe(t));
+  const solve = tasks.filter(t => t.status === "blocked" && t.work?.block?.mine);
+  const todo = tasks.filter(t => t.assigneeType === "human" && t.assigned && !solve.includes(t) && ["todo", "doing", "blocked"].includes(boardColumn(t) ?? ""));
   const isDue = (t: Task) => !!t.dueAt && Date.parse(t.dueAt) < end;
   const due = todo.filter(isDue);
   const ai = tasks.filter(t => t.mine && t.assigneeType !== "human");
   const running = ai.filter(t => t.status === "running" || t.status === "agentReview" || t.status === "reviewing").length;
   const later = ai.filter(t => t.status === "open" && !t.schedule?.paused && t.nextRunAt && Date.parse(t.nextRunAt) >= now.getTime() && Date.parse(t.nextRunAt) < end).length;
-  const open = decide.length + todo.length;
+  const open = decide.length + solve.length + todo.length;
   const lines = [
     decide.length ? count(decide.length, "Einer wartet auf deine Entscheidung.", "warten auf deine Entscheidung.") : "",
+    solve.length ? count(solve.length, "Eine Blockade wartet auf dich.", "Blockaden warten auf dich.") : "",
     due.length ? count(due.length, "Eine Aufgabe ist heute fällig oder überfällig.", "Aufgaben sind heute fällig oder überfällig.") : "",
     running ? count(running, "Ein KI-Auftrag läuft gerade.", "KI-Aufträge laufen gerade.") : "",
     later ? count(later, "Ein KI-Auftrag startet heute noch.", "KI-Aufträge starten heute noch.") : "",
@@ -85,6 +89,7 @@ export function dayOverview(input: { tasks: readonly Task[] | null; messages: nu
     : open ? count(open, "Ein offener Auftrag.", "offene Aufträge.") : "Bei den Aufträgen ist nichts offen.";
   const rows: DayItem[] = [
     ...decide.map(t => ({ id: t.id, title: t.title, note: t.status === "approval" ? "Plan freigeben" : "Ergebnis abnehmen", urgent: true, href: "/dashboard/tasks?task=" + t.id })),
+    ...solve.map(t => ({ id: t.id, title: t.title, note: "Blockade lösen", urgent: true, href: "/dashboard/tasks?task=" + t.id })),
     ...[...todo].sort((a, b) => (a.dueAt ?? "9999").localeCompare(b.dueAt ?? "9999") || Number(b.priority === "high") - Number(a.priority === "high"))
       .map(t => { const d = dueLabel(t, now); return { id: t.id, title: t.title, note: t.status === "blocked" ? "Blockiert" : d?.text ?? "To-do", urgent: !!d?.urgent, href: "/dashboard/tasks?task=" + t.id }; }),
   ];

@@ -58,6 +58,30 @@ export async function verifySmartOriginal(config:WorkforceConfig,scope:FileScope
   return ref;
 }
 
+/** Dateien an Aufgaben: dauerhafter Bereich je Aufgabe. Wer sie sehen darf, prüft vorher die Aufgabe selbst. */
+export async function storeTaskFile(config:WorkforceConfig,taskId:number,file:ChatAttachmentInput,signal=AbortSignal.timeout(30000)):Promise<{id:string;name:string;mimeType:string;size:number}>{
+  if(!canUseSmartFile(file,true)||!uuid.test(file.id)||file.size!==file.data.length||file.size<1||file.size>maxBytes)throw new Error("Dateityp nicht unterstützt.");
+  const form=new FormData();
+  form.set("payload",JSON.stringify({version:1,operation:"register",taskId,requestId:file.id}));
+  form.set("data",new Blob([new Uint8Array(file.data)],{type:file.mimeType}),file.name);
+  const result=await (await request(config,form,signal)).json();
+  if(result?.version!==1||result.status!=="ready"||typeof result.assetId!=="string"||!uuid.test(result.assetId)||result.fileName!==file.name||result.mimeType!==file.mimeType||result.sizeBytes!==file.size)throw new Error("Datei-Registrierung nicht bestätigt.");
+  return {id:result.assetId,name:file.name,mimeType:file.mimeType,size:file.size};
+}
+export async function readTaskFile(config:WorkforceConfig,taskId:number,file:{id:string;size:number},signal=AbortSignal.timeout(30000)):Promise<Buffer>{
+  if(!uuid.test(file.id))throw new Error("Ungültige Datei-Referenz.");
+  const response=await request(config,JSON.stringify({version:1,operation:"resolve",taskId,assetId:file.id}),signal);
+  if(response.headers.get("content-type")?.split(";")[0]!=="application/octet-stream"||response.headers.get("x-smart-file-id")!==file.id||Number(response.headers.get("x-smart-file-size"))!==file.size){await response.body?.cancel();throw new Error("Ungültige Originaldatei.");}
+  const data=Buffer.from(await response.arrayBuffer());
+  if(data.length!==file.size)throw new Error("Originaldatei stimmt nicht überein.");
+  return data;
+}
+/** Ohne Datei-Kennung: alle Dateien einer endgültig gelöschten Aufgabe. */
+export async function removeTaskFiles(config:WorkforceConfig,taskId:number,assetId?:string):Promise<void>{
+  const result=await (await request(config,JSON.stringify({version:1,operation:"remove",taskId,...(assetId?{assetId}:{})}),AbortSignal.timeout(12000))).json();
+  if(result?.version!==1||result.status!=="removed")throw new Error("Datei nicht entfernt.");
+}
+
 // Reply references are untrusted candidates, not an authorization or file metadata.
 export function smartImageCandidates(reply:string):string[]{
   return [...new Set(Array.from(reply.matchAll(/\basset:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?![a-z0-9_-])/gi),m=>m[1].toLowerCase()))].slice(0,3);

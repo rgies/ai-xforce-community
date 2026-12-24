@@ -103,13 +103,22 @@ assert.ok(see(who("c","admin"),{...t,teamContextId:"x"})&&see(who("d","user",["x
 assert.ok(act(who("b"),t,"work")&&!act(who("b"),t,"edit")&&!act(who("b"),t,"cancel")&&act(who("a"),t,"edit")&&!act(who("d","user",["x"]),{...t,teamContextId:"x"},"work"));
 assert.ok(!act(who("a"),t,"start")&&!act(who("a"),t,"complete"));`));
 
-test("Board ist eine Sicht: Spalten folgen dem Stand, ziehen lassen sich nur Aufgaben für Menschen",()=>ts(`
-import {boardColumn as c,boardTasks,humanMoves,moveTo,dueLabel} from ${u("task-board.ts")};
+test("Board ist eine Sicht: Spalten folgen dem Stand, jedes Ziehen ist eine fachliche Aktion",()=>ts(`
+import {boardColumn as c,boardTasks,taskMoves,moveTo,canDrag,dueLabel} from ${u("task-board.ts")};
 const w={due:true,block:null},h=x=>({id:1,assigneeType:"human",status:"open",triggerType:"manual",canWork:true,schedule:null,work:w,priority:"normal",dueAt:null,nextRunAt:null,updatedAt:"2026-12-01",completedAt:null,...x}),ai=x=>h({assigneeType:"agent",work:null,canWork:false,...x});
 assert.equal(c(h({})),"todo");assert.equal(c(h({work:{due:false}})),null);assert.equal(c(h({status:"backlog"})),null);
 assert.equal(c(ai({status:"running"})),"doing");assert.equal(c(ai({status:"running"}),{pending:true,status:"active"}),"review");assert.equal(c(ai({status:"uncertain"})),"blocked");
-assert.deepEqual(humanMoves(ai({})),[]);assert.deepEqual(humanMoves(h({canWork:false})),[]);
-assert.equal(moveTo(h({}),"doing").op,"start");assert.equal(moveTo(h({}),"review"),null);assert.ok(!humanMoves(h({schedule:{}})).some(m=>m.op==="shelve"));
+assert.deepEqual(taskMoves(h({canWork:false})),[]);
+// KI-Aufträge: ziehen startet erst nach Rückfrage, nur manuelle Aufträge; Läufe und unklare Zustände bewegt niemand.
+const own={canManage:true,canReview:false,work:{block:null}},ops=t=>taskMoves(t).map(m=>m.op);
+assert.deepEqual(ops(ai({})),[]);assert.deepEqual(ops(ai(own)),["run","block"]);assert.equal(moveTo(ai(own),"doing").op,"run");assert.equal(moveTo(ai({...own,schedule:{},triggerType:"recurring"}),"doing"),null);
+for(const status of ["running","uncertain","approval","agentReview","reviewing","done"])assert.deepEqual(ops(ai({...own,status})),[],status);
+assert.deepEqual(ops(ai({...own,status:"review",canReview:true})),["open","reject"]);assert.equal(moveTo(ai({...own,status:"review",canReview:true}),"done").op,"open");assert.equal(moveTo(ai({...own,status:"review",canReview:true,triggerType:"recurring"}),"done"),null,"eine Serie endet nie durch Ziehen");
+assert.deepEqual(ops(ai({canManage:true,work:null})),["run"],"ältere Workforce: keine Blockade");assert.ok(!canDrag(ai({...own,status:"waiting"})));
+assert.deepEqual(ops(h({completionMode:"human"})),["start","submit","block","shelve"]);assert.equal(moveTo(h({completionMode:"human"}),"done"),null);
+assert.deepEqual(ops(h({status:"review",canReview:true})),["accept","reject"]);assert.deepEqual(ops(h({status:"review",assigned:true})),["return"]);
+assert.deepEqual(ops(h({status:"blocked",canWork:false,work:{block:{mine:true,from:"open"}}})),["resolve"]);
+assert.equal(moveTo(h({}),"doing").op,"start");assert.equal(moveTo(h({}),"review"),null);assert.ok(!taskMoves(h({schedule:{}})).some(m=>m.op==="shelve"));
 const b=boardTasks([ai({id:1,triggerType:"recurring"}),h({id:2}),h({id:3,priority:"high"})],{},false);assert.deepEqual(b.todo.map(t=>t.id),[3,2]);
 assert.equal(boardTasks([ai({id:1,triggerType:"recurring"})],{},true).todo.length,1);
 const now=new Date(2026,11,23,12);assert.equal(dueLabel(h({dueAt:new Date(2026,11,22,9).toISOString()}),now).urgent,true);assert.equal(dueLabel(h({dueAt:new Date(2026,11,24,9).toISOString()}),now).text,"Morgen");
@@ -129,5 +138,5 @@ test("Wem man eine Aufgabe geben darf, folgt derselben Regel wie der Chat; der N
 
 test("Board am Handy eine Spalte, jeder Schritt auch ohne Ziehen",()=>{
  const board=read("components/task-board.tsx");
- assert.match(board,/aria-label="Spalte"/);assert.match(board,/data-waiting=\{waitsOnOwner\(t\.status\)\|\|!!sprint\?\.pending\}/);assert.match(board,/MoveMenu/);
+ assert.match(board,/aria-label="Spalte"/);assert.match(board,/waitsOnOwner\(t\.status\)\|\|!!sprint\?\.pending\}/);assert.match(board,/MoveMenu/);
 });
