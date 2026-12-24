@@ -168,7 +168,7 @@ test("Workflow scope is capability-gated and shares the scope filter with tags a
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  assert.ok(ui.includes('["workflow","Workflows"]'));
  assert.ok(ui.includes('id!=="workflow"||workflowTasksAvailable'));
- assert.ok(ui.includes('tasks.filter(t=>matchesTaskScope(t,scope,!!sprints[t.id]?.pending)&&matchesFilter(t)&&(status==="backlog"?t.status==="backlog":t.status!=="backlog"))'));
+ assert.ok(ui.includes('shown.filter(t=>matchesTaskScope(t,scope,!!sprints[t.id]?.pending)&&matchesFilter(t)&&(status==="backlog"?t.status==="backlog":t.status!=="backlog"))'));
  assert.ok(ui.includes('scopedTasks.filter(t=>isActiveTask(t)===active)'));
  assert.ok(ui.includes('visibleTasks(scopedTasks,active,search,selectedTags,sort,assigneeName)'));
  assert.ok(ui.includes('setScope(old=>old==="workflow"?"all":old)'));

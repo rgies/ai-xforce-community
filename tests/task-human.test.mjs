@@ -104,7 +104,7 @@ assert.ok(act(who("b"),t,"work")&&!act(who("b"),t,"edit")&&!act(who("b"),t,"canc
 assert.ok(!act(who("a"),t,"start")&&!act(who("a"),t,"complete"));`));
 
 test("Board ist eine Sicht: Spalten folgen dem Stand, jedes Ziehen ist eine fachliche Aktion",()=>ts(`
-import {boardColumn as c,boardTasks,taskMoves,moveTo,canDrag,dueLabel} from ${u("task-board.ts")};
+import {boardColumn as c,boardTasks,taskMoves,moveTo,movedTask,onBoard,canDrag,dueLabel} from ${u("task-board.ts")};
 const w={due:true,block:null},h=x=>({id:1,assigneeType:"human",status:"open",triggerType:"manual",canWork:true,schedule:null,work:w,priority:"normal",dueAt:null,nextRunAt:null,updatedAt:"2026-12-01",completedAt:null,...x}),ai=x=>h({assigneeType:"agent",work:null,canWork:false,...x});
 assert.equal(c(h({})),"todo");assert.equal(c(h({work:{due:false}})),null);assert.equal(c(h({status:"backlog"})),null);
 assert.equal(c(ai({status:"running"})),"doing");assert.equal(c(ai({status:"running"}),{pending:true,status:"active"}),"review");assert.equal(c(ai({status:"uncertain"})),"blocked");
@@ -119,6 +119,12 @@ assert.deepEqual(ops(h({completionMode:"human"})),["start","submit","block","she
 assert.deepEqual(ops(h({status:"review",canReview:true})),["accept","reject"]);assert.deepEqual(ops(h({status:"review",assigned:true})),["return"]);
 assert.deepEqual(ops(h({status:"blocked",canWork:false,work:{block:{mine:true,from:"open"}}})),["resolve"]);
 assert.equal(moveTo(h({}),"doing").op,"start");assert.equal(moveTo(h({}),"review"),null);assert.ok(!taskMoves(h({schedule:{}})).some(m=>m.op==="shelve"));
+// Vorschau beim Verschieben: Jeder Schritt landet sofort in der Spalte, in die er gezogen wurde; die Revision bleibt die alte.
+for(const t of [h({}),h({status:"inProgress"}),h({status:"blocked",work:{due:false,block:{from:"inProgress"}}}),h({status:"blocked",work:{due:false,block:{from:"open"}}}),h({status:"done"}),h({status:"inProgress",completionMode:"human"}),h({status:"review",canReview:true}),h({status:"review",assigned:true}),ai(own),ai({...own,status:"blocked"}),ai({...own,status:"review",canReview:true})])for(const m of taskMoves(t)){
+ if(m.op==="open"){assert.equal(movedTask(t,m.op),null);continue;}
+ const next=movedTask({...t,revision:4},m.op,{reason:"Grund"});assert.equal(c(next)??"backlog",m.to,t.assigneeType+" "+t.status+" "+m.op);assert.equal(next.revision,4);}
+assert.equal(movedTask(h({}),"block",{reason:"Budget fehlt"}).work.block.reason,"Budget fehlt");assert.ok(movedTask(h({}),"finish").completedAt);assert.equal(movedTask(h({}),"comment"),null);
+assert.ok(onBoard(h({}),false));assert.ok(!onBoard(h({work:{due:false}}),false));assert.ok(!onBoard(ai({triggerType:"recurring"}),false));
 const b=boardTasks([ai({id:1,triggerType:"recurring"}),h({id:2}),h({id:3,priority:"high"})],{},false);assert.deepEqual(b.todo.map(t=>t.id),[3,2]);
 assert.equal(boardTasks([ai({id:1,triggerType:"recurring"})],{},true).todo.length,1);
 const now=new Date(2026,11,23,12);assert.equal(dueLabel(h({dueAt:new Date(2026,11,22,9).toISOString()}),now).urgent,true);assert.equal(dueLabel(h({dueAt:new Date(2026,11,24,9).toISOString()}),now).text,"Morgen");
