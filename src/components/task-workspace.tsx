@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import {PageHero} from "./page-hero";
 import {TaskHeroMotion} from "./task-hero-motion";
 import {useHeroMotionVisibility} from "./use-hero-motion-visibility";
-import {assignmentAvailable,localScheduleInput,localScheduleToIso,scheduleWeekday,canArchiveTask,canCloseTask,canDeleteTask,canEditTask,canStartTask,enteredOwnerWait,isActiveTask,taskStatusLabel,visibleTasks,waitsOnOwner,type Task,type TaskReview,type TaskDraft,type TaskAgent,type TaskTeam,type TaskWorkflow,type TaskSchedule,type TaskTrigger,type TaskPerson,type TaskWorkOp,type TaskCalendar as CalendarData} from "@/lib/task-contract";
+import {draftOf,assignmentAvailable,localScheduleInput,localScheduleToIso,scheduleWeekday,canArchiveTask,canCloseTask,canDeleteTask,canEditTask,canStartTask,enteredOwnerWait,isActiveTask,taskStatusLabel,visibleTasks,waitsOnOwner,type Task,type TaskReview,type TaskDraft,type TaskAgent,type TaskTeam,type TaskWorkflow,type TaskSchedule,type TaskTrigger,type TaskPerson,type TaskWorkOp,type TaskCalendar as CalendarData} from "@/lib/task-contract";
 import {matchesTaskScope,type TaskScope} from "@/lib/task-access-policy";
 import {taskSprintId,taskSprintLabel,type TaskSprint} from "@/lib/sprint-policy";
 import {humanStatusLabel,isRestingSeries,movedTask,onBoard,taskMoves,type TaskMove} from "@/lib/task-board";
@@ -29,7 +29,6 @@ const dateLabel=(v:string|null)=>v?new Date(v).toLocaleDateString("de-DE",{day:"
 const dateInput=(v:string|null)=>{if(!v)return "";const d=new Date(v);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const timestampLabel=(v:string|null,zone?:string)=>v?new Date(v).toLocaleString("de-DE",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",...(zone?{timeZone:zone}:{})}):"–";
 const browserZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||"Europe/Berlin";
-const draftOf=(t:Task):TaskDraft=>({title:t.title,description:t.description,expectedOutcome:t.expectedOutcome,tags:[...t.tags],assigneeType:t.assigneeType,assigneeId:t.assigneeId,teamContextId:t.teamContextId,priority:t.priority,dueAt:t.dueAt,triggerType:t.triggerType,schedule:t.schedule,completionMode:t.completionMode,reviewerId:t.reviewerId,autonomy:t.autonomy,...(t.work?{checklist:t.work.checklist.map(x=>({...x}))}:{})});
 type StatusView="active"|"backlog"|"archive";
 /** Zuletzt gewählte Ansicht je Browser; fehlt oder klemmt der Speicher, gilt der Standard. */
 const VIEW_KEY="xforce:tasks:view";
