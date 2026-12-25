@@ -18,7 +18,7 @@ import type {Handover,HandoverContext} from "./task-handover";
 import {handoverCard,handoverDraft,handoverPreview,HANDOVER_MS,startsNow,type HandoverTarget} from "@/lib/task-handover";
 import {INBOX_EVENT} from "@/lib/approval-policy";
 type Directory={agents:TaskAgent[];teams:TaskTeam[]};
-type ApiResult={version:1;tasks?:Task[];nextCursor?:number|null;task?:Task;sprint?:TaskSprint|null;automationAvailable?:boolean;manualRepeatAvailable?:boolean;extendedScheduleAvailable?:boolean;permanentDeleteAvailable?:boolean;reviewRatingAvailable?:boolean;taskAccessVersion?:1;workflowTasksAvailable?:boolean;workflows?:TaskWorkflow[];deletedId?:number;releasedId?:number;workspaceAvailable?:boolean;workspaceExtras?:boolean;checklistAvailable?:boolean;calendar?:CalendarData;people?:TaskPerson[]};
+type ApiResult={version:1;tasks?:Task[];nextCursor?:number|null;task?:Task;sprint?:TaskSprint|null;automationAvailable?:boolean;manualRepeatAvailable?:boolean;extendedScheduleAvailable?:boolean;permanentDeleteAvailable?:boolean;reviewRatingAvailable?:boolean;taskAccessVersion?:1;workflowTasksAvailable?:boolean;workflows?:TaskWorkflow[];deletedId?:number;releasedId?:number;workspaceAvailable?:boolean;workspaceExtras?:boolean;checklistAvailable?:boolean;agentFilesAvailable?:boolean;calendar?:CalendarData;people?:TaskPerson[]};
 /** `day`: aus dem Kalender angelegt; der Tag wird Start (KI) oder Fälligkeit (Mensch). */
 type Creating={day?:string;draft:TaskDraft};
 const emptyDraft=():TaskDraft=>({title:"",description:"",expectedOutcome:"",tags:[],assigneeType:"agent",assigneeId:"",teamContextId:"",priority:"normal",dueAt:null,triggerType:"manual",schedule:null,completionMode:"review",reviewerId:"",autonomy:null});
@@ -76,7 +76,7 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
  const [tasks,setTasks]=useState<Task[]>([]),[directory,setDirectory]=useState<Directory|null>(null),[cursor,setCursor]=useState<number|null>(null);
  const [automationAvailable,setAutomationAvailable]=useState(false),[extendedScheduleAvailable,setExtendedScheduleAvailable]=useState(false),[manualRepeatAvailable,setManualRepeatAvailable]=useState(false);
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [workspace,setWorkspace]=useState(false),[status,setStatus]=useState<StatusView>("active"),[extras,setExtras]=useState(false),[checklists,setChecklists]=useState(false),[calMode,setCalMode]=useState<CalendarMode>("month"),[kinds,setKinds]=useState<string[]>([]),[due,setDue]=useState<DueFilter>(""),[view,setView]=useState<View>("cards"),[series,setSeries]=useState(false),[people,setPeople]=useState<TaskPerson[]>([]);
+ const [workspace,setWorkspace]=useState(false),[status,setStatus]=useState<StatusView>("active"),[extras,setExtras]=useState(false),[checklists,setChecklists]=useState(false),[agentFiles,setAgentFiles]=useState(false),[calMode,setCalMode]=useState<CalendarMode>("month"),[kinds,setKinds]=useState<string[]>([]),[due,setDue]=useState<DueFilter>(""),[view,setView]=useState<View>("cards"),[series,setSeries]=useState(false),[people,setPeople]=useState<TaskPerson[]>([]);
  // Bis n8n antwortet, gilt der heutige Aufbau; sonst stünde erst der hohe Kopf älterer Workflows da und die Seite spränge nach dem Laden.
  const modern=workspace||!loaded;
  const active=status!=="archive",board=workspace&&view==="board"&&status==="active",calendar=extras&&view==="calendar"&&status==="active",[archiveRead,setArchiveRead]=useState(false),archiveCursor=useRef<number|null>(null);
@@ -119,7 +119,7 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
    const data=await request({action:"list",view:"board",...(more&&cursorRef.current?{cursor:cursorRef.current}:{})});
    if(!Array.isArray(data.tasks))throw Error("Ungültige Aufgabenliste.");
    if(snapshot!==generation.current)return;
-   const page=data.tasks,next=data.nextCursor??null;setAutomationAvailable(data.automationAvailable===true);setReviewRatingAvailable(data.automationAvailable===true&&data.reviewRatingAvailable===true);setManualRepeatAvailable(data.automationAvailable===true&&data.manualRepeatAvailable===true);setExtendedScheduleAvailable(data.automationAvailable===true&&data.extendedScheduleAvailable===true);setPermanentDeleteAvailable(data.permanentDeleteAvailable===true);setTaskAccessEnabled(data.taskAccessVersion===1);setWorkspace(data.workspaceAvailable===true);setExtras(data.workspaceExtras===true);setChecklists(data.checklistAvailable===true);setWorkflowTasksAvailable(data.workflowTasksAvailable===true);if(data.workflowTasksAvailable!==true)setScope(old=>old==="workflow"?"all":old);
+   const page=data.tasks,next=data.nextCursor??null;setAutomationAvailable(data.automationAvailable===true);setReviewRatingAvailable(data.automationAvailable===true&&data.reviewRatingAvailable===true);setManualRepeatAvailable(data.automationAvailable===true&&data.manualRepeatAvailable===true);setExtendedScheduleAvailable(data.automationAvailable===true&&data.extendedScheduleAvailable===true);setPermanentDeleteAvailable(data.permanentDeleteAvailable===true);setTaskAccessEnabled(data.taskAccessVersion===1);setWorkspace(data.workspaceAvailable===true);setExtras(data.workspaceExtras===true);setChecklists(data.checklistAvailable===true);setAgentFiles(data.agentFilesAvailable===true);setWorkflowTasksAvailable(data.workflowTasksAvailable===true);if(data.workflowTasksAvailable!==true)setScope(old=>old==="workflow"?"all":old);
    if(!more){const candidates=page.filter(t=>t.canManage&&t.assigneeType==="team"&&t.runId&&t.status==="running").slice(0,5);const updates=await Promise.all(candidates.map(async t=>{try{const d=await request({action:"teamStatus",id:t.id,revision:t.revision});keepSprint(t.id,d.sprint);return d.task??t;}catch{return t;}}));for(const t of updates){const i=page.findIndex(x=>x.id===t.id);if(i>=0)page[i]=t;}}
    if(snapshot!==generation.current)return;
    setTasks(old=>more?[...old,...page.filter(t=>!old.some(x=>x.id===t.id))]:data.workspaceAvailable===true?[...page,...old.filter(t=>!isActiveTask(t)&&!page.some(x=>x.id===t.id))]:page);
@@ -223,7 +223,7 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
  const handover:HandoverContext={enabled:checklists&&!!directory,people,agents,teams,pending:handovers,onPick:pickHandover,onUndo:undoHandover};
  const start=(t:Task)=>{void inTurn(t,"run",{},quiet=>mutate("start",t,{},quiet));};
  const loadFull=async(t:Task)=>{await turn.current;setBusy(true);try{const d=await readDetail(t);replaceTask(d.task);refreshOpen(d.task);return d.task;}catch(e){setError(e instanceof Error?e.message:"Details nicht verfügbar.");return null;}finally{setBusy(false);}};
- const taskWork=useTaskWork(work,{people,assigneeName,load:loadFull,onRun:start,onOpen:t=>void openTask(t)});
+ const taskWork=useTaskWork(work,{people,assigneeName,load:loadFull,onRun:start,onOpen:t=>void openTask(t),agentFiles});
  asking.current=taskWork.asking;
  // Wer eine neue Aufgabe öffnet, hat sie zur Kenntnis genommen; die Nachricht verschwindet.
  const seen=useRef(0);
@@ -258,6 +258,18 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
     catch(e){if(e instanceof RequestError&&e.status===409&&i<2)continue;throw e;}
    }}catch(e){return {ok:false,text:e instanceof Error?e.message:"Speicherung nicht bestätigt."};}finally{mutation.current=false;}
  });
+ /** Aus der blockierten KI-Aufgabe wird eine eigene, in einem Schritt und mit derselben Umrechnung wie beim Zuweisen. */
+ const takeOver=async(from:Task,note:string)=>{
+  const taken=await queued(async()=>{
+   if(!self)return null;mutation.current=true;setBusy(true);clear();++generation.current;
+   try{const {task:now}=await request({action:"detail",id:from.id});if(!now?.canManage||now.status!=="blocked"||now.assigneeType==="human")throw Error("Die Aufgabe hat sich inzwischen geändert. Bitte erneut öffnen.");
+    const d=await request({action:"edit",id:now.id,revision:now.revision,task:handoverDraft(now,{type:"human",id:self.id},teams),...(extendedScheduleAvailable?{scheduleVersion:3}:{})});if(!d.task)throw Error("Übernahme nicht bestätigt.");
+    replaceTask(d.task);refreshOpen(d.task);window.dispatchEvent(new Event(INBOX_EVENT));return d.task;}
+   catch(e){setError("Nicht übernommen: "+(e instanceof Error?e.message:"Änderung nicht bestätigt."));return null;}finally{mutation.current=false;setBusy(false);}
+  });
+  if(!taken)return false;const kept=!note||await work(taken,"comment",{text:note});
+  if(kept)setNotice("Übernommen, du bist jetzt zuständig."+(note?" Deine Antwort steht als Kommentar an der Aufgabe.":""));return true;
+ };
  const toggleSchedule=async(t:Task)=>{
   await turn.current;
   if(!t.canManage||!t.schedule||mutation.current||inFlight.current)return;mutation.current=true;setBusy(true);setError("");setNotice("");++generation.current;
@@ -317,8 +329,8 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
   {!(status==="archive"&&workspace)&&cursor&&<div className="task-more"><span className="task-muted">{visible.length} Aufgaben · geladener Ausschnitt</span><button className="secondary" disabled={busy} onClick={()=>void load(true)}>Weitere Aufgaben laden</button></div>}
   {!dialogOpen&&taskWork.dialog}
   {dialogOpen&&<TaskWindow key={session} task={selected} draft={creating?.draft??null} day={creating?.day?dayOf(creating.day).toLocaleDateString("de-DE",{day:"numeric",month:"long"}):undefined} full={full||!!creating} startWith={startWith} busy={busy} error={error} notice={notice}
-   ctx={{agents,teams,workflows,people,knownTags,workflowError:workflowCatalogError,onWorkflows:()=>{if(workflowTasksAvailable)void loadWorkflowCatalog();},directory:!!directory,workflowsAvailable:workflowTasksAvailable,automation:automationAvailable,manualRepeat:manualRepeatAvailable,extended:extendedScheduleAvailable,extras,checklists,ratings:reviewRatingAvailable,deletion:permanentDeleteAvailable,access:taskAccessEnabled}}
+   ctx={{agents,teams,workflows,people,knownTags,workflowError:workflowCatalogError,onWorkflows:()=>{if(workflowTasksAvailable)void loadWorkflowCatalog();},directory:!!directory,workflowsAvailable:workflowTasksAvailable,automation:automationAvailable,manualRepeat:manualRepeatAvailable,extended:extendedScheduleAvailable,extras,checklists,agentFiles,ratings:reviewRatingAvailable,deletion:permanentDeleteAvailable,access:taskAccessEnabled}}
    sprint={selected?sprints[selected.id]:null} sprintHref={selected?sprintHref(selected):null} question={taskWork.dialog} onCancelQuestion={taskWork.cancel} nameOf={d=>d.assigneeType==="human"&&d.assigneeId!==selected?.assigneeId?people.find(p=>p.id===d.assigneeId)?.name??"Person nicht verfügbar":assigneeName(selected&&d.assigneeId===selected.assigneeId?selected:d)} imageOf={d=>d.assigneeType==="human"?personImage(d):d.assigneeType==="agent"?agents.find(a=>a.id===d.assigneeId)?.image:null}
-   onDraft={draftChanged} onCreate={createTask} onSave={saveChange} onWork={work} onStep={taskWork.run} onMutate={(action,t,extra)=>queued(()=>mutate(action,t,extra))} onStart={start} onSync={t=>void syncSelected(t)} onUpdated={t=>{replaceTask(t);refreshOpen(t);}} onClose={closeWindow}/>}
+   onDraft={draftChanged} onCreate={createTask} onSave={saveChange} onWork={work} onTakeOver={takeOver} onStep={taskWork.run} onMutate={(action,t,extra)=>queued(()=>mutate(action,t,extra))} onStart={start} onSync={t=>void syncSelected(t)} onUpdated={t=>{replaceTask(t);refreshOpen(t);}} onClose={closeWindow}/>}
  </section>;
 }

@@ -153,3 +153,54 @@ test("Portal: Vor Ablauf der Frist wird nichts gespeichert; Auswahl nur mit pass
  const b=body(ME,"list");assert.equal(call([],b).body.taskChecklistAvailable,true);
  assert.match(read("components/task-handover.css"),/overscroll-behavior:contain/);assert.match(read("components/task-handover.tsx"),/popover="auto"/);
 });
+
+// Dateien an KI-Aufgaben: gleiche Regeln in Tasks API und Portal, beim Start als dieselbe Anfrage wie Chat-Anhänge.
+const FILE=(n,x={})=>({id:RUN.slice(0,-2)+String(n).padStart(2,"0"),name:"datei"+n+".pdf",mimeType:"application/pdf",size:9,...x}),DOCX="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const refused=(p,status=409)=>assert.equal(p.status,status,JSON.stringify(p).slice(0,300));
+const blockedTask=(x={})=>{const r=create({...PIA,description:"Brief prüfen",...x}),{launch}=start(r);return outcome(launch,{version:2,mode:"operational",agentId:"agent-pia",agentName:"Pia",reply:"BLOCKIERT: Bitte lade das Schreiben hoch."});};
+test("Dateien an KI-Aufgaben: Beteiligte und Löser hängen an, nie während eines Laufs, nie an Teams, höchstens zehn",()=>{
+ let r=blockedTask();assert.equal(r.status,"blocked");const before=r.revision;
+ r=store(work(r,ME,"attach",{file:FILE(1)}));assert.equal(r.status,"blocked");assert.equal(r.revision,before+1);assert.equal(W(r).files[0].name,"datei1.pdf");assert.ok(!("textId" in W(r).files[0]));
+ r=store(work(r,ME,"attach",{file:FILE(2,{name:"brief.docx",mimeType:DOCX,textId:FILE(3).id})}));assert.equal(W(r).files[1].textId,FILE(3).id);
+ const other={...r,work:JSON.stringify({...W(r),block:{...W(r).block,resolverId:YOU}})};
+ store(work(other,YOU,"attach",{file:FILE(4)}));refused(work(other,YOU,"detach",{item:FILE(1).id}),403);
+ refused(work(start(create(PIA)).row,ME,"attach",{file:FILE(1)}));refused(work(create({assigneeType:"team",assigneeId:"default",completionMode:"review"}),ME,"attach",{file:FILE(1)}));
+ const full={...r,work:JSON.stringify({...W(r),files:Array.from({length:10},(_,i)=>FILE(i+10))})};refused(work(full,ME,"attach",{file:FILE(1)}));
+ const big={...r,work:JSON.stringify({...W(r),files:[1,2,3].map(i=>FILE(i,{size:20971520}))})};refused(work(big,ME,"attach",{file:FILE(5)}));
+});
+test("Start: Dateien gehen mit, Word als Textauszug; was fehlt, nennt der Auftrag",()=>{
+ let r=create(PIA);const files=[...Array.from({length:12},(_,i)=>FILE(i+10)),FILE(40,{name:"mit.docx",mimeType:DOCX,textId:FILE(41).id}),FILE(42,{name:"ohne.docx",mimeType:DOCX})];
+ const {launch}=start({...r,work:JSON.stringify({files})});
+ assert.equal(launch.files.length,10);assert.equal(launch.files.at(-1).asset,FILE(41).id);assert.deepEqual(launch.files.slice(0,2).map(f=>f.name),["datei13.pdf","datei14.pdf"]);
+ assert.match(launch.request.message,/liegen dir nicht vor: ohne\.docx, datei12\.pdf/);assert.ok(launch.request.message.length<=8000);
+ const none=start(r).launch;assert.deepEqual(none.files,[]);assert.doesNotMatch(none.request.message,/liegen dir nicht vor/);
+ const C=api.connections;assert.equal(C["Is Workflow Run"].main[1][0].node,"Has Task Files");assert.equal(C["Has Task Files"].main[1][0].node,"Call Existing Execution API");assert.equal(C["Call Execution API With Files"].main[0][0].node,"Prepare Outcome");
+ assert.deepEqual(run("List Task Files",{}, {"Prepare Launch":launch})[0],{version:1,operation:"resolve",taskId:7,assetId:FILE(13).id});
+});
+test("Anfrage mit Dateien besteht die Prüfung des Chats; Unlesbares wird benannt, nicht verschwiegen",async()=>{
+ const code=n=>JSON.parse(readFileSync("n8n/workflows/portal-api.json","utf8")).nodes.find(x=>x.name===n).parameters.jsCode,check=new Function(code("Validate Chat Request").split("\nconst {request,binary:attachmentBinary")[0]+"\nreturn readPortalChatAttachments;")();
+ const Async=(async()=>{}).constructor,build=new Async("$","$input",api.nodes.find(x=>x.name==="Build Request With Files").parameters.jsCode);
+ const send=async(files,data)=>{const [{json,binary}]=await build.call({helpers:{getBinaryDataBuffer:async i=>data[i]}},()=>({first:()=>({json:{request:{agentId:"agent-pia",message:"m",sessionId:"0".repeat(40)},files}})}),{all:()=>data.map((d,i)=>d?{json:{},binary:{data:{id:"b"+i,fileName:"data.bin",mimeType:"application/octet-stream"}}}:{json:{error:"x"}})});
+  return {...check({json:{body:{payload:json.payload}},binary}),sent:binary};};
+ const pdf={asset:"a",name:"Bescheid „2025\".pdf",mimeType:"application/pdf",size:4},txt={asset:"b",name:"brief.docx",mimeType:DOCX,size:99};
+ const ok=await send([pdf,txt],[Buffer.from("%PDF"),Buffer.from("Frist: 10. <Januar>\u0000")]);
+ assert.deepEqual(Object.keys(ok.binary),["attachment_0"]);assert.equal(ok.sent.attachment_0.id,"b0");assert.match(ok.context,/<file name="brief\.docx"[^>]*>Frist: 10\. &lt;Januar&gt;<\/file>/);assert.doesNotMatch(ok.context,/Hinweis der Aufgabenverwaltung/);
+ const gone=await send([pdf,txt],[null,Buffer.from("x".repeat(50000))]);assert.deepEqual(gone.binary,{});assert.match(gone.context,/Bescheid „2025'\.pdf \(nicht lesbar\); brief\.docx \(nur der Anfang\)/);
+ const eleven=await send(Array.from({length:10},(_,i)=>({...pdf,name:i+".pdf"})),Array.from({length:10},(_,i)=>i===5?null:Buffer.from("%PDF")));assert.equal(eleven.request.attachmentManifest.length,10);const http=api.nodes.find(x=>x.name==="Call Execution API With Files").parameters.bodyParameters.parameters;assert.deepEqual(http.map(x=>x.name),["payload",...Array.from({length:10},(_,i)=>"attachment_"+i)]);assert.match(eleven.context,/5\.pdf \(nicht lesbar\)/);
+});
+test("Blockierte KI-Aufgabe: Ein Mensch übernimmt sie in einem Schritt, sonst bleibt sie gesperrt",()=>{
+ const r=store(work(blockedTask({checklist:LIST}),ME,"attach",{file:FILE(1)})),mine=store(edit(r,{assigneeId:ME,title:"Angebot"})),w=W(mine);
+ assert.equal(mine.status,"open");assert.equal(mine.assigneeType,"human");assert.equal(mine.runId,"");assert.ok(!w.block);assert.equal(w.files.length,1);assert.equal(w.checklist.length,2);assert.equal(w.activity.at(-1).text,"Zugewiesen an Ada");
+ refused(edit(r,{...PIA,title:"Neu"}));refused(edit(r,{...PIA,assigneeId:"agent-eva"}));
+ refused(call([r],body(YOU,"editV3",{id:7,revision:r.revision,task:draft({assigneeId:YOU})})));
+});
+test("Portal: Anhängen und Lesen folgen denselben Regeln wie die Tasks API; ohne passende Workforce bleibt alles wie bisher",async()=>{
+ const out=await build({stdin:{contents:'export {canAttachFiles,taskFilesMax,unreadFiles,parseTaskList} from "@/lib/task-contract"',resolveDir:process.cwd(),loader:"ts"},bundle:true,write:false,format:"esm",platform:"node",alias:{"@":process.cwd()+"/src"}}),m=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+ const t=x=>({assigneeType:"agent",status:"blocked",canWork:false,canManage:false,reviewing:false,work:null,...x});
+ assert.equal(m.canAttachFiles(t({canManage:true})),true);assert.equal(m.canAttachFiles(t({work:{block:{mine:true}}})),true);assert.equal(m.canAttachFiles(t({})),false);
+ for(const status of ["running","reviewing","done","cancelled"])assert.equal(m.canAttachFiles(t({canManage:true,status})),false,status);assert.equal(m.canAttachFiles(t({canManage:true,assigneeType:"team"})),false);
+ assert.equal(m.taskFilesMax({assigneeType:"agent"}),10);assert.equal(m.taskFilesMax({assigneeType:"human"}),20);
+ const files=[...Array.from({length:12},(_,i)=>FILE(i+10)),FILE(40,{name:"mit.docx",mimeType:DOCX,textId:FILE(41).id}),FILE(42,{name:"ohne.docx",mimeType:DOCX})],{launch}=start({...create(PIA),work:JSON.stringify({files})});
+ const left=m.unreadFiles(files).map(f=>f.name);assert.deepEqual(files.filter(f=>!left.includes(f.name)).map(f=>f.name),launch.files.map(f=>f.name));
+ const list=x=>m.parseTaskList({version:1,tasks:[],nextCursor:null,automationAvailable:true,taskAccessVersion:1,taskWorkspaceVersion:2,taskWorkspaceMinor:1,...x},true).agentFilesAvailable;assert.equal(list({}),false);assert.equal(list({taskAgentFilesAvailable:true}),true);
+});

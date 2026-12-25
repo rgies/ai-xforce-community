@@ -57,17 +57,17 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - Die Zahlen im Kopf filtern: *Meine Aufgaben*, *Entscheidungen* (warten auf dich), *Blockaden*.
 - Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen* (*Filter → Backlog*).
 - Zuweisen: Klick aufs Profilbild. KI startet nach 5 Sekunden, bis dahin *Rückgängig*. Kreist der Ring, arbeitet sie.
-- *Blockieren …* fragt Grund und wer hilft; die Person bekommt eine Nachricht und darf die *Blockade lösen*. Blockierte KI-Aufträge starten nie. KI meldet Blockaden auch selbst; deine Antwort bekommt der nächste Lauf.
+- *Blockieren …* fragt Grund und wer hilft; die Person bekommt eine Nachricht und darf die *Blockade lösen*. KI meldet Blockaden auch selbst: Antwort und *Datei anhängen* gehen in den nächsten Lauf, *Selbst übernehmen* holt sie zu dir.
 - Klick auf eine Aufgabe öffnet sie zum Ansehen und Ändern: Text oder Wert anklicken, ändern, fertig. Jedes Feld speichert sofort, *Rückgängig* nimmt die letzte Änderung zurück. Gesperrt im Lauf.
-- Darin: Checkliste (bei KI Akzeptanzkriterien), *Dateien*, *Kommentare*, *Verlauf*. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
+- Darin: Checkliste (bei KI Akzeptanzkriterien), *Dateien* (KI-Mitarbeiter lesen sie), *Kommentare*, *Verlauf*. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
 - Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigen* auf den nächsten Termin.
 - *＋ Neue Aufgabe* öffnet dasselbe Fenster; dann *Aufgabe anlegen* oder *Anlegen und starten*.
-- *Zuständig*: Mensch, KI-Mitarbeiter, KI-Team oder Workflow. Zuweisen startet hier nichts. Dazu *Fällig*, *Priorität*, *Tags*.
+- *Zuständig*: Mensch, KI-Mitarbeiter, Team oder Workflow; das startet nichts. Dazu *Fällig*, *Priorität*, *Tags*.
 - *Start*: *Von Hand*, *Von Hand, dauerhaft*, *Einmalig zum Termin* oder *Wiederkehrend*; bei Menschen *Termin*.
 - *Autonomie*: Standard ist *Wie in der Personalakte*, sonst eine Stufe nur für diese Aufgabe.
 - *Abnahme*: Standard für neue Aufgaben ist *Keine* (erledigt nach erfolgreichem Lauf). *Ich*, *Anderer KI-Mitarbeiter* oder *Andere Person* lohnt sich, wenn Qualität zählt; Serien warten dann auf die Abnahme. Aufgaben mit Prüfer reichst du mit *Zur Abnahme …* ein.
 - Zeitgesteuerte KI-Aufträge laufen von selbst, *Jetzt starten* zieht sie vor. Der Schalter oben rechts pausiert die Zeitsteuerung.
-- Eine orange Kante heißt: Du bist dran. Liegt ein Ergebnis zur Abnahme vor, prüfst du es dort, nimmst es ab oder wählst *Zurückgeben …* mit Grund; beim nächsten Start kennt der KI-Mitarbeiter deine Rückmeldung. Freiwillig bewertest du es (*Gut*, *Brauchbar*, *Unbrauchbar*) mit einem Satz; der Satz geht ins Learning Brain. Erledigte Aufgaben stehen unter *Filter → Archiv*.
+- Eine orange Kante heißt: Du bist dran. Liegt ein Ergebnis zur Abnahme vor, prüfst du es dort, nimmst es ab oder wählst *Zurückgeben …* mit Grund; der nächste Lauf kennt deine Rückmeldung. Freiwillig bewertest du es (*Gut*, *Brauchbar*, *Unbrauchbar*); dein Satz dazu geht ins Learning Brain. Erledigte Aufgaben stehen unter *Filter → Archiv*.
 - Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Wer übernimmt*, *Fälligkeit*, *Tags*, *Sortierung*).
 
 ### Team-Sprints
