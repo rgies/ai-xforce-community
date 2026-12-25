@@ -1,0 +1,88 @@
+/* Focus Cards: eine Aufgabenkarte für Board und Kartenansicht. Nur Design-Tokens; Breakpoints 700px und 480px. Orange heißt immer „du bist dran“. */
+.focus-card{--fc-size:36px;position:relative;min-width:0;display:flex;flex-direction:column;gap:.55rem;padding:.7rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-surface);box-shadow:var(--shadow-sm)}
+.focus-card[data-view=cards]{padding:.9rem 1rem;gap:.65rem}
+.focus-card[draggable=true]{cursor:grab}
+.focus-card[data-dragging=true]{opacity:.5}
+.focus-card[data-tone]::before{content:"";position:absolute;left:-1px;top:.6rem;bottom:.6rem;width:3px;border-radius:var(--radius-pill);background:var(--color-accent)}
+.focus-card[data-tone=bad]::before{background:var(--color-danger)}
+.focus-card[data-handover]{border-color:var(--color-ai)}
+.focus-card[data-handover=send]{animation:fc-land .3s ease-out}
+.focus-card:is(:hover,:focus-within){z-index:2}
+.focus-card:has(.task-menu-panel){z-index:5}
+.fc-icon{flex:none;width:15px;height:15px}
+.fc-top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-height:22px}
+.fc-status{display:inline-flex;align-items:center;gap:.4rem;font-size:var(--text-xs);font-weight:650;color:var(--color-control-ink)}
+.fc-status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--color-sprint-idle)}
+.focus-card:is([data-status=running],[data-status=inProgress],[data-status=reviewing]) .fc-status::before{background:var(--color-sprint-running)}
+.focus-card[data-status=done] .fc-status::before{background:var(--color-success)}
+.focus-card[data-tone=ask] .fc-status::before{background:var(--color-accent)}
+.focus-card[data-tone=bad] .fc-status::before{background:var(--color-danger)}
+.fc-head{display:flex;align-items:flex-start;gap:.3rem}
+.fc-head :is(h2,h4){flex:1;min-width:0;margin:0;font-size:var(--text-md);line-height:1.3;hyphens:auto;hyphenate-limit-chars:10 5 5;overflow-wrap:anywhere}
+.focus-card[data-view=cards] .fc-head h2{font-size:var(--text-base)}
+.fc-head .task-card-link{font-size:inherit;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.focus-card[data-handover] .task-card-link:disabled{opacity:1;cursor:default}
+.focus-card .task-card-menu{position:static}
+.focus-card .task-menu-trigger{display:grid;place-items:center;width:30px;height:28px;min-height:0;margin:-.25rem -.35rem 0 0;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-text-muted);font-size:1.1rem;line-height:1}
+.focus-card .task-menu-trigger:is(:hover,[aria-expanded=true]):not(:disabled){background:var(--color-ai-bg);color:var(--color-brand-navy)}
+.focus-card .task-menu-panel{top:2.5rem;right:.4rem;bottom:auto}
+.focus-card .task-menu-panel button{border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-brand-navy);text-align:left;padding:.55rem .65rem;font-size:var(--text-sm);font-weight:500}
+.focus-card .task-menu-panel button:is(:hover,:focus-visible){background:var(--color-ai-bg)}
+.focus-card .task-menu-panel button.task-menu-danger{color:var(--color-danger)}
+.task-menu-title,.task-menu-scrim{display:none}
+.focus-card .fc-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:0;margin:0;font-size:var(--text-sm);line-height:1.5;color:var(--color-control-ink)}
+.fc-person{display:flex;align-items:center;gap:.55rem;min-height:var(--fc-size)}
+.fc-avatar{position:relative;flex:none;display:inline-flex}
+.fc-avatar .task-avatar{width:var(--fc-size);height:var(--fc-size);font-size:.72rem}
+.fc-ring{position:absolute;inset:-5px;width:calc(100% + 10px);height:calc(100% + 10px);pointer-events:none;stroke:var(--color-sprint-running-soft);stroke-width:2}
+.fc-ring circle:last-child{stroke:var(--color-sprint-running);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:100}
+.fc-avatar[data-ring=count] .fc-ring circle:last-child{animation:fc-fill linear both}
+.fc-avatar[data-ring=run] .fc-ring circle:last-child{stroke-dasharray:26 74}
+.focus-card[data-animate=true] .fc-avatar[data-ring=run] .fc-ring{animation:fc-spin 3.2s linear infinite}
+.fc-who{container-type:inline-size;flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.fc-who :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc-who strong{font-size:var(--text-sm);font-weight:650}
+.fc-who small{font-size:var(--text-xs);color:var(--color-text-muted)}
+.fc-who small[data-live]{color:var(--color-ai);font-weight:650}
+/* Schmale Board-Spalte: neben „Rückgängig“ passt nur die kurze Fassung. */
+.fc-who small>span+span{display:none}
+@container(max-width:5.4rem){.fc-who small>span:not(:last-child){display:none}.fc-who small>span+span{display:inline}}
+.focus-card .fc-act{position:relative;flex:none;display:grid;place-items:center;width:var(--fc-size);height:var(--fc-size);min-height:0;padding:0;border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);background:var(--color-surface);color:var(--color-brand-navy);transition:background .16s,border-color .16s}
+.focus-card .fc-act:hover:not(:disabled){background:var(--color-ai-bg);border-color:var(--color-ai);filter:none}
+.focus-card .fc-act:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+.fc-act .fc-icon{width:18px;height:18px}
+.fc-hint{position:absolute;right:-1px;bottom:calc(100% + 7px);width:max-content;max-width:11rem;padding:.35rem .55rem;border-radius:var(--radius-sm);background:var(--color-text);color:var(--color-on-primary);font-size:var(--text-xs);font-weight:500;line-height:1.35;text-align:left;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .14s}
+@media(hover:hover){.fc-act:hover:not(:disabled) .fc-hint{opacity:1;visibility:visible}}
+.fc-act:focus-visible .fc-hint{opacity:1;visibility:visible}
+.focus-card .fc-undo{flex:none;min-height:var(--fc-size);padding:0 .5rem;border:1px solid var(--color-ai-border);border-radius:var(--radius-sm);background:var(--color-ai-bg);color:var(--color-ai);font-size:var(--text-xs);font-weight:650}
+.focus-card .fc-undo:hover{background:var(--color-ai-hover);filter:none}
+.focus-card .fc-note{display:flex;align-items:flex-start;gap:.35rem;min-height:0;margin:0;font-size:var(--text-xs);font-weight:600;line-height:1.4;color:var(--color-control-ink)}
+.fc-note span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.focus-card .fc-note[data-tone=bad]{color:var(--color-danger)}
+.focus-card .fc-note[data-tone=warn]{color:var(--color-sprint-wait-ink)}
+.fc-facts{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .7rem;font-size:var(--text-xs);color:var(--color-control-ink)}
+.fc-facts>span[title]{display:inline-flex;align-items:center;gap:.3rem;min-width:0;max-width:100%}
+.fc-facts>span[title]>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc-facts .fc-icon{width:14px;height:14px}
+.fc-facts [data-tone]{font-weight:650}
+.fc-facts [data-tone=warn]{color:var(--color-sprint-wait-ink)}
+.fc-facts [data-tone=bad]{color:var(--color-danger)}
+.focus-card .fc-cta{display:flex;align-items:center;gap:.45rem;min-height:var(--fc-size);padding:0 .65rem;border:1px solid var(--color-sprint-decision-border);border-radius:var(--radius-sm);background:var(--color-sprint-wait-bg);color:var(--color-sprint-wait-ink);font-size:var(--text-sm);font-weight:700;text-align:left}
+.focus-card .fc-cta:hover:not(:disabled){background:var(--color-sprint-decision-bg);filter:none}
+.fc-cta>span{flex:1;min-width:0}
+@keyframes fc-spin{to{transform:rotate(360deg)}}
+@keyframes fc-fill{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes fc-land{from{opacity:.35;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media(max-width:700px){
+.focus-card{--fc-size:44px;padding:.85rem .9rem}
+.fc-head :is(h2,h4){font-size:var(--text-base)}
+.focus-card .task-menu-trigger{width:44px;height:44px;margin:-.75rem -.8rem -.6rem 0}
+.focus-card .fc-undo{font-size:var(--text-sm);padding:0 .75rem}
+/* Menü als Blatt von unten: jeder Schritt ausgeschrieben, mit Daumen erreichbar. */
+.focus-card:has(.task-menu-panel){z-index:960}
+.focus-card .task-menu-scrim{display:block;position:fixed;inset:0;background:var(--color-overlay)}
+.focus-card .task-menu-panel{position:fixed;inset:auto 0 0;max-width:none;max-height:80dvh;overflow-y:auto;overscroll-behavior:contain;padding:var(--space-3) var(--space-2) calc(var(--space-3) + env(safe-area-inset-bottom));border:0;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+.focus-card .task-menu-panel button{min-height:48px;padding:0 .8rem;font-size:var(--text-base)}
+.task-menu-title{display:block;padding:0 .8rem .4rem;font-size:var(--text-base);line-height:1.35;overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){.focus-card,.focus-card[data-animate=true] .fc-avatar[data-ring=run] .fc-ring,.fc-avatar[data-ring=count] .fc-ring circle:last-child{animation:none}.fc-act,.fc-hint{transition:none}}

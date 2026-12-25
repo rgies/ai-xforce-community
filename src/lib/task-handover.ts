@@ -33,3 +33,5 @@ export function handoverDraft(t:Task,to:Pick<HandoverTarget,"type"|"id">,teams:r
 export const startsNow=(d:Pick<TaskDraft,"assigneeType"|"triggerType">)=>d.assigneeType!=="human"&&(d.triggerType==="manual"||d.triggerType==="manualRepeat");
 /** Karte während der Frist: Sie steht schon beim neuen Zuständigen; die Revision bleibt die alte. */
 export const handoverPreview=(t:Task,to:HandoverTarget,now=Date.now()):Task=>{const once=t.triggerType==="once"&&!(Date.parse(t.schedule?.firstAt??"")>now),runs=startsNow({assigneeType:to.type,triggerType:once?"manual":t.triggerType});return {...t,assigneeType:to.type,assigneeId:to.id,status:runs?"running":"open",runId:"",assigned:false,canWork:false,work:t.work&&{...t.work,assigneeName:to.name,returned:null,due:true}};};
+/** Karte auf Board und Liste: Bis zum Start bleibt sie liegen, wo sie ist; erst mit dem Start wandert sie zu „In Arbeit“. */
+export const handoverCard=(t:Task,to:HandoverTarget,phase:"wait"|"send"):Task=>{const next=handoverPreview(t,to);return phase==="wait"&&next.status==="running"?{...next,status:t.status,triggerType:next.triggerType==="once"?"manual":next.triggerType}:next;};

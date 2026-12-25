@@ -42,7 +42,7 @@ Auf dem Smartphone startet das Portal mit einer eigenen Startseite für Sprache 
 
 ## 5. Aufgaben
 
-Unter *Aufgaben* verteilst du Arbeit an KI-Mitarbeiter, Teams und Menschen, einmalig oder zeitgesteuert. In der Ansicht *Board* notierst du unter *To-do* eigene Aufgaben mit einem Titel und Enter; ein Klick auf das Profilbild übergibt sie an einen KI-Mitarbeiter oder ein Team, Start nach 5 Sekunden, bis dahin mit *Rückgängig*; der *Kalender* zeigt Starts und Fälligkeiten und legt mit *+* eine Aufgabe für den Tag an; ein KI-Mitarbeiter mit den Aufgabenwerkzeugen legt sie auf Bitte ebenfalls an. Eine Aufgabe kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
+Unter *Aufgaben* verteilst du Arbeit an KI-Mitarbeiter, Teams und Menschen, einmalig oder zeitgesteuert. In der Ansicht *Board* notierst du unter *To-do* eigene Aufgaben mit einem Titel und Enter; ein Klick auf das Profilbild übergibt sie an einen KI-Mitarbeiter oder ein Team, Start nach 5 Sekunden, bis dahin mit *Rückgängig*; solange ein Ring um das Bild kreist, arbeitet die KI; der *Kalender* zeigt Starts und Fälligkeiten und legt mit *+* eine Aufgabe für den Tag an; ein KI-Mitarbeiter mit den Aufgabenwerkzeugen legt sie auf Bitte ebenfalls an. Eine Aufgabe kann auch einen n8n-Workflow ausführen. Das Beispiel **Example - Weather Report** zeigt, wie das funktioniert. Für einen eigenen Workflow braucht es:
 
 - das Tag `XForce Task`,
 - den Trigger *When Executed by Another Workflow* mit *Input data mode: Accept all data*,

@@ -2,7 +2,7 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {dueLabel,humanStatusLabel,taskMoves,type TaskMove} from "@/lib/task-board";
+import {taskMoves,type TaskMove} from "@/lib/task-board";
 import {CHAT_FILE_ACCEPT,chatFileError,chatFileSize,isChatImage} from "@/lib/chat-attachment-policy";
 import {TASK_CHECKLIST_MAX,TASK_FILES_MAX,type Task,type TaskCheckItem,type TaskPerson,type TaskWorkOp} from "@/lib/task-contract";
 import {initials} from "@/lib/avatar-policy";
@@ -10,7 +10,7 @@ import "./task-board.css";
 export type WorkRequest=(t:Task,op:TaskWorkOp,extra?:Record<string,unknown>)=>Promise<boolean>;
 const stamp=(v:string|null,zone?:string)=>v?new Date(v).toLocaleString("de-DE",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",...(zone?{timeZone:zone}:{})}):"";
 export const slotLabel=(t:Task)=>{if(!t.nextRunAt)return "";const d=new Date(t.nextRunAt);return d.toLocaleDateString("de-DE",{day:"2-digit",month:"short",...(d.getFullYear()===new Date().getFullYear()?{}:{year:"numeric" as const}),timeZone:t.schedule?.timeZone});};
-export function Person({name,image,size,symbol}:{name:string;image?:string|null;size?:"sm";symbol?:string}){const [broken,setBroken]=useState(false);useEffect(()=>setBroken(false),[image]);return <span className={symbol===undefined?"task-avatar task-avatar-human":"task-avatar"} data-size={size} aria-hidden="true">{image&&!broken?<img src={image} alt="" loading="lazy" onError={()=>setBroken(true)}/>:symbol||initials(name)}</span>;}
+export function Person({name,image,size,symbol}:{name:string;image?:string|null;size?:"sm";symbol?:string}){const [broken,setBroken]=useState(false);useEffect(()=>setBroken(false),[image]);return <span className={symbol===undefined?"task-avatar task-avatar-human":"task-avatar"} data-size={size} aria-hidden="true">{image&&!broken?<img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setBroken(true)}/>:symbol||initials(name)}</span>;}
 type Ask="block"|"resolve"|"finish"|"submit"|"accept"|"reject"|"run";
 /** Schritte an einem Auftrag. Was eine Angabe braucht oder Kosten auslöst, fragt vorher; alles andere läuft direkt. `load` holt den vollständigen Stand, bevor jemand abnimmt oder einreicht. */
 export function useTaskWork(work:WorkRequest,{people,assigneeName,load,onRun,onOpen}:{people:TaskPerson[];assigneeName:(t:Task)=>string;load:(t:Task)=>Promise<Task|null>;onRun:(t:Task)=>void;onOpen:(t:Task)=>void}){
@@ -92,27 +92,17 @@ function RejectDialog({task,name,onCancel,onReject}:{task:Task;name:string;onCan
  </WorkDialog>;
 }
 /** „Verschieben“ für Touch und Tastatur: dieselben Schritte wie beim Ziehen. */
-export function MoveMenu({task,skip=0,busy,onMove,onDetails,onEdit,onArchive}:{task:Task;/** So viele Schritte stehen schon als Knopf daneben. */skip?:number;busy:boolean;onMove:(op:TaskMove["op"])=>void;onDetails?:()=>void;onEdit?:()=>void;onArchive?:()=>void}){
+export function MoveMenu({task,skip=0,startable=true,busy,onMove,onDetails,onEdit,onArchive}:{task:Task;/** So viele Schritte stehen schon als Knopf daneben. */skip?:number;/** Ohne verfügbaren Zuständigen kein Start. */startable?:boolean;busy:boolean;onMove:(op:TaskMove["op"])=>void;onDetails?:()=>void;onEdit?:()=>void;onArchive?:()=>void}){
  const [open,setOpen]=useState(false),root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false);},escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){setOpen(false);trigger.current?.focus();}};document.addEventListener("pointerdown",outside);document.addEventListener("keydown",escape);return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape);};},[open]);
- const act=(f:()=>void)=>{setOpen(false);f();};
+ const act=(f:()=>void)=>{setOpen(false);f();},moves=taskMoves(task).slice(skip).filter(m=>m.op!=="run"||startable).filter(m=>m.op!=="open"||!onDetails);
  return <div ref={root} className="task-card-menu" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))setOpen(false);}}><button ref={trigger} type="button" className="secondary task-menu-trigger" aria-label={"Verschieben und weitere Aktionen: "+task.title} aria-expanded={open} disabled={busy} onClick={()=>setOpen(v=>!v)}>⋯</button>
-  {open&&<div className="task-menu-panel" role="group" aria-label="Aufgabe verschieben">{taskMoves(task).slice(skip).map(m=><button type="button" key={m.op} onClick={()=>act(()=>onMove(m.op))}>{m.label}</button>)}{onDetails&&taskMoves(task).length>0&&<hr/>}{onDetails&&<button type="button" onClick={()=>act(onDetails)}>Details</button>}{onEdit&&<button type="button" onClick={()=>act(onEdit)}>Bearbeiten</button>}{onArchive&&<button type="button" className="task-menu-danger" onClick={()=>act(onArchive)}>Archivieren</button>}</div>}</div>;
+  {open&&<><span className="task-menu-scrim" aria-hidden="true" onClick={()=>setOpen(false)}/><div className="task-menu-panel" role="group" aria-label="Aufgabe verschieben"><strong className="task-menu-title">{task.title}</strong>{moves.map(m=><button type="button" key={m.op} onClick={()=>act(()=>onMove(m.op))}>{m.label}</button>)}{onDetails&&moves.length>0&&<hr/>}{onDetails&&<button type="button" onClick={()=>act(onDetails)}>Details</button>}{onEdit&&<button type="button" onClick={()=>act(onEdit)}>Bearbeiten</button>}{onArchive&&<button type="button" className="task-menu-danger" onClick={()=>act(onArchive)}>Archivieren</button>}</div></>}</div>;
 }
 /** Warum es nicht weitergeht: Blockade oder zurückgegebenes Ergebnis; nach dem Lösen die Antwort, die der nächste Lauf bekommt. */
 export function BlockNote({task}:{task:Task}){
  const b=task.status==="blocked"?task.work?.block:null,answer=task.status==="open"&&task.assigneeType!=="human",r=answer||["inProgress","waiting"].includes(task.status)?task.work?.returned:null;
  return b?<div className="task-block-note"><strong>Blockiert</strong><p>{b.reason}</p>{b.resolver&&<small>Wartet auf: {b.mine?"dich":b.resolver}</small>}</div>:r?<div className="task-block-note" data-kind="returned"><strong>{answer?"Antwort für den nächsten Start":"Zurückgegeben"}{r.by?" von "+r.by:""}</strong><p>{r.reason}</p></div>:null;
-}
-/** Kachel in der Kartenansicht. */
-export function HumanTaskCard({task,image,busy,wrap,note,onOpen,onEdit,onArchive,onMove}:{task:Task;image?:string|null;busy:boolean;/** Profilbild als Knopf zum Zuweisen. */wrap:(avatar:ReactNode)=>ReactNode;/** Laufende Übergabe statt der Knöpfe. */note:ReactNode;onOpen:()=>void;onEdit:()=>void;onArchive:()=>void;onMove:(op:TaskMove["op"])=>void}){
- const w=task.work,due=dueLabel(task),main=taskMoves(task)[0],name=w?.assigneeName||"Nicht zugewiesen";
- return <article className="task-card task-card-human" data-status={task.status} data-blocked={task.status==="blocked"} data-waiting={task.canReview&&task.reviewing}><div className="task-card-top"><span className="task-symbol" aria-hidden="true">☑</span><div className="task-card-state"><span className="task-status" data-status={task.status}>{humanStatusLabel(task)}</span></div></div>
-  <h2><button className="task-card-link" onClick={onOpen}>{task.title}</button></h2>{task.status==="blocked"||task.work?.returned?<BlockNote task={task}/>:<p>{task.description||"Keine Beschreibung"}</p>}
-  <div className="task-labels">{task.tags.map(t=><span className="task-chip" key={t}>{t}</span>)}{!!w?.total&&<span className="task-chip">✓ {w.done}/{w.total}</span>}{!!w?.fileCount&&<span className="task-chip">{w.fileCount===1?"1 Datei":w.fileCount+" Dateien"}</span>}{task.priority==="high"&&<span className="task-priority">Hohe Priorität</span>}</div>
-  <div className="task-card-bottom"><span className="task-muted">{task.mine?(task.assigned?"Eigene Aufgabe":"Von dir beauftragt"):"Auftraggeber: "+(task.ownerName||"Nicht angegeben")}</span>{w?.reviewerName&&<span className="task-schedule-summary">✓ Abnahme: {task.reviewing?"du":w.reviewerName}</span>}{task.schedule&&<span className="task-schedule-summary">◷ {task.schedule.paused?"Zeitsteuerung pausiert":(w?.due?"Termin: ":"Im To-do ab: ")+slotLabel(task)}{w?.missed?" · "+w.missed+" weitere fällig":""}</span>}
-   <div className="task-person">{wrap(<Person name={name} image={image}/>)}<div className="task-person-text"><strong>{name}</strong><small>Mensch</small></div><span className="task-date" data-urgent={due?.urgent}>{due?.text??(task.schedule?"":"Ohne Termin")}</span></div>
-   {note||<div className="task-actions">{main?<button className="task-primary" disabled={busy} onClick={()=>onMove(main.op)}>{main.label}</button>:<button className="secondary" disabled={busy} onClick={onOpen}>Details ansehen</button>}{task.canManage&&task.status!=="review"&&<button type="button" className="secondary" disabled={busy} onClick={onEdit}>Bearbeiten</button>}<MoveMenu task={task} busy={busy} onMove={onMove} onDetails={onOpen} onArchive={task.canManage?onArchive:undefined}/></div>}</div></article>;
 }
 /** Abhaken: bei Menschen die Beteiligten, bei KI-Aufgaben Auftraggeber und Prüfer, solange kein Lauf daran arbeitet. */
 const canCheck=(t:Task)=>t.assigneeType==="human"?t.canWork&&["backlog","open","inProgress","blocked"].includes(t.status):(t.canManage||t.reviewing)&&["open","waiting","blocked","review"].includes(t.status);

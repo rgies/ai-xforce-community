@@ -146,5 +146,5 @@ test("Wem man eine Aufgabe geben darf, folgt derselben Regel wie der Chat; der N
 
 test("Board am Handy eine Spalte, jeder Schritt auch ohne Ziehen",()=>{
  const board=read("components/task-board.tsx");
- assert.match(board,/aria-label="Spalte"/);assert.match(board,/waitsOnOwner\(t\.status\)\|\|!!sprint\?\.pending\}/);assert.match(board,/MoveMenu/);
+ assert.match(board,/aria-label="Spalte"/);assert.match(board,/MoveMenu/);
 });

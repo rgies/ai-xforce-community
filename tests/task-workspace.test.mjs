@@ -189,15 +189,12 @@ test("Permanent manual tasks have no schedule and require an advertised capabili
 });
 
 test("Only executing task cards animate, with visibility and reduced-motion safeguards",()=>{
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
- assert.ok(ui.includes('const executing=status==="running"||status==="reviewing"'));
- assert.ok(ui.includes('data-animate={executing&&!waiting&&enabled&&visible}'));
- assert.ok(ui.includes('enabled={!dialogOpen} key={t.id}><div className="task-card-top">'));
- assert.ok(css.includes('.task-card[data-animate=true]::before{animation:task-execution-frame'));
- assert.ok(css.includes('inset:-1px;border:2px solid var(--task-run-accent);border-radius:inherit;box-shadow:'));
- assert.ok(css.includes('@keyframes task-execution-frame{0%,100%{opacity:.35}50%{opacity:1}}'));
- assert.ok(css.includes('@media(prefers-reduced-motion:reduce){.task-card[data-animate=true]::before,.task-card[data-animate=true] .task-status::before{animation:none}}'));
+ const read=f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8");
+ const ui=read("task-workspace.tsx"),card=read("task-focus-card.tsx"),css=read("task-focus-card.css");
+ assert.ok(card.includes("data-animate={animate&&visible}"));assert.ok(card.includes("useHeroMotionVisibility()"));
+ assert.ok(ui.includes("animate={!dialogOpen}"));assert.ok(read("task-board.tsx").includes("animate={p.animate}"));
+ assert.ok(css.includes(".focus-card[data-animate=true] .fc-avatar[data-ring=run] .fc-ring{animation:fc-spin"));
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{[^\n]*\.fc-avatar\[data-ring=run\] \.fc-ring[^\n]*\{animation:none\}/);
  assert.ok(ui.includes('placeholder="Kurze Bezeichnung der Aufgabe"'));
  assert.ok(ui.includes('title:"",description:""'));
 });
@@ -205,19 +202,18 @@ test("Only executing task cards animate, with visibility and reduced-motion safe
  test("Active task cards edit directly and expose permission-gated actions without a new API",()=>{
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
- assert.ok(ui.includes('t.canManage&&canEditTask(t)&&<button type="button" className="secondary" disabled={busy} onClick={()=>void openTask(t,"edit")}>Bearbeiten'));
+ assert.ok(ui.includes('onEdit={t.canManage&&canEditTask(t)?()=>void openTask(t,"edit"):undefined}'));
  assert.ok(ui.includes('const d=await readDetail(t);replaceTask(d.task);setSelected(d.task);if(mode==="edit"&&d.task.canManage&&canEditTask(d.task))'));
- assert.ok(ui.includes('onDetails={()=>void openTask(t)} onComplete={()=>void mutate("complete",t)} onArchive={()=>void openTask(t,"archive")}'));
+ assert.ok(ui.includes('onComplete={()=>void mutate("complete",t)} onArchive={()=>void openTask(t,"archive")}'));
  assert.ok(ui.includes('const canClose=task.canManage&&canCloseTask(task),'));
  assert.ok(ui.includes('mode==="archive"&&d.task.canManage&&canArchiveTask(d.task)'));
  assert.ok(ui.includes('if(editorFromCard.current){editorFromCard.current=false;setSelected(null);}'));
- assert.match(css,/\.task-card \.task-actions\{flex-wrap:nowrap/);
  });
 
 test("Scheduled task cards toggle schedule.paused via the existing edit action",()=>{
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
- assert.ok(ui.includes('{t.schedule&&<button type="button" role="switch" className="task-switch" aria-checked={!t.schedule.paused}'));
+ assert.ok(ui.includes('extra={!human&&t.schedule&&<button type="button" role="switch" className="task-switch" aria-checked={!t.schedule.paused}'));
  assert.ok(ui.includes('disabled={busy||!t.canManage||!canEditTask(t)} onClick={()=>void toggleSchedule(t)}'));
  assert.ok(ui.includes('const {task:fresh}=await readDetail(t);if(!fresh.canManage||!canEditTask(fresh)||!fresh.schedule)'));
  assert.ok(ui.includes('request({action:"edit",id:fresh.id,revision:fresh.revision,task:{...draftOf(fresh),schedule:{...fresh.schedule,paused}}'));
@@ -284,13 +280,10 @@ test("Task overview header is one row; the filter button names archive and tags 
  assert.match(css,/\.task-filter-panel\{[^}]*overscroll-behavior:contain/);
 });
 
-test("Task cards waiting on a person share the pending colour of approvals in the chat",()=>{
- const read=f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8");
- const ui=read("task-workspace.tsx"),css=read("task-workspace.css"),chat=read("chat-approvals.css");
- assert.ok(ui.includes('waiting={(t.completionMode==="human"&&t.status==="review"?t.reviewing:waitsOnOwner(t.status))||(t.status==="running"&&!!sprints[t.id]?.pending)}'));
- const background=(source,selector)=>source.slice(source.indexOf(selector+"{")).match(/background:(var\(--[a-z-]+\))/)?.[1];
- assert.equal(background(css,".task-card[data-waiting=true]"),background(chat,".chat-approval[data-status=pending]"));
- assert.ok(css.includes(".task-card[data-waiting=true]::before{content:none}"));
+test("Orange steht auf Aufgabenkarten nur an Kante und Knopf, nie auf der ganzen Karte",()=>{
+ const css=readFileSync(new URL("../src/components/task-focus-card.css",import.meta.url),"utf8");
+ assert.match(css,/\.focus-card\{[^}]*background:var\(--color-surface\)/);assert.doesNotMatch(css,/\.focus-card\[data-tone[^{]*\]\{[^}]*background/);
+ assert.match(css,/\.focus-card\[data-tone\]::before\{[^}]*background:var\(--color-accent\)/);assert.match(css,/\.fc-cta\{[^}]*background:var\(--color-sprint-wait-bg\)/);
 });
 
 test("Aufgaben öffnen gleich im heutigen Aufbau, ohne Sprung nach der ersten Antwort",()=>{
