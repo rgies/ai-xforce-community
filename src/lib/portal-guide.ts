@@ -61,8 +61,8 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - Klick auf eine Aufgabe öffnet sie zum Ansehen und Ändern: Text oder Wert anklicken, ändern, fertig. Jedes Feld speichert sofort, *Rückgängig* nimmt die letzte Änderung zurück. Gesperrt im Lauf.
 - Darin: Checkliste (bei KI Akzeptanzkriterien), *Dateien* (KI-Mitarbeiter lesen sie), *Kommentare*, *Verlauf*. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
 - Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigen* auf den nächsten Termin.
-- *＋ Neue Aufgabe* öffnet dasselbe Fenster. Die Knöpfe unten schließen es wieder.
-- *Zuständig*: Mensch, KI-Mitarbeiter, Team oder Workflow; das startet nichts. Dazu *Fällig*, *Priorität*, *Tags*.
+- *＋ Neue Aufgabe* öffnet dasselbe Fenster, die Knöpfe unten schließen es.
+- *Zuständig*: erst du, änderbar in Mensch, KI-Mitarbeiter, Team oder Workflow; startet nichts. Dazu *Fällig*, *Priorität*, *Tags*.
 - *Start*: *Von Hand*, *Von Hand, dauerhaft*, *Einmalig zum Termin* oder *Wiederkehrend*; bei Menschen *Termin*.
 - *Autonomie*: Standard ist *Wie in der Personalakte*, sonst eine Stufe nur für diese Aufgabe.
 - *Abnahme*: Standard für neue Aufgaben ist *Keine* (erledigt nach erfolgreichem Lauf). *Ich*, *Anderer KI-Mitarbeiter* oder *Andere Person* lohnt sich, wenn Qualität zählt; Serien warten dann auf die Abnahme. Aufgaben mit Prüfer reichst du mit *Zur Abnahme …* ein.

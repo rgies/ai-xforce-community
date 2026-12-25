@@ -241,7 +241,8 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
   try{const d=await request({action:"create",task:{...emptyDraft(),title,assigneeType:"human",assigneeId:self.id,completionMode:"auto"}});if(!d.task)throw Error("Speicherung nicht bestätigt.");replaceTask(d.task);if(scope==="team"||scope==="workflow"){setScope("all");}return true;}
   catch(e){setError(e instanceof Error?e.message:"Speicherung nicht bestätigt.");return false;}finally{mutation.current=false;setBusy(false);}
  };
- const create=(day?:string)=>{show(null);setFull(true);setStartWith(null);setSession(n=>n+1);const draft:TaskDraft={...emptyDraft(),completionMode:automationAvailable?"auto":"review",...(self&&(scope==="assigned"||status==="backlog")?{assigneeType:"human" as const,assigneeId:self.id,checklist:[],...(status==="backlog"?{backlog:true}:{})}:{})};setCreating(day?{day,draft:withDay(draft,dayOf(day),day)}:{draft});setError("");setNotice("");};
+ // Wer anlegt, ist vorausgewählt; ein Klick auf Zuständig ändert das. Ohne Personenverzeichnis bleibt die Wahl offen.
+ const create=(day?:string)=>{show(null);setFull(true);setStartWith(null);setSession(n=>n+1);const draft:TaskDraft={...emptyDraft(),completionMode:automationAvailable?"auto":"review",...(self?{assigneeType:"human" as const,assigneeId:self.id,completionMode:"auto" as const,checklist:[],...(status==="backlog"?{backlog:true}:{})}:{})};setCreating(day?{day,draft:withDay(draft,dayOf(day),day)}:{draft});setError("");setNotice("");};
  // Aus dem Kalender angelegt: Der Tag wechselt mit dem Zuständigen zwischen Fälligkeit und Start.
  const draftChanged=(draft:TaskDraft)=>setCreating(old=>old&&{...old,draft:old.day&&(old.draft.assigneeType==="human")!==(draft.assigneeType==="human")?withDay(draft,dayOf(old.day),old.day):draft});
  const createTask=async(how:{start?:boolean;backlog?:boolean})=>{
