@@ -157,5 +157,5 @@ test("Jede gespeicherte Aufgabe lässt sich unverändert bearbeiten: Vorlage →
  const rows=[ai(),ai({triggerType:"recurring",schedule:{firstAt:day(1),frequency:"weekly",timeZone:"Europe/Berlin",paused:false}}),create(ME,{assigneeId:YOU,completionMode:"auto",reviewerId:"",checklist:[{text:"Punkt",done:false}]})].map(r=>detail(r,ME).body.task);
  assert.ok(rows.every(t=>t.work),"auch KI-Aufträge tragen einen Arbeitsstand");
  ts(`import {parseTaskRow,parseTaskDraft,draftOf} from ${JSON.stringify(new URL("../src/lib/task-contract.ts",import.meta.url).href)};
-for(const r of ${JSON.stringify(rows)}){const t=parseTaskRow(r,false,true),d=parseTaskDraft(JSON.parse(JSON.stringify(draftOf(t))));assert.equal(d.checklist!==undefined,t.assigneeType==="human");}`);
+for(const r of ${JSON.stringify(rows)}){const t=parseTaskRow(r,false,true),d=parseTaskDraft(JSON.parse(JSON.stringify(draftOf(t))));assert.equal(d.checklist.length,t.work.total);}`);
 });

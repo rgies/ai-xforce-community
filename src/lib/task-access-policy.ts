@@ -79,7 +79,7 @@ export function canActOnTask(actor: TaskAccessActor, row: TaskAccessRow, action:
     case "edit":
     case "start": return editable(row.status);
     case "approve": return row.status === "approval";
-    case "work": return ["open", "blocked", "review"].includes(row.status);
+    case "work": return ["open", "waiting", "blocked", "review"].includes(row.status);
     case "complete": return ["open", "waiting", "review"].includes(row.status);
     case "cancel": return ["open", "waiting", "review", "blocked"].includes(row.status);
     case "reopen": return archived(row.status);
