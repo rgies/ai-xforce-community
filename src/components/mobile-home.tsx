@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { BrandMark } from "@/components/brand-mark";
 import { ChatApprovals } from "@/components/chat-approvals";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { InboxIndicator } from "@/components/inbox";
@@ -281,7 +282,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
 
   return <section className="mobile-home" data-view={idle ? view : phase} aria-label="Startseite">
     <header className="mh-top">
-      <span className="mh-brand">{/* eslint-disable-next-line @next/next/no-img-element -- statisches App-Symbol */}<img src="/icons/app-192.png" alt="" width={32} height={32} />AI-XForce</span>
+      <span className="mh-brand"><BrandMark size={32} />AI-XForce</span>
       <span className="mh-top-actions"><InboxIndicator /><MobileHomeMenu access={access} /></span>
     </header>
     <div className="mh-stage" data-compact={result || idle && view === "text"}>

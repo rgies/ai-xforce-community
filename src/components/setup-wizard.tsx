@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { AuthBrand } from "@/components/auth-brand";
 
 type DatabaseForm = {
   host: string; port: string; database: string; username: string; password: string; ssl: boolean;
@@ -66,7 +67,7 @@ export function SetupWizard({ pending }: { pending: boolean }) {
   }
 
   return <main className="auth-layout"><section className="auth-card setup-card stack">
-    <div className="eyebrow">AI-XFORCE · ERSTEINRICHTUNG</div>
+    <AuthBrand label="ERSTEINRICHTUNG" />
     <h1>Willkommen bei AI-XForce</h1>
     <p className="muted">In drei Schritten richtest du dein Portal ein.</p>
     <div className="setup-progress" aria-label={`Schritt ${step + 1} von 3`}>
