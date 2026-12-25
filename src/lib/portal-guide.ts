@@ -52,11 +52,11 @@ Du kannst eine Nachricht auch an ein ganzes Team richten, etwa mit @Marketing, @
 
 ## Aufgaben
 Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder Menschen. Was an KI geht, heißt auch KI-Auftrag.
-- Ansichten: *Karten*, *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*) und *Kalender*. Auf dem Board ziehst du oder nutzt das Menü „…“. Offene KI-Aufträge starten nach Rückfrage.
-- *Kalender*: *Monat*, *Woche*, *Agenda* mit Starts, Prognosen und Fälligkeiten. Klick öffnet die Aufgabe, *+* legt eine für den Tag an.
+- Ansichten: *Karten*, *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*) und *Kalender*. Auf dem Board ziehst du oder nutzt Symbol (mit Hinweis) oder Menü „…“ der Karte. Offene KI-Aufträge starten nach Rückfrage.
+- *Kalender*: *Monat*, *Woche*, *Agenda* mit Starts, Prognosen und Fälligkeiten. Klick öffnet die Aufgabe, *+* legt eine an.
 - Die Zahlen im Kopf filtern: *Meine Aufgaben*, *Entscheidungen* (warten auf dich), *Blockaden*.
 - Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen* (*Filter → Backlog*).
-- Zuweisen: Klick aufs Profilbild. KI startet nach 5 Sekunden, bis dahin *Rückgängig*.
+- Zuweisen: Klick aufs Profilbild. KI startet nach 5 Sekunden, bis dahin *Rückgängig*. Kreist der Ring, arbeitet sie.
 - *Blockieren …* fragt Grund und wer hilft; die Person bekommt eine Nachricht und darf die *Blockade lösen*. Blockierte KI-Aufträge starten nie. KI meldet Blockaden auch selbst; deine Antwort bekommt der nächste Lauf.
 - Details einer Aufgabe: Checkliste (bei KI Akzeptanzkriterien), *Dateien*, Kommentare, Verlauf. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
 - Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigen* auf den nächsten Termin.
@@ -70,9 +70,9 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Wer übernimmt*, *Fälligkeit*, *Tags*, *Sortierung*).
 
 ### Team-Sprints
-Jede Aufgabe an ein KI-Team läuft als Team-Sprint: Die Auftragsleitung schlägt Vorgehensweise, Ziel, Erfolgskriterien und Budget vor, du gibst frei. *Agil*: Nach jedem Schritt entscheidet sie neu. *Fester Plan*: Pakete der Reihe nach. *Allein*: Einer reicht. Das Ergebnis steht an der Aufgabe.
-- *Plan prüfen →* oder *Sprint öffnen →* auf der Karte führt in den Sprint.
-- Weitere Läufe derselben Aufgabe nutzen die Freigabe. Neu geplant wird erst, wenn du die Anweisung oder das Team änderst.
+Jede Aufgabe an ein KI-Team läuft als Team-Sprint: Die Auftragsleitung schlägt Vorgehen, Ziel, Erfolgskriterien und Budget vor, du gibst frei. *Agil*: Nach jedem Schritt entscheidet sie neu. *Fester Plan*: Pakete der Reihe nach. *Allein*: Einer reicht. Das Ergebnis steht an der Aufgabe.
+- *Plan prüfen* oder *Sprint öffnen* auf der Karte führt in den Sprint.
+- Weitere Läufe derselben Aufgabe nutzen die Freigabe, bis du Anweisung oder Team änderst.
 - Das *SPRINT CONTROL CENTER* auf der Aufgabenseite zeigt den dringendsten Sprint. *Alle Team-Sprints →* öffnet die Übersicht mit Filtern und *Archiv*.
 - *＋ Neuer Team-Sprint* startet einmalig ohne Aufgabe: Titel, Briefing, Team und optional Grenzen (Budget, Agentenläufe, Sprintende) angeben und *Team-Sprint planen*.
 - Aktionen nach außen gibst du je nach Autonomiestufe in der Nachrichtenzentrale frei; danach geht es weiter.

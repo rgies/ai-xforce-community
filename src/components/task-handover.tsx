@@ -24,7 +24,7 @@ export function HandoverButton({task,name,busy,ctx,children}:{task:Task;name:str
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();list[(at+(e.key==="ArrowDown"?1:at<0?0:-1)+list.length)%list.length]?.focus();}
   else if(e.key==="Enter"&&at<0){e.preventDefault();if(search.trim())list[0]?.click();}};
  const files=task.work?.fileCount??0;
- return <span className="task-handover"><button ref={trigger} type="button" className="task-handover-trigger" disabled={busy} aria-haspopup="dialog" aria-expanded={open} aria-controls={id} aria-label={"Zuständig: "+name+". Aufgabe zuweisen"} title="Aufgabe zuweisen" onClick={show}>{children}</button>
+ return <span className="task-handover"><button ref={trigger} type="button" className="task-handover-trigger" disabled={busy} aria-haspopup="dialog" aria-expanded={open} aria-controls={id} aria-label={"Zuständig: "+name+". Aufgabe zuweisen"} title="Auswahl öffnen: Wer übernimmt die Aufgabe?" onClick={show}>{children}</button>
   <div ref={panel} id={id} popover="auto" tabIndex={-1} role="dialog" aria-label={"Wer übernimmt „"+task.title+"“?"} className="task-handover-panel" style={place} onKeyDown={keys} onToggle={e=>setOpen(e.newState==="open")} draggable onDragStart={e=>{/* Auswahl liegt in einer ziehbaren Karte. */e.preventDefault();e.stopPropagation();}}>
    {open&&<><strong className="task-handover-title">Wer übernimmt?</strong>
    {count>6&&<input type="search" aria-label="Name oder Aufgabe suchen" placeholder="Name oder Funktion …" value={search} onChange={e=>setSearch(e.target.value)}/>}
@@ -32,9 +32,4 @@ export function HandoverButton({task,name,busy,ctx,children}:{task:Task;name:str
     {!groups.length&&<p>Niemand gefunden.</p>}</div>
    <p className="task-handover-hint">{task.schedule?"KI-Mitarbeiter und Teams starten nach Zeitplan.":"KI-Mitarbeiter und Teams starten nach "+HANDOVER_MS/1000+" Sekunden."}{files>0?" Angehängte Dateien lesen sie nicht.":""}</p></>}
   </div></span>;
-}
-/** Frist an der Karte: Balken, bis die Aufgabe startet, und der Weg zurück. */
-export function HandoverNote({task,ctx}:{task:Task;ctx:HandoverContext}){
- const h=ctx.pending[task.id];if(!h)return null;
- return <div className="task-handover-note" data-phase={h.phase}><span className="task-handover-bar" aria-hidden="true"><i style={{animationDuration:HANDOVER_MS+"ms"}}/></span><div><span>{h.phase==="wait"?"Startet gleich":h.to.type==="human"?"Wird zugewiesen …":"Wird übergeben …"}</span>{h.phase==="wait"&&<button type="button" className="secondary" onClick={()=>ctx.onUndo(task)}>Rückgängig</button>}</div></div>;
 }
