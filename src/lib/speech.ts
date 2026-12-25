@@ -3,25 +3,14 @@ import { localGermanVoice, speechParts } from "@/lib/mobile-home-policy";
 
 /**
  * Vorlesen mit der deutschen Stimme des Geräts (Web Speech API), ohne Server und ohne Kosten.
- * iOS lässt Ton nur nach einem Tipp zu und blockiert ihn, wenn die Antwort erst Sekunden später kommt (Test auf dem iPhone, 2026-12-23).
- * Deshalb startet `primeSpeech` beim Tippen eine stumme Ausgabe; danach darf die Seite auch verspätet sprechen.
+ * `speak` nur direkt aus einem Tipp aufrufen: iOS blockiert Ton, der erst Sekunden später kommt (Test auf dem iPhone, 2026-12-23).
  */
 const synth = () => typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? window.speechSynthesis : null;
-export const speechSupported = () => !!synth();
+/** Beim Laden der Seite aufrufen: Browser liefern die Stimmen verspätet, der erste Tipp auf „Vorlesen“ fände sonst keine. */
+export function speechSupported() { const s = synth(); s?.getVoices(); return !!s; }
 // Laufende Äußerungen festhalten: Browser verwerfen sie sonst samt Ereignissen.
 let active: { stopped: boolean; parts: SpeechSynthesisUtterance[] } | null = null;
-let primer: SpeechSynthesisUtterance | null = null;
 
-/** Nur aus einem Tipp heraus aufrufen. */
-export function primeSpeech() {
-  const s = synth();
-  if (!s || active) return;
-  s.getVoices();
-  primer = new SpeechSynthesisUtterance("Moment");
-  primer.lang = "de-DE"; primer.volume = 0;
-  primer.onend = primer.onerror = () => { primer = null; };
-  s.speak(primer);
-}
 export function stopSpeech() {
   if (!active) return;
   active.stopped = true; active = null;

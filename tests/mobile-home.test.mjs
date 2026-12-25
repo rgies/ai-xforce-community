@@ -123,5 +123,7 @@ test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deck
   assert.equal((ui.match(/"\/api\/workforce\/chat"/g) ?? []).length, 1);
   assert.doesNotMatch(ui, /\/api\/workforce\/tasks", \{ action: "(create|start)/);
   assert.match(css, /font-size:16px/, "iOS zoomt sonst beim Tippen");
-  assert.match(speech, /volume = 0/); assert.match(speech, /localGermanVoice/);
+  // Vorlesen nur auf Wunsch: jeder Aufruf hängt an einem Tipp, die Stimmen sind vorher geladen.
+  assert.equal((ui.match(/\bsay\(/g) ?? []).length, 2); assert.equal((ui.match(/onClick=\{\(\) => say\(/g) ?? []).length, 2);
+  assert.match(speech, /speechSupported\(\) \{[^}]*getVoices\(\)/); assert.match(speech, /localGermanVoice/);
 });

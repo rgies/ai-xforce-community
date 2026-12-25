@@ -12,6 +12,9 @@ html:has(.mobile-home){background:var(--color-home-bg)}
 .mh-top-actions{display:flex;align-items:center;gap:var(--space-2)}
 .mh-top .inbox-indicator{width:44px;height:44px;border-radius:50%;color:var(--color-home-ink);border-color:var(--color-home-line)}.mh-top .inbox-indicator:hover{background:transparent;border-color:var(--color-home-line)}
 button.mh-round{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;background:var(--color-home-control);border:1px solid var(--color-home-line);color:var(--color-home-ink)}
+.mh-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-height:44px}
+.mh-card-head .mh-label{min-width:0;overflow-wrap:anywhere;margin:0}.mh-card-head button{flex:none;min-height:44px;padding:0 var(--space-3);border:1px solid var(--color-home-line);border-radius:var(--radius-md);background:var(--color-home-control);color:var(--color-home-ink);font-size:var(--text-sm);font-weight:600}
+.mh-dock-space{flex:none;width:44px}
 button.mh-round[aria-pressed=true]{color:var(--color-home-on-primary);background:var(--color-home-primary)}
 .mh-stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-3) 0}
 .mh-head{flex:none;text-align:center}.mh-eyebrow{display:block;margin-bottom:.3rem;color:var(--color-home-muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.2em;text-transform:uppercase}

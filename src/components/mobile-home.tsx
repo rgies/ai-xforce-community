@@ -11,7 +11,7 @@ import { useVoiceRecorder, type VoiceProblem } from "@/components/use-voice-reco
 import { INBOX_EVENT, type Approval, type InboxMessage } from "@/lib/approval-policy";
 import { dayOverview, HOME_DESTINATIONS, homeCommand, namedAgent, outcomeTone, settledRequest, speakable, type DayOverview, type Settled } from "@/lib/mobile-home-policy";
 import { mountNeuralCore, type CoreState as Tone, type NeuralCore } from "@/lib/neural-core";
-import { primeSpeech, speak, speechSupported, stopSpeech } from "@/lib/speech";
+import { speak, speechSupported, stopSpeech } from "@/lib/speech";
 import type { Task, TaskList } from "@/lib/task-contract";
 import { VOICE_PREFIX } from "@/lib/voice-policy";
 import "./mobile-home.css";
@@ -27,7 +27,7 @@ type Directory = { agents: Agent[]; teams: { id: string }[]; route: boolean };
 type Stored = Parameters<typeof settledRequest>[0][number];
 type Answer = { agentName: string; text: string };
 
-const INTRO_KEY = "xf-home-mic-intro", soundKey = (userId: string) => "xf-home-sound:" + userId;
+const INTRO_KEY = "xf-home-mic-intro";
 const SETTLE_MS = 4000, SETTLE_MAX_MS = 200000, MISSING_MS = 30000;
 const store = {
   get: (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } },
@@ -57,7 +57,6 @@ const Icon = ({ children, size = 22 }: { children: ReactNode; size?: number }) =
 const MicIcon = () => <Icon size={30}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></Icon>;
 const StopIcon = () => <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2" /></svg>;
 const KeyboardIcon = () => <Icon><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8" /></Icon>;
-const SoundIcon = ({ on }: { on: boolean }) => <Icon><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />{on ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /> : <path d="m16 10 4.5 4.5M20.5 10 16 14.5" />}</Icon>;
 
 /** Schmuck: Den Zustand nennt immer der Text darunter. Der Pegel geht am Rendern vorbei direkt an die Zeichnung. */
 function Orb({ tone, core }: { tone: Tone; core: RefObject<NeuralCore | null> }) {
@@ -67,15 +66,15 @@ function Orb({ tone, core }: { tone: Tone; core: RefObject<NeuralCore | null> })
   return <div className="mh-orb" data-tone={tone} aria-hidden="true"><canvas ref={canvas} /></div>;
 }
 
-export function MobileHome({ userId, name, access }: { userId: string; name: string; access: HomeAccess }) {
+export function MobileHome({ name, access }: { name: string; access: HomeAccess }) {
   const router = useRouter();
   const firstName = name.trim().split(/\s+/)[0] || "";
   const [view, setView] = useState<View>("ready"), [question, setQuestion] = useState(""), [draft, setDraft] = useState(""), [error, setError] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null), [overview, setOverview] = useState<DayOverview | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null), [approvals, setApprovals] = useState<Approval[]>([]);
-  const [sound, setSound] = useState(false), [canSpeak, setCanSpeak] = useState(false), [speaking, setSpeaking] = useState(false), [soundNote, setSoundNote] = useState("");
+  const [canSpeak, setCanSpeak] = useState(false), [speaking, setSpeaking] = useState(false), [soundNote, setSoundNote] = useState("");
   const [phoneHint, setPhoneHint] = useState(false), [checking, setChecking] = useState(false);
-  const soundRef = useRef(false), directory = useRef<Promise<Directory> | null>(null), partner = useRef<Agent | null>(null);
+  const directory = useRef<Promise<Directory> | null>(null), partner = useRef<Agent | null>(null);
   const conversation = useRef<string | null>(null), pending = useRef<string | null>(null), pendingText = useRef("");
   // Jede neue Eingabe oder jedes Weggehen macht ältere Antworten ungültig: Sie bleiben im Chat, springen hier aber nicht mehr auf.
   const turn = useRef(0);
@@ -89,9 +88,8 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
   useEffect(() => {
     void loadDirectory().catch(() => { /* Beim Senden wird erneut gelesen und dann gemeldet. */ });
     setCanSpeak(speechSupported()); setPhoneHint(/iPhone/.test(navigator.userAgent));
-    const on = store.get(soundKey(userId)) === "1"; soundRef.current = on; setSound(on);
     return () => { turn.current++; stopSpeech(); };
-  }, [loadDirectory, userId]);
+  }, [loadDirectory]);
   // Die Bildschirmtastatur verkleinert nur den sichtbaren Ausschnitt: Höhe mitführen, damit Eingabe und „Senden“ sichtbar bleiben.
   useEffect(() => {
     const viewport = window.visualViewport, root = document.documentElement;
@@ -102,18 +100,17 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
   }, []);
 
   const silence = useCallback(() => { stopSpeech(); setSpeaking(false); }, []);
+  // Vorlesen nur auf Wunsch: ausschließlich über „Vorlesen“ an der Antwort. Beim Ergebnis einer Freigabe reicht der Satz ohne die Verweise dahinter.
   const say = useCallback((text: string) => {
     setSoundNote("");
     speak(speakable(text), {
       start: () => setSpeaking(true), end: () => setSpeaking(false),
-      fail: reason => { setSpeaking(false); setSoundNote(reason === "voice" ? "Auf diesem Gerät gibt es keine deutsche Stimme. Die Antwort steht als Text da." : "Der Browser hat den Ton blockiert. Tippe auf „Vorlesen“."); },
+      fail: reason => { setSpeaking(false); setSoundNote(reason === "voice" ? "Auf diesem Gerät gibt es keine deutsche Stimme. Die Antwort steht als Text da." : "Der Browser hat den Ton blockiert. Tippe noch einmal auf „Vorlesen“."); },
     });
   }, []);
   const show = useCallback((agentName: string, text: string) => {
     setAnswer({ agentName, text }); setView("answer"); cardRef.current?.scrollTo({ top: 0 });
-    // Beim Ergebnis einer Freigabe reicht der Satz ohne die Verweise dahinter.
-    if (soundRef.current && document.visibilityState === "visible") say(outcomeTone(text) ? text.split(" · [")[0] : text);
-  }, [say]);
+  }, []);
 
   const core = useRef<NeuralCore | null>(null);
   const voice = useVoiceRecorder({
@@ -154,7 +151,6 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
     const next = dayOverview({ tasks: list?.tasks ?? null, messages,
       partial: tasks.status === "rejected" || (list ? !list.complete : false) || inbox.status === "rejected" || inbox.value.partial });
     setOverview(next); setView("overview"); setDraft(""); cardRef.current?.scrollTo({ top: 0 });
-    if (soundRef.current && document.visibilityState === "visible") say(next.spoken);
   }
   async function read(id: string, requestId: string): Promise<Settled> {
     return settledRequest((await api<{ messages: Stored[] }>("/api/chat/conversations/" + encodeURIComponent(id))).messages, requestId);
@@ -250,13 +246,8 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
     setView("ready"); await voice.start();
   }
   function openText() { silence(); if (view !== "failed") setError(""); turn.current++; setView("text"); requestAnimationFrame(() => inputRef.current?.focus()); }
-  function toggleSound() {
-    const on = !sound; setSound(on); soundRef.current = on; store.set(soundKey(userId), on ? "1" : "0"); setSoundNote("");
-    if (on) primeSpeech(); else silence();
-  }
-  const prime = () => { if (soundRef.current) primeSpeech(); };
   function main() {
-    if (recording) { prime(); voice.stop(); } else if (speaking) silence(); else if (!busy) void record();
+    if (recording) voice.stop(); else if (speaking) silence(); else if (!busy) void record();
   }
 
   const open = approvals.some(a => a.status === "pending"), outcome = answer ? outcomeTone(answer.text) : null;
@@ -291,12 +282,12 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
       <p className="mh-status" data-tone={text.tone} data-working={working}><i aria-hidden="true" /><span role="status">{text.status}</span>{recording && <span aria-hidden="true">· {voice.time}</span>}{working && <span className="mh-dots" aria-hidden="true"><b /><b /><b /></span>}</p>
 
       <div className="mh-cards" ref={cardRef}>
-        {idle && view === "ready" && <button type="button" className="mh-suggestion" onClick={() => { prime(); void ask("Was steht heute an?"); }}><span>„Was steht heute an?“</span><span aria-hidden="true">→</span></button>}
+        {idle && view === "ready" && <button type="button" className="mh-suggestion" onClick={() => void ask("Was steht heute an?")}><span>„Was steht heute an?“</span><span aria-hidden="true">→</span></button>}
         {idle && view === "intro" && <div className="mh-card"><b className="mh-label">Vor der ersten Aufnahme</b><p>Dein Browser fragt dich nach Zugriff. Du kannst jederzeit per Text fortfahren. Die Aufnahme wird nur in Text umgewandelt und nicht gespeichert.</p>
           <div className="mh-actions"><button type="button" className="mh-soft" onClick={openText}>Text nutzen</button><button type="button" onClick={() => void record()}>Mikrofon erlauben</button></div></div>}
         {recording && <div className="mh-card"><p>Tippe auf Stopp, wenn du fertig bist. Dein Text geht dann direkt an deine KI-Mitarbeiter.</p><div className="mh-actions"><button type="button" className="mh-soft" onClick={() => voice.stop(true)}>Aufnahme verwerfen</button></div></div>}
         {phase === "transcribing" && <div className="mh-actions mh-single"><button type="button" className="mh-soft" onClick={reset}>Abbrechen</button></div>}
-        {idle && view === "text" && <form className="mh-card" onSubmit={e => { e.preventDefault(); if (!draft.trim()) return; prime(); inputRef.current?.blur(); void ask(draft); }}>
+        {idle && view === "text" && <form className="mh-card" onSubmit={e => { e.preventDefault(); if (!draft.trim()) return; inputRef.current?.blur(); void ask(draft); }}>
           <label className="mh-label" htmlFor="mh-input">Deine Nachricht</label>
           <textarea id="mh-input" ref={inputRef} rows={3} maxLength={7900} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Was steht heute an?" enterKeyHint="send"
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
@@ -304,13 +295,13 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
         {idle && (view === "thinking" || view === "loading") && <div className="mh-card"><b className="mh-label">Deine Anfrage</b><p className="mh-question">„{question}“</p>
           {view === "thinking" && <div className="mh-actions"><button type="button" className="mh-soft" onClick={newConversation}>Nicht warten</button></div>}
           {view === "thinking" && <small>Die Antwort steht danach auch im Chat.</small>}</div>}
-        {idle && view === "overview" && overview && <div className="mh-card"><b className="mh-label">Dein Tag</b><p><strong>{overview.headline}</strong></p>
+        {idle && view === "overview" && overview && <div className="mh-card"><div className="mh-card-head"><b className="mh-label">Dein Tag</b>{canSpeak && !speaking && <button type="button" className="mh-soft" onClick={() => say(overview.spoken)}>Vorlesen</button>}</div><p><strong>{overview.headline}</strong></p>
           {overview.lines.map(line => <p key={line}>{line}</p>)}
           {overview.items.length > 0 && <ul className="mh-items">{overview.items.map(i => <li key={i.id}><Link href={i.href}><span title={i.title}>{i.title}</span><small data-urgent={i.urgent}>{i.note}</small></Link></li>)}</ul>}
           {overview.more > 0 && <small>und {overview.more} weitere</small>}
-          <div className="mh-actions">{access.tasks && <Link className="mh-button mh-soft" href="/dashboard/tasks">Aufgaben öffnen</Link>}{canSpeak && !speaking && <button type="button" className="mh-soft" onClick={() => say(overview.spoken)}>Vorlesen</button>}</div></div>}
-        {idle && view === "answer" && answer && <div className="mh-card"><b className="mh-label">{answer.agentName}</b><p className="mh-question">„{question}“</p><ChatMarkdown text={answer.text} />
-          <div className="mh-actions"><Link className="mh-button mh-soft" href={chatHref}>Im Chat öffnen</Link>{canSpeak && !speaking && <button type="button" className="mh-soft" onClick={() => say(answer.text)}>Vorlesen</button>}<button type="button" className="mh-soft" onClick={newConversation}>Neues Gespräch</button></div>
+          {access.tasks && <div className="mh-actions"><Link className="mh-button mh-soft" href="/dashboard/tasks">Aufgaben öffnen</Link></div>}</div>}
+        {idle && view === "answer" && answer && <div className="mh-card"><div className="mh-card-head"><b className="mh-label">{answer.agentName}</b>{canSpeak && !speaking && <button type="button" className="mh-soft" onClick={() => say(outcome ? answer.text.split(" · [")[0] : answer.text)}>Vorlesen</button>}</div><p className="mh-question">„{question}“</p><ChatMarkdown text={answer.text} />
+          <div className="mh-actions"><Link className="mh-button mh-soft" href={chatHref}>Im Chat öffnen</Link><button type="button" className="mh-soft" onClick={newConversation}>Neues Gespräch</button></div>
           <small>KI kann Fehler machen. Inhalte können gespeichert werden.</small></div>}
         {idle && view === "answer" && <ChatApprovals conversationId={conversationId} onDelivered={delivered} onLayout={revealApproval} onState={setApprovals} />}
         {idle && view === "unclear" && <div className="mh-card"><p className="mh-question">„{question}“</p><p>Es wird nichts automatisch wiederholt. Prüfe erst den Stand.</p>
@@ -318,7 +309,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
         {idle && view === "micBlocked" && <div className="mh-card" role="alert"><p>{error}</p><p>Den Zugriff änderst du in den Website-Einstellungen deines Browsers.</p>
           <div className="mh-actions"><button type="button" className="mh-soft" onClick={() => void record()}>Erneut versuchen</button><button type="button" onClick={openText}>Text nutzen</button></div></div>}
         {idle && view === "misheard" && <div className="mh-card" role="alert"><p>{error}</p>
-          <div className="mh-actions"><button type="button" className="mh-soft" onClick={openText}>Text nutzen</button>{voice.retry ? <button type="button" onClick={() => { prime(); void voice.upload(voice.retry!); }}>Erneut umwandeln</button> : <button type="button" onClick={() => void record()}>Erneut aufnehmen</button>}</div></div>}
+          <div className="mh-actions"><button type="button" className="mh-soft" onClick={openText}>Text nutzen</button>{voice.retry ? <button type="button" onClick={() => void voice.upload(voice.retry!)}>Erneut umwandeln</button> : <button type="button" onClick={() => void record()}>Erneut aufnehmen</button>}</div></div>}
         {idle && view === "failed" && <div className="mh-card" role="alert"><p>{error}</p>{draft && <p className="mh-question">„{draft}“</p>}
           <div className="mh-actions"><button type="button" className="mh-soft" onClick={reset}>Schließen</button>{draft ? <button type="button" onClick={openText}>Text bearbeiten</button> : <button type="button" onClick={() => void showOverview(question)}>Erneut laden</button>}</div></div>}
       </div>
@@ -327,7 +318,7 @@ export function MobileHome({ userId, name, access }: { userId: string; name: str
       <div className="mh-dock-row">
         <button type="button" className="mh-round" aria-label="Text eingeben" title="Text eingeben" disabled={recording || busy} aria-pressed={idle && view === "text"} onClick={openText}><KeyboardIcon /></button>
         <button type="button" className="mh-mic" aria-label={mainLabel} title={mainLabel} disabled={!recording && !speaking && (busy || !voice.supported)} onClick={main}>{recording || speaking ? <StopIcon /> : <MicIcon />}</button>
-        <button type="button" className="mh-round" aria-label="Antworten vorlesen" title={sound ? "Vorlesen ausschalten" : "Vorlesen einschalten"} aria-pressed={sound} disabled={!canSpeak} onClick={toggleSound}><SoundIcon on={sound} /></button>
+        <span className="mh-dock-space" aria-hidden="true" />
       </div>
       <p className="mh-dock-label" role={soundNote ? "status" : undefined}>{soundNote || (speaking && phoneHint ? "Kein Ton? Stummmodus am iPhone prüfen." : mainLabel)}</p>
     </footer>

@@ -20,7 +20,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const admin = isAdministrator(role);
     // Dieselben Bedingungen wie die Menüpunkte im Layout; beide Abfragen sind je Seitenaufruf zwischengespeichert.
     const [knowledge, directory] = await Promise.all([dashboardKnowledgeAccess(id, role), admin ? null : dashboardDirectory(id, role)]);
-    return <MobileHome userId={id} name={name} access={{ admin, system: isSystemAdministrator(role), knowledge: knowledge !== "none",
+    return <MobileHome name={name} access={{ admin, system: isSystemAdministrator(role), knowledge: knowledge !== "none",
       tasks: admin || directory?.taskAccessVersion === 1, teams: admin || !!directory?.teams?.length }} />;
   }
   return <MissionControl userId={id} name={name} role={role} />;
