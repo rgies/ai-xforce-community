@@ -5,6 +5,7 @@ import { isPortalConfigured } from "@/lib/setup-config";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { BrandMark } from "@/components/brand-mark";
 import { SignOutButton } from "@/components/signout-button";
 import { SettingsMenu } from "@/components/settings-menu";
 import { InboxIndicator } from "@/components/inbox";
@@ -32,7 +33,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const moreItems: NavItem[] = isAdmin ? [{ href: "/dashboard/activity", label: "Aktivität" }] : [];
   return <CurrentUserAvatarProvider key={session.user.id} user={{id:session.user.id,name:session.user.name,image:session.user.image??null}}><SystemHaltProvider><div className="site">
     <header className="topbar">
-      <Link href="/dashboard" className="brand" title="Übersicht">AI-XForce <span>Portal</span></Link>
+      <Link href="/dashboard" className="brand" title="Übersicht"><BrandMark size={32} /><span className="brand-name">AI-XForce <small>Portal</small></span></Link>
       <nav aria-label="Hauptnavigation">
         <Link href="/dashboard" className="nav-secondary">Übersicht</Link>
         <Link href="/dashboard/chat">Chat</Link>

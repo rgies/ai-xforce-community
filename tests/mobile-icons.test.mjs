@@ -41,11 +41,12 @@ test('Web manifest provides same-origin Android icons and opens the portal root'
   }
 });
 
-test('Push-Mitteilungen tragen das App-Icon, Login und mobile Startseite das Markenbild', () => {
+test('Push-Mitteilungen tragen das App-Icon, das Portal überall denselben X-Ausschnitt', () => {
   const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
   assert.match(read('public/push-sw.js'), /icon: "\/icons\/home-galaxy-192\.png"/);
-  assert.match(read('src/components/auth-brand.tsx'), /@\/components\/portal-brand\.png/);
-  assert.match(read('src/components/mobile-home.tsx'), /\/icons\/app-192\.png/);
-  checkPng('../src/components/portal-brand.png', 64);
-  checkPng('../public/icons/app-192.png', 192);
+  assert.match(read('src/components/brand-mark.tsx'), /@\/components\/portal-brand\.png/);
+  for (const [path, size] of [['src/components/auth-brand.tsx', 56], ['src/components/mobile-home.tsx', 32], ['src/app/dashboard/layout.tsx', 32]])
+    assert.ok(read(path).includes(`<BrandMark size={${size}} />`), path);
+  assert.match(read('src/components/setup-wizard.tsx'), /<AuthBrand label="ERSTEINRICHTUNG" \/>/);
+  checkPng('../src/components/portal-brand.png', 192);
 });

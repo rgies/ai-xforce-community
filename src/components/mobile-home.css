@@ -8,7 +8,7 @@ html:has(.mobile-home){background:var(--color-home-bg)}
 .mobile-home{container:mobile-home/size;height:100%;display:flex;flex-direction:column;color:var(--color-home-ink);background:radial-gradient(ellipse 90% 60% at 50% 44%,var(--color-home-bg-glow),var(--color-home-bg-mid) 62%,var(--color-home-bg))}
 .mobile-home :is(button,a):focus-visible,.mh-menu-dialog :is(button,a):focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
 .mh-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--color-home-control)}
-.mh-brand{display:flex;align-items:center;gap:var(--space-2);font-weight:800;letter-spacing:.02em}.mh-brand img{border-radius:var(--radius-sm)}
+.mh-brand{display:flex;align-items:center;gap:var(--space-2);font-weight:800;letter-spacing:.02em}
 .mh-top-actions{display:flex;align-items:center;gap:var(--space-2)}
 .mh-top .inbox-indicator{width:44px;height:44px;border-radius:50%;color:var(--color-home-ink);border-color:var(--color-home-line)}.mh-top .inbox-indicator:hover{background:transparent;border-color:var(--color-home-line)}
 button.mh-round{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;background:var(--color-home-control);border:1px solid var(--color-home-line);color:var(--color-home-ink)}

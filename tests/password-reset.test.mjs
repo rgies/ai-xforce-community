@@ -35,7 +35,7 @@ test("Native Better Auth reset has expiration, session revocation, rate limits a
   assert.match(read("src/lib/reset-mail.ts"), /rejectUnauthorized: true/);
 });
 test("All authentication pages reuse the local brand and recovery handles missing SMTP", () => {
-  assert.match(read("src/components/auth-brand.tsx"), /@\/components\/portal-brand\.png/);
+  assert.match(read("src/components/auth-brand.tsx"), /<BrandMark size=\{56\} \/>/);
   for (const route of ["login", "forgot-password", "reset-password"]) {
     assert.match(read("src/app/" + route + "/page.tsx"), /<AuthBrand \/>/);
   }

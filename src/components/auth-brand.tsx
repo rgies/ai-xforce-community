@@ -1,12 +1,11 @@
-import Image from "next/image";
-import logo from "@/components/portal-brand.png";
+import { BrandMark } from "@/components/brand-mark";
 import { brandLabel } from "@/lib/brand";
 
-export function AuthBrand() {
+export function AuthBrand({ label }: { label?: string }) {
   return <header className="auth-brand">
-    <Image src={logo} alt="" width={56} height={56} unoptimized />
+    <BrandMark size={56} />
     <div>
-      <div className="eyebrow">{brandLabel()}</div>
+      <div className="eyebrow">{label ?? brandLabel()}</div>
       <div className="auth-wordmark">AI-XForce</div>
     </div>
   </header>;
