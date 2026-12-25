@@ -71,6 +71,52 @@ test("KI-Abnahme prüft die Checkliste, bestanden hakt sie ab; eine Serie beginn
  for(const n of ["Save Outcome","Sync Team Status"])assert.ok(api.nodes.find(x=>x.name===n).parameters.columns.value.work,n+" schreibt die Checkliste");
 });
 
+const reply=(text,x={})=>({version:2,agentId:"agent-pia",agentName:"Pia",teamId:"global",mode:"operational",reply:text,...x});
+test("Meldet der KI-Mitarbeiter eine Blockade, ist die Aufgabe blockiert statt abnahmereif oder erledigt, gleich welche Abnahme gilt",()=>{
+ const text="**BLOCKIERT:** Welches Schreiben ist gemeint? Siehe [Karte](https://example.org/c/1).\n\nGefunden habe ich nur einen Hinweis.";
+ for(const x of [{},{completionMode:"auto"},{completionMode:"agent",reviewerId:"agent-rev",expectedOutcome:"Prüfung"},{completionMode:"human",reviewerId:YOU}]){
+  const {row,launch}=start(store(call([],body(ME,"createV3",{task:draft({...PIA,...x}),reviewerName:"Bo"})))),r={...row,...outcome(launch,reply(text))},w=W(r);
+  assert.equal(r.status,"blocked",x.completionMode);assert.equal(r.completedAt,null);assert.equal(r.result,text);
+  assert.equal(w.block.reason,"Welches Schreiben ist gemeint? Siehe Karte.");assert.equal(w.block.resolverId,ME);assert.equal(w.block.by,"Pia");assert.equal(w.activity.at(-1).text,"Blockiert: "+w.block.reason);
+  assert.equal(JSON.parse(r.runHistory).at(-1).reviewNote,"Blockiert: "+w.block.reason);
+  assert.equal(call([r],body(ME,"detail",{id:7})).body.task.work.block.mine,true);assert.equal(call([r],body(ME,"start",{id:7,revision:r.revision,runId:RUN})).status,409);
+ }
+});
+
+test("Nur der Anfang der Antwort zählt; alles andere bleibt ein Ergebnis",()=>{
+ const {launch}=start(create(PIA)),status=t=>outcome(launch,reply(t)).status;
+ for(const t of ["BLOCKIERT: Zugang fehlt","\n# BLOCKIERT: Zugang fehlt","„BLOCKIERT: Zugang fehlt“","BLOCKIERT:"])assert.equal(status(t),"blocked",t);
+ for(const t of ["Fertig. Nicht BLOCKIERT: alles da","Die Straße ist blockiert: Umleitung geplant","BLOCKIERTE Konten: 3"])assert.equal(status(t),"review",t);
+ assert.equal(outcome(launch,reply("BLOCKIERT: x",{agentId:"fremd"})).status,"uncertain");
+ assert.ok(W(outcome(launch,reply("BLOCKIERT: "+"x".repeat(900)))).block.reason.length<=500);assert.ok(W(outcome(launch,reply("BLOCKIERT:"))).block.reason);
+});
+
+test("Die Antwort auf eine Blockade geht genau einmal in den nächsten, bewussten Start",()=>{
+ const {row,launch}=start(create(PIA));assert.match(launch.request.message,/„BLOCKIERT: “/);
+ const r={...row,...outcome(launch,reply("BLOCKIERT: Welches Schreiben?"))},open=store(work(r,ME,"resolve",{text:"Das vom 22. Oktober"}));
+ assert.equal(open.status,"open");assert.equal(W(open).block,undefined);
+ const next=start(open);assert.match(next.launch.request.message,/Blockiert war: Welches Schreiben\?\nAntwort darauf: Das vom 22\. Oktober/);assert.equal(W(next.row).returned,undefined);
+ assert.doesNotMatch(start(store(work(r,ME,"resolve"))).launch.request.message,/Antwort darauf/);
+});
+
+test("Eine blockierte Serie ruht und läuft nach dem Lösen mit dem nächsten künftigen Termin weiter",()=>{
+ const past=new Date(Date.now()-864e5).toISOString(),r0=create({...PIA,completionMode:"auto",triggerType:"recurring",schedule:{firstAt:new Date(Date.now()-3*864e5).toISOString(),frequency:"daily",timeZone:"Europe/Berlin",paused:false}}),{row,launch}=start(r0);
+ const r={...row,...outcome(launch,reply("BLOCKIERT: Zugang fehlt")),nextRunAt:past};assert.equal(r.status,"blocked");
+ const open=store(work(r,ME,"resolve",{text:"Zugang ist da"}));assert.equal(open.status,"open");assert.ok(Date.parse(open.nextRunAt)>Date.now());
+});
+
+test("Auch die längste Aufgabe passt mit Blockade und Antwort in eine Nachricht",()=>{
+ const r=create({...PIA,title:"t".repeat(150),description:"x".repeat(4000),expectedOutcome:"y".repeat(1700),checklist:[{text:"z".repeat(220)},{text:"z".repeat(220),done:true}]});
+ for(const returned of [{reason:"g".repeat(1000),result:"alt"},{reason:"g".repeat(500),question:"q".repeat(500),result:"alt"}]){const n=start({...r,work:JSON.stringify({...W(r),returned})}).launch.request.message.length;assert.ok(n<=8000,String(n));}
+});
+
+test("Portal: Blockade lösen fragt bei KI nach der Antwort und zeigt sie bis zum nächsten Start",async()=>{
+ const {movedTask}=await load("task-board.ts"),base={checklist:[],due:false,returned:null,block:{reason:"Welches?",from:"open",mine:true}},ai=T({assigneeType:"agent",assigneeId:"pia",status:"blocked",work:base});
+ const next=movedTask(ai,"resolve",{text:"Das neue"});assert.equal(next.status,"open");assert.equal(next.work.returned.reason,"Das neue");assert.equal(movedTask(ai,"resolve").work.returned,null);
+ assert.equal(movedTask(T({status:"blocked",work:base}),"resolve",{text:"x"}).work.returned,null);
+ const ui=read("components/task-human.tsx");assert.match(ui,/<ResolveDialog /);assert.match(ui,/Antwort für den nächsten Start/);
+});
+
 const load=async f=>{const out=await build({entryPoints:["src/lib/"+f],bundle:true,write:false,platform:"node",format:"esm",alias:{"@":"./src"}});return import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));};
 const T=x=>({id:1,revision:3,title:"T",description:"",expectedOutcome:"",tags:[],assigneeType:"human",assigneeId:ME,teamContextId:"",priority:"normal",dueAt:null,triggerType:"manual",schedule:null,completionMode:"auto",reviewerId:"",autonomy:null,status:"open",canManage:true,work:{checklist:[{id:"abcd",text:"Punkt",done:false}],due:true},...x});
 const TEAMS=[{id:"t1",name:"Marketing",agentIds:["pia","marc"]},{id:"t2",name:"Solo",agentIds:["pia","weg"]}],AGENTS=[{id:"pia",name:"Pia",jobTitle:"Assistenz"},{id:"marc",name:"Marc"}];

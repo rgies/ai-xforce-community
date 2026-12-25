@@ -11,18 +11,19 @@ export type WorkRequest=(t:Task,op:TaskWorkOp,extra?:Record<string,unknown>)=>Pr
 const stamp=(v:string|null,zone?:string)=>v?new Date(v).toLocaleString("de-DE",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",...(zone?{timeZone:zone}:{})}):"";
 export const slotLabel=(t:Task)=>{if(!t.nextRunAt)return "";const d=new Date(t.nextRunAt);return d.toLocaleDateString("de-DE",{day:"2-digit",month:"short",...(d.getFullYear()===new Date().getFullYear()?{}:{year:"numeric" as const}),timeZone:t.schedule?.timeZone});};
 export function Person({name,image,size,symbol}:{name:string;image?:string|null;size?:"sm";symbol?:string}){const [broken,setBroken]=useState(false);useEffect(()=>setBroken(false),[image]);return <span className={symbol===undefined?"task-avatar task-avatar-human":"task-avatar"} data-size={size} aria-hidden="true">{image&&!broken?<img src={image} alt="" loading="lazy" onError={()=>setBroken(true)}/>:symbol||initials(name)}</span>;}
-type Ask="block"|"finish"|"submit"|"accept"|"reject"|"run";
+type Ask="block"|"resolve"|"finish"|"submit"|"accept"|"reject"|"run";
 /** Schritte an einem Auftrag. Was eine Angabe braucht oder Kosten auslöst, fragt vorher; alles andere läuft direkt. `load` holt den vollständigen Stand, bevor jemand abnimmt oder einreicht. */
 export function useTaskWork(work:WorkRequest,{people,assigneeName,load,onRun,onOpen}:{people:TaskPerson[];assigneeName:(t:Task)=>string;load:(t:Task)=>Promise<Task|null>;onRun:(t:Task)=>void;onOpen:(t:Task)=>void}){
  const [ask,setAsk]=useState<{task:Task;kind:Ask}|null>(null);
  const run=(task:Task,op:TaskMove["op"])=>{const w=task.work;
   if(op==="open")onOpen(task);
   else if(op==="submit"||op==="accept"||op==="reject"&&!!w?.total)void load(task).then(t=>{if(t)setAsk({task:t,kind:op});});
-  else if(op==="block"||op==="reject"||op==="run")setAsk({task,kind:op});
+  else if(op==="block"||op==="reject"||op==="run"||op==="resolve"&&(task.assigneeType==="agent"||task.assigneeType==="team"))setAsk({task,kind:op});
   else if(op==="finish"&&w&&(w.missed>0||w.done<w.total))setAsk({task,kind:"finish"});else void work(task,op);};
  const close=()=>setAsk(null),go=(op:TaskWorkOp,extra?:Record<string,unknown>)=>{const t=ask?.task;close();if(t)void work(t,op,extra);};
  const t=ask?.task,key=t?.id;
  return {run,asking:!!ask,dialog:!t?null:ask!.kind==="block"?<BlockDialog key={key} task={t} people={people} onCancel={close} onBlock={x=>go("block",x)}/>
+  :ask!.kind==="resolve"?<ResolveDialog key={key} task={t} name={assigneeName(t)} onCancel={close} onResolve={text=>go("resolve",{text})}/>
   :ask!.kind==="submit"?<SubmitDialog key={key} task={t} onCancel={close} onSubmit={(text,all)=>go("submit",{text,...(all?{all:true}:{})})}/>
   :ask!.kind==="accept"?<AcceptDialog key={key} task={t} onCancel={close} onAccept={text=>go("accept",{text})} onReject={()=>setAsk({task:t,kind:"reject"})}/>
   :ask!.kind==="reject"?<RejectDialog key={key} task={t} name={assigneeName(t)} onCancel={close} onReject={reason=>go("reject",{reason})}/>
@@ -42,6 +43,15 @@ function BlockDialog({task,people,onCancel,onBlock}:{task:Task;people:TaskPerson
   {others.length>0&&<label>Auf wen wartest du? (optional)<select value={who} onChange={e=>setWho(e.target.value)}><option value="">Niemand Bestimmtes</option>{others.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="text">Andere Stelle …</option></select></label>}
   {(who==="text"||!others.length)&&<label>{others.length?"Welche Stelle?":"Auf wen wartest du? (optional)"}<input maxLength={120} value={resolver} onChange={e=>setResolver(e.target.value)} placeholder="Person oder Stelle"/></label>}
   {who&&who!=="text"&&<p className="task-muted">Die Person bekommt eine Nachricht, sieht die Aufgabe und darf die Blockade lösen.</p>}
+ </WorkDialog>;
+}
+/** Die Antwort auf eine Blockade geht an den nächsten Lauf; ohne Antwort ist sie nur gelöst. */
+function ResolveDialog({task,name,onCancel,onResolve}:{task:Task;name:string;onCancel:()=>void;onResolve:(text:string)=>void}){
+ const [text,setText]=useState("");
+ return <WorkDialog title="Blockade lösen" onCancel={onCancel} actions={<button type="button" className="xf-primary" onClick={()=>onResolve(text.trim())}>Blockade lösen</button>}>
+  {task.work?.block&&<p><strong>Es fehlt:</strong> {task.work.block.reason}</p>}
+  <label>Deine Antwort (optional)<textarea autoFocus rows={4} maxLength={500} value={text} onChange={e=>setText(e.target.value)} placeholder="Was gilt jetzt, wo liegt es? Links sind möglich."/></label>
+  <p className="task-muted">{task.schedule&&!task.schedule.paused?"Der Zeitplan läuft danach weiter.":"Es startet kein neuer Lauf."} Beim nächsten Start bekommt {name} deine Antwort mit.</p>
  </WorkDialog>;
 }
 function FinishDialog({task,onCancel,onFinish}:{task:Task;onCancel:()=>void;onFinish:(all:boolean)=>void}){
@@ -89,10 +99,10 @@ export function MoveMenu({task,skip=0,busy,onMove,onDetails,onEdit,onArchive}:{t
  return <div ref={root} className="task-card-menu" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))setOpen(false);}}><button ref={trigger} type="button" className="secondary task-menu-trigger" aria-label={"Verschieben und weitere Aktionen: "+task.title} aria-expanded={open} disabled={busy} onClick={()=>setOpen(v=>!v)}>⋯</button>
   {open&&<div className="task-menu-panel" role="group" aria-label="Aufgabe verschieben">{taskMoves(task).slice(skip).map(m=><button type="button" key={m.op} onClick={()=>act(()=>onMove(m.op))}>{m.label}</button>)}{onDetails&&taskMoves(task).length>0&&<hr/>}{onDetails&&<button type="button" onClick={()=>act(onDetails)}>Details</button>}{onEdit&&<button type="button" onClick={()=>act(onEdit)}>Bearbeiten</button>}{onArchive&&<button type="button" className="task-menu-danger" onClick={()=>act(onArchive)}>Archivieren</button>}</div>}</div>;
 }
-/** Warum es nicht weitergeht: Blockade oder zurückgegebenes Ergebnis. */
+/** Warum es nicht weitergeht: Blockade oder zurückgegebenes Ergebnis; nach dem Lösen die Antwort, die der nächste Lauf bekommt. */
 export function BlockNote({task}:{task:Task}){
- const b=task.status==="blocked"?task.work?.block:null,r=["inProgress","waiting"].includes(task.status)?task.work?.returned:null;
- return b?<div className="task-block-note"><strong>Blockiert</strong><p>{b.reason}</p>{b.resolver&&<small>Wartet auf: {b.mine?"dich":b.resolver}</small>}</div>:r?<div className="task-block-note" data-kind="returned"><strong>Zurückgegeben{r.by?" von "+r.by:""}</strong><p>{r.reason}</p></div>:null;
+ const b=task.status==="blocked"?task.work?.block:null,answer=task.status==="open"&&task.assigneeType!=="human",r=answer||["inProgress","waiting"].includes(task.status)?task.work?.returned:null;
+ return b?<div className="task-block-note"><strong>Blockiert</strong><p>{b.reason}</p>{b.resolver&&<small>Wartet auf: {b.mine?"dich":b.resolver}</small>}</div>:r?<div className="task-block-note" data-kind="returned"><strong>{answer?"Antwort für den nächsten Start":"Zurückgegeben"}{r.by?" von "+r.by:""}</strong><p>{r.reason}</p></div>:null;
 }
 /** Kachel in der Kartenansicht. */
 export function HumanTaskCard({task,image,busy,wrap,note,onOpen,onEdit,onArchive,onMove}:{task:Task;image?:string|null;busy:boolean;/** Profilbild als Knopf zum Zuweisen. */wrap:(avatar:ReactNode)=>ReactNode;/** Laufende Übergabe statt der Knöpfe. */note:ReactNode;onOpen:()=>void;onEdit:()=>void;onArchive:()=>void;onMove:(op:TaskMove["op"])=>void}){

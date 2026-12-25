@@ -54,7 +54,7 @@ export function movedTask(t:Task,op:TaskMove["op"],extra:Record<string,unknown>=
  const text=(v:unknown)=>typeof v==="string"?v:"";
  return {...t,status,completedAt:status==="done"?now:null,work:w&&{...w,due:w.due||status==="open",
   block:op==="block"?{reason:text(extra.reason),resolver:text(extra.resolver),at:now,by:"",from:t.status==="inProgress"?"inProgress":"open",mine:false}:null,
-  returned:op==="reject"?{reason:text(extra.reason),by:"",at:now}:["finish","submit","accept","run"].includes(op)?null:w.returned}};
+  returned:op==="reject"||op==="resolve"&&text(extra.text)&&(t.assigneeType==="agent"||t.assigneeType==="team")?{reason:text(op==="reject"?extra.reason:extra.text),by:"",at:now}:["finish","submit","accept","run"].includes(op)?null:w.returned}};
 }
 /** Steht der Auftrag gerade auf dem Board? */
 export const onBoard=(t:Task,series:boolean)=>boardColumn(t)!==null&&(series||!isRestingSeries(t));

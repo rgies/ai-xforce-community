@@ -55,9 +55,9 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - Ansichten: *Karten*, *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*) und *Kalender*. Auf dem Board ziehst du oder nutzt das Menü „…“. Offene KI-Aufträge starten nach Rückfrage.
 - *Kalender*: *Monat*, *Woche*, *Agenda* mit Starts, Prognosen und Fälligkeiten. Klick öffnet die Aufgabe, *+* legt eine für den Tag an.
 - Die Zahlen im Kopf filtern: *Meine Aufgaben*, *Entscheidungen* (warten auf dich), *Blockaden*.
-- Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen*, zu finden unter *Filter → Backlog*.
+- Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen* (*Filter → Backlog*).
 - Zuweisen: Klick aufs Profilbild. KI startet nach 5 Sekunden, bis dahin *Rückgängig*.
-- *Blockieren …* fragt Grund und wer helfen soll; eine gewählte Person bekommt eine Nachricht und darf die *Blockade lösen*. Blockierte KI-Aufträge starten nicht, auch nicht nach Zeitplan.
+- *Blockieren …* fragt Grund und wer hilft; die Person bekommt eine Nachricht und darf die *Blockade lösen*. Blockierte KI-Aufträge starten nie. KI meldet Blockaden auch selbst; deine Antwort bekommt der nächste Lauf.
 - Details einer Aufgabe: Checkliste (bei KI Akzeptanzkriterien), *Dateien*, Kommentare, Verlauf. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
 - Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigen* auf den nächsten Termin.
 - *＋ Neue Aufgabe* öffnet das Fenster mit *Titel*, *Anweisung* und *Erwartetes Ergebnis*.
