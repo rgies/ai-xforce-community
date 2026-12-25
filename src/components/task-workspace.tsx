@@ -29,6 +29,8 @@ type StatusView="active"|"backlog"|"archive";
 const VIEW_KEY="xforce:tasks:view";
 const storedView=():{view?:string;scope?:string;series?:boolean;calendar?:string}=>{try{const v=JSON.parse(window.localStorage.getItem(VIEW_KEY)??"{}");return v&&typeof v==="object"?v:{};}catch{return {};}};
 const WORK_NOTICE:Partial<Record<TaskWorkOp,string>>={start:"Aufgabe begonnen.",return:"Zurück im To-do.",block:"Aufgabe blockiert.",resolve:"Blockade gelöst.",shelve:"Ins Backlog gelegt.",promote:"Ins To-do übernommen.",reopen:"Aufgabe wieder offen.",comment:"Kommentar gespeichert.",finish:"Aufgabe erledigt.",submit:"Zur Abnahme eingereicht.",accept:"Abgenommen.",reject:"Mit Rückmeldung zurückgegeben."};
+/** Kommentar und Haken gehören zur Arbeit im Fenster. Nach dem Lösen einer KI-Blockade folgt dort der Start. */
+const leaves=(t:Task,op:TaskWorkOp)=>!["comment","check","seen"].includes(op)&&!(op==="resolve"&&t.assigneeType!=="human");
 const VIEWS=[["cards","Karten"],["board","Board"],["calendar","Kalender"]] as const;
 type View=typeof VIEWS[number][0];
 const KINDS=[["human","Mensch"],["agent","KI-Mitarbeiter"],["team","KI-Team"],["workflow","Workflow"]] as const;
@@ -132,7 +134,12 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
  const loadArchive=useCallback(async()=>{setBusy(true);try{const d=await request({action:"list",view:"archive",...(archiveCursor.current?{cursor:archiveCursor.current}:{})}),rows=d.tasks??[];archiveCursor.current=d.nextCursor??null;setTasks(old=>[...old.filter(t=>!rows.some(x=>x.id===t.id)),...rows]);setArchiveRead(true);}catch(e){setError(e instanceof Error?e.message:"Archiv konnte nicht geladen werden.");}finally{setBusy(false);}},[]);
  useEffect(()=>{if(workspace&&status==="archive"&&!archiveRead)void loadArchive();},[workspace,status,archiveRead,loadArchive]);
  const dialogOpen=!!selected||!!creating;
- const closeWindow=()=>{setCreating(null);show(null);setStartWith(null);setError("");setNotice("");};
+ const [leaving,setLeaving]=useState(0),keepNotice=useRef(false),[landed,setLanded]=useState(0);
+ const closeWindow=()=>{setCreating(null);show(null);setStartWith(null);if(keepNotice.current)keepNotice.current=false;else{setError("");setNotice("");}};
+ /** Nach einem gelungenen Schritt zurück zu Board, Karten oder Kalender; die Rückmeldung steht dort. */
+ const leave=(id:number)=>{if(opened.current?.id!==id)return;keepNotice.current=true;setLeaving(n=>n+1);};
+ // Eine neue Karte liegt vielleicht außerhalb des Bildes.
+ useEffect(()=>{if(landed)document.querySelector('.focus-card[data-task="'+landed+'"]')?.scrollIntoView({block:"nearest",inline:"nearest"});},[landed]);
  // Event-based sync, and bounded refresh only while an acknowledged run is active.
  useEffect(()=>{const refresh=()=>{if(document.visibilityState==="visible"&&!dialogOpen&&!mutation.current&&Date.now()-lastRead.current>=30000&&!cursorRef.current){void load(false,true);void loadDirectory();if(workflowTasksAvailable)void loadWorkflowCatalog();}};
  window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);return()=>{window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};},[dialogOpen,load,loadDirectory,workflowTasksAvailable,loadWorkflowCatalog]);
@@ -181,7 +188,7 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
  const mutate=async(action:string,from:Task,extra:Record<string,unknown>={},quiet=false)=>{
   const t=latest(from);
   if(!(t.canManage||action==="complete"&&t.canReview)||(action==="delete"&&!t.canDelete)||mutation.current||!quiet&&inFlight.current)return false;mutation.current=true;if(!quiet){setBusy(true);clear();}++generation.current;
-  try{const d=await request({action,id:t.id,revision:t.revision,...extra});if(action==="delete"){if(d.deletedId!==t.id)throw Error("Löschung nicht bestätigt.");setTasks(old=>old.filter(x=>x.id!==t.id));closeWindow();setNotice("Aufgabe endgültig gelöscht.");return true;}const updated=d.task;if(!updated)throw Error("Änderung nicht bestätigt.");replaceTask(updated);refreshOpen(updated);if(["complete","cancel"].includes(action))window.dispatchEvent(new Event(INBOX_EVENT));report(action==="start"?(t.assigneeType==="team"?"Team-Sprint gestartet. Die Auftragsleitung plant die Arbeitspakete.":"KI-Auftrag angenommen. Die Ausführung erfolgt in n8n."):"Aufgabe aktualisiert.",updated,quiet);return true;}
+  try{const d=await request({action,id:t.id,revision:t.revision,...extra});if(action==="delete"){if(d.deletedId!==t.id)throw Error("Löschung nicht bestätigt.");setTasks(old=>old.filter(x=>x.id!==t.id));closeWindow();setNotice("Aufgabe endgültig gelöscht.");return true;}const updated=d.task;if(!updated)throw Error("Änderung nicht bestätigt.");replaceTask(updated);refreshOpen(updated);if(["complete","cancel"].includes(action))window.dispatchEvent(new Event(INBOX_EVENT));report(action==="cancel"?"Aufgabe archiviert.":action==="reopen"?"Aufgabe reaktiviert.":action==="start"?(t.assigneeType==="team"?"Team-Sprint gestartet. Die Auftragsleitung plant die Arbeitspakete.":"KI-Auftrag angenommen. Die Ausführung erfolgt in n8n."):"Aufgabe aktualisiert.",updated,quiet||opened.current?.id===t.id);leave(t.id);return true;}
   catch(e){setError(e instanceof Error?e.message:"Änderung nicht bestätigt.");return false;}
   finally{mutation.current=false;if(!quiet)setBusy(false);}
  };
@@ -191,7 +198,7 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
   const calm=quiet||op==="check"||op==="seen",now=latest(t);
   if(mutation.current||!quiet&&inFlight.current)return false;mutation.current=true;if(!calm)setBusy(true);if(!quiet){setError("");if(op!=="seen")setNotice("");}++generation.current;
   try{const d=await request({action:"work",id:t.id,revision:now.revision,work:{op,...extra}}),u=d.task;if(d.releasedId===t.id){setTasks(old=>old.filter(x=>x.id!==t.id));closeWindow();setNotice("Blockade gelöst. Die Aufgabe geht an ihre zuständige Person zurück.");window.dispatchEvent(new Event(INBOX_EVENT));return true;}if(!u)throw Error("Änderung nicht bestätigt.");replaceTask(u);refreshOpen(u);if(t.work?.notice||u.work?.notice||["accept","reject","resolve","submit"].includes(op))window.dispatchEvent(new Event(INBOX_EVENT));
-   if(op==="finish"&&u.status!=="done")setNotice(u.work?.due?"Termin erledigt. Als Nächstes steht der Termin am "+slotLabel(u)+" im To-do.":"Termin erledigt. Die Aufgabe kommt am "+slotLabel(u)+" wieder ins To-do.");else if(WORK_NOTICE[op])report(WORK_NOTICE[op]!,u,quiet);return true;}
+   if(op==="finish"&&u.status!=="done")setNotice(u.work?.due?"Termin erledigt. Als Nächstes steht der Termin am "+slotLabel(u)+" im To-do.":"Termin erledigt. Die Aufgabe kommt am "+slotLabel(u)+" wieder ins To-do.");else if(WORK_NOTICE[op])report(WORK_NOTICE[op]!,u,quiet||leaves(t,op));if(leaves(t,op))leave(t.id);return true;}
   catch(e){setError(e instanceof Error?e.message:"Änderung nicht bestätigt.");return false;}finally{mutation.current=false;if(!calm)setBusy(false);}
  });
  const endHandover=(id:number)=>setHandovers(old=>{const rest={...old};delete rest[id];return rest;});
@@ -240,9 +247,9 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
  const createTask=async(how:{start?:boolean;backlog?:boolean})=>{
   await turn.current;if(!creating||mutation.current||inFlight.current)return;const {backlog:_,...rest}=creating.draft,list=rest.checklist?.filter(x=>x.text.trim()),task:TaskDraft={...rest,...(list?{checklist:list}:{}),...(rest.assigneeType==="human"&&!rest.schedule&&how.backlog?{backlog:true}:{})};if(rest.assigneeType!=="human"&&!checklists)delete task.checklist;
   mutation.current=true;setBusy(true);setError("");setNotice("");++generation.current;let made:Task|undefined;
-  try{made=(await request({action:"create",task,...(extendedScheduleAvailable?{scheduleVersion:3}:{})})).task;if(!made)throw Error("Speicherung nicht bestätigt.");replaceTask(made);show(made);setFull(true);setCreating(null);setStatus(made.status==="backlog"?"backlog":"active");setScope("all");setSelectedTags([]);setSearch("");setNotice("Aufgabe angelegt."+autonomyNote(made,task));}
+  try{made=(await request({action:"create",task,...(extendedScheduleAvailable?{scheduleVersion:3}:{})})).task;if(!made)throw Error("Speicherung nicht bestätigt.");replaceTask(made);closeWindow();const shelved=made.status==="backlog";setStatus(old=>shelved&&old==="backlog"?old:"active");setScope("all");setSelectedTags([]);setSearch("");setLanded(made.id);const note=autonomyNote(made,task),text="Aufgabe angelegt."+(shelved?" Sie liegt im Backlog.":made.assigneeType==="human"&&!onBoard(made,series)&&made.nextRunAt?" Sie kommt am "+slotLabel(made)+" ins To-do.":"")+note;report(text,made,!note);}
   catch(e){setError(e instanceof Error?e.message:"Speicherung nicht bestätigt.");}finally{mutation.current=false;setBusy(false);}
-  if(made&&how.start){const t=made;await queued(()=>mutate("start",t));}
+  if(made&&how.start)start(made);
  };
  const autonomyNote=(t:Task,d:TaskDraft)=>(t.autonomy??null)===(d.autonomy??null)?"":" Die Autonomiestufe unterstützt diese AI-Workforce noch nicht; es gilt die Stufe der Personalakte.";
  /** Speichert genau eine Angabe auf dem neuesten Stand. Hat jemand anderes inzwischen gespeichert, gilt sie zusätzlich; nur bei derselben Angabe entscheidet der Mensch. */
@@ -268,7 +275,7 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
    catch(e){setError("Nicht übernommen: "+(e instanceof Error?e.message:"Änderung nicht bestätigt."));return null;}finally{mutation.current=false;setBusy(false);}
   });
   if(!taken)return false;const kept=!note||await work(taken,"comment",{text:note});
-  if(kept)setNotice("Übernommen, du bist jetzt zuständig."+(note?" Deine Antwort steht als Kommentar an der Aufgabe.":""));return true;
+  if(kept){if(note)setNotice("Übernommen, du bist jetzt zuständig. Deine Antwort steht als Kommentar an der Aufgabe.");else report("Übernommen, du bist jetzt zuständig.",taken,true);leave(taken.id);}return true;
  };
  const toggleSchedule=async(t:Task)=>{
   await turn.current;
@@ -331,6 +338,6 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
   {dialogOpen&&<TaskWindow key={session} task={selected} draft={creating?.draft??null} day={creating?.day?dayOf(creating.day).toLocaleDateString("de-DE",{day:"numeric",month:"long"}):undefined} full={full||!!creating} startWith={startWith} busy={busy} error={error} notice={notice}
    ctx={{agents,teams,workflows,people,knownTags,workflowError:workflowCatalogError,onWorkflows:()=>{if(workflowTasksAvailable)void loadWorkflowCatalog();},directory:!!directory,workflowsAvailable:workflowTasksAvailable,automation:automationAvailable,manualRepeat:manualRepeatAvailable,extended:extendedScheduleAvailable,extras,checklists,agentFiles,ratings:reviewRatingAvailable,deletion:permanentDeleteAvailable,access:taskAccessEnabled}}
    sprint={selected?sprints[selected.id]:null} sprintHref={selected?sprintHref(selected):null} question={taskWork.dialog} onCancelQuestion={taskWork.cancel} nameOf={d=>d.assigneeType==="human"&&d.assigneeId!==selected?.assigneeId?people.find(p=>p.id===d.assigneeId)?.name??"Person nicht verfügbar":assigneeName(selected&&d.assigneeId===selected.assigneeId?selected:d)} imageOf={d=>d.assigneeType==="human"?personImage(d):d.assigneeType==="agent"?agents.find(a=>a.id===d.assigneeId)?.image:null}
-   onDraft={draftChanged} onCreate={createTask} onSave={saveChange} onWork={work} onTakeOver={takeOver} onStep={taskWork.run} onMutate={(action,t,extra)=>queued(()=>mutate(action,t,extra))} onStart={start} onSync={t=>void syncSelected(t)} onUpdated={t=>{replaceTask(t);refreshOpen(t);}} onClose={closeWindow}/>}
+   onDraft={draftChanged} onCreate={createTask} onSave={saveChange} onWork={work} onTakeOver={takeOver} onStep={taskWork.run} onMutate={(action,t,extra)=>queued(()=>mutate(action,t,extra))} onStart={start} onSync={t=>void syncSelected(t)} onUpdated={t=>{replaceTask(t);refreshOpen(t);}} leaving={leaving} onClose={closeWindow}/>}
  </section>;
 }

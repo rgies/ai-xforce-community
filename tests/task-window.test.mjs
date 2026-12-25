@@ -81,3 +81,11 @@ test("Fenster: nichts geht still verloren und es gibt nur noch eine Ansicht",()=
  assert.match(ws,/!dialogOpen&&taskWork\.dialog/);assert.match(human,/if\(inline\)return <section className="tw-step"/);
  assert.match(read("components/task-window.css"),/@media\(max-width:700px\)[\s\S]*\.tw-panel\{inset:auto 0 0!important/);
 });
+test("Nach einem gelungenen Schritt schließt das Fenster auf dem Weg von ×; Kommentar, Haken und das Lösen einer KI-Blockade lassen es offen",()=>{
+ const ws=readFileSync("src/components/task-workspace.tsx","utf8"),win=readFileSync("src/components/task-window.tsx","utf8"),fields=readFileSync("src/components/task-fields.tsx","utf8");
+ const leaves=new Function("return "+ws.match(/const leaves=(.*);/)[1].replace(/:Task(WorkOp)?/g,""))(),ai={assigneeType:"agent"},me={assigneeType:"human"};
+ for(const op of ["comment","check","seen"])assert.equal(leaves(me,op),false,op);for(const op of ["start","finish","submit","accept","reject","block","resolve","shelve"])assert.equal(leaves(me,op),true,op);
+ assert.equal(leaves(ai,"resolve"),false);assert.equal(leaves(ai,"reject"),true);
+ // Der Weg über setClosing wartet auf laufendes Speichern und fragt bei Ungespeichertem nach.
+ assert.match(win,/left\.current=p\.leaving;setClosing\(true\)/);assert.match(fields,/e\.key==="Enter"&&\(line\|\|e\.metaKey\|\|e\.ctrlKey\)&&!e\.nativeEvent\.isComposing\)\{e\.preventDefault\(\);el\.current\?\.blur\(\);\}/);
+});

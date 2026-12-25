@@ -51,7 +51,7 @@ export function FocusCard({task:t,cards=false,name,image,kind,sprint,sprintHref,
  const f=cardFocus(t,{name,sprint:s,sprintPage:!!href,handover:pending}),human=t.assigneeType==="human",wait=busy||saving||!!pending,list=facts(t,cards,s,reviewer),Title=cards?"h2":"h4";
  const go=(does:CardStep["does"])=>does==="details"?onOpen():does==="launch"?onStart():does!=="sprint"&&onMove(does);
  const status=human?humanStatusLabel(t):s?taskSprintLabel(s):taskStatusLabel[t.status];
- return <article ref={ref} className="focus-card" data-view={cards?"cards":"board"} data-status={t.status} data-tone={f.tone??undefined} data-handover={pending?.phase} data-animate={animate&&visible} aria-busy={saving} {...frame}>
+ return <article ref={ref} className="focus-card" data-task={t.id} data-view={cards?"cards":"board"} data-status={t.status} data-tone={f.tone??undefined} data-handover={pending?.phase} data-animate={animate&&visible} aria-busy={saving} {...frame}>
   {cards&&<div className="fc-top"><span className="fc-status">{status}</span>{extra}</div>}
   <div className="fc-head"><Title><button type="button" className="task-card-link" title={t.title} disabled={!!pending} onClick={onOpen}>{t.title}</button></Title>{menu}</div>
   {cards&&!f.note&&t.description&&<p className="fc-text">{t.description}</p>}
