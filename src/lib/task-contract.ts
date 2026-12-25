@@ -11,8 +11,18 @@ export type TaskRunReceipt={runId:string;startedAt:string|null;finishedAt:string
 export type TaskAssigneeType="human"|"agent"|"team"|"workflow";
 export type TaskCheckItem={id?:string;text:string;done:boolean};
 export type TaskActivity={id:string;at:string;by:string;kind:"event"|"comment";text:string};
-export type TaskFile={id:string;name:string;mimeType:string;size:number;at:string|null;by:string};
+export type TaskFile={id:string;name:string;mimeType:string;size:number;at:string|null;by:string;/** Textauszug aus Word und Excel, den ein KI-Mitarbeiter statt der Datei liest. */textId?:string};
 export const TASK_FILES_MAX=20;
+/** So viele liest ein KI-Mitarbeiter je Start, wie im Chat. */
+export const AGENT_FILES_MAX=10,AGENT_FILES_BYTES=50*1024*1024;
+/** Wer Dateien ergänzen darf; bei KI-Aufgaben nie während eines Laufs. Die Tasks API prüft dasselbe. */
+export const canAttachFiles=(t:Pick<Task,"assigneeType"|"status"|"canWork"|"canManage"|"reviewing"|"work">)=>{const asked=t.reviewing||t.work?.block?.mine===true;return t.assigneeType==="human"?t.status!=="cancelled"&&(t.canWork||asked):t.assigneeType==="agent"&&["open","waiting","blocked","review"].includes(t.status)&&(t.canManage||asked);};
+const isOffice=(mime:string)=>mime.startsWith("application/vnd.openxmlformats");
+/** Was beim Start nicht mitgeht: über der Grenze (die neuesten zählen) oder Word und Excel ohne Textauszug. Gleiche Regel wie in *Prepare Launch*. */
+export function unreadFiles(files:readonly TaskFile[]):TaskFile[]{
+ let n=0,size=0;return [...files].reverse().filter(f=>{if(isOffice(f.mimeType)&&!f.textId||n>=AGENT_FILES_MAX||size+f.size>AGENT_FILES_BYTES)return true;n++;size+=f.size;return false;}).reverse();
+}
+export const taskFilesMax=(t:Pick<Task,"assigneeType">)=>t.assigneeType==="agent"?AGENT_FILES_MAX:TASK_FILES_MAX;
 /** Zustand außerhalb jedes KI-Laufs. `checklist`, `activity` und `files` liefert nur die Detailabfrage; bei KI-Aufträgen zählen Checkliste (Akzeptanzkriterien), Blockade, Prüfer, Rückgabe, Verlauf und mitgebrachte Dateien. */
 export type TaskWork={assigneeName:string;assignedBy:string;due:boolean;missed:number;notice:{kind:TaskNoticeKind;at:string}|null;block:{reason:string;resolver:string;at:string|null;by:string;from:"open"|"inProgress";mine:boolean}|null;reviewerName:string;submittedAt:string|null;returned:{reason:string;by:string;at:string|null}|null;done:number;total:number;comments:number;fileCount:number;files:TaskFile[];checklist:Required<TaskCheckItem>[];activity:TaskActivity[]};
 export type TaskNoticeKind="assigned"|"returned"|"resolved"|"slot"|"due";
@@ -23,7 +33,7 @@ export type TaskPerson={id:string;name:string;image:string|null;self:boolean};
 export const TASK_CHECKLIST_MAX=60;
 export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:TaskAssigneeType;assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null;checklist?:TaskCheckItem[];backlog?:boolean};
 export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean;assigned:boolean;canWork:boolean;/** Ich bin der benannte Prüfer. */reviewing:boolean;/** Ich darf das vorliegende Ergebnis abnehmen oder zurückgeben. */canReview:boolean;work:TaskWork|null};
-export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean;/** Kalender, benannte Prüfer und Löser, Dateien, blockierte KI-Aufträge. */workspaceExtras:boolean;/** Checkliste für jede Zuständigkeit; der Wechsel zwischen Mensch und KI behält Checkliste, Verlauf und Dateien. */checklistAvailable:boolean};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean;/** Kalender, benannte Prüfer und Löser, Dateien, blockierte KI-Aufträge. */workspaceExtras:boolean;/** Checkliste für jede Zuständigkeit; der Wechsel zwischen Mensch und KI behält Checkliste, Verlauf und Dateien. */checklistAvailable:boolean;/** KI-Mitarbeiter lesen Dateien der Aufgabe; eine blockierte KI-Aufgabe kann ein Mensch direkt übernehmen. */agentFilesAvailable:boolean};
 export const CALENDAR_KINDS=["next","once","forecast","due","paused","run"] as const;
 export type CalendarKind=typeof CALENDAR_KINDS[number];
 export type CalendarEvent={id:number;kind:CalendarKind;at:string};
@@ -119,7 +129,7 @@ const NOTICES:readonly TaskNoticeKind[]=["assigned","returned","resolved","slot"
 function parseWork(value:unknown):TaskWork{
  const w=record(value),r=w.returned&&typeof w.returned==="object"?record(w.returned):null,b=w.block&&typeof w.block==="object"?record(w.block):null,n=w.notice&&typeof w.notice==="object"?record(w.notice):null,kind=n?.kind,at=n?date(n.at):null;
  return {assigneeName:plain(w.assigneeName,120),assignedBy:plain(w.assignedBy,120),due:w.due===true,missed:count(w.missed,99),notice:at&&NOTICES.includes(kind as TaskNoticeKind)?{kind:kind as TaskNoticeKind,at}:null,block:b?{reason:plain(b.reason,500),resolver:plain(b.resolver,120),at:date(b.at),by:plain(b.by,120),from:b.from==="inProgress"?"inProgress":"open",mine:b.mine===true}:null,reviewerName:plain(w.reviewerName,120),submittedAt:date(w.submittedAt),returned:r?{reason:plain(r.reason,1000),by:plain(r.by,120),at:date(r.at)}:null,done:count(w.done,TASK_CHECKLIST_MAX),total:count(w.total,TASK_CHECKLIST_MAX),comments:count(w.comments,100),fileCount:count(w.fileCount,TASK_FILES_MAX),
-  files:Array.isArray(w.files)?w.files.flatMap(x=>{const o=record(x);return uuid(o.id)&&typeof o.name==="string"?[{id:o.id,name:plain(o.name,200),mimeType:plain(o.mimeType,120),size:count(o.size,20971520),at:date(o.at),by:plain(o.by,120)}]:[];}):[],
+  files:Array.isArray(w.files)?w.files.flatMap(x=>{const o=record(x);return uuid(o.id)&&typeof o.name==="string"?[{id:o.id,name:plain(o.name,200),mimeType:plain(o.mimeType,120),size:count(o.size,20971520),at:date(o.at),by:plain(o.by,120),...(uuid(o.textId)?{textId:o.textId}:{})}]:[];}):[],
   checklist:Array.isArray(w.checklist)?w.checklist.map(x=>{const o=record(x);return {id:plain(o.id,12),text:plain(o.text,500),done:o.done===true};}):[],
   activity:Array.isArray(w.activity)?w.activity.map(x=>{const o=record(x);return {id:plain(o.id,12),at:date(o.at)??"",by:plain(o.by,120),kind:o.kind==="comment"?"comment" as const:"event" as const,text:plain(o.text,2000)};}):[]};
 }
@@ -155,7 +165,7 @@ export function parseTaskList(value:unknown,requireAccess=false):TaskList{
  const workspace=scoped&&o.taskWorkspaceVersion===2;
  // Nach einem Rollback der Workforce liefert die ältere API Aufgaben für Menschen ohne Arbeitsstand: auslassen statt die Übersicht zu verlieren.
  const tasks=(workspace?o.tasks:o.tasks.filter(v=>record(v).assigneeType!=="human")).map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Aufgaben-ID.");
- return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1,checklistAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskChecklistAvailable===true};
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1,checklistAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskChecklistAvailable===true,agentFilesAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskAgentFilesAvailable===true};
 }
 /** Kalenderzeitraum: höchstens 93 Tage (plus eine Stunde für die Zeitumstellung). */
 export function parseCalendarRange(value:unknown):{from:string;to:string;history:boolean}{

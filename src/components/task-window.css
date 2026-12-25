@@ -34,7 +34,7 @@
 .task-window :is(.tw-block,.tw-checks) h3{font-size:var(--text-sm);font-weight:700;color:var(--color-text-muted)}
 .tw-plain{padding:.4rem 0;font-size:var(--text-md);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.tw-plain[data-empty]{color:var(--color-text-muted)}
 .tw-clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:0}
-.task-window .tw-link{align-self:flex-start;min-height:32px;padding:0;border:0;background:transparent;color:var(--color-link);font-size:var(--text-sm);font-weight:650;text-align:left}
+:is(.task-window,.task-work-dialog) .tw-link{align-self:flex-start;min-height:32px;padding:0;border:0;background:transparent;color:var(--color-link);font-size:var(--text-sm);font-weight:650;text-align:left}
 .task-window a.tw-link{display:inline-flex;align-items:center}
 /* Lage: warum es gerade nicht oder nur mit dir weitergeht. */
 .tw-card{display:flex;flex-direction:column;gap:.6rem;padding:.8rem .95rem;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg);font-size:var(--text-md);line-height:1.55;overflow-wrap:anywhere}

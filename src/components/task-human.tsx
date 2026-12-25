@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {taskMoves,type TaskMove} from "@/lib/task-board";
 import {CHAT_FILE_ACCEPT,chatFileError,chatFileSize,isChatImage} from "@/lib/chat-attachment-policy";
-import {TASK_FILES_MAX,type Task,type TaskPerson,type TaskWorkOp} from "@/lib/task-contract";
+import {canAttachFiles,taskFilesMax,unreadFiles,type Task,type TaskPerson,type TaskWorkOp} from "@/lib/task-contract";
 import {initials} from "@/lib/avatar-policy";
 import "./task-board.css";
 export type WorkRequest=(t:Task,op:TaskWorkOp,extra?:Record<string,unknown>)=>Promise<boolean>;
@@ -13,7 +13,7 @@ export const slotLabel=(t:Task)=>{if(!t.nextRunAt)return "";const d=new Date(t.n
 export function Person({name,image,size,symbol}:{name:string;image?:string|null;size?:"sm";symbol?:string}){const [broken,setBroken]=useState(false);useEffect(()=>setBroken(false),[image]);return <span className={symbol===undefined?"task-avatar task-avatar-human":"task-avatar"} data-size={size} aria-hidden="true">{image&&!broken?<img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setBroken(true)}/>:symbol||initials(name)}</span>;}
 type Ask="block"|"resolve"|"finish"|"submit"|"accept"|"reject"|"run";
 /** Schritte an einem Auftrag. Was eine Angabe braucht oder Kosten auslöst, fragt vorher; alles andere läuft direkt. `load` holt den vollständigen Stand, bevor jemand abnimmt oder einreicht. */
-export function useTaskWork(work:WorkRequest,{people,assigneeName,load,onRun,onOpen}:{people:TaskPerson[];assigneeName:(t:Task)=>string;load:(t:Task)=>Promise<Task|null>;onRun:(t:Task)=>void;onOpen:(t:Task)=>void}){
+export function useTaskWork(work:WorkRequest,{people,assigneeName,load,onRun,onOpen,agentFiles=false}:{people:TaskPerson[];/** KI-Mitarbeiter lesen Dateien der Aufgabe. */agentFiles?:boolean;assigneeName:(t:Task)=>string;load:(t:Task)=>Promise<Task|null>;onRun:(t:Task)=>void;onOpen:(t:Task)=>void}){
  const [ask,setAsk]=useState<{task:Task;kind:Ask}|null>(null);
  const run=(task:Task,op:TaskMove["op"])=>{const w=task.work;
   if(op==="open")onOpen(task);
@@ -23,7 +23,7 @@ export function useTaskWork(work:WorkRequest,{people,assigneeName,load,onRun,onO
  const close=()=>setAsk(null),go=(op:TaskWorkOp,extra?:Record<string,unknown>)=>{const t=ask?.task;close();if(t)void work(t,op,extra);};
  const t=ask?.task,key=t?.id;
  return {run,asking:!!ask,cancel:close,/** Aufgabe, um die es geht: Ist ihr Fenster offen, steht die Rückfrage darin. */about:t?.id??null,dialog:!t?null:ask!.kind==="block"?<BlockDialog key={key} task={t} people={people} onCancel={close} onBlock={x=>go("block",x)}/>
-  :ask!.kind==="resolve"?<ResolveDialog key={key} task={t} name={assigneeName(t)} onCancel={close} onResolve={text=>go("resolve",{text})}/>
+  :ask!.kind==="resolve"?<ResolveDialog key={key} task={t} name={assigneeName(t)} onCancel={close} onResolve={text=>go("resolve",{text})} onFiles={agentFiles&&t.assigneeType==="agent"?()=>{close();onOpen(t);}:undefined}/>
   :ask!.kind==="submit"?<SubmitDialog key={key} task={t} onCancel={close} onSubmit={(text,all)=>go("submit",{text,...(all?{all:true}:{})})}/>
   :ask!.kind==="accept"?<AcceptDialog key={key} task={t} onCancel={close} onAccept={text=>go("accept",{text})} onReject={()=>setAsk({task:t,kind:"reject"})}/>
   :ask!.kind==="reject"?<RejectDialog key={key} task={t} name={assigneeName(t)} onCancel={close} onReject={reason=>go("reject",{reason})}/>
@@ -49,12 +49,12 @@ function BlockDialog({task,people,onCancel,onBlock}:{task:Task;people:TaskPerson
  </WorkDialog>;
 }
 /** Die Antwort auf eine Blockade geht an den nächsten Lauf; ohne Antwort ist sie nur gelöst. */
-function ResolveDialog({task,name,onCancel,onResolve}:{task:Task;name:string;onCancel:()=>void;onResolve:(text:string)=>void}){
+function ResolveDialog({task,name,onCancel,onResolve,onFiles}:{task:Task;name:string;onCancel:()=>void;onResolve:(text:string)=>void;/** Dateien nimmt nur das Aufgabenfenster an. */onFiles?:()=>void}){
  const [text,setText]=useState("");
  return <WorkDialog title="Blockade lösen" onCancel={onCancel} actions={<button type="button" className="xf-primary" onClick={()=>onResolve(text.trim())}>Blockade lösen</button>}>
   {task.work?.block&&<p><strong>Es fehlt:</strong> {task.work.block.reason}</p>}
   <label>Deine Antwort (optional)<textarea autoFocus rows={4} maxLength={500} value={text} onChange={e=>setText(e.target.value)} placeholder="Was gilt jetzt, wo liegt es? Links sind möglich."/></label>
-  <p className="task-muted">{task.schedule&&!task.schedule.paused?"Der Zeitplan läuft danach weiter.":"Es startet kein neuer Lauf."} Beim nächsten Start bekommt {name} deine Antwort mit.</p>
+  <p className="task-muted">{task.schedule&&!task.schedule.paused?"Der Zeitplan läuft danach weiter.":"Es startet kein neuer Lauf."} Beim nächsten Start bekommt {name} deine Antwort mit.{onFiles&&<> Eine Datei mitgeben oder selbst übernehmen: <button type="button" className="tw-link" onClick={onFiles}>Aufgabe öffnen</button></>}</p>
  </WorkDialog>;
 }
 function FinishDialog({task,onCancel,onFinish}:{task:Task;onCancel:()=>void;onFinish:(all:boolean)=>void}){
@@ -112,14 +112,14 @@ export function Comments({task,busy,onWork}:{task:Task;busy:boolean;onWork:WorkR
 }
 export function Activity({task}:{task:Task}){return <ol className="task-activity">{[...(task.work?.activity??[])].filter(a=>a.kind==="event").reverse().map(a=><li key={a.id+a.at} data-kind={a.kind}><small>{stamp(a.at)} · {a.by}</small><span>{a.text}</span></li>)}</ol>;}
 /** Dateien liegen dauerhaft bei der Aufgabe; wer sie sieht, darf sie öffnen, ergänzen und entfernen nur Beteiligte. */
-export function TaskFiles({task,busy,onUpdated}:{task:Task;busy:boolean;onUpdated:(t:Task)=>void}){
- const files=task.work?.files??[],[sending,setSending]=useState(false),[error,setError]=useState(""),[asked,setAsked]=useState(""),input=useRef<HTMLInputElement>(null),url=(id:string)=>"/api/workforce/tasks/files?task="+task.id+"&file="+encodeURIComponent(id);
+export function TaskFiles({task,busy,reader="",told=false,onUpdated}:{task:Task;busy:boolean;/** Name des KI-Mitarbeiters, der die Dateien beim Start mitbekommt. */reader?:string;/** Das steht schon daneben; dann nur nennen, was fehlt. */told?:boolean;onUpdated:(t:Task)=>void}){
+ const files=task.work?.files??[],max=taskFilesMax(task),unread=unreadFiles(files).map(f=>f.name),[sending,setSending]=useState(false),[error,setError]=useState(""),[asked,setAsked]=useState(""),input=useRef<HTMLInputElement>(null),url=(id:string)=>"/api/workforce/tasks/files?task="+task.id+"&file="+encodeURIComponent(id);
  const send=async(f:()=>Promise<Response>)=>{setSending(true);setError("");try{const r=await f(),d=await r.json().catch(()=>null);if(!r.ok||!d?.task)throw Error(typeof d?.error==="string"?d.error:"Datei-Anfrage nicht bestätigt.");onUpdated(d.task);}catch(e){setError(e instanceof Error?e.message:"Datei-Anfrage nicht bestätigt.");}finally{setSending(false);setAsked("");if(input.current)input.current.value="";}};
  const upload=(list:File[])=>{const problem=chatFileError(list);if(problem){setError(problem.replace("pro Nachricht","auf einmal"));return;}const form=new FormData();form.set("payload",JSON.stringify({id:task.id}));for(const f of list)form.append("files",f);void send(()=>fetch("/api/workforce/tasks/files",{method:"POST",body:form}));};
  return <div className="tw-files">
-  {files.length>0&&<ul className="task-files">{files.map(f=><li key={f.id}>{isChatImage(f.mimeType)&&<img src={url(f.id)+"&preview=1"} alt="" loading="lazy"/>}<a href={url(f.id)} download={f.name}><strong>{f.name}</strong><small>{chatFileSize(f.size)} · {f.by} · {stamp(f.at)}</small></a>{task.canWork&&(asked===f.id?<button type="button" className="secondary task-file-remove" disabled={busy||sending} onClick={()=>void send(()=>fetch(url(f.id),{method:"DELETE"}))}>Wirklich entfernen</button>:<button type="button" className="secondary task-file-remove" aria-label={"Datei entfernen: "+f.name} disabled={busy||sending} onClick={()=>setAsked(f.id)}>×</button>)}</li>)}</ul>}
+  {files.length>0&&<ul className="task-files">{files.map(f=><li key={f.id}>{isChatImage(f.mimeType)&&<img src={url(f.id)+"&preview=1"} alt="" loading="lazy"/>}<a href={url(f.id)} download={f.name}><strong>{f.name}</strong><small>{chatFileSize(f.size)} · {f.by} · {stamp(f.at)}</small></a>{(task.assigneeType==="human"?task.canWork:!!reader&&task.canManage&&canAttachFiles(task))&&(asked===f.id?<button type="button" className="secondary task-file-remove" disabled={busy||sending} onClick={()=>void send(()=>fetch(url(f.id),{method:"DELETE"}))}>Wirklich entfernen</button>:<button type="button" className="secondary task-file-remove" aria-label={"Datei entfernen: "+f.name} disabled={busy||sending} onClick={()=>setAsked(f.id)}>×</button>)}</li>)}</ul>}
   {error&&<p className="error" role="alert">{error}</p>}
-  {task.assigneeType!=="human"&&<small className="task-muted">KI-Mitarbeiter lesen diese Dateien noch nicht.</small>}
-  {task.assigneeType==="human"&&(task.canWork||task.reviewing)&&task.status!=="cancelled"&&files.length<TASK_FILES_MAX&&<><input ref={input} type="file" hidden multiple accept={CHAT_FILE_ACCEPT} onChange={e=>{const list=[...(e.target.files??[])];if(list.length)upload(list);}}/><button type="button" className="secondary" disabled={busy||sending} onClick={()=>input.current?.click()}>{sending?"Wird übertragen …":"＋ Datei anhängen"}</button><small className="task-muted">PDF, Bild, Word, Excel, Text oder CSV bis 20 MB</small></>}
+  {task.assigneeType!=="human"&&files.length>0&&(!told||unread.length>0)&&<small className="task-muted">{reader?reader+" liest "+(unread.length?"beim Start mit, außer: "+unread.join(", "):files.length===1?"diese Datei beim Start mit":"diese Dateien beim Start mit")+".":"KI-Teams und Workflows lesen diese Dateien noch nicht."}</small>}
+  {(task.assigneeType==="human"||!!reader)&&canAttachFiles(task)&&files.length<max&&<><input ref={input} type="file" hidden multiple accept={CHAT_FILE_ACCEPT} onChange={e=>{const list=[...(e.target.files??[])];if(list.length)upload(list);}}/><button type="button" className="secondary" disabled={busy||sending} onClick={()=>input.current?.click()}>{sending?"Wird übertragen …":"＋ Datei anhängen"}</button><small className="task-muted">PDF, Bild, Word, Excel, Text oder CSV bis 20 MB</small></>}
  </div>;
 }
