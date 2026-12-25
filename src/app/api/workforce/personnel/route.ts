@@ -9,7 +9,7 @@ import {readWorkforceConfig,type WorkforceConfig} from "@/lib/workforce-config";
 import {safeN8nMainUrl} from "@/lib/n8n-links";
 import {parsePersonnel} from "@/lib/personnel-preview";
 import {parseReadOnlyModel,editablePersonnel,normalizeEditable,publicPersonnel,sameEditable,parseLiveCapabilities,validMemberId,validPersonnelVersion,nextPersonnelVersion,normalizeCapabilityPolicy,sameCapabilityPolicy,sameUnchangedPersonnel,capabilityPolicyWithinCatalog,normalizeRuntimeAgentCreate,confirmedRuntimeAgent,personnelDismissalAvailability,normalizePersonnelDismissal,confirmedPersonnelDismissal} from "@/lib/personnel-management";
-import {observePersonnel,readPersonnelHistory} from "@/lib/personnel-history";
+import {observePersonnel,purgePersonnelData,readPersonnelHistory} from "@/lib/personnel-history";
 import {normalizeHireRequest,parseHireDraftResponse,normalizeSuggestRequest,parseSuggestion} from "@/lib/personnel-hire";
 import {readWorkforceTeams} from "@/lib/team-directory-gateway";
 import {parseStakeholderCatalog} from "@/lib/stakeholder-contract";
@@ -31,8 +31,8 @@ async function request(config:WorkforceConfig,query?:{view:string;memberId:numbe
  if(!url.pathname.endsWith("/directory"))throw new PersonnelError(409,"Ungültige Verzeichnis-URL.");
  url.pathname=url.pathname.slice(0,-"/directory".length)+"/"+endpoint;
  if(query){url.searchParams.set("view",query.view);url.searchParams.set("memberId",String(query.memberId));}
- const response=await fetch(url,{method:body?"POST":"GET",headers:{"X-Internal-Token":config.headerToken,Accept:"application/json",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(endpoint==="stakeholders"?4000:endpoint==="personnel-avatar"?190000:endpoint==="personnel-draft"||endpoint==="personnel-suggest"?120000:body?30000:15000)});
- if(!response.ok&&endpoint==="personnel-dismiss"){let message="Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen, nicht erneut ausführen.";if(response.status===409){message="Entlassung derzeit nicht möglich. Bitte Personalakte, offene Aufgaben und Verzeichnis prüfen.";try{const result=await response.json();const allowed=["Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.","Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.","Personalakte nicht eindeutig vorhanden.","Archivkonflikt.","Verzeichnis beschäftigt oder inkonsistent.","Verzeichnis beschäftigt. Bitte Stand prüfen.","Personalakte oder Abhängigkeiten inkonsistent."];if(allowed.includes(result?.error))message=result.error;}catch{/* use safe fallback */}}throw new PersonnelError(response.status===409?409:502,message);}
+ const response=await fetch(url,{method:body?"POST":"GET",headers:{"X-Internal-Token":config.headerToken,Accept:"application/json",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(endpoint==="stakeholders"?4000:endpoint==="personnel-avatar"?190000:endpoint==="personnel-draft"||endpoint==="personnel-suggest"?120000:endpoint==="personnel-dismiss"?90000:body?30000:15000)});
+ if(!response.ok&&endpoint==="personnel-dismiss"){let message="Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen, nicht erneut ausführen.";if(response.status===409){message="Entlassung derzeit nicht möglich. Bitte Personalakte, offene Aufgaben und Verzeichnis prüfen.";try{const result=await response.json();const allowed=["Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.","Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.","Personalakte nicht eindeutig vorhanden.","Archivkonflikt.","Verzeichnis beschäftigt oder inkonsistent.","Verzeichnis beschäftigt. Bitte Stand prüfen.","Personalakte oder Abhängigkeiten inkonsistent.","Postfach-Zugang oder Auslöser nicht vollständig entfernt. Der Mitarbeiter ist nicht entlassen; bitte Stand prüfen und erneut versuchen.","Daten nicht gelöscht. Der Mitarbeiter ist nicht entlassen; bitte Stand prüfen und erneut versuchen."];if(allowed.includes(result?.error))message=result.error;}catch{/* use safe fallback */}}throw new PersonnelError(response.status===409?409:502,message);}
  if(!response.ok&&endpoint==="personnel-avatar"){if(response.status===404)throw new PersonnelError(404,"KI-Profilbilder sind in dieser AI-Workforce nicht verfügbar.");let message="Die Bildgenerierung ist fehlgeschlagen. Bitte erneut versuchen.";try{const result=await response.json();if(avatarErrors.includes(result?.error))message=result.error;}catch{/* use safe fallback */}throw new PersonnelError(502,message);}
  if(!response.ok&&(endpoint==="personnel-draft"||endpoint==="personnel-suggest")){const draft=endpoint==="personnel-draft";if(response.status===404)throw new PersonnelError(404,draft?"Der KI-Entwurf ist in dieser AI-Workforce nicht verfügbar. Bitte manuell anlegen.":"KI-Vorschläge sind in dieser AI-Workforce nicht verfügbar.");let message=draft?"KI-Entwurf fehlgeschlagen. Bitte erneut versuchen.":"KI-Vorschlag fehlgeschlagen. Bitte erneut versuchen.";try{const result=await response.json();if(draftErrors.includes(result?.error))message=result.error;}catch{/* use safe fallback */}throw new PersonnelError(response.status===400?400:502,message);}
  if(!response.ok)throw new PersonnelError(response.status===409?409:response.status===400?400:502,response.status===409?(endpoint==="personnel-create"?"Name bereits vorhanden oder Verzeichnis beschäftigt. Bitte Stand prüfen.":"Die Personalakte oder der Workflow wurde geändert. Bitte neu laden und vergleichen."):response.status===400?"Ungültige Personalaktenwerte.":"Personalakten-Schnittstelle meldet HTTP "+response.status+".");
@@ -57,7 +57,7 @@ async function load(config:WorkforceConfig){
  const rows=data.rows.length?agentPersonnel(parsePersonnel(raw)).map(publicPersonnel):[];
  const writeEnabled=data.writeEnabled===true&&data.runtimeComposition==="structured";
  const dismissal=personnelDismissalAvailability(writeEnabled&&data.dismissEnabled===true,data.dismissibleMemberIds,rows);
- return {rows,writeEnabled,createEnabled:data.createEnabled===true&&writeEnabled,dismissEnabled:dismissal.enabled,dismissibleMemberIds:dismissal.memberIds};
+ return {rows,writeEnabled,createEnabled:data.createEnabled===true&&writeEnabled,dismissEnabled:dismissal.enabled,dismissPurgeEnabled:dismissal.enabled&&data.dismissPurgeEnabled===true,dismissibleMemberIds:dismissal.memberIds};
 }
 export async function GET(req:NextRequest){
  const denied=await guardWorkforceRequest(req);if(denied)return denied;
@@ -91,9 +91,9 @@ export async function GET(req:NextRequest){
    if(data.memberId!==id||!validPersonnelVersion(data.promptVersion)||!validPersonnelVersion(data.masterVersion)||typeof data.content!=="string"||data.content.length>200000)return json({error:"Ungültige operative Prompt-Vorschau."},502);
    return json({version:1,memberId:id,promptVersion:data.promptVersion,masterVersion:data.masterVersion,content:data.content});
   }
-  const {rows,writeEnabled,createEnabled,dismissEnabled,dismissibleMemberIds}=await load(config);
+  const {rows,writeEnabled,createEnabled,dismissEnabled,dismissPurgeEnabled,dismissibleMemberIds}=await load(config);
   const teams=(await readWorkforceTeams(config)).map(({id,name})=>({id,name}));
-  return json({version:1,rows,teams,writeEnabled,createEnabled,dismissEnabled,dismissibleMemberIds,admin:true,n8nMainUrl:safeN8nMainUrl(config.n8nMainUrl),...(rows.some(r=>r.contactPersonId!==undefined)?{contactOptions:await contactOptions()}:{})});
+  return json({version:1,rows,teams,writeEnabled,createEnabled,dismissEnabled,dismissPurgeEnabled,dismissibleMemberIds,admin:true,n8nMainUrl:safeN8nMainUrl(config.n8nMainUrl),...(rows.some(r=>r.contactPersonId!==undefined)?{contactOptions:await contactOptions()}:{})});
  }catch(e){return failure(e);}
 }
 export async function POST(req:NextRequest){
@@ -106,9 +106,14 @@ export async function POST(req:NextRequest){
    let input;try{input=normalizePersonnelDismissal(b);}catch{return json({error:"Ungültige Entlassungsanfrage."},400);}
    const state=await load(config);const current=state.rows.find(p=>p.memberId===input.memberId);
    if(!state.dismissEnabled||!state.dismissibleMemberIds.includes(input.memberId)||!current||current.version!==input.expectedVersion)return json({error:"Teammitglied wurde geändert oder kann derzeit nicht entlassen werden. Bitte Stand prüfen."},409);
-   await observePersonnel(config.directoryUrl,current);
-   const {data}=await request(config,undefined,{memberId:input.memberId,expectedVersion:input.expectedVersion},"personnel-dismiss");
-   if(!confirmedPersonnelDismissal(data,current))throw new PersonnelError(502,"Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen, nicht erneut ausführen.");
+   const purge=input.purge===true;
+   if(purge&&!state.dismissPurgeEnabled)return json({error:"Endgültiges Löschen unterstützt diese AI-Workforce noch nicht. Bitte zuerst aktualisieren."},409);
+   const dismiss=async()=>{
+    const {data}=await request(config,undefined,{memberId:input.memberId,expectedVersion:input.expectedVersion,...(purge?{purge}:{})},"personnel-dismiss");
+    if(!confirmedPersonnelDismissal(data,current,purge))throw new PersonnelError(502,"Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen, nicht erneut ausführen.");
+   };
+   if(purge)await purgePersonnelData(config.directoryUrl,current,dismiss);
+   else{await observePersonnel(config.directoryUrl,current);await dismiss();}
    const remaining=await load(config);
    if(remaining.rows.some(p=>p.memberId===current.memberId||p.workflowId===current.workflowId))throw new PersonnelError(502,"Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen.");
    return json({version:1,ok:true,memberId:current.memberId,workflowId:current.workflowId});

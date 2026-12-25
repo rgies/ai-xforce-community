@@ -48,7 +48,9 @@ test("Dismissal requires authoritative capability, valid unique member IDs, and 
  const request={action:"dismissRuntimeAgent",memberId:11,expectedVersion:"1.2"};
  assert.deepEqual(normalizePersonnelDismissal(request),request);
  for(const invalid of [{...request,workflowId:"other"},{...request,memberId:0},{...request,expectedVersion:"1"}])assert.throws(()=>normalizePersonnelDismissal(invalid));
+ assert.deepEqual(normalizePersonnelDismissal({...request,purge:true}),{...request,purge:true});assert.deepEqual(normalizePersonnelDismissal({...request,purge:false}),request);assert.throws(()=>normalizePersonnelDismissal({...request,purge:"true"}));
  const receipt={version:1,ok:true,memberId:11,workflowId:"runtime-11"};
+ assert.ok(confirmedPersonnelDismissal({...receipt,purged:true},member,true));assert.ok(!confirmedPersonnelDismissal(receipt,member,true));assert.ok(!confirmedPersonnelDismissal({...receipt,purged:true},member));
  assert.ok(confirmedPersonnelDismissal(receipt,member));
  assert.ok(!confirmedPersonnelDismissal({...receipt,memberId:12},member));assert.ok(!confirmedPersonnelDismissal({...receipt,workflowId:"runtime-12"},member));assert.ok(!confirmedPersonnelDismissal({...receipt,ok:false},member));
 });
