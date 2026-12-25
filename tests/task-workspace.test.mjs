@@ -49,25 +49,25 @@ test("Task scheduling, date clearing and independent review contract",()=>{
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
 });
 test("Task UI explicitly clears date and keeps scheduler-only actions outside browser API",()=>{
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
  const route=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
- assert.match(ui,/Fälligkeitsdatum entfernen/);assert.match(ui,/change\(\{dueAt:null\}\)/);
+ assert.match(win,/save\(""\)\}>Keine Fälligkeit/);assert.match(win,/dueAt:key\?new Date\(key\+"T12:00:00"\)\.toISOString\(\):null/);
  assert.match(route,/createV2/);assert.doesNotMatch(route,/"scheduledStart"|"reviewResult"/);
 });
 
 test("Task navigation, archive semantics and persistent non-mutating dialog controls",()=>{
  const layout=readFileSync(new URL("../src/app/dashboard/layout.tsx",import.meta.url),"utf8");
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
  const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
  const contract=readFileSync(new URL("../src/lib/task-contract.ts",import.meta.url),"utf8");
  assert.ok(layout.indexOf('href="/dashboard/chat"')<layout.indexOf('href="/dashboard/tasks"')&&layout.indexOf('href="/dashboard/tasks"')<layout.indexOf('href="/dashboard/teams"'));
- assert.match(ui,/<footer key=\{editor\?"editor":"details"\} className="task-dialog-footer">/);
- assert.match(ui,/onClick=\{closeDrawer\}>Schließen<\/button>/);
- assert.match(ui,/onClick=\{\(\)=>void mutate\("cancel",selected\)\}>Aufgabe archivieren/);
- assert.match(ui,/form="task-editor-form"/);
+ assert.match(win,/<footer className="tw-foot">/);assert.match(win,/aria-label="Schließen"/);
+ assert.match(win,/"Aufgabe archivieren",\(\)=>void p\.onMutate\("cancel",task!\)/);
  assert.match(contract,/cancelled:"Archiviert"/);
- assert.match(css,/grid-template-rows:auto minmax\(0,1fr\) auto/);
- assert.match(css,/\.task-dialog-scroll\{[^}]*overflow-y:auto/);
+ const w=readFileSync(new URL("../src/components/task-window.css",import.meta.url),"utf8");
+ assert.match(w,/grid-template-rows:auto minmax\(0,1fr\) auto/);
+ assert.match(w,/\.tw-scroll-area\{[^}]*overflow-y:auto/);
 });
 test("Task hero is decorative, visibility-gated and reduced-motion aware",()=>{
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
@@ -92,9 +92,9 @@ test("Extended schedules validate interval, weekdays, anchor and capability; leg
   'for(const schedule of [{...s,interval:0},{...s,interval:366},{...s,interval:1.5},{...s,weekdays:[5]},{...s,frequency:"weekly",weekdays:[1,3]},{...s,frequency:"weekly",weekdays:[5,5]},{...s,frequency:"weekly",weekdays:[5,7]}]){let rejected=false;try{parseTaskDraft({...base,schedule})}catch{rejected=true}if(!rejected)throw Error("invalid extension");}',
   'if(parseTaskList({version:1,tasks:[],nextCursor:null,automationAvailable:true}).extendedScheduleAvailable||!parseTaskList({version:1,tasks:[],nextCursor:null,automationAvailable:true,extendedScheduleAvailable:true}).extendedScheduleAvailable)throw Error("capability");'
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
  const route=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
- assert.match(ui,/extendedScheduleAvailable&&<option value="monthlyWeekday"/);
+ assert.match(win,/ctx\.extended&&<option value="monthlyWeekday"/);
  assert.match(route,/createV3/);assert.match(route,/editV3/);
 });
 
@@ -107,21 +107,12 @@ test("Permanent deletion is archive-only, capability-gated and requires an exact
   'const base={version:1,tasks:[],nextCursor:null};if(parseTaskList(base).permanentDeleteAvailable||!parseTaskList({...base,permanentDeleteAvailable:true}).permanentDeleteAvailable)throw Error("capability");'
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
  const route=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
- assert.ok(ui.includes('permanentDeleteAvailable&&canDeleteTask(selected)&&!confirmDelete'));
- assert.ok(ui.includes('onClick={()=>void mutate("delete",selected)}'));
+ assert.ok(win.includes('ctx.deletion&&canDeleteTask(task)&&task.canDelete'));
+ assert.ok(win.includes('"Endgültig löschen",()=>void p.onMutate("delete",task!),true)'));
  assert.ok(ui.includes('if(d.deletedId!==t.id)throw Error'));
  assert.ok(route.includes('parseTaskDeletion(value,payload.id as number)'));
-});
-
-// A click on a details button must never become a submit when React switches modes.
-test("Opening the task editor cannot submit the newly mounted edit form",()=>{
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- assert.match(ui,/<footer key=\{editor\?"editor":"details"\} className="task-dialog-footer">/);
- assert.match(ui,/<button type="button" className="secondary" disabled=\{busy\} onClick=\{e=>\{e\.preventDefault\(\);edit\(selected\);\}\}>Bearbeiten<\/button>/);
- assert.match(ui,/<form id="task-editor-form" className="stack" onSubmit=\{save\}>/);
- assert.match(ui,/form="task-editor-form"[^>]*type="submit"/);
- assert.match(ui,/const edit=\(t:Task\)=>\{setError\(""\);setNotice\(""\);if\(!t.canManage\)return;setEditor\(/);
 });
 
 test("Scoped facade must confirm its capability and every projected task permission",()=>{
@@ -137,9 +128,8 @@ test("Scoped facade must confirm its capability and every projected task permiss
 });
 
  test("Task editor labels the existing description field as Anweisung",()=>{
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- assert.match(ui,/<label>Anweisung<textarea[^>]*value=\{editor\.draft\.description\}/);
- assert.doesNotMatch(ui,/<label>Beschreibung<textarea/);
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
+ assert.match(win,/textBlock\("description","Anweisung"/);assert.doesNotMatch(win,/"Beschreibung"/);
  });
 
 test("Task creation and editing send only the authenticated user profile for durable delegation",()=>{
@@ -158,9 +148,9 @@ test("Workflow assignment is capability-gated and requires an approved live cata
   'for(const v of [{version:1,workflows:[]},{version:1,workflowTasksAvailable:true,workflows:[{id:"bad id",name:"x"}]},{version:1,workflowTasksAvailable:true,workflows:[...catalog,...catalog]}]){let rejected=false;try{parseTaskWorkflowDirectory(v)}catch{rejected=true}if(!rejected)throw Error("invalid catalog");}',
   'let rejected=false;try{parseTaskDraft({...draft,teamContextId:"default"})}catch{rejected=true}if(!rejected)throw Error("workflow team context");'
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
  const route=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
- assert.match(ui,/Tag XForce Task/);assert.match(ui,/workflowTasksAvailable&&<button/);
+ assert.match(win,/Tag XForce Task/);assert.match(win,/ctx\.workflowsAvailable\?ctx\.workflows/);
  assert.match(route,/action==="workflowDirectory"&&!admin/);
 });
 
@@ -184,8 +174,8 @@ test("Permanent manual tasks have no schedule and require an advertised capabili
   'const task=parseTaskRow(row);if(!isActiveTask(task)||!canStartTask(task)||task.nextRunAt!==null)throw Error("start ready");',
   'if(parseTaskList({version:1,tasks:[],nextCursor:null,automationAvailable:true}).manualRepeatAvailable||!parseTaskList({version:1,tasks:[row],nextCursor:null,automationAvailable:true,manualRepeatAvailable:true}).manualRepeatAvailable)throw Error("capability");'
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- assert.match(ui,/Manuell starten \(dauerhaft\)/);assert.ok(ui.includes('triggerType==="manualRepeat"'));
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
+ assert.match(win,/\(ctx\.manualRepeat\|\|d\.triggerType==="manualRepeat"\)&&<Option[^>]*label="Von Hand, dauerhaft"/);
 });
 
 test("Only executing task cards animate, with visibility and reduced-motion safeguards",()=>{
@@ -195,19 +185,16 @@ test("Only executing task cards animate, with visibility and reduced-motion safe
  assert.ok(ui.includes("animate={!dialogOpen}"));assert.ok(read("task-board.tsx").includes("animate={p.animate}"));
  assert.ok(css.includes(".focus-card[data-animate=true] .fc-avatar[data-ring=run] .fc-ring{animation:fc-spin"));
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{[^\n]*\.fc-avatar\[data-ring=run\] \.fc-ring[^\n]*\{animation:none\}/);
- assert.ok(ui.includes('placeholder="Kurze Bezeichnung der Aufgabe"'));
  assert.ok(ui.includes('title:"",description:""'));
 });
 
- test("Active task cards edit directly and expose permission-gated actions without a new API",()=>{
+ test("Task cards open one window and expose permission-gated actions without a new API",()=>{
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
- assert.ok(ui.includes('onEdit={t.canManage&&canEditTask(t)?()=>void openTask(t,"edit"):undefined}'));
- assert.ok(ui.includes('const d=await readDetail(t);replaceTask(d.task);setSelected(d.task);if(mode==="edit"&&d.task.canManage&&canEditTask(d.task))'));
+ assert.doesNotMatch(ui,/onEdit|"edit"\|/);assert.ok(ui.includes('invoke(onDetails)}>Öffnen</button>'));
  assert.ok(ui.includes('onComplete={()=>void mutate("complete",t)} onArchive={()=>void openTask(t,"archive")}'));
  assert.ok(ui.includes('const canClose=task.canManage&&canCloseTask(task),'));
- assert.ok(ui.includes('mode==="archive"&&d.task.canManage&&canArchiveTask(d.task)'));
- assert.ok(ui.includes('if(editorFromCard.current){editorFromCard.current=false;setSelected(null);}'));
+ assert.ok(ui.includes('if(d.task.canManage&&canArchiveTask(d.task))setStartWith("archive")'));
  });
 
 test("Scheduled task cards toggle schedule.paused via the existing edit action",()=>{
@@ -222,9 +209,10 @@ test("Scheduled task cards toggle schedule.paused via the existing edit action",
 
 test("Abnahme: new tasks default to no acceptance; wording separates acceptance from approvals",()=>{
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
  assert.match(ui,/completionMode:automationAvailable\?"auto":"review"/);
- assert.match(ui,/<EditorSection title="Abnahme"/);
- assert.doesNotMatch(ui,/Ergebnisfreigabe|Freigabe durch|Freigeber/);
+ assert.match(win,/label:"Abnahme",title:"Wer nimmt ab\?"/);
+ assert.doesNotMatch(ui+win,/Ergebnisfreigabe|Freigabe durch|Freigeber/);
 });
 test("Task page recounts the inbox when a known task enters acceptance or plan approval",()=>{
  const run=spawnSync(process.execPath,["--experimental-strip-types","--no-warnings","--input-type=module","-e",[
@@ -239,17 +227,12 @@ test("Task page recounts the inbox when a known task enters acceptance or plan a
  assert.match(ui,/if\(enteredOwnerWait\(seenTasks\.current,tasks\)\)window\.dispatchEvent\(new Event\(INBOX_EVENT\)\);seenTasks\.current=tasks;/);
 });
 
-test("task details put the result before the history and keep the instruction collapsible",()=>{
- const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- const css=readFileSync(new URL("../src/components/task-workspace.css",import.meta.url),"utf8");
- assert.doesNotMatch(ui,/Ausführung &amp; Abnahme<\/h3>/);
- assert.match(ui,/className="task-labels task-meta"/);
- assert.match(ui,/aria-expanded=\{instructionOpen\}/);
- assert.match(css,/\.task-clamp\{[^}]*-webkit-line-clamp:4/);
- const result=ui.indexOf('className="task-section task-result"'),history=ui.indexOf("Ausführungshistorie");
- assert.ok(result>0&&result<history,"Ergebnis steht vor der Ausführungshistorie");
- assert.match(ui,/Noch kein Ergebnis/);
- assert.match(ui,/selected\.assigneeType!=="human"&&selected\.canReview&&<button className="task-primary"/);
+test("Aufgabenfenster: Lage und Ergebnis stehen vor den Eigenschaften, lange Texte bleiben vollständig",()=>{
+ const win=["task-window.tsx","task-fields.tsx"].map(f=>readFileSync(new URL("../src/components/"+f,import.meta.url),"utf8")).join("\n");
+ const at=x=>{const i=win.indexOf(x,win.indexOf('<div className="tw-scroll-area">'));assert.ok(i>0,x);return i;};
+ assert.ok(at("{situation}")<at('className="tw-props"')&&at('className="tw-props"')<at("{tabs}"));
+ assert.match(win,/Ganzes Ergebnis lesen/);assert.match(win,/Vollständig anzeigen/);
+ assert.match(win,/else if\(reviewing&&task\.canReview\)/);
 });
 
 test("Review rating at acceptance: optional level and one sentence, kept in the run receipt",()=>{
@@ -264,8 +247,8 @@ test("Review rating at acceptance: optional level and one sentence, kept in the 
  ].join("\n")],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);
  const s=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
  assert.match(s,/if\(action==="complete"&&body\.review!==undefined\)\{try\{const review=parseTaskReview\(body\.review\)/);
- const w=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- assert.match(w,/selected\.assigneeType!=="human"&&selected\.canReview&&<>\{openPoints\(selected\)\}\{reviewRatingAvailable&&<TaskReviewInput/);
+ const w=readFileSync(new URL("../src/components/task-window.tsx",import.meta.url),"utf8");
+ assert.match(w,/aiReview&&task\.canReview&&ctx\.ratings&&<TaskReviewInput/);assert.match(w,/onMutate\("complete",task,extra\)/);
 });
 
 test("Task overview header is one row; the filter button names archive and tags and the search survives a status change",()=>{

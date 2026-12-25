@@ -1,6 +1,6 @@
 import {draftOf,type Task,type TaskAgent,type TaskDraft,type TaskPerson,type TaskTeam} from "@/lib/task-contract";
 /** Schnellzuweisung über das Profilbild. Reine Regeln; Rechte und Zuordnung prüfen Portalserver und n8n erneut. */
-export type HandoverTarget={type:"human"|"agent"|"team";id:string;name:string};
+export type HandoverTarget={type:"human"|"agent"|"team"|"workflow";id:string;name:string};
 export type HandoverOption=HandoverTarget&{image?:string|null;detail:string;current:boolean;disabled?:string};
 /** So lange lässt sich die Übergabe zurücknehmen. Bis dahin ist nichts gespeichert und nichts gestartet. */
 export const HANDOVER_MS=5000;
@@ -23,11 +23,12 @@ export function filterOptions(groups:readonly {label:string;options:HandoverOpti
 export function handoverDraft(t:Task,to:Pick<HandoverTarget,"type"|"id">,teams:readonly TaskTeam[],now=Date.now()):TaskDraft{
  const {backlog:_,...d}=draftOf(t),human=to.type==="human",team=to.type==="team"?teams.find(x=>x.id===to.id):undefined;
  const reviewer=d.completionMode==="human"&&!(human&&d.reviewerId===to.id)||d.completionMode==="agent"&&!human&&d.reviewerId!==to.id&&!team?.agentIds.includes(d.reviewerId);
- const completionMode=reviewer?d.completionMode:human?"auto":t.assigneeType==="human"||d.completionMode==="agent"?"review":d.completionMode;
+ // Ein Workflow kennt keine Person als Prüfer; dann nimmt der Auftraggeber ab.
+ const completionMode=reviewer&&!(to.type==="workflow"&&d.completionMode==="human")?d.completionMode:human?"auto":t.assigneeType==="human"||d.completionMode!=="auto"?"review":d.completionMode;
  // Ein verstrichener einmaliger Termin ist für die KI kein Start mehr; dauerhaft manuell gibt es nur für die KI.
  const manual=human?d.triggerType==="manualRepeat":d.triggerType==="once"&&!(Date.parse(d.schedule?.firstAt??"")>now);
  const teamContextId=human?d.teamContextId:to.type==="agent"&&teams.find(x=>x.id===d.teamContextId)?.agentIds.includes(to.id)?d.teamContextId:"";
- return {...d,assigneeType:to.type,assigneeId:to.id,teamContextId,completionMode,reviewerId:reviewer?d.reviewerId:"",...(manual?{triggerType:"manual" as const,schedule:null}:{}),...(human?{autonomy:null}:{})};
+ return {...d,assigneeType:to.type,assigneeId:to.id,teamContextId,completionMode,reviewerId:completionMode===d.completionMode&&reviewer?d.reviewerId:"",...(manual?{triggerType:"manual" as const,schedule:null}:{}),...(human||to.type==="workflow"?{autonomy:null}:{})};
 }
 /** Sofort starten nur ohne Zeitplan; geplante Aufgaben laufen zu ihrem Termin. */
 export const startsNow=(d:Pick<TaskDraft,"assigneeType"|"triggerType">)=>d.assigneeType!=="human"&&(d.triggerType==="manual"||d.triggerType==="manualRepeat");

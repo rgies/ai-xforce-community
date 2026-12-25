@@ -1,0 +1,139 @@
+/* Aufgabenfenster: ansehen und ändern in einem (Entscheidung 2026-12-25). Nur Design-Tokens; Breakpoints 700px und 480px. */
+.task-dialog.task-window{width:min(680px,100%)}
+.task-window :is(h2,h3,p,ul){margin:0}
+.tw-body{position:relative;height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.tw-head{display:flex;align-items:center;gap:var(--space-1);padding:.6rem .8rem .2rem 1.25rem}
+.tw-status{display:inline-flex;align-items:center;gap:.45rem;min-width:0;font-size:var(--text-sm);font-weight:650;color:var(--color-control-ink)}
+.tw-status::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--color-sprint-idle)}
+.tw-status:is([data-status=running],[data-status=inProgress],[data-status=agentReview],[data-status=reviewing])::before{background:var(--color-sprint-running)}
+.tw-status:is([data-status=review],[data-status=approval])::before{background:var(--color-accent)}
+.tw-status:is([data-status=blocked],[data-status=uncertain])::before{background:var(--color-danger)}
+.tw-status[data-status=done]::before{background:var(--color-success)}
+.tw-saved{flex:1;min-width:0;display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2);font-size:var(--text-sm);font-weight:650;color:var(--color-success);text-align:right}
+.tw-saved[data-bad]{color:var(--color-danger)}
+.tw-saved button{min-height:30px;padding:0 .7rem;border:1px solid var(--color-ai-border);border-radius:var(--radius-sm);background:var(--color-ai-bg);color:var(--color-link);font-size:var(--text-sm)}
+.task-window button.tw-icon{flex:none;display:grid;place-items:center;width:36px;height:36px;min-height:0;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-text-muted);font-size:1.25rem;line-height:1}
+.task-window button.tw-icon:hover:not(:disabled){background:var(--color-ai-bg);color:var(--color-brand-navy)}
+.task-window .tw-menu{top:calc(100% + .3rem);bottom:auto;min-width:230px}
+.task-window .tw-menu button{min-height:40px;padding:0 .75rem;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-text);text-align:left;font-size:var(--text-md);font-weight:500}
+.task-window .tw-menu button:is(:hover,:focus-visible){background:var(--color-ai-bg)}
+.task-window .tw-menu button.task-menu-danger{color:var(--color-danger)}
+.tw-scroll-area{min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:1.15rem;padding:.1rem 1.25rem 1.25rem}
+.tw-scroll-area>*{flex-shrink:0}
+/* Text zum Lesen und Ändern: sieht aus wie Text und wird beim Klick zum Feld. */
+.tw-text{min-width:0;flex:1;display:flex;flex-direction:column;gap:.25rem}
+.task-dialog .tw-text textarea{display:block;width:calc(100% + 1.3rem);min-height:0;margin:0 -.65rem;padding:.4rem .6rem;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--color-text);font-size:var(--text-md);font-weight:400;line-height:1.55;resize:none;overflow:hidden;transition:background .14s,border-color .14s}
+.task-dialog .tw-text textarea:hover{background:var(--color-ai-bg);border-color:var(--color-ai-border)}
+.task-dialog .tw-text textarea:focus{background:var(--color-surface);border-color:var(--color-link);outline:none;box-shadow:0 0 0 3px var(--color-ai-border)}
+.tw-title h2,.task-dialog .tw-text textarea.tw-h2{font-size:1.3rem;font-weight:750;line-height:1.3;letter-spacing:-.015em;overflow-wrap:anywhere}
+.tw-title h2{padding:.4rem 0}
+.task-window .tw-owner{font-size:var(--text-sm);color:var(--color-text-muted)}.tw-owner a{color:var(--color-link);text-decoration:underline}
+.task-window .tw-hint{font-size:var(--text-sm);line-height:1.45;color:var(--color-text-muted)}
+.task-window .tw-warn{color:var(--color-warning)}
+.tw-block{display:flex;flex-direction:column;gap:.1rem}
+.task-window :is(.tw-block,.tw-checks) h3{font-size:var(--text-sm);font-weight:700;color:var(--color-text-muted)}
+.tw-plain{padding:.4rem 0;font-size:var(--text-md);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.tw-plain[data-empty]{color:var(--color-text-muted)}
+.tw-clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:0}
+.task-window .tw-link{align-self:flex-start;min-height:32px;padding:0;border:0;background:transparent;color:var(--color-link);font-size:var(--text-sm);font-weight:650;text-align:left}
+.task-window a.tw-link{display:inline-flex;align-items:center}
+/* Lage: warum es gerade nicht oder nur mit dir weitergeht. */
+.tw-card{display:flex;flex-direction:column;gap:.6rem;padding:.8rem .95rem;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg);font-size:var(--text-md);line-height:1.55;overflow-wrap:anywhere}
+.tw-card>p{white-space:pre-wrap}.task-dialog .tw-card :is(textarea,input){font-weight:400;font-size:var(--text-md)}
+.tw-card-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .8rem}.tw-card-head>span{font-size:var(--text-xs);color:var(--color-text-muted)}
+.tw-card[data-tone=red]{background:var(--color-danger-bg);border-color:var(--color-danger-border)}.tw-card[data-tone=red]>.tw-card-head strong{color:var(--color-danger)}
+.tw-card[data-tone=orange]{background:var(--color-surface);border-color:var(--color-sprint-decision-border)}.tw-card[data-tone=orange]>.tw-card-head strong{color:var(--color-warning)}
+.tw-card[data-tone=blue]{background:var(--color-ai-bg);border-color:var(--color-ai-border)}.tw-card[data-tone=blue]>.tw-card-head strong{color:var(--color-ai)}
+.tw-card .task-review{padding:0;margin:0;border:0}.task-window .task-review-option{min-width:0;padding:0 .2rem;font-size:var(--text-md);overflow-wrap:normal}
+.tw-result{max-height:8.5rem;overflow:hidden}.tw-result[data-tall]{max-height:17rem}.tw-result[data-open]{max-height:none}
+.tw-result[data-cut]{mask-image:linear-gradient(black 70%,transparent)}
+.tw-result>:first-child{margin-top:0}.tw-result>:last-child{margin-bottom:0}
+.task-window button.tw-more{align-self:flex-start;min-height:36px;padding:0 .85rem;font-size:var(--text-sm)}
+.tw-verdict{padding:.6rem .75rem;border-radius:var(--radius-sm);background:var(--color-danger-bg)}.tw-verdict strong{color:var(--color-danger)}
+.tw-problem{display:flex;flex-direction:column;gap:.5rem;grid-column:1/-1;margin:.35rem 0;padding:.7rem .85rem;border:1px solid var(--color-danger-border);border-radius:var(--radius-sm);background:var(--color-danger-bg);font-size:var(--text-sm);overflow-wrap:anywhere}
+.tw-problem strong{color:var(--color-danger)}.tw-problem p{white-space:pre-wrap}.tw-problem div{display:flex;flex-wrap:wrap;gap:var(--space-1)}
+.task-window .tw-problem button{min-height:36px;padding:0 .85rem;font-size:var(--text-sm)}
+/* Eigenschaften in zwei Spalten; am Handy untereinander und Standardwerte eingeklappt. */
+.tw-props{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.4rem;padding:.4rem 0;border-top:1px solid var(--color-border);border-bottom:1px solid var(--color-border)}
+.tw-prop{min-width:0;min-height:40px;display:flex;align-items:center;gap:.4rem}
+.tw-label{flex:none;width:88px;font-size:var(--text-sm);color:var(--color-text-muted)}
+.task-window .tw-value{flex:1;min-width:0;min-height:34px;display:flex;align-items:center;gap:.45rem;padding:.2rem .5rem;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--color-text);font-size:var(--text-md);font-weight:600;line-height:1.3;text-align:left;overflow-wrap:anywhere}
+.tw-prop[data-calm] .tw-value{font-weight:400;color:var(--color-text-muted)}
+.task-window button.tw-value:is(:hover,[aria-expanded=true]){background:var(--color-ai-bg);border-color:var(--color-ai-border)}
+.tw-value b{font-weight:600;min-width:0}.tw-value [data-urgent]{color:var(--color-danger)}.tw-value [data-high]{color:var(--color-warning)}
+.task-window .tw-unfold{display:none}
+.tw-panel{position:fixed;inset:auto;margin:0;width:360px;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow-y:auto;overscroll-behavior:contain;padding:.8rem;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-text);box-shadow:var(--shadow-md);font-size:var(--text-md);font-weight:400}
+.tw-panel:focus{outline:none}
+.tw-panel:popover-open{display:flex;flex-direction:column;gap:.65rem}
+.tw-panel>*{flex-shrink:0}
+.tw-panel :is(input:not([type=checkbox]),select){width:100%;min-height:40px;padding:0 .7rem;font-size:var(--text-md);font-weight:400}
+.task-window .tw-panel textarea{min-height:76px;font-weight:400}
+.tw-scroll{max-height:min(400px,48dvh);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.3rem}
+.tw-scroll div>small{display:block;padding:.3rem .5rem;font-size:var(--text-xs);font-weight:700;color:var(--color-text-muted)}
+.task-window :is(.tw-option,.tw-who){width:100%;min-height:42px;display:flex;align-items:center;gap:.65rem;padding:.25rem .5rem;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-text);text-align:left}
+.task-window :is(.tw-option,.tw-who):is(:hover:not(:disabled),[aria-pressed=true]){background:var(--color-ai-bg)}
+:is(.tw-option,.tw-who)>span:last-child{min-width:0;display:flex;flex-direction:column;line-height:1.35}
+:is(.tw-option,.tw-who) b{font-size:var(--text-md);font-weight:600}
+.task-window :is(.tw-option,.tw-who) small{display:block;padding:0;font-size:var(--text-xs);font-weight:400;color:var(--color-text-muted)}
+.tw-radio{flex:none;width:16px;height:16px;border:1.5px solid var(--color-sprint-idle);border-radius:50%}.tw-option[aria-pressed=true] .tw-radio{border:5px solid var(--color-brand-navy)}
+.tw-after{display:flex;flex-direction:column;padding:.6rem .75rem;border:1px solid var(--color-ai-border);border-radius:var(--radius-sm);background:var(--color-ai-bg);font-size:var(--text-sm);line-height:1.5}
+.tw-plan{display:flex;flex-direction:column;gap:.65rem;padding-top:.65rem;border-top:1px solid var(--color-border)}
+.tw-pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-2);align-items:end}
+.tw-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem}
+.task-window .tw-days button{min-height:38px;padding:0;border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);background:var(--color-surface);color:var(--color-brand-navy);font-size:var(--text-sm);opacity:1}
+.task-window .tw-days button[aria-pressed=true]{background:var(--color-brand-navy);border-color:var(--color-brand-navy);color:var(--color-on-primary)}
+.tw-confirm{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--space-2)}
+.task-window :is(.tw-confirm,.tw-quick) button{min-height:40px;padding:0 1rem;font-size:var(--text-md)}
+.tw-quick,.tw-tags{display:flex;flex-wrap:wrap;gap:var(--space-1)}
+.task-window .tw-tags button{min-height:32px;max-width:100%;padding:0 .7rem;border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);background:var(--color-bg);color:var(--color-brand-navy);font-size:var(--text-sm)}
+.task-window .tw-tags[data-kind=known] button{border-style:dashed;background:var(--color-surface);color:var(--color-control-ink)}
+/* Checkliste */
+.tw-checks{display:flex;flex-direction:column;gap:.3rem}
+.tw-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted)}.tw-section-head span{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tw-checks ul{list-style:none;padding:0}
+.tw-checks li{display:flex;align-items:flex-start;gap:.5rem;min-height:40px}
+.tw-checks li>input{flex:none;width:19px;height:19px;min-height:0;margin:.55rem 0 0;accent-color:var(--color-brand-navy)}
+.tw-checks li>span{flex:1;min-width:0;padding:.42rem .6rem;font-size:var(--text-md);line-height:1.55;overflow-wrap:anywhere}
+.task-dialog .tw-checks .tw-text textarea{width:100%;margin:0}
+.tw-checks li[data-done]>span,.task-dialog .tw-checks li[data-done] textarea{color:var(--color-text-muted);text-decoration:line-through}
+.task-window input.tw-add{min-height:38px;margin-left:27px;width:calc(100% - 27px);padding:0 .6rem;border-color:transparent;background:transparent;font-size:var(--text-md)}
+.task-window input.tw-add:is(:hover,:focus){border-color:var(--color-border-strong);background:var(--color-surface)}
+/* Reiter */
+.tw-tabs{display:flex;flex-direction:column;gap:.75rem}
+.tw-tabs>[role=tablist]{display:flex;overflow-x:auto;overscroll-behavior:contain;border-bottom:1px solid var(--color-border)}
+.task-window .tw-tabs [role=tab]{flex:none;min-height:38px;padding:0 .8rem;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--color-text-muted);font-size:var(--text-md);font-weight:650}
+.task-window .tw-tabs [role=tab][aria-selected=true]{border-color:var(--color-brand-navy);color:var(--color-text)}
+.tw-comments,.tw-files,.tw-runs{display:flex;flex-direction:column;gap:.6rem}
+.tw-comment{display:flex;align-items:flex-start;gap:var(--space-2)}
+.task-dialog .tw-comment textarea{flex:1;min-width:0;min-height:42px;padding:.55rem .7rem;font-size:var(--text-md);field-sizing:content}
+.task-window .tw-comment button{flex:none;min-height:42px;padding:0 1rem;font-size:var(--text-md)}
+.tw-tabs .task-activity{margin:0 0 .6rem}
+.tw-files>button{align-self:flex-start;min-height:40px;padding:0 1rem;font-size:var(--text-md)}
+.tw-runs details{padding:.6rem .8rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:var(--text-sm);line-height:1.5;overflow-wrap:anywhere}.tw-runs summary{font-weight:650;cursor:pointer}.tw-runs p{margin-top:.35rem;white-space:pre-wrap}
+/* Nächster Schritt, Rückfragen im selben Fenster */
+.tw-foot{max-height:70dvh;overflow-y:auto;overscroll-behavior:contain;padding:.8rem 1.25rem max(.95rem,env(safe-area-inset-bottom));border-top:1px solid var(--color-border);background:var(--color-surface);display:flex;flex-direction:column;gap:.55rem}
+.tw-foot:empty{display:none}
+.tw-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.tw-actions>*{flex:0 1 auto;min-height:46px;padding:0 1.1rem;border-radius:var(--radius-sm);font-size:var(--text-md);font-weight:700}
+.tw-actions>:first-child{flex:1 1 auto}
+.task-window a.tw-go{display:flex;align-items:center;justify-content:center;background:var(--color-brand-navy);color:var(--color-on-primary)}
+.tw-step{display:flex;flex-direction:column;gap:.7rem;font-size:var(--text-md);line-height:1.5}
+.task-window .tw-step .xf-primary{background:var(--color-brand-navy);border-color:var(--color-brand-navy);color:var(--color-on-primary)}
+.tw-foot .task-warn{margin:0;font-size:var(--text-sm)}
+.tw-step>strong{font-size:var(--text-base)}
+.task-dialog .tw-step :is(textarea,input:not([type=checkbox]),select){font-weight:400;font-size:var(--text-md)}
+.tw-step .task-dialog-result{max-height:26dvh}
+.task-window button.tw-danger{background:var(--color-danger);border-color:var(--color-danger);color:var(--color-on-primary)}
+@media(max-width:700px){
+ .tw-head{padding:.5rem .6rem .1rem 1rem}.tw-scroll-area{padding-left:1rem;padding-right:1rem}.tw-foot{padding-left:1rem;padding-right:1rem}
+ .task-window button.tw-icon{width:44px;height:44px}.tw-saved button{min-height:40px}
+ .tw-props{grid-template-columns:minmax(0,1fr)}.tw-prop{min-height:48px}.task-window .tw-value{min-height:44px}
+ .tw-props:not([data-all]) .tw-prop[data-calm]{display:none}.task-window .tw-unfold{display:block;min-height:44px}
+ .tw-checks li{min-height:46px}.tw-checks li>input{width:22px;height:22px}.task-window input.tw-add{min-height:44px;margin-left:30px;width:calc(100% - 30px)}
+ .task-window .tw-tabs [role=tab]{min-height:44px}
+ /* iOS vergrößert die Seite bei Feldern unter 16 px. */
+ .task-window :is(input,select,textarea):not(.tw-h2){font-size:16px}
+ .tw-panel{inset:auto 0 0!important;width:100%;max-width:none;max-height:86dvh;border-width:1px 0 0;border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding:1rem 1rem max(1rem,env(safe-area-inset-bottom))}
+ .tw-panel::backdrop{background:var(--color-backdrop)}
+ .task-window :is(.tw-option,.tw-who){min-height:48px}.task-window .tw-days button{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){.task-dialog .tw-text textarea{transition:none}}
