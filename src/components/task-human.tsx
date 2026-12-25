@@ -17,7 +17,7 @@ export function useTaskWork(work:WorkRequest,{people,assigneeName,load,onRun,onO
  const [ask,setAsk]=useState<{task:Task;kind:Ask}|null>(null);
  const run=(task:Task,op:TaskMove["op"])=>{const w=task.work;
   if(op==="open")onOpen(task);
-  else if(op==="submit"||op==="accept")void load(task).then(t=>{if(t)setAsk({task:t,kind:op});});
+  else if(op==="submit"||op==="accept"||op==="reject"&&!!w?.total)void load(task).then(t=>{if(t)setAsk({task:t,kind:op});});
   else if(op==="block"||op==="reject"||op==="run")setAsk({task,kind:op});
   else if(op==="finish"&&w&&(w.missed>0||w.done<w.total))setAsk({task,kind:"finish"});else void work(task,op);};
  const close=()=>setAsk(null),go=(op:TaskWorkOp,extra?:Record<string,unknown>)=>{const t=ask?.task;close();if(t)void work(t,op,extra);};
@@ -51,7 +51,7 @@ function FinishDialog({task,onCancel,onFinish}:{task:Task;onCancel:()=>void;onFi
   {open>0&&<p>{open===1?"Ein Checklistenpunkt ist":open+" Checklistenpunkte sind"} noch offen.</p>}
  </WorkDialog>;
 }
-const openPoints=(t:Task)=>{const n=(t.work?.total??0)-(t.work?.done??0);return n>0?<p className="task-warn">{n===1?"Ein Checklistenpunkt ist":n+" Checklistenpunkte sind"} noch offen.</p>:null;};
+export const openPoints=(t:Task)=>{const n=(t.work?.total??0)-(t.work?.done??0);return n>0?<p className="task-warn">{n===1?"Ein Checklistenpunkt ist":n+" Checklistenpunkte sind"} noch offen.</p>:null;};
 function SubmitDialog({task,onCancel,onSubmit}:{task:Task;onCancel:()=>void;onSubmit:(text:string,all:boolean)=>void}){
  const [text,setText]=useState(task.work?.returned?task.result:""),[all,setAll]=useState(false),missed=task.work?.missed??0;
  return <WorkDialog title="Zur Abnahme einreichen" onCancel={onCancel} actions={<button type="button" className="xf-primary" disabled={!text.trim()} onClick={()=>onSubmit(text.trim(),all)}>Einreichen</button>}>
@@ -72,8 +72,10 @@ function AcceptDialog({task,onCancel,onAccept,onReject}:{task:Task;onCancel:()=>
   <label>Anmerkung (optional)<input maxLength={1000} value={text} onChange={e=>setText(e.target.value)}/></label>
  </WorkDialog>;
 }
+/** Wer beim Prüfen abhakt, hat den Rückgabegrund schon: die Punkte, die offen blieben. Ohne ein Häkchen wurde noch nicht geprüft. */
+export function openReason(t:Task):string{const list=t.work?.checklist??[],open=list.filter(x=>!x.done);if(!open.length||open.length===list.length)return "";let text="Noch nicht erfüllt:";for(const x of open){if(text.length+x.text.length+3>1000)break;text+="\n- "+x.text;}return text;}
 function RejectDialog({task,name,onCancel,onReject}:{task:Task;name:string;onCancel:()=>void;onReject:(reason:string)=>void}){
- const [reason,setReason]=useState("");
+ const [reason,setReason]=useState(()=>openReason(task));
  return <WorkDialog title="Ergebnis zurückgeben" onCancel={onCancel} actions={<button type="button" className="xf-primary" disabled={!reason.trim()} onClick={()=>onReject(reason.trim())}>Zurückgeben</button>}>
   <p>{task.assigneeType==="human"?name+" bekommt deine Rückmeldung und arbeitet weiter.":"Es startet kein neuer Lauf. Beim nächsten Start bekommt "+name+" deine Rückmeldung und die vorige Fassung mit."}</p>
   <label>Was fehlt oder stimmt nicht?<textarea autoFocus rows={4} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
@@ -93,14 +95,20 @@ export function BlockNote({task}:{task:Task}){
  return b?<div className="task-block-note"><strong>Blockiert</strong><p>{b.reason}</p>{b.resolver&&<small>Wartet auf: {b.mine?"dich":b.resolver}</small>}</div>:r?<div className="task-block-note" data-kind="returned"><strong>Zurückgegeben{r.by?" von "+r.by:""}</strong><p>{r.reason}</p></div>:null;
 }
 /** Kachel in der Kartenansicht. */
-export function HumanTaskCard({task,image,busy,onOpen,onEdit,onArchive,onMove}:{task:Task;image?:string|null;busy:boolean;onOpen:()=>void;onEdit:()=>void;onArchive:()=>void;onMove:(op:TaskMove["op"])=>void}){
+export function HumanTaskCard({task,image,busy,wrap,note,onOpen,onEdit,onArchive,onMove}:{task:Task;image?:string|null;busy:boolean;/** Profilbild als Knopf zum Zuweisen. */wrap:(avatar:ReactNode)=>ReactNode;/** Laufende Übergabe statt der Knöpfe. */note:ReactNode;onOpen:()=>void;onEdit:()=>void;onArchive:()=>void;onMove:(op:TaskMove["op"])=>void}){
  const w=task.work,due=dueLabel(task),main=taskMoves(task)[0],name=w?.assigneeName||"Nicht zugewiesen";
  return <article className="task-card task-card-human" data-status={task.status} data-blocked={task.status==="blocked"} data-waiting={task.canReview&&task.reviewing}><div className="task-card-top"><span className="task-symbol" aria-hidden="true">☑</span><div className="task-card-state"><span className="task-status" data-status={task.status}>{humanStatusLabel(task)}</span></div></div>
   <h2><button className="task-card-link" onClick={onOpen}>{task.title}</button></h2>{task.status==="blocked"||task.work?.returned?<BlockNote task={task}/>:<p>{task.description||"Keine Beschreibung"}</p>}
   <div className="task-labels">{task.tags.map(t=><span className="task-chip" key={t}>{t}</span>)}{!!w?.total&&<span className="task-chip">✓ {w.done}/{w.total}</span>}{!!w?.fileCount&&<span className="task-chip">{w.fileCount===1?"1 Datei":w.fileCount+" Dateien"}</span>}{task.priority==="high"&&<span className="task-priority">Hohe Priorität</span>}</div>
   <div className="task-card-bottom"><span className="task-muted">{task.mine?(task.assigned?"Eigene Aufgabe":"Von dir beauftragt"):"Auftraggeber: "+(task.ownerName||"Nicht angegeben")}</span>{w?.reviewerName&&<span className="task-schedule-summary">✓ Abnahme: {task.reviewing?"du":w.reviewerName}</span>}{task.schedule&&<span className="task-schedule-summary">◷ {task.schedule.paused?"Zeitsteuerung pausiert":(w?.due?"Termin: ":"Im To-do ab: ")+slotLabel(task)}{w?.missed?" · "+w.missed+" weitere fällig":""}</span>}
-   <div className="task-person"><Person name={name} image={image}/><div className="task-person-text"><strong>{name}</strong><small>Mensch</small></div><span className="task-date" data-urgent={due?.urgent}>{due?.text??(task.schedule?"":"Ohne Termin")}</span></div>
-   <div className="task-actions">{main?<button className="task-primary" disabled={busy} onClick={()=>onMove(main.op)}>{main.label}</button>:<button className="secondary" disabled={busy} onClick={onOpen}>Details ansehen</button>}{task.canManage&&task.status!=="review"&&<button type="button" className="secondary" disabled={busy} onClick={onEdit}>Bearbeiten</button>}<MoveMenu task={task} busy={busy} onMove={onMove} onDetails={onOpen} onArchive={task.canManage?onArchive:undefined}/></div></div></article>;
+   <div className="task-person">{wrap(<Person name={name} image={image}/>)}<div className="task-person-text"><strong>{name}</strong><small>Mensch</small></div><span className="task-date" data-urgent={due?.urgent}>{due?.text??(task.schedule?"":"Ohne Termin")}</span></div>
+   {note||<div className="task-actions">{main?<button className="task-primary" disabled={busy} onClick={()=>onMove(main.op)}>{main.label}</button>:<button className="secondary" disabled={busy} onClick={onOpen}>Details ansehen</button>}{task.canManage&&task.status!=="review"&&<button type="button" className="secondary" disabled={busy} onClick={onEdit}>Bearbeiten</button>}<MoveMenu task={task} busy={busy} onMove={onMove} onDetails={onOpen} onArchive={task.canManage?onArchive:undefined}/></div>}</div></article>;
+}
+/** Abhaken: bei Menschen die Beteiligten, bei KI-Aufgaben Auftraggeber und Prüfer, solange kein Lauf daran arbeitet. */
+const canCheck=(t:Task)=>t.assigneeType==="human"?t.canWork&&["backlog","open","inProgress","blocked"].includes(t.status):(t.canManage||t.reviewing)&&["open","waiting","blocked","review"].includes(t.status);
+export function Checklist({task,busy,onWork}:{task:Task;busy:boolean;onWork:WorkRequest}){
+ const w=task.work;if(!w?.checklist.length)return null;const human=task.assigneeType==="human";
+ return <div className="task-section"><div className="task-section-head"><h3>Checkliste</h3><span className="task-muted">{w.done} von {w.total}{human?"":" erfüllt"}</span></div>{!human&&<p className="task-muted">{task.status==="review"?"Akzeptanzkriterien: Hake ab, was das Ergebnis erfüllt.":"Akzeptanzkriterien: Das Ergebnis muss jeden Punkt erfüllen."}</p>}<progress className="task-check-progress" max={w.total||1} value={w.done} aria-label="Erledigte Checklistenpunkte"/><ul className="task-checklist">{w.checklist.map(x=><li key={x.id}><label><input type="checkbox" checked={x.done} disabled={busy||!canCheck(task)} onChange={e=>void onWork(task,"check",{item:x.id,done:e.target.checked})}/><span>{x.text}</span></label></li>)}</ul></div>;
 }
 /** Details: Blockade, eingereichtes Ergebnis, Checkliste zum Abhaken, Dateien, Kommentare und Verlauf. */
 export function HumanTaskDetails({task,busy,extras,onWork,onUpdated}:{task:Task;busy:boolean;extras:boolean;onWork:WorkRequest;onUpdated:(t:Task)=>void}){
@@ -109,7 +117,7 @@ export function HumanTaskDetails({task,busy,extras,onWork,onUpdated}:{task:Task;
  return <>
   <BlockNote task={task}/>
   {task.result&&<div className="task-section task-result"><div className="task-section-head"><h3>{task.status==="review"?"Eingereichtes Ergebnis":"Ergebnis"}</h3>{w.submittedAt&&<span className="task-muted">{stamp(w.submittedAt)}</span>}</div><div className="chat-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{task.result}</ReactMarkdown></div></div>}
-  {(w.total>0||w.checklist.length>0)&&<div className="task-section"><div className="task-section-head"><h3>Checkliste</h3><span className="task-muted">{w.done} von {w.total}</span></div><progress className="task-check-progress" max={w.total||1} value={w.done} aria-label="Erledigte Checklistenpunkte"/><ul className="task-checklist">{w.checklist.map(x=><li key={x.id}><label><input type="checkbox" checked={x.done} disabled={busy||!task.canWork||!["backlog","open","inProgress","blocked"].includes(task.status)} onChange={e=>void onWork(task,"check",{item:x.id,done:e.target.checked})}/><span>{x.text}</span></label></li>)}</ul></div>}
+  <Checklist task={task} busy={busy} onWork={onWork}/>
   {extras&&(w.files.length>0||task.canWork||task.reviewing)&&<TaskFiles task={task} busy={busy} onUpdated={onUpdated}/>}
   <div className="task-section"><h3>Kommentare und Verlauf</h3><div className="task-comment"><textarea aria-label="Kommentar" rows={2} maxLength={2000} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Kommentar schreiben …"/><button type="button" className="secondary" disabled={busy||!comment.trim()} onClick={()=>void send()}>Kommentieren</button></div>
    <Activity task={task}/></div>
@@ -117,14 +125,15 @@ export function HumanTaskDetails({task,busy,extras,onWork,onUpdated}:{task:Task;
 }
 export function Activity({task}:{task:Task}){return <ol className="task-activity">{[...(task.work?.activity??[])].reverse().map(a=><li key={a.id+a.at} data-kind={a.kind}><small>{stamp(a.at)} · {a.by}</small><span>{a.text}</span></li>)}</ol>;}
 /** Dateien liegen dauerhaft bei der Aufgabe; wer sie sieht, darf sie öffnen, ergänzen und entfernen nur Beteiligte. */
-function TaskFiles({task,busy,onUpdated}:{task:Task;busy:boolean;onUpdated:(t:Task)=>void}){
+export function TaskFiles({task,busy,onUpdated}:{task:Task;busy:boolean;onUpdated:(t:Task)=>void}){
  const files=task.work?.files??[],[sending,setSending]=useState(false),[error,setError]=useState(""),[asked,setAsked]=useState(""),input=useRef<HTMLInputElement>(null),url=(id:string)=>"/api/workforce/tasks/files?task="+task.id+"&file="+encodeURIComponent(id);
  const send=async(f:()=>Promise<Response>)=>{setSending(true);setError("");try{const r=await f(),d=await r.json().catch(()=>null);if(!r.ok||!d?.task)throw Error(typeof d?.error==="string"?d.error:"Datei-Anfrage nicht bestätigt.");onUpdated(d.task);}catch(e){setError(e instanceof Error?e.message:"Datei-Anfrage nicht bestätigt.");}finally{setSending(false);setAsked("");if(input.current)input.current.value="";}};
  const upload=(list:File[])=>{const problem=chatFileError(list);if(problem){setError(problem.replace("pro Nachricht","auf einmal"));return;}const form=new FormData();form.set("payload",JSON.stringify({id:task.id}));for(const f of list)form.append("files",f);void send(()=>fetch("/api/workforce/tasks/files",{method:"POST",body:form}));};
  return <div className="task-section"><div className="task-section-head"><h3>Dateien</h3>{files.length>0&&<span className="task-muted">{files.length}</span>}</div>
   {files.length>0&&<ul className="task-files">{files.map(f=><li key={f.id}>{isChatImage(f.mimeType)&&<img src={url(f.id)+"&preview=1"} alt="" loading="lazy"/>}<a href={url(f.id)} download={f.name}><strong>{f.name}</strong><small>{chatFileSize(f.size)} · {f.by} · {stamp(f.at)}</small></a>{task.canWork&&(asked===f.id?<button type="button" className="secondary task-file-remove" disabled={busy||sending} onClick={()=>void send(()=>fetch(url(f.id),{method:"DELETE"}))}>Wirklich entfernen</button>:<button type="button" className="secondary task-file-remove" aria-label={"Datei entfernen: "+f.name} disabled={busy||sending} onClick={()=>setAsked(f.id)}>×</button>)}</li>)}</ul>}
   {error&&<p className="error" role="alert">{error}</p>}
-  {(task.canWork||task.reviewing)&&task.status!=="cancelled"&&files.length<TASK_FILES_MAX&&<><input ref={input} type="file" hidden multiple accept={CHAT_FILE_ACCEPT} onChange={e=>{const list=[...(e.target.files??[])];if(list.length)upload(list);}}/><button type="button" className="secondary" disabled={busy||sending} onClick={()=>input.current?.click()}>{sending?"Wird übertragen …":"＋ Datei anhängen"}</button><small className="task-muted">PDF, Bild, Word, Excel, Text oder CSV bis 20 MB</small></>}
+  {task.assigneeType!=="human"&&<small className="task-muted">KI-Mitarbeiter lesen diese Dateien noch nicht.</small>}
+  {task.assigneeType==="human"&&(task.canWork||task.reviewing)&&task.status!=="cancelled"&&files.length<TASK_FILES_MAX&&<><input ref={input} type="file" hidden multiple accept={CHAT_FILE_ACCEPT} onChange={e=>{const list=[...(e.target.files??[])];if(list.length)upload(list);}}/><button type="button" className="secondary" disabled={busy||sending} onClick={()=>input.current?.click()}>{sending?"Wird übertragen …":"＋ Datei anhängen"}</button><small className="task-muted">PDF, Bild, Word, Excel, Text oder CSV bis 20 MB</small></>}
  </div>;
 }
 export function ChecklistEditor({items,onChange}:{items:TaskCheckItem[];onChange:(items:TaskCheckItem[])=>void}){

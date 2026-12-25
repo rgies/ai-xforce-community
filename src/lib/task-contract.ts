@@ -13,7 +13,7 @@ export type TaskCheckItem={id?:string;text:string;done:boolean};
 export type TaskActivity={id:string;at:string;by:string;kind:"event"|"comment";text:string};
 export type TaskFile={id:string;name:string;mimeType:string;size:number;at:string|null;by:string};
 export const TASK_FILES_MAX=20;
-/** Zustand außerhalb jedes KI-Laufs. `checklist`, `activity` und `files` liefert nur die Detailabfrage; bei KI-Aufträgen zählen nur Blockade, Prüfer, Rückgabe und Verlauf. */
+/** Zustand außerhalb jedes KI-Laufs. `checklist`, `activity` und `files` liefert nur die Detailabfrage; bei KI-Aufträgen zählen Checkliste (Akzeptanzkriterien), Blockade, Prüfer, Rückgabe, Verlauf und mitgebrachte Dateien. */
 export type TaskWork={assigneeName:string;assignedBy:string;due:boolean;missed:number;notice:{kind:TaskNoticeKind;at:string}|null;block:{reason:string;resolver:string;at:string|null;by:string;from:"open"|"inProgress";mine:boolean}|null;reviewerName:string;submittedAt:string|null;returned:{reason:string;by:string;at:string|null}|null;done:number;total:number;comments:number;fileCount:number;files:TaskFile[];checklist:Required<TaskCheckItem>[];activity:TaskActivity[]};
 export type TaskNoticeKind="assigned"|"returned"|"resolved"|"slot"|"due";
 export type TaskView="active"|"archive"|"recent";
@@ -23,7 +23,7 @@ export type TaskPerson={id:string;name:string;image:string|null;self:boolean};
 export const TASK_CHECKLIST_MAX=60;
 export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:TaskAssigneeType;assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null;checklist?:TaskCheckItem[];backlog?:boolean};
 export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean;assigned:boolean;canWork:boolean;/** Ich bin der benannte Prüfer. */reviewing:boolean;/** Ich darf das vorliegende Ergebnis abnehmen oder zurückgeben. */canReview:boolean;work:TaskWork|null};
-export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean;/** Kalender, benannte Prüfer und Löser, Dateien, blockierte KI-Aufträge. */workspaceExtras:boolean};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean;/** Kalender, benannte Prüfer und Löser, Dateien, blockierte KI-Aufträge. */workspaceExtras:boolean;/** Checkliste für jede Zuständigkeit; der Wechsel zwischen Mensch und KI behält Checkliste, Verlauf und Dateien. */checklistAvailable:boolean};
 export const CALENDAR_KINDS=["next","once","forecast","due","paused","run"] as const;
 export type CalendarKind=typeof CALENDAR_KINDS[number];
 export type CalendarEvent={id:number;kind:CalendarKind;at:string};
@@ -84,17 +84,21 @@ export function parseTaskDraft(value:unknown,compact=false):TaskDraft{
  const human=type==="human",triggerType=t.triggerType??"manual",completionMode=human&&t.completionMode!=="human"?"auto":t.completionMode??"review";
  if(!["manual","manualRepeat","once","recurring"].includes(String(triggerType))||!["review","auto","agent","human"].includes(String(completionMode))||(completionMode==="human"&&type==="workflow"))throw Error("Ungültige Ausführung oder Freigabe.");
  if(human&&triggerType==="manualRepeat")throw Error("Dauerhaft manuell gibt es nur für KI-Aufträge.");
- if(!human&&(t.checklist!==undefined||t.backlog!==undefined))throw Error("Checkliste und Backlog gibt es nur für Aufgaben an Menschen.");
+ if(!human&&t.backlog!==undefined)throw Error("Backlog gibt es nur für Aufgaben an Menschen.");
  const reviewerId=completionMode==="agent"||completionMode==="human"?t.reviewerId:"";
  if(completionMode==="human"&&(!personId(reviewerId)||reviewerId===id))throw Error("Prüfer und zuständige Person müssen verschiedene Personen sein.");
  const expectedOutcome=clean(t.expectedOutcome??"",2000);
  if(completionMode==="agent"&&(!agentId(reviewerId)||(!expectedOutcome&&!compact)||(type!=="team"&&reviewerId===id)))throw Error("Unabhängiger Prüfer und erwartetes Ergebnis erforderlich.");
  const schedule=parseSchedule(t.schedule,triggerType as TaskTrigger);
  const autonomy=human?null:t.autonomy??null;if(autonomy!==null&&!(typeof autonomy==="number"&&Number.isInteger(autonomy)&&autonomy>=1&&autonomy<=5))throw Error("Ungültige Autonomiestufe.");
- return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt),autonomy:autonomy as number|null,...(human&&t.checklist!==undefined?{checklist:parseChecklist(t.checklist)}:{}),...(human&&t.backlog===true?{backlog:true}:{})};
+ return {triggerType:triggerType as TaskTrigger,completionMode:completionMode as TaskCompletion,reviewerId:reviewerId as string,schedule,title:clean(t.title,150,true),description:clean(t.description??"",4000),expectedOutcome,tags:normalizeTaskTags(t.tags),assigneeType:type,assigneeId:id as string,teamContextId:ctx,priority:t.priority,dueAt:date(t.dueAt),autonomy:autonomy as number|null,...(t.checklist!==undefined?{checklist:parseChecklist(t.checklist)}:{}),...(human&&t.backlog===true?{backlog:true}:{})};
 }
-/** Gespeicherte Aufgabe als Entwurf zum Bearbeiten. Einen Arbeitsstand haben auch KI-Aufträge, eine Checkliste nur Aufgaben für Menschen. */
-export const draftOf=(t:Task):TaskDraft=>({title:t.title,description:t.description,expectedOutcome:t.expectedOutcome,tags:[...t.tags],assigneeType:t.assigneeType,assigneeId:t.assigneeId,teamContextId:t.teamContextId,priority:t.priority,dueAt:t.dueAt,triggerType:t.triggerType,schedule:t.schedule,completionMode:t.completionMode,reviewerId:t.reviewerId,autonomy:t.autonomy,...(t.assigneeType==="human"&&t.work?{checklist:t.work.checklist.map(x=>({...x}))}:{})});
+/** Ein KI-Mitarbeiter bekommt Titel, Anweisung, erwartetes Ergebnis und Checkliste in einer Nachricht; n8n lehnt längere Aufgaben ab statt zu kürzen. */
+export const AGENT_TASK_MAX=6300;
+export const agentTaskTooLong=(t:Pick<TaskDraft,"assigneeType"|"title"|"description"|"expectedOutcome"|"checklist">)=>t.assigneeType==="agent"&&!!t.checklist?.length&&t.title.length+t.description.length+t.expectedOutcome.length+t.checklist.reduce((n,x)=>n+x.text.length+3,0)>AGENT_TASK_MAX;
+export const AGENT_TASK_TOO_LONG="Titel, Anweisung, erwartetes Ergebnis und Checkliste sind für einen KI-Mitarbeiter zusammen zu lang (höchstens "+AGENT_TASK_MAX+" Zeichen).";
+/** Gespeicherte Aufgabe als Entwurf zum Bearbeiten; die Checkliste kennt nur die Detailabfrage. */
+export const draftOf=(t:Task):TaskDraft=>({title:t.title,description:t.description,expectedOutcome:t.expectedOutcome,tags:[...t.tags],assigneeType:t.assigneeType,assigneeId:t.assigneeId,teamContextId:t.teamContextId,priority:t.priority,dueAt:t.dueAt,triggerType:t.triggerType,schedule:t.schedule,completionMode:t.completionMode,reviewerId:t.reviewerId,autonomy:t.autonomy,...(t.work?{checklist:t.work.checklist.map(x=>({...x}))}:{})});
 function parseChecklist(v:unknown):TaskCheckItem[]{if(!Array.isArray(v)||v.length>TASK_CHECKLIST_MAX)throw Error("Höchstens "+TASK_CHECKLIST_MAX+" Checklistenpunkte.");return v.map(x=>{const o=record(x),id=o.id;if(id!==undefined&&!(typeof id==="string"&&/^[a-z0-9]{4,12}$/.test(id)))throw Error("Ungültiger Checklistenpunkt.");return {...(id?{id:id as string}:{}),text:clean(o.text,500,true),done:o.done===true};});}
 /** Aktion an einer Aufgabe für Menschen: nur die Felder, die zur Aktion gehören. */
 export function parseTaskWork(value:unknown):Record<string,unknown>&{op:TaskWorkOp}{
@@ -151,7 +155,7 @@ export function parseTaskList(value:unknown,requireAccess=false):TaskList{
  const workspace=scoped&&o.taskWorkspaceVersion===2;
  // Nach einem Rollback der Workforce liefert die ältere API Aufgaben für Menschen ohne Arbeitsstand: auslassen statt die Übersicht zu verlieren.
  const tasks=(workspace?o.tasks:o.tasks.filter(v=>record(v).assigneeType!=="human")).map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Aufgaben-ID.");
- return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1};
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1,checklistAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskChecklistAvailable===true};
 }
 /** Kalenderzeitraum: höchstens 93 Tage (plus eine Stunde für die Zeitumstellung). */
 export function parseCalendarRange(value:unknown):{from:string;to:string;history:boolean}{

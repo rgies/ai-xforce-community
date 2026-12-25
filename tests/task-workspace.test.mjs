@@ -168,7 +168,7 @@ test("Workflow scope is capability-gated and shares the scope filter with tags a
  const ui=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
  assert.ok(ui.includes('["workflow","Workflows"]'));
  assert.ok(ui.includes('id!=="workflow"||workflowTasksAvailable'));
- assert.ok(ui.includes('shown.filter(t=>matchesTaskScope(t,scope,!!sprints[t.id]?.pending)&&matchesFilter(t)&&(status==="backlog"?t.status==="backlog":t.status!=="backlog"))'));
+ assert.ok(ui.includes('shown.filter(t=>(!!handovers[t.id]||matchesTaskScope(t,scope,!!sprints[t.id]?.pending)&&matchesFilter(t))&&(status==="backlog"?t.status==="backlog":t.status!=="backlog"))'));
  assert.ok(ui.includes('scopedTasks.filter(t=>isActiveTask(t)===active)'));
  assert.ok(ui.includes('visibleTasks(scopedTasks,active,search,selectedTags,sort,assigneeName)'));
  assert.ok(ui.includes('setScope(old=>old==="workflow"?"all":old)'));
@@ -269,7 +269,7 @@ test("Review rating at acceptance: optional level and one sentence, kept in the 
  const s=readFileSync(new URL("../src/app/api/workforce/tasks/route.ts",import.meta.url),"utf8");
  assert.match(s,/if\(action==="complete"&&body\.review!==undefined\)\{try\{const review=parseTaskReview\(body\.review\)/);
  const w=readFileSync(new URL("../src/components/task-workspace.tsx",import.meta.url),"utf8");
- assert.match(w,/selected\.assigneeType!=="human"&&selected\.canReview&&<>\{reviewRatingAvailable&&<TaskReviewInput/);
+ assert.match(w,/selected\.assigneeType!=="human"&&selected\.canReview&&<>\{openPoints\(selected\)\}\{reviewRatingAvailable&&<TaskReviewInput/);
 });
 
 test("Task overview header is one row; the filter button names archive and tags and the search survives a status change",()=>{

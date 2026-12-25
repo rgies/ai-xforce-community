@@ -1,0 +1,34 @@
+/* Schnellzuweisung über das Profilbild. Nur Design-Tokens; Breakpoints 700px und 480px. */
+.task-handover{display:contents}
+.task-handover-trigger{flex:none;display:inline-flex;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;transition:box-shadow .16s,transform .16s}
+.task-handover-trigger:is(:hover,[aria-expanded=true]):not(:disabled){box-shadow:0 0 0 3px var(--color-ai-bg),0 0 0 5px var(--color-ai);transform:scale(1.06)}
+.task-handover-trigger:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+.task-board-person .task-handover-trigger .task-avatar{width:30px;height:30px}
+.task-handover-panel{position:fixed;inset:auto;margin:0;padding:var(--space-2);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-text);box-shadow:var(--shadow-md);overflow:hidden;font-weight:400}
+.task-handover-panel:focus{outline:none}
+.task-handover-panel:popover-open{display:flex;flex-direction:column;gap:var(--space-1)}
+.task-handover-title{font-size:var(--text-md)}
+.task-handover-panel input{min-height:38px;padding:0 .65rem;font-size:var(--text-sm)}
+.task-handover-scroll{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain}
+.task-handover-scroll small{display:block;padding:.45rem .4rem .2rem;color:var(--color-text-muted);font-size:var(--text-xs);font-weight:650}
+.task-handover-scroll button{width:100%;display:flex;align-items:center;gap:.6rem;min-height:46px;padding:.35rem .4rem;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-text);text-align:left}
+.task-handover-scroll button:is(:hover,:focus-visible):not(:disabled){background:var(--color-ai-bg)}
+.task-handover-scroll button:disabled{opacity:.55;cursor:default}
+.task-handover-scroll button>span:nth-child(2){min-width:0;flex:1;display:flex;flex-direction:column}
+.task-handover-scroll :is(b,i){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-sm)}
+.task-handover-scroll i{font-style:normal;font-weight:400;font-size:var(--text-xs);color:var(--color-text-muted)}
+.task-handover-scroll em{font-style:normal;color:var(--color-success)}
+.task-handover-scroll p,.task-handover-hint{margin:0;font-size:var(--text-xs);color:var(--color-text-muted)}
+.task-handover-hint{border-top:1px solid var(--color-border);padding-top:var(--space-1)}
+.task-handover-note{display:flex;flex-direction:column;gap:.35rem}
+.task-handover-note>div{display:flex;align-items:center;justify-content:space-between;gap:var(--space-1);min-height:34px;font-size:var(--text-xs);font-weight:650;color:var(--color-ai)}
+.task-handover-note button{flex:none;min-height:34px;padding:0 .55rem;font-size:var(--text-xs)}
+.task-board-card[data-handover=true] .task-card-link:disabled{opacity:1;cursor:default}
+.task-handover-bar{height:4px;border-radius:var(--radius-pill);background:var(--color-ai-bg);overflow:hidden}
+.task-handover-bar i{display:block;height:100%;background:var(--color-ai);transform-origin:left;animation:task-handover-run linear both}
+.task-handover-note[data-phase=send] .task-handover-bar i{animation:none;transform:none}
+@keyframes task-handover-run{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.task-board-card[data-handover=true]{border-color:var(--color-ai);animation:task-handover-land .28s ease-out}
+@keyframes task-handover-land{from{opacity:.3;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media(max-width:700px){.task-board-person .task-handover-trigger .task-avatar{width:40px;height:40px}.task-handover-note button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.task-handover-trigger{transition:none}.task-handover-bar i,.task-board-card[data-handover=true]{animation:none}}

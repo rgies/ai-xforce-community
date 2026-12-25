@@ -10,7 +10,7 @@ import {readWorkforceConfig} from "@/lib/workforce-config";
 import {readPersonalProfile} from "@/lib/profile-store";
 import {toPersonalContext} from "@/lib/personal-context";
 import {postTaskRequest,TaskGatewayError} from "@/lib/task-gateway";
-import {parseTaskDraft,parseTaskList,parseTaskRow,parseTaskDeletion,parseTaskReview,parseTaskWorkflowDirectory,parseTaskWork,parseCalendarRange,parseTaskCalendar,validTaskId,type TaskCalendar,type TaskPerson} from "@/lib/task-contract";
+import {AGENT_TASK_TOO_LONG,agentTaskTooLong,parseTaskDraft,parseTaskList,parseTaskRow,parseTaskDeletion,parseTaskReview,parseTaskWorkflowDirectory,parseTaskWork,parseCalendarRange,parseTaskCalendar,validTaskId,type TaskCalendar,type TaskPerson} from "@/lib/task-contract";
 import {parseTaskSprint} from "@/lib/sprint-policy";
 import {taskPeople} from "@/lib/task-people";
 export const dynamic="force-dynamic";
@@ -61,7 +61,7 @@ export async function POST(request:NextRequest){
     if(!validTaskId(body.id)||(action!=="detail"&&!validTaskId(body.revision)))return reply({error:"Aufgaben-ID oder Revision fehlt."},400);
     payload.id=body.id;if(action!=="detail")payload.revision=body.revision;
   }
-  if(action==="create"||action==="edit"){try{const task=parseTaskDraft(body.task);if(task.assigneeType==="workflow"&&(!admin||!scoped))return reply({error:"Workflow-Aufgaben erfordern Administratorrechte und eine kompatible Workforce."},403);if(scoped&&directory&&access&&!mayAssignTask(actor,task,directory.agents.map(a=>a.id),access.teams))return reply({error:"KI-Mitarbeiter, Team oder Prüfer nicht verfügbar oder nicht freigegeben."},403);payload.task=task;
+  if(action==="create"||action==="edit"){try{const task=parseTaskDraft(body.task);if(agentTaskTooLong(task))return reply({error:AGENT_TASK_TOO_LONG},400);if(task.assigneeType==="workflow"&&(!admin||!scoped))return reply({error:"Workflow-Aufgaben erfordern Administratorrechte und eine kompatible Workforce."},403);if(scoped&&directory&&access&&!mayAssignTask(actor,task,directory.agents.map(a=>a.id),access.teams))return reply({error:"KI-Mitarbeiter, Team oder Prüfer nicht verfügbar oder nicht freigegeben."},403);payload.task=task;
     // Zuständige Personen nur aus dem Benutzerverzeichnis; beim Bearbeiten darf die bisherige Person bleiben, das prüft n8n.
     if(task.assigneeType==="human"){if(!scoped)return reply({error:"Aufgaben für Menschen werden von dieser Workforce noch nicht unterstützt."},409);const person=(await people()).find(p=>p.id===task.assigneeId);if(!person&&action==="create")return reply({error:"Diese Person ist nicht verfügbar oder nicht in einem deiner Teams."},403);if(person)payload.assigneeName=person.name;}
     if(task.completionMode==="human"){if(!scoped)return reply({error:"Die Abnahme durch eine andere Person wird von dieser Workforce noch nicht unterstützt."},409);const person=(await people()).find(p=>p.id===task.reviewerId);if(!person&&action==="create")return reply({error:"Diese Person ist als Prüfer nicht verfügbar oder nicht in einem deiner Teams."},403);if(person)payload.reviewerName=person.name;}
