@@ -45,7 +45,8 @@ function ChangeList({changes}:{changes:PersonnelChange[]}){
   return <div className="change-list">{changes.map(c=><div key={c.key} className={"change-item "+c.kind}><strong>{c.label}{c.from?": "+c.from+" → "+c.to:" "+c.to}</strong>{c.note&&<small>{c.note}</small>}</div>)}</div>;
 }
 /** embedded: Darstellung im Seitenfenster der Teams-Ansicht (Auswahl über die Personalakten-Spalte, Chat und Schließen oben). */
-export type PersonnelEmbedding={onClose:()=>void;chatHref?:(workflowId:string)=>string|null;titleId?:string};
+/** onDismissed: Seitenfenster schließen und die Meldung in der Ansicht darunter zeigen, statt die nächste Personalakte zu öffnen. */
+export type PersonnelEmbedding={onClose:()=>void;onDismissed:(workflowId:string,message:string,purged:boolean)=>void;chatHref?:(workflowId:string)=>string|null;titleId?:string};
 export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditState,onSaved,embedded}:{initialAgent?:string;initialCreate?:boolean;admin:boolean;onEditState?:(dirty:boolean,busy:boolean)=>void;onSaved?:()=>void;embedded?:PersonnelEmbedding}){
   const {confirmAction,confirmationDialog,confirmationOpen}=useConfirmAction();
   const [data,setData]=useState<Personnel[]>([]),[original,setOriginal]=useState<Personnel[]>([]),[id,setId]=useState<number|null>(null),[tab,setTab]=useState<Tab>("Übersicht"),[query,setQuery]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[masterVersion,setMasterVersion]=useState(""),[showImage,setShowImage]=useState(false),[preview,setPreview]=useState(""),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
@@ -190,7 +191,9 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
       const res=await fetch("/api/workforce/personnel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"dismissRuntimeAgent",memberId:target.memberId,expectedVersion:target.version,...(wipe?{purge:true}:{})})});
       const v=await res.json();
       if(!res.ok||!confirmedPersonnelDismissal(v,target))throw Error(v.error||"Entlassung nicht eindeutig bestätigt. Bitte Stand prüfen.");
-      setData(old=>old.filter(r=>r.memberId!==target.memberId));setOriginal(old=>old.filter(r=>r.memberId!==target.memberId));setDismissibleIds(old=>old.filter(id=>id!==target.memberId));setId(null);setTab("Übersicht");setQuery("");setNotice(target.profile.name+(wipe?" wurde entlassen. Alle Daten wurden gelöscht.":" wurde entlassen. Die Personalakte wurde archiviert."));setCaps(null);setCapDraft(null);setPreview("");setShowImage(false);setDismissTarget(null);setReload(v=>v+1);onSaved?.();
+      const message=target.profile.name+(wipe?" wurde entlassen. Alle Daten wurden gelöscht.":" wurde entlassen. Die Personalakte wurde archiviert.");
+      if(embedded){onSaved?.();embedded.onDismissed(target.workflowId??"",message,wipe);return;}
+      setData(old=>old.filter(r=>r.memberId!==target.memberId));setOriginal(old=>old.filter(r=>r.memberId!==target.memberId));setDismissibleIds(old=>old.filter(id=>id!==target.memberId));setId(null);setTab("Übersicht");setQuery("");setNotice(message);setCaps(null);setCapDraft(null);setPreview("");setShowImage(false);setDismissTarget(null);setReload(v=>v+1);onSaved?.();
     }catch(e){setUncertain(true);setError(e instanceof Error?e.message:"Entlassung nicht bestätigt. Bitte Stand prüfen, nicht erneut ausführen.");setDismissTarget(null);}
     finally{setSaving(false);}
   }

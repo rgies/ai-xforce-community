@@ -189,6 +189,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   const [profile, setProfile] = useState<{ kind: "agent" | "person"; id: string } | null>(null);
   const [profileRevision, setProfileRevision] = useState(0);
   const [profileDiscard, setProfileDiscard] = useState<(() => void) | null>(null);
+  const [profileNotice, setProfileNotice] = useState("");
   const profileState = useRef({ dirty: false, busy: false });
   const profileRef = useRef<HTMLDialogElement>(null);
   const reportProfileState = useCallback((dirty: boolean, busy: boolean) => { profileState.current = { dirty, busy }; }, []);
@@ -198,7 +199,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   }
   function openProfile(kind: "agent" | "person", id: string) {
     if (profile?.kind === kind && profile.id === id) return;
-    leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfileRevision(n => n + 1); setProfile({ kind, id }); });
+    leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfileRevision(n => n + 1); setProfileNotice(""); setProfile({ kind, id }); });
   }
   function profileOpener(agentId?: string) {
     const agent = agentId && agentId !== TEAM_RECIPIENT_ID ? agents.find(a => a.id === agentId) : undefined;
@@ -207,6 +208,18 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
   function personProfileOpener(personId: string) {
     // Die erreichbaren Personen aus der API, nicht historische Gesprächsteilnehmer, bestimmen den sichtbaren Einstieg.
     return personId && (personId === me.id || admin || people.some(p => p.id === personId)) ? () => openProfile("person", personId) : undefined;
+  }
+  // Entlassen aus dem Chat: Fenster schließen, den Mitarbeiter nicht länger als Empfänger anbieten.
+  function profileDismissed(workflowId: string, message: string, purged: boolean) {
+    profileState.current = { dirty: false, busy: false }; setProfile(null); setProfileNotice(message);
+    setAgents(old => old.filter(a => a.id !== workflowId)); setSelectedAgentId(old => old === workflowId ? "" : old);
+    if (!purged || !messages.some(m => m.agentId === workflowId)) return;
+    // Seine Nachrichten sind gelöscht; ein dadurch leeres Gespräch gibt es nicht mehr.
+    const kept = messages.filter(m => m.agentId !== workflowId), gone = activeRef.current;
+    if (kept.length) { setMessages(kept); return; }
+    const remaining = conversations.filter(c => c.id !== gone), next = mostRecent(remaining)?.id || null;
+    setConversations(remaining); setSyncError(""); setMessages([]); setFiles([]);
+    stickToBottom.current = true; activeRef.current = next; setActiveConversationId(next);
   }
   function closeProfile() { leaveProfile(() => { profileState.current = { dirty: false, busy: false }; setProfile(null); }); }
   useEffect(() => { const el = profileRef.current; if (profile && el && !el.open) el.show(); }, [profile]);
@@ -815,7 +828,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     if(isTeam){setTeamFilter(scope===GLOBAL_TEAM_ID?"":scope);setSelectedAgentId(TEAM_RECIPIENT_ID);}
     else if(direct)setSelectedAgentId(direct.id);
     stickToBottom.current = true;
-    setError(""); setSyncError(""); setSending(true); setWaitingAgent(agent); sendingRef.current = true;
+    setError(""); setSyncError(""); setProfileNotice(""); setSending(true); setWaitingAgent(agent); sendingRef.current = true;
     let id = activeRef.current;
     const requestId = crypto.randomUUID();
     try {
@@ -1060,6 +1073,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
         Die AI-Workforce ist nicht verbunden oder vorübergehend nicht erreichbar. Gespeicherte Gespräche bleiben lesbar.
       </p>}
       {error && <p className="error" role="alert">{error}</p>}
+      {profileNotice && <p className="success" role="status">✓ {profileNotice}</p>}
       {syncError && activeConversationId && <p className="muted" role="status">{syncError} {<button type="button" className="secondary" disabled={sending || mutating || loadingMessages} onClick={() => retryHistoryRef.current?.()}>Erneut versuchen</button>}</p>}
       <div className="chat-dock">
       {/* Fester Hinweis (Entscheidung 2026-12-13): KI-Antworten prüfen; Inhalte gehen in Gedächtnis und Company Brain. */}
@@ -1134,7 +1148,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
     {profile && <dialog ref={profileRef} className="tw-drawer" aria-labelledby="chat-profile-title" onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); closeProfile(); } }}>
       {profile.kind === "person" ? <PersonFile key={profile.id} personId={profile.id} admin={admin} agents={agents} titleId="chat-profile-title" onClose={closeProfile} onOpenAgent={id => profileOpener(id)?.()} />
       : <PersonnelPreview key={profileRevision} admin={admin} initialAgent={profile.id} onEditState={reportProfileState}
-        embedded={{ onClose: closeProfile, titleId: "chat-profile-title", chatHref: id => id === selectedAgentId ? null : agentChatHref(id) }} />}
+        embedded={{ onClose: closeProfile, onDismissed: profileDismissed, titleId: "chat-profile-title", chatHref: id => id === selectedAgentId ? null : agentChatHref(id) }} />}
     </dialog>}
     {profileDiscard && <ConfirmDialog title="Änderungen verwerfen?" danger confirmLabel="Verwerfen" onCancel={() => setProfileDiscard(null)} onConfirm={() => { const next = profileDiscard; setProfileDiscard(null); next(); }}>
       <p>Deine ungespeicherten Änderungen in der Personalakte gehen verloren.</p>
