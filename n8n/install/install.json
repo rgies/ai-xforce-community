@@ -290,6 +290,10 @@
       "key": "Tasks API"
     },
     {
+      "slug": "task-draft",
+      "key": "Task Draft"
+    },
+    {
       "slug": "tasks-schedule",
       "key": "Tasks Schedule"
     },

@@ -1,7 +1,7 @@
 "use client";
-import {useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from "react";
+import {useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type HTMLAttributes,type ReactNode} from "react";
 import {AUTONOMY_LEVELS} from "@/lib/autonomy";
-import {filterOptions,handoverDraft,handoverOptions,type HandoverOption,type HandoverTarget} from "@/lib/task-handover";
+import {assignNew,filterOptions,handoverDraft,handoverOptions,type HandoverOption,type HandoverTarget} from "@/lib/task-handover";
 import {applyChange,assignmentEffects,patchSchedule,scheduleProblem,scheduleText,toggleWeekday,triggerSchedule,type TaskChange} from "@/lib/task-edit";
 import {localScheduleInput,localScheduleToIso,scheduleWeekday,type Task,type TaskAgent,type TaskDraft,type TaskPerson,type TaskSchedule,type TaskTeam,type TaskTrigger,type TaskWorkflow} from "@/lib/task-contract";
 import {Person} from "./task-human";
@@ -10,7 +10,7 @@ export type TaskContext={agents:TaskAgent[];teams:TaskTeam[];workflows:TaskWorkf
 export type PanelProps={task:Task|null;draft:TaskDraft;ctx:TaskContext;/** Klartextname zu einer Zuordnung. */nameOf:(d:Pick<TaskDraft,"assigneeType"|"assigneeId">)=>string;reviewText:(d:TaskDraft)=>string;onChange:(c:TaskChange,label:string,opts?:{/** Folgen gehen über das Feld hinaus; dafür gibt es keine Rücknahme. */final?:boolean})=>void;onDraft:(d:TaskDraft)=>void;close:()=>void};
 const GAP=6;
 /** Wert als Knopf mit Auswahl daneben; auf dem Handy als Blatt von unten. Esc und Klick daneben schließen nur die Auswahl. */
-export function Picker({label,title,tip,value,calm,locked,guard,onOpen,children}:{label:string;title:string;tip:string;value:ReactNode;/** Standardwert: ruhig dargestellt, auf dem Handy eingeklappt. */calm:boolean;locked:boolean;/** Fragt vor der ersten Änderung nach, wenn sie Folgen hat. */guard:(go:()=>void)=>void;onOpen?:()=>void;children:(close:()=>void)=>ReactNode}){
+export function Picker({label,title,tip,value,calm,locked,guard,onOpen,ai,mark,children}:{/** Herkunft und Wartezustand beim KI-Entwurf. */ai?:HTMLAttributes<HTMLDivElement>&{"data-ai-wait"?:boolean;"data-ai-new"?:string};mark?:ReactNode;label:string;title:string;tip:string;value:ReactNode;/** Standardwert: ruhig dargestellt, auf dem Handy eingeklappt. */calm:boolean;locked:boolean;/** Fragt vor der ersten Änderung nach, wenn sie Folgen hat. */guard:(go:()=>void)=>void;onOpen?:()=>void;children:(close:()=>void)=>ReactNode}){
  const [open,setOpen]=useState(false),[place,setPlace]=useState<CSSProperties>({}),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null),id=useId();
  const close=()=>panel.current?.hidePopover();
  useLayoutEffect(()=>{if(!open)return;const el=panel.current!,fit=()=>{const r=trigger.current?.getBoundingClientRect();if(!r)return;const w=el.offsetWidth,h=el.offsetHeight;
@@ -19,7 +19,7 @@ export function Picker({label,title,tip,value,calm,locked,guard,onOpen,children}
   // Am Handy kein Fokus im Eingabefeld: Die Tastatur würde das Blatt verdecken.
   if(!el.contains(document.activeElement))(window.matchMedia("(hover:hover)").matches?el.querySelector<HTMLElement>("input,select,textarea,[aria-pressed=true],button"):el)?.focus({preventScroll:true});
   return()=>{watch.disconnect();window.removeEventListener("resize",fit);};},[open]);
- return <div className="tw-prop" data-calm={calm||undefined}><span className="tw-label">{label}</span>{locked?<span className="tw-value">{value}</span>:<>
+ return <div className="tw-prop" data-calm={calm||undefined} {...ai}><span className="tw-label">{label}{mark}</span>{locked?<span className="tw-value">{value}</span>:<>
   <button ref={trigger} type="button" className="tw-value" title={tip} aria-label={label+": "+tip} aria-haspopup="dialog" aria-expanded={open} aria-controls={id} onClick={()=>guard(()=>{onOpen?.();panel.current?.showPopover();})}>{value}</button>
   <div ref={panel} id={id} popover="auto" tabIndex={-1} role="dialog" aria-label={title} className="tw-panel" style={place} onToggle={e=>setOpen(e.newState==="open")}>{open&&<><strong>{title}</strong>{children(close)}</>}</div></>}</div>;
 }
@@ -42,11 +42,6 @@ export function AssigneePanel(p:PanelProps){
   {!task&&<p className="tw-hint">Zuweisen startet nichts. Teams legen vor der Arbeit einen Plan zur Freigabe vor, Workflows nutzen die Anweisung nur als Dokumentation.</p>}</>;
 }
 const assignmentFields=({assigneeType,assigneeId,teamContextId,completionMode,reviewerId,triggerType,schedule,autonomy}:TaskDraft)=>({assigneeType,assigneeId,teamContextId,completionMode,reviewerId,triggerType,schedule,autonomy});
-/** Neue Aufgabe: Vorgaben des neuen Zuständigen, ohne bisherigen Stand. Ohne automatischen Abschluss nimmt der Auftraggeber KI-Ergebnisse ab. Ein KI-Mitarbeiter in genau einem Team bekommt dessen Kontext. */
-export function assignNew(d:TaskDraft,to:Pick<HandoverTarget,"type"|"id">,teams:readonly TaskTeam[],automation:boolean):TaskDraft{
- const human=to.type==="human",mine=to.type==="agent"?teams.filter(t=>t.agentIds.includes(to.id)):[],keep=d.completionMode==="human"&&to.type!=="workflow"&&d.reviewerId!==to.id||d.completionMode==="agent"&&!human&&d.reviewerId!==to.id&&!(to.type==="team"&&teams.find(t=>t.id===to.id)?.agentIds.includes(d.reviewerId));
- return {...d,assigneeType:to.type,assigneeId:to.id,teamContextId:human&&d.assigneeType==="human"?d.teamContextId:mine.length===1?mine[0].id:"",completionMode:keep?d.completionMode:human?"auto":!automation||d.completionMode==="human"||d.completionMode==="agent"?"review":d.completionMode,reviewerId:keep?d.reviewerId:"",autonomy:human||to.type==="workflow"?null:d.autonomy,backlog:human?d.backlog:undefined,...(human&&d.triggerType==="manualRepeat"?{triggerType:"manual" as const}:{})};
-}
 export function ReviewPanel(p:PanelProps){
  const {task,draft:d,ctx,close}=p,human=d.assigneeType==="human",[mode,setMode]=useState(d.completionMode),[who,setWho]=useState(d.reviewerId),[outcome,setOutcome]=useState("");
  const people=ctx.people.filter(x=>human?x.id!==d.assigneeId:!x.self||x.id===d.reviewerId),team=d.assigneeType==="team"?ctx.teams.find(t=>t.id===d.assigneeId):undefined,agents=ctx.agents.filter(a=>a.id!==d.assigneeId&&!team?.agentIds.includes(a.id)),needs=mode==="agent"&&!d.expectedOutcome.trim();
