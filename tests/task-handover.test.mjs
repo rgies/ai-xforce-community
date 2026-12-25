@@ -114,7 +114,7 @@ test("Portal: Blockade lösen fragt bei KI nach der Antwort und zeigt sie bis zu
  const {movedTask}=await load("task-board.ts"),base={checklist:[],due:false,returned:null,block:{reason:"Welches?",from:"open",mine:true}},ai=T({assigneeType:"agent",assigneeId:"pia",status:"blocked",work:base});
  const next=movedTask(ai,"resolve",{text:"Das neue"});assert.equal(next.status,"open");assert.equal(next.work.returned.reason,"Das neue");assert.equal(movedTask(ai,"resolve").work.returned,null);
  assert.equal(movedTask(T({status:"blocked",work:base}),"resolve",{text:"x"}).work.returned,null);
- const ui=read("components/task-human.tsx");assert.match(ui,/<ResolveDialog /);assert.match(ui,/Antwort für den nächsten Start/);
+ assert.match(read("components/task-human.tsx"),/<ResolveDialog /);const win=read("components/task-window.tsx");assert.match(win,/Antwort für den nächsten Start/);assert.match(win,/p\.onWork\(task,"resolve",\{text:answer\.trim\(\)\}\)/);
 });
 
 const load=async f=>{const out=await build({entryPoints:["src/lib/"+f],bundle:true,write:false,platform:"node",format:"esm",alias:{"@":"./src"}});return import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));};

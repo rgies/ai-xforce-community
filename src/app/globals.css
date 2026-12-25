@@ -10,7 +10,7 @@
 --color-link:#2457c5;--color-focus:#91b7ff;
 --color-success:#17663d;--color-success-bg:#e8faee;
 --color-warning:#986522;--color-warning-bg:#fff8ed;
---color-danger:#ab293d;--color-danger-bg:#fff0f2;
+--color-danger:#ab293d;--color-danger-bg:#fff0f2;--color-danger-border:#eccad0;--color-backdrop:#142b4860;
 --color-halt:#c8261b;--color-halt-strong:#8f1a12;--color-halt-ring:#facc15;--color-halt-go:#15803d;--color-halt-go-strong:#11612e;--color-halt-banner:#a3221a;--color-halt-on:#fff;
 --color-bot-navy:#253952;--color-bot-navy-deep:#101827;--color-bot-rim:#4e99c6;--color-bot-glow:#8be9ff;--color-bot-glow-deep:#359ceb;
 --color-bot-line:#bfe9ff;--color-bot-head:#203c57;--color-bot-visor:#0c1928;--color-bot-eye:#71d8ff;--color-bot-close:#eaf5ff;--color-bot-ring:#64b6e8;

@@ -1,12 +1,12 @@
 "use client";
 import {useState,type FormEvent,type HTMLAttributes} from "react";
 import {BOARD_COLUMNS,boardTasks,canDrag,moveTo,type BoardColumn,type TaskMove} from "@/lib/task-board";
-import {canArchiveTask,canEditTask,type Task} from "@/lib/task-contract";
+import {canArchiveTask,type Task} from "@/lib/task-contract";
 import type {TaskSprint} from "@/lib/sprint-policy";
 import {FocusCard} from "./task-focus-card";
 import type {HandoverContext} from "./task-handover";
 import {MoveMenu} from "./task-human";
-type Props={tasks:Task[];sprints:Record<number,TaskSprint|null>;series:boolean;busy:boolean;/** Der Schritt ist sichtbar, aber noch nicht bestätigt: Nur diese Karte wartet. */saving:(t:Task)=>boolean;assigneeName:(t:Task)=>string;image:(t:Task)=>string|null|undefined;startable:(t:Task)=>boolean;sprintHref:(t:Task)=>string|null;onOpen:(t:Task)=>void;onEdit:(t:Task)=>void;onArchive:(t:Task)=>void;onStart:(t:Task)=>void;onMove:(t:Task,op:TaskMove["op"])=>void;onQuickAdd:(title:string)=>Promise<boolean>;handover:HandoverContext;/** Laufende Aufgaben bewegen sich nur, wenn kein Dialog davor steht. */animate:boolean};
+type Props={tasks:Task[];sprints:Record<number,TaskSprint|null>;series:boolean;busy:boolean;/** Der Schritt ist sichtbar, aber noch nicht bestätigt: Nur diese Karte wartet. */saving:(t:Task)=>boolean;assigneeName:(t:Task)=>string;image:(t:Task)=>string|null|undefined;startable:(t:Task)=>boolean;sprintHref:(t:Task)=>string|null;onOpen:(t:Task)=>void;onArchive:(t:Task)=>void;onStart:(t:Task)=>void;onMove:(t:Task,op:TaskMove["op"])=>void;onQuickAdd:(title:string)=>Promise<boolean>;handover:HandoverContext;/** Laufende Aufgaben bewegen sich nur, wenn kein Dialog davor steht. */animate:boolean};
 /** Fünf Spalten als Sicht auf den Auftragsstand. Jedes Ziehen ist eine fachliche Aktion; laufende KI-Aufträge bewegt nur ihr Lauf. */
 export function TaskBoard(p:Props){
  const [drag,setDrag]=useState<Task|null>(null),[over,setOver]=useState<BoardColumn|null>(null),[picked,setPicked]=useState<BoardColumn|"">(""),[title,setTitle]=useState("");
@@ -33,5 +33,5 @@ function BoardCard({task:t,p,dragging,onDrag,onEnd}:{task:Task;p:Props;dragging:
  return <FocusCard task={t} name={p.assigneeName(t)} image={p.image(t)} sprint={p.sprints[t.id]} sprintHref={p.sprintHref(t)} startable={startable} busy={p.busy} saving={saving} animate={p.animate} handover={p.handover}
   onOpen={()=>p.onOpen(t)} onStart={()=>p.onStart(t)} onMove={op=>p.onMove(t,op)}
   frame={{"data-dragging":dragging,draggable:canDrag(t)&&!busy,onDragStart:e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",t.title);onDrag(t);},onDragEnd:onEnd} as HTMLAttributes<HTMLElement>}
-  menu={<MoveMenu task={t} startable={startable} busy={busy} onMove={op=>p.onMove(t,op)} onDetails={()=>p.onOpen(t)} onEdit={t.canManage&&(human?t.status!=="done"&&t.status!=="review":canEditTask(t))?()=>p.onEdit(t):undefined} onArchive={t.canManage&&(human?t.status!=="done":canArchiveTask(t))?()=>p.onArchive(t):undefined}/>}/>;
+  menu={<MoveMenu task={t} startable={startable} busy={busy} onMove={op=>p.onMove(t,op)} onDetails={()=>p.onOpen(t)} onArchive={t.canManage&&(human?t.status!=="done":canArchiveTask(t))?()=>p.onArchive(t):undefined}/>}/>;
 }

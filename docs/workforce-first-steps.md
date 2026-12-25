@@ -69,7 +69,7 @@ Unter *Wissen* liegt das **Company Brain**: firmenspezifisches Wissen, das für 
 - Eine Freigabe zeigt, welcher KI-Mitarbeiter welches Werkzeug mit welchen Angaben ausführen möchte. „Freigeben“ führt die Aktion sofort und genau einmal aus, „Ablehnen“ verwirft sie.
 - Hast du die Anfrage selbst im Chat gestellt, steht die offene Freigabe zusätzlich als Karte unten im Gespräch und lässt sich dort freigeben oder ablehnen. Die Nachrichtenzentrale bleibt unverändert.
 - Freigaben gibt es nur, wenn die Installation das Autonomy Gate und die Approvals API enthält.
-- Wann gefragt wird, bestimmt die Autonomiestufe: in der Personalakte unter *Profil → Autonomie* (ohne Auswahl Stufe 2 *Vorbereiten*), für einzelne Aufgaben im Aufgabenformular unter *Autonomie*.
+- Wann gefragt wird, bestimmt die Autonomiestufe: in der Personalakte unter *Profil → Autonomie* (ohne Auswahl Stufe 2 *Vorbereiten*), für einzelne Aufgaben in der Aufgabe unter *Autonomie*.
 
 ## Grenzen
 
