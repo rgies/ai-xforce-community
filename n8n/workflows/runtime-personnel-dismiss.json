@@ -1,6 +1,6 @@
 {
   "name": "🔌 AI-XForce - Runtime Personnel Dismiss",
-  "description": "Archiviert und entlässt Runtime-Mitarbeiter ohne offene Aufgaben (eine eigene E-Mail-Adresse sperrt nur in E-Mail-Modus 4), ohne Runtime oder historische Daten zu löschen.",
+  "description": "Entlässt Runtime-Mitarbeiter ohne offene Aufgaben: löst Postfach und Auslöser, archiviert die Personalakte oder löscht auf Wunsch alle Daten endgültig.",
   "active": false,
   "nodes": [
     {
@@ -35,7 +35,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const b=$json.body??$json;if(!b||Object.keys(b).sort().join(',')!=='expectedVersion,memberId'||!Number.isSafeInteger(b.memberId)||b.memberId<1||b.memberId>999999999||typeof b.expectedVersion!=='string'||!/^\\d{1,8}\\.\\d{1,8}$/.test(b.expectedVersion))throw Error('Ungültige Entlassungsanfrage.');return [{json:{memberId:b.memberId,expectedVersion:b.expectedVersion,masterRuntimeId:'{{WORKFLOW:Agent Master Runtime}}'}}];"
+        "jsCode": "const b=$json.body??$json;if(!b||!['expectedVersion,memberId','expectedVersion,memberId,purge'].includes(Object.keys(b).sort().join(','))||b.purge!==undefined&&typeof b.purge!=='boolean'||!Number.isSafeInteger(b.memberId)||b.memberId<1||b.memberId>999999999||typeof b.expectedVersion!=='string'||!/^\\d{1,8}\\.\\d{1,8}$/.test(b.expectedVersion))throw Error('Ungültige Entlassungsanfrage.');return [{json:{memberId:b.memberId,expectedVersion:b.expectedVersion,purge:b.purge===true,masterRuntimeId:'{{WORKFLOW:Agent Master Runtime}}',n8nApiBaseUrl:'{{CONFIG:n8n API Base URL}}'}}];"
       }
     },
     {
@@ -247,7 +247,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2240,
+        2464,
         80
       ],
       "parameters": {
@@ -268,12 +268,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2464,
+        2688,
         80
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$('Read Departures').all().map(i=>i.json).filter(r=>r.id!==undefined);const tasks=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];const mailRows=$('Read Email Settings').all().map(i=>i.json).filter(x=>x&&Object.hasOwn(x,'mode')),mailMode=mailRows.length===1&&[1,2,3,4].includes(mailRows[0].mode)?mailRows[0].mode:null;const hits=rows.filter(r=>r.memberId===q.memberId);if(hits.length!==1)return fail('Personalakte nicht eindeutig vorhanden.');const r=hits[0];try{if(r.version!==q.expectedVersion||JSON.parse(r.profile).employeeType!=='AI'||!['runtime-'+r.memberId,q.masterRuntimeId].includes(r.workflowId)||rows.filter(x=>x.workflowId===r.workflowId).length!==1||(mailMode===4||mailMode===null)&&r.email!==''||JSON.parse(r.emailAliases??'[]').length!==0)return fail('Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.');if(archived.some(x=>x.memberId===r.memberId||x.workflowId===r.workflowId||x.name.trim().toLowerCase()===r.name.trim().toLowerCase()))return fail('Archivkonflikt.');if(tasks.some(t=>(t.assigneeId===r.workflowId||t.reviewerId===r.workflowId)&&(!['done','cancelled','archived'].includes(t.status)||t.nextRunAt!=null)))return fail('Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.');const columns=['memberId','name','workflowId','email','emailAliases','profile','responsibility','behavior','dna','teamIds','tools','skills','stakeholders','experts','version'];const expected=Object.fromEntries(columns.map(k=>[k,r[k]]));return [{json:{valid:true,rowId:r.id,expected,archive:{memberId:r.memberId,name:r.name,workflowId:r.workflowId,snapshot:JSON.stringify(r),dismissedAt:new Date().toISOString()}}}];}catch{return fail('Personalakte oder Abhängigkeiten inkonsistent.');}"
+        "jsCode": "const q=$('Configuration').first().json;const rows=$('Read Personnel').all().map(i=>i.json).filter(r=>r.id!==undefined);const archived=$('Read Departures').all().map(i=>i.json).filter(r=>r.id!==undefined);const tasks=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);const fail=error=>[{json:{valid:false,status:409,body:{version:1,error}}}];const hits=rows.filter(r=>r.memberId===q.memberId);if(hits.length!==1)return fail('Personalakte nicht eindeutig vorhanden.');const r=hits[0];try{if(r.version!==q.expectedVersion||JSON.parse(r.profile).employeeType!=='AI'||!['runtime-'+r.memberId,q.masterRuntimeId].includes(r.workflowId)||rows.filter(x=>x.workflowId===r.workflowId).length!==1||JSON.parse(r.emailAliases??'[]').length!==0)return fail('Nur isolierte Runtime-Mitarbeiter ohne operative Abhängigkeiten können entlassen werden.');if(archived.some(x=>x.memberId===r.memberId||x.workflowId===r.workflowId||x.name.trim().toLowerCase()===r.name.trim().toLowerCase()))return fail('Archivkonflikt.');if(tasks.some(t=>(t.assigneeId===r.workflowId||t.reviewerId===r.workflowId)&&(!['done','cancelled','archived'].includes(t.status)||t.nextRunAt!=null)))return fail('Offene oder geplante Aufgaben müssen zuerst neu zugeordnet oder beendet werden.');const columns=['memberId','name','workflowId','email','emailAliases','profile','responsibility','behavior','dna','teamIds','tools','skills','stakeholders','experts','version'];const expected=Object.fromEntries(columns.map(k=>[k,r[k]]));return [{json:{valid:true,rowId:r.id,expected,archive:{memberId:r.memberId,name:q.purge?'Gelöscht #'+r.memberId:r.name,workflowId:r.workflowId,snapshot:q.purge?'{}':JSON.stringify(r),dismissedAt:new Date().toISOString()}}}];}catch{return fail('Personalakte oder Abhängigkeiten inkonsistent.');}"
       }
     },
     {
@@ -281,7 +281,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2688,
+        2912,
         80
       ],
       "parameters": {
@@ -311,8 +311,8 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2912,
-        0
+        7616,
+        -160
       ],
       "parameters": {
         "resource": "row",
@@ -386,8 +386,8 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        3136,
-        0
+        7840,
+        -160
       ],
       "parameters": {
         "resource": "row",
@@ -407,8 +407,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3360,
-        0
+        8064,
+        -160
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
@@ -420,8 +420,8 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        3584,
-        0
+        8288,
+        -160
       ],
       "parameters": {
         "resource": "row",
@@ -527,8 +527,8 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        3808,
-        0
+        8512,
+        -160
       ],
       "parameters": {
         "resource": "row",
@@ -548,12 +548,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4032,
-        0
+        8736,
+        -160
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const p=$('Prepare Dismissal').first().json;const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);if(rows.some(r=>r.memberId===p.expected.memberId||r.id===p.rowId||r.workflowId===p.expected.workflowId))throw Error('Entlassung nicht eindeutig bestätigt. Aktive Personalakte, Archiv und Sperre prüfen.');return [{json:{status:200,body:{version:1,ok:true,memberId:p.expected.memberId,workflowId:p.expected.workflowId}}}];"
+        "jsCode": "const p=$('Prepare Dismissal').first().json;const rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);if(rows.some(r=>r.memberId===p.expected.memberId||r.id===p.rowId||r.workflowId===p.expected.workflowId))throw Error('Entlassung nicht eindeutig bestätigt. Aktive Personalakte, Archiv und Sperre prüfen.');return [{json:{status:200,body:{version:1,ok:true,memberId:p.expected.memberId,workflowId:p.expected.workflowId,...($('Configuration').first().json.purge?{purged:true}:{})}}}];"
       }
     },
     {
@@ -561,7 +561,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        4256,
+        8960,
         80
       ],
       "parameters": {
@@ -617,12 +617,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4480,
+        9184,
         80
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const p=$('Plan Lock').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);if(r.length!==1||r[0].id!==p.lockId||r[0].version!==p.lockVersion+1)throw Error('Verzeichnisfreigabe nicht bestätigt.');const prepared=$('Prepare Dismissal').first().json;return [{json:prepared.valid?$('Verify Dismissal').first().json:{status:prepared.status,body:prepared.body}}];"
+        "jsCode": "const p=$('Plan Lock').first().json;const r=$input.all().map(i=>i.json).filter(x=>x.id!==undefined);if(r.length!==1||r[0].id!==p.lockId||r[0].version!==p.lockVersion+1)throw Error('Verzeichnisfreigabe nicht bestätigt.');const failed=['Prepare Dismissal','Check Cleanup','Check Purge'].filter(n=>$(n).isExecuted).map(n=>$(n).first().json).find(x=>!x.valid);return [{json:failed?{status:failed.status,body:failed.body}:$('Verify Dismissal').first().json}];"
       }
     },
     {
@@ -630,7 +630,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        4704,
+        9408,
         272
       ],
       "parameters": {
@@ -654,49 +654,559 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        416,
-        48
+        0,
+        -480
       ],
       "parameters": {
-        "content": "## Teammitglied entlassen\n**Funktion:** Archiviert die vollständige Personalakte eines Runtime-Mitarbeiters (Personnel Departures), liest das Archiv zurück, entfernt die aktive Zeile per Compare-and-Swap und prüft die Abwesenheit.\n**Übergabeparameter:** POST `memberId`, `expectedVersion`. Antwort 200 mit `memberId`, `workflowId` oder `error` (409).\n**Konfiguration:** `masterRuntimeId` im Node Configuration.\n**Besonderheiten:** Nur Runtime-Mitarbeiter ohne eigene E-Mail-Adresse oder Aliasse und ohne offene oder geplante Aufgaben. Teams und Fähigkeiten stehen nur in der Personalakte und bleiben im Archiv erhalten. Die gemeinsame Verzeichnissperre verhindert konkurrierende Einstellungen und Teamänderungen. Kein Workflow, Memory oder Chat wird gelöscht. Name und ID bleiben reserviert. Bei unklarer Mutation Sperre erst nach Abgleich von Archiv und aktiver Personalakte freigeben.",
+        "content": "## Teammitglied entlassen\n**Funktion:** Entlässt einen Runtime-Mitarbeiter in fester Reihenfolge: prüfen, Postfach und Auslöser lösen, auf Wunsch Daten löschen, archivieren, aktive Zeile per Compare-and-Swap entfernen, Abwesenheit prüfen.\n**Übergabeparameter:** POST `memberId`, `expectedVersion`, optional `purge` (Boolean). Antwort 200 mit `memberId`, `workflowId` (bei purge zusätzlich `purged: true`) oder `error` (409, dann nicht entlassen).\n**Konfiguration:** `masterRuntimeId` und `n8nApiBaseUrl` im Node Configuration.\n**Postfach und Auslöser:** Auslöser-Workflows (E-Mail) werden deaktiviert und gelöscht, danach die Credentials des Postfachs und die Zeilen in „Agent Triggers“, „Email Accounts“ und „Email Sender Checks“. Bei Plugin-Auslösern entfällt nur die Zeile. Bereits Entferntes (404) gilt als erledigt, der Vorgang ist wiederholbar.\n**Ohne purge:** vollständige Personalakte in „Personnel - Departures“; Chats, Logs, Gedächtnis und Aufgaben bleiben, Name und ID sind reserviert.\n**Mit purge:** Logs, Freigaben, Gedächtnis und E-Mail-/Plugin-Eingänge in einer Transaktion, dann die Aufgaben des Mitarbeiters. Im Archiv bleibt nur „Gelöscht #ID“ ohne Inhalt, damit die ID nie neu vergeben wird; der Name ist wieder frei. Verbrauchsdaten bleiben für Kosten und Limits. Chats und Versionen löscht das Portal.\n**Besonderheiten:** Nicht bei E-Mail-Aliassen, eigenem Workflow oder offenen bzw. geplanten Aufgaben. Die Verzeichnissperre verhindert konkurrierende Änderungen; bei unklarer Mutation Sperre erst nach Abgleich von Archiv und aktiver Personalakte freigeben.",
         "width": 1056,
-        "height": 304
+        "height": 420
       }
     },
     {
-      "name": "Read Email Settings",
+      "name": "Read Triggers",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2128,
+        2016,
         240
       ],
       "parameters": {
+        "resource": "row",
+        "operation": "get",
         "dataTableId": {
           "__rl": true,
           "mode": "id",
-          "value": "{{TABLE:Email Settings}}"
+          "value": "{{TABLE:Agent Triggers}}"
         },
-        "operation": "get",
-        "resource": "row",
         "returnAll": true
       },
-      "alwaysOutputData": true,
-      "executeOnce": true
+      "executeOnce": true,
+      "alwaysOutputData": true
     },
     {
-      "name": "Email Mode Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
+      "name": "Read Accounts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
       "position": [
-        2048,
-        400
+        2240,
+        240
       ],
       "parameters": {
-        "color": 7,
-        "content": "## E-Mail-Betriebsmodus\nRead Email Settings liest die Data Table „Email Settings“ (Spalte `mode`). Eine eigene E-Mail-Adresse sperrt das Entlassen nur in Modus 4 (eigenes Konto je KI-Mitarbeiter) oder wenn die Tabelle fehlt bzw. nicht eindeutig ist. E-Mail-Aliasse sperren immer.",
-        "height": 200,
-        "width": 560
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Accounts}}"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan Cleanup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Postfach und Auslöser des Mitarbeiters: erst die Auslöser-Workflows, dann die Credentials. Plugin-Auslöser verlieren nur ihre Zeile, der Workflow gehört dem Plugin.\nconst q=$('Configuration').first().json,ID=/^[A-Za-z0-9]{1,64}$/,api=q.n8nApiBaseUrl;\nconst mine=n=>$(n).all().map(i=>i.json).filter(r=>r&&r.id!==undefined&&r.memberId===q.memberId);\nconst flows=[...new Set(mine('Read Triggers').filter(t=>t.type==='email').map(t=>String(t.workflowId||'')))].filter(id=>ID.test(id)&&id!==q.masterRuntimeId);\nconst creds=[...new Set(mine('Read Accounts').flatMap(a=>[a.smtpCredentialId,a.imapCredentialId]).map(id=>String(id||'')))].filter(id=>ID.test(id));\nreturn [{json:{stop:flows.map(id=>({method:'POST',url:api+'/workflows/'+id+'/deactivate'})),ops:[...flows.map(id=>({method:'DELETE',url:api+'/workflows/'+id})),...creds.map(id=>({method:'DELETE',url:api+'/credentials/'+id}))]}}];"
+      }
+    },
+    {
+      "name": "Triggers To Stop?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.stop.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Trigger Workflows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3584,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.first().json.stop.map(json=>({json}));"
+      }
+    },
+    {
+      "name": "Deactivate Triggers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3808,
+        -160
+      ],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 20000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Settle",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4032,
+        -160
+      ],
+      "parameters": {
+        "amount": 1
+      }
+    },
+    {
+      "name": "Cleanup Operations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4256,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ops=$('Plan Cleanup').first().json.ops;return ops.length?ops.map(o=>({json:{...o,needed:true}})):[{json:{needed:false}}];"
+      }
+    },
+    {
+      "name": "Access To Remove?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.needed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Remove Access",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4704,
+        -160
+      ],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 20000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "{{CREDENTIAL:n8n API}}",
+          "name": "n8n API - AI Workforce"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Check Cleanup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4928,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 404 gilt als erledigt, damit ein abgebrochener Versuch wiederholbar bleibt.\nconst ops=$('Plan Cleanup').first().json.ops,r=$input.all().map(i=>i.json);\nconst ok=!ops.length||r.length===ops.length&&r.every(x=>[200,204,404].includes(Number(x.statusCode)));\nreturn [{json:{valid:ok,status:409,body:{version:1,error:'Postfach-Zugang oder Auslöser nicht vollständig entfernt. Der Mitarbeiter ist nicht entlassen; bitte Stand prüfen und erneut versuchen.'}}}];"
+      }
+    },
+    {
+      "name": "Cleanup OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5152,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Delete Trigger Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5376,
+        -160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Agent Triggers}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $('Configuration').first().json.memberId }}"
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Delete Account Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5600,
+        -160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Accounts}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $('Configuration').first().json.memberId }}"
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Delete Sender Check",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5824,
+        -160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Email Sender Checks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $('Configuration').first().json.memberId }}"
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Purge?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6048,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Configuration').first().json.purge }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Ensure Purge Function",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        6272,
+        -320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Löscht alle Laufzeitdaten eines KI-Mitarbeiters in einem Zug (ganz oder gar nicht). Fehlende Tabellen werden übersprungen.\n-- Logs und Freigaben hängen an der Workflow-ID. runtime-<ID> ist eindeutig; an der gemeinsamen Runtime entscheidet zusätzlich der Name.\n-- Verbrauchsdaten (ai_xforce_usage_runs) bleiben: sonst stimmen Kosten und Limits rückwirkend nicht.\nCREATE OR REPLACE FUNCTION public.ai_xforce_agent_purge(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE mid bigint := (p->>'memberId')::bigint; wf text := p->>'workflowId'; nm text := p->>'name'; own boolean; t record; n bigint; res jsonb := '{}'::jsonb;\nBEGIN\n IF mid IS NULL OR mid < 1 OR COALESCE(wf,'') = '' OR COALESCE(nm,'') = '' THEN RAISE EXCEPTION 'Ungültiger Löschauftrag'; END IF;\n own := wf = 'runtime-' || mid;\n FOR t IN SELECT * FROM (VALUES\n  ('agent_logs', format('workflow_id = %L AND (%L::boolean OR agent_name = %L)', wf, own, nm)),\n  ('ai_xforce_approvals', format('agent_workflow_id = %L AND (%L::boolean OR agent_name = %L)', wf, own, nm)),\n  ('agent_memory_entries', format('metadata->>''agent_name'' = %L', nm)),\n  ('agent_chat_memory', format('starts_with(session_id, %L)', 'prototype:' || mid || ':')),\n  ('ai_xforce_ingress', format('member_id = %L::bigint', mid))\n ) v(tab, cond) LOOP\n  CONTINUE WHEN to_regclass('public.' || t.tab) IS NULL;\n  EXECUTE format('DELETE FROM public.%I WHERE ', t.tab) || t.cond;\n  GET DIAGNOSTICS n = ROW_COUNT;\n  res := res || jsonb_build_object(t.tab, n);\n END LOOP;\n RETURN jsonb_build_object('purged', true, 'rows', res);\nEND $fn$;\nSELECT true AS ready;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Purge Agent Data",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        6496,
+        -320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_agent_purge($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ memberId: $('Prepare Dismissal').first().json.expected.memberId, workflowId: $('Prepare Dismissal').first().json.expected.workflowId, name: $('Prepare Dismissal').first().json.expected.name }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Check Purge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6720,
+        -320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json;\nreturn [{json:{valid:r.result?.purged===true,status:409,body:{version:1,error:'Daten nicht gelöscht. Der Mitarbeiter ist nicht entlassen; bitte Stand prüfen und erneut versuchen.'}}}];"
+      }
+    },
+    {
+      "name": "Purge OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6944,
+        -320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Delete Tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        7168,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "assigneeId",
+              "condition": "eq",
+              "keyValue": "={{ $('Prepare Dismissal').first().json.expected.workflowId }}"
+            }
+          ]
+        },
+        "options": {
+          "dryRun": false
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Dismissal Ready",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7392,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:$('Prepare Dismissal').first().json}];"
       }
     }
   ],
@@ -818,7 +1328,7 @@
       "main": [
         [
           {
-            "node": "Read Email Settings",
+            "node": "Read Triggers",
             "type": "main",
             "index": 0
           }
@@ -851,7 +1361,7 @@
       "main": [
         [
           {
-            "node": "Insert Departure",
+            "node": "Plan Cleanup",
             "type": "main",
             "index": 0
           }
@@ -953,11 +1463,277 @@
         ]
       ]
     },
-    "Read Email Settings": {
+    "Read Triggers": {
+      "main": [
+        [
+          {
+            "node": "Read Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Accounts": {
       "main": [
         [
           {
             "node": "Read Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Triggers To Stop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triggers To Stop?": {
+      "main": [
+        [
+          {
+            "node": "Trigger Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cleanup Operations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Workflows": {
+      "main": [
+        [
+          {
+            "node": "Deactivate Triggers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deactivate Triggers": {
+      "main": [
+        [
+          {
+            "node": "Settle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settle": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Operations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Operations": {
+      "main": [
+        [
+          {
+            "node": "Access To Remove?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Access To Remove?": {
+      "main": [
+        [
+          {
+            "node": "Remove Access",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Access": {
+      "main": [
+        [
+          {
+            "node": "Check Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Cleanup OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup OK?": {
+      "main": [
+        [
+          {
+            "node": "Delete Trigger Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Trigger Rows": {
+      "main": [
+        [
+          {
+            "node": "Delete Account Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Account Row": {
+      "main": [
+        [
+          {
+            "node": "Delete Sender Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Sender Check": {
+      "main": [
+        [
+          {
+            "node": "Purge?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purge?": {
+      "main": [
+        [
+          {
+            "node": "Ensure Purge Function",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dismissal Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Purge Function": {
+      "main": [
+        [
+          {
+            "node": "Purge Agent Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purge Agent Data": {
+      "main": [
+        [
+          {
+            "node": "Check Purge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Purge": {
+      "main": [
+        [
+          {
+            "node": "Purge OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purge OK?": {
+      "main": [
+        [
+          {
+            "node": "Delete Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Tasks": {
+      "main": [
+        [
+          {
+            "node": "Dismissal Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dismissal Ready": {
+      "main": [
+        [
+          {
+            "node": "Insert Departure",
             "type": "main",
             "index": 0
           }

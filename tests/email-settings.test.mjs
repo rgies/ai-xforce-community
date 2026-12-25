@@ -101,26 +101,12 @@ test("runtime shows Email_Send by mode: 1 never, 2 without agent address, 3/4 an
   assert.equal(email([{ mode: 4 }], ""), false);
 });
 
-test("an own address blocks dismissal only in mode 4 or with unreadable settings", () => {
-  const wf = JSON.parse(text("n8n/workflows/runtime-personnel-dismiss.json"));
-  const code = wf.nodes.find((x) => x.name === "Prepare Dismissal").parameters.jsCode;
-  assert.deepEqual(wf.connections["Read Departures"].main[0].map((c) => c.node), ["Read Email Settings"]);
-  assert.deepEqual(wf.connections["Read Email Settings"].main[0].map((c) => c.node), ["Read Tasks"]);
-  const profile = JSON.stringify({ employeeType: "AI" });
-  const run = (settings, email) => {
-    const row = { id: 1, memberId: 7, name: "Lena", workflowId: "runtime-7", version: "1.0", profile, email, emailAliases: "[]" };
-    const data = { Configuration: [{ memberId: 7, expectedVersion: "1.0", masterRuntimeId: "master" }], "Read Personnel": [row], "Read Departures": [{}], "Read Email Settings": settings };
-    const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
-    return new Function("$", "$input", code)($, { all: () => [{ json: {} }] })[0].json.valid;
-  };
-  assert.equal(run([{ mode: 2 }], "lena@example.com"), true);
-  assert.equal(run([{ mode: 3 }], "lena@example.com"), true);
-  assert.equal(run([{ mode: 4 }], "lena@example.com"), false);
-  assert.equal(run([{}], "lena@example.com"), false);
-  assert.equal(run([{ mode: 4 }], ""), true);
+test("an own address never blocks dismissal, whatever the mail mode", () => {
+  // Entlassen löst Postfach und Auslöser selbst (tests/personnel-dismiss.test.mjs); nur Aliasse sperren weiter.
+  assert.doesNotMatch(text("n8n/workflows/runtime-personnel-dismiss.json"), /mailMode|TABLE:Email Settings/);
   const api = text("n8n/workflows/personnel-api.json");
-  assert.match(api, /\(r\.email===''\|\|!\[4,null\]\.includes\(mailMode\)\)/);
-  assert.match(api, /Read Email Settings GET/);
+  assert.doesNotMatch(api, /mailMode|TABLE:Email Settings/);
+  assert.match(api, /dismissibleMemberIds=items\.filter\([^\n]*emailAliases\?\?'\[\]'\)\.length===0/);
 });
 
 test("Email Settings API plans list, test and set and never stores the password in the table", () => {

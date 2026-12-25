@@ -165,13 +165,14 @@ export function personnelDismissalAvailability(enabled:unknown,ids:unknown,rows:
  if(enabled!==true||!Array.isArray(ids)||ids.length>200||!ids.every(validMemberId)||new Set(ids).size!==ids.length||!ids.every(id=>rows.some(p=>p.memberId===id&&p.profile.employeeType==="AI"&&!!p.workflowId)))return {enabled:false,memberIds:[]};
  return {enabled:true,memberIds:ids.slice()};
 }
-export type PersonnelDismissal={action:"dismissRuntimeAgent";memberId:number;expectedVersion:string};
+/** `purge` löscht zusätzlich alle Daten endgültig; ohne bleibt die Personalakte im Archiv. */
+export type PersonnelDismissal={action:"dismissRuntimeAgent";memberId:number;expectedVersion:string;purge?:true};
 export function normalizePersonnelDismissal(value:unknown):PersonnelDismissal{
- if(!exact(value,["action","memberId","expectedVersion"])||value.action!=="dismissRuntimeAgent"||!validMemberId(value.memberId)||!validPersonnelVersion(value.expectedVersion))throw Error("Ungültige Entlassungsanfrage.");
- return {action:"dismissRuntimeAgent",memberId:value.memberId,expectedVersion:value.expectedVersion};
+ if(!object(value)||!exact(value,["action","memberId","expectedVersion",...(Object.hasOwn(value,"purge")?["purge"]:[])])||(Object.hasOwn(value,"purge")&&typeof value.purge!=="boolean")||value.action!=="dismissRuntimeAgent"||!validMemberId(value.memberId)||!validPersonnelVersion(value.expectedVersion))throw Error("Ungültige Entlassungsanfrage.");
+ return {action:"dismissRuntimeAgent",memberId:value.memberId,expectedVersion:value.expectedVersion,...(value.purge===true?{purge:true as const}:{})};
 }
-export function confirmedPersonnelDismissal(value:unknown,member:Personnel):boolean{
- return exact(value,["version","ok","memberId","workflowId"])&&value.version===1&&value.ok===true&&value.memberId===member.memberId&&value.workflowId===member.workflowId;
+export function confirmedPersonnelDismissal(value:unknown,member:Personnel,purge=false):boolean{
+ return exact(value,["version","ok","memberId","workflowId",...(purge?["purged"]:[])])&&(!purge||value.purged===true)&&value.version===1&&value.ok===true&&value.memberId===member.memberId&&value.workflowId===member.workflowId;
 }
 
 export type ReadOnlyModel={status:"static"|"dynamic"|"ambiguous"|"unavailable";provider:string|null;modelId:string|null};
