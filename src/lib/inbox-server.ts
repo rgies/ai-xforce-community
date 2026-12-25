@@ -152,7 +152,7 @@ export function outcomeMessageId(approvalId: number | string): string {
 /**
  * Ergebnis abgeschlossener Freigaben ins Ursprungsgespräch schreiben, ohne Modellaufruf: nur für Freigaben, die dieser Benutzer
  * im Portal-Chat ausgelöst hat, und nur in eines seiner eigenen Gespräche. Dateien aus Smart Files hängen nach derselben Prüfung
- * an wie bei Chat-Antworten (#94). Läuft bei jedem Abruf der Nachrichtenzentrale; schon zugestellte Freigaben werden übersprungen.
+ * an wie bei Chat-Antworten (#94), am Ergebnis und an der Antwort danach. Läuft bei jedem Abruf der Nachrichtenzentrale; schon zugestellte Freigaben werden übersprungen.
  */
 export async function deliverApprovalOutcomes(user: User, config: WorkforceConfig, approvals: Approval[]): Promise<number> {
   const candidates = approvals.filter(a => a.requestedByMe && a.origin?.session && FINAL.has(a.status));
@@ -160,6 +160,19 @@ export async function deliverApprovalOutcomes(user: User, config: WorkforceConfi
   const sessions = await conversationsBySession(user.id);
   const signal = AbortSignal.timeout(10000);
   let delivered = 0;
+  // Dateien, die eine Nachricht nennt, an genau diese Nachricht hängen: je Nachricht höchstens drei, zusammen 20 MiB.
+  const attachFiles = async (a: Approval, conversationId: string, messageId: string, content: string) => {
+    const { agentId, teamId } = a.origin!;
+    let remaining = 20 * 1024 * 1024;
+    for (const assetId of smartImageCandidates(content)) {
+      if (signal.aborted || remaining <= 0) break;
+      try {
+        const file = await verifySmartImageResult(config, smartFileScope(user.id, conversationId, teamId, agentId), assetId, signal, remaining);
+        remaining -= file.size;
+        await attachSmartImageResult(user.id, conversationId, messageId, file);
+      } catch { /* Nicht bestätigte Referenzen werden nie als Download angeboten. */ }
+    }
+  };
   for (const a of candidates) {
     const conversationId = sessions.get(a.origin!.session!), text = approvalOutcomeText(a);
     if (!conversationId || !text || signal.aborted) continue;
@@ -167,18 +180,14 @@ export async function deliverApprovalOutcomes(user: User, config: WorkforceConfi
     const id = await addApprovalOutcome({ userId: user.id, conversationId, id: outcomeMessageId(a.id), agentId, agentName: a.agentName, teamId, content: text });
     // Danach die Antwort des KI-Mitarbeiters, der nach der Entscheidung weitergearbeitet hat; eigene stabile ID, ebenfalls höchstens einmal.
     const reply = approvalFollowupText(a);
-    if (reply && await addApprovalOutcome({ userId: user.id, conversationId, id: outcomeMessageId(a.id + ":followup"), agentId, agentName: a.agentName, teamId, content: reply })) delivered++;
-    if (!id) continue;
-    delivered++;
-    if (a.status !== "executed") continue;
-    let remaining = 20 * 1024 * 1024;
-    for (const assetId of smartImageCandidates(JSON.stringify(a.result ?? ""))) {
-      if (signal.aborted || remaining <= 0) break;
-      try {
-        const file = await verifySmartImageResult(config, smartFileScope(user.id, conversationId, teamId, agentId), assetId, signal, remaining);
-        remaining -= file.size;
-        await attachSmartImageResult(user.id, conversationId, id, file);
-      } catch { /* Nicht bestätigte Referenzen werden nie als Download angeboten. */ }
+    const replyId = reply && await addApprovalOutcome({ userId: user.id, conversationId, id: outcomeMessageId(a.id + ":followup"), agentId, agentName: a.agentName, teamId, content: reply });
+    if (id) {
+      delivered++;
+      if (a.status === "executed") await attachFiles(a, conversationId, id, JSON.stringify(a.result ?? ""));
+    }
+    if (reply && replyId) {
+      delivered++;
+      await attachFiles(a, conversationId, replyId, reply);
     }
   }
   return delivered;
