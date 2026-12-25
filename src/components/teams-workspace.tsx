@@ -50,6 +50,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
   const [data,setData]=useState<Directory|null>(null),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[pending,setPending]=useState<Pending|null>(null),[needsReload,setNeedsReload]=useState(false),[search,setSearch]=useState("");
   const lock=useRef(false),editor=useRef<HTMLFormElement>(null),lastAttempt=useRef(0);
   const [lastSync,setLastSync]=useState<number|null>(null),[syncing,setSyncing]=useState(false);
+  const noticeRef=useRef<HTMLParagraphElement>(null),showNotice=useRef(false);
   const original=draft?.id?data?.teams.find(t=>t.id===draft.id):undefined;
   const personDelta=draft?teamPeopleChanges(data?.people??[],draft.id,draft.personIds):{add:[],remove:[]};
   const dirty=!!draft&&(teamDirty(original,draft)||personDelta.add.length>0||personDelta.remove.length>0);
@@ -127,6 +128,9 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
   function openPerson(personId:string){if(drawer?.personId===personId)return;leavePersonnel(()=>{drawerState.current={dirty:false,busy:false};setDrawer({personId});});}
   function showTeamPeople(teamId:string){setPeopleQuery("");setPeopleTeam(teamId);peopleRef.current?.scrollIntoView({block:"nearest",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
   function openProfile(agentId:string,teamId?:string){if(drawer?.agentId===agentId&&!drawer.hire){setDrawer({agentId,teamId});return;}leavePersonnel(()=>{drawerState.current={dirty:false,busy:false};setPersonnelRevision(n=>n+1);setDrawer({agentId,teamId});});}
+  // Nach dem Entlassen gibt es keine Akte mehr zu zeigen: schließen, Meldung oben sichtbar machen.
+  function memberDismissed(_workflowId:string,message:string){drawerState.current={dirty:false,busy:false};setDrawer(null);showNotice.current=true;setNotice(message);}
+  useEffect(()=>{if(!notice||!showNotice.current)return;showNotice.current=false;noticeRef.current?.scrollIntoView({block:"center",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});},[notice]);
   function closeDrawer(){leavePersonnel(()=>{drawerState.current={dirty:false,busy:false};setDrawer(null);});}
   function drawerChat(agentId:string){const t=drawer?.teamId?groups.find(g=>g.id===drawer.teamId&&g.agents.some(a=>a.id===agentId)):undefined;return agentChatHref(agentId,t?.id);}
   useEffect(()=>{
@@ -163,7 +167,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
     </nav>
     {canManage&&<>{/* Verwaltungsstatus und Wiederherstellung nur für Administratoren */}
     {error&&!draft&&<p className="error" role="alert">{error}</p>}
-    {notice&&<p className="success ts-toast" role="status">✓ {notice}</p>}
+    {notice&&<p ref={noticeRef} className="success ts-toast" role="status">✓ {notice}</p>}
     
     <div className="ts-sync-row"><span className={"ts-sync"+(needsReload?" warning":"")} role="status"><i aria-hidden="true"/>{syncing?"Wird synchronisiert …":needsReload?"Synchronisation erforderlich":busy?"Änderung wird verarbeitet …":draft?"Auto-Sync während der Bearbeitung pausiert":lastSync!==null?"Synchronisiert · "+new Date(lastSync).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"Noch nicht synchronisiert"}</span>{needsReload&&!syncing&&<button type="button" className="secondary" disabled={busy} onClick={()=>changeEditor(()=>void refresh("recovery"))}>Synchronisation wiederholen</button>}</div>
     </>}
@@ -196,7 +200,7 @@ export function TeamsWorkspace({admin,agents:initialAgents,teams:initialTeams,pe
       {pending.kind==="discard"?<p>Deine ungespeicherten Änderungen gehen verloren.</p>:mutation?.action==="delete"?<p>Benutzer verlieren die über das Team <strong>{mutation.team.name}</strong> gewährten Zugriffe. Diese Aktion kann nicht rückgängig gemacht werden.</p>:mutation&&delta?<><p>Du speicherst die Konfiguration von <strong>{mutation.team.name}</strong>.</p><div className="ts-summary"><div><strong>Teammitglieder</strong><span>{mutation.team.agentIds.length+mutation.team.personIds.length} ausgewählt</span></div>{delta.added.length>0&&<div><strong>Hinzugefügt</strong><span>{names(delta.added)}</span></div>}{delta.removed.length>0&&<div><strong>Entfernt</strong><span>{names(delta.removed)}</span></div>}{delta.nameChanged&&<div><strong>Teamname</strong><span>Geändert</span></div>}{mutation.team.mission!==undefined&&<div><strong>Team-Mission</strong><span>{delta.missionChanged?"Geändert":mutation.team.mission.trim()?"Unverändert":"Nicht definiert"}</span></div>}</div><p>Änderungen wirken sich auf alle Benutzer mit dieser Teamfreigabe aus. Die Mission gilt für neue Aufgaben.</p></>:null}
     </ConfirmDialog>}
     {drawer&&<dialog ref={drawerRef} className="tw-drawer" aria-labelledby="tw-drawer-title" style={{"--drawer-left":drawerLeft+"px"} as CSSProperties} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();closeDrawer();}}}>
-      {drawer.personId?<PersonFile key={drawer.personId} personId={drawer.personId} admin={canManage} agents={agents} titleId="tw-drawer-title" onClose={closeDrawer} onOpenAgent={id=>openProfile(id)}/>:<PersonnelPreview key={personnelRevision} admin={canManage} initialAgent={drawer.agentId} initialCreate={!!drawer.hire} onEditState={reportDrawerState} onSaved={()=>{if(canManage)void refresh("auto");}} embedded={{onClose:closeDrawer,titleId:"tw-drawer-title",chatHref:drawerChat}}/>}
+      {drawer.personId?<PersonFile key={drawer.personId} personId={drawer.personId} admin={canManage} agents={agents} titleId="tw-drawer-title" onClose={closeDrawer} onOpenAgent={id=>openProfile(id)}/>:<PersonnelPreview key={personnelRevision} admin={canManage} initialAgent={drawer.agentId} initialCreate={!!drawer.hire} onEditState={reportDrawerState} onSaved={()=>{if(canManage)void refresh("auto");}} embedded={{onClose:closeDrawer,onDismissed:memberDismissed,titleId:"tw-drawer-title",chatHref:drawerChat}}/>}
     </dialog>}
   </div>;
 }

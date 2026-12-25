@@ -116,6 +116,16 @@ test("Portal bietet das Löschen nur an, wenn die AI-Workforce es meldet, und ko
  assert.ok(store.indexOf("await dismiss();")<store.indexOf('query("COMMIT")'),"erst n8n, dann bestätigen");
 });
 
+test("Nach dem Entlassen schließt die Personalakte, statt die nächste zu zeigen; die Meldung erscheint in der Ansicht darunter",()=>{
+ const ui=read("src/components/personnel-preview.tsx"),teams=read("src/components/teams-workspace.tsx"),chat=read("src/components/chat-panel.tsx");
+ assert.match(ui,/if\(embedded\)\{onSaved\?\.\(\);embedded\.onDismissed\(target\.workflowId\?\?"",message,wipe\);return;\}/);
+ // Nicht über closeDrawer/closeProfile: die sperren, solange die Akte noch „beschäftigt“ meldet.
+ assert.match(teams,/function memberDismissed\([^)]*\)\{drawerState\.current=\{dirty:false,busy:false\};setDrawer\(null\);showNotice\.current=true;setNotice\(message\);\}/);
+ assert.match(chat,/if \(!purged \|\| !messages\.some\(m => m\.agentId === workflowId\)\) return;/,"gelöschte Nachrichten verschwinden sofort aus dem offenen Gespräch");
+ assert.match(teams,/onDismissed:memberDismissed/);assert.match(chat,/onDismissed: profileDismissed/);
+ assert.match(chat,/setProfile\(null\); setProfileNotice\(message\);\s*setAgents\(old => old\.filter\(a => a\.id !== workflowId\)\)/);
+});
+
 const url=process.env.TEST_DATABASE_URL;
 test("PostgreSQL: Löschfunktion trifft genau einen KI-Mitarbeiter und verträgt fehlende Tabellen",{skip:!url},async()=>{
  const client=new pg.Client({connectionString:url});await client.connect();
