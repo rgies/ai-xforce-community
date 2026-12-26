@@ -13,7 +13,9 @@ export const dynamic="force-dynamic";
 export default async function TasksPage({searchParams}:{searchParams:Promise<{experiment?:string|string[];task?:string|string[]}>}){
  const session=await getAuth().api.getSession({headers:await headers()});
  if(!session)notFound();
- if(!isAdministrator(session.user.role)&&(await dashboardDirectory(session.user.id,session.user.role)).taskAccessVersion!==1)notFound();
+ const directory=isAdministrator(session.user.role)?null:await dashboardDirectory(session.user.id,session.user.role);
+ // Ohne Zugriff auf Aufgaben fehlt taskAccessVersion ebenfalls (dashboard-data.ts).
+ if(directory&&directory.taskAccessVersion!==1)notFound();
  const params=await searchParams,experiment=params.experiment;
  if(experiment!==undefined){
   if(!isAdministrator(session.user.role)||!uuid(experiment))notFound();
@@ -25,5 +27,5 @@ export default async function TasksPage({searchParams}:{searchParams:Promise<{ex
  // Sprint Control Center nur, wenn die Workforce Team-Sprints anbietet (Order-API).
  // Direktlink aus der Nachrichtenzentrale: öffnet den Auftrag; Rechte prüft wie immer die Detailabfrage.
  const task=typeof params.task==="string"&&/^[1-9]\d{0,14}$/.test(params.task)?Number(params.task):undefined;
- return <TaskWorkspace initialTaskId={task} sprintTeaser={await sprintsAvailable()?<SprintTeaser/>:undefined}/>;
+ return <TaskWorkspace initialTaskId={task} peopleOnly={directory?.taskLevel==="personal"} sprintTeaser={await sprintsAvailable(session.user)?<SprintTeaser/>:undefined}/>;
 }

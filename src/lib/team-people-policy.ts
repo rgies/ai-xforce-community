@@ -2,6 +2,8 @@
  * Menschen in Teams: Die Teamfreigabe eines Portal-Benutzers (Benutzerverwaltung) ist seine Teammitgliedschaft.
  * Reine Portaldaten; n8n kennt sie nicht und braucht sie nicht.
  */
+import type { TaskLevel } from "./task-access-policy";
+
 export type PortalPersonRole = "admin" | "operator" | "user";
 export type TeamPerson = { id: string; name: string; image: string | null; role: PortalPersonRole; teamIds: string[] };
 export type TeamMember<A> = { kind: "agent"; id: string; name: string; agent: A } | { kind: "person"; id: string; name: string; person: TeamPerson };
@@ -50,7 +52,7 @@ export type PersonFile = {
   id: string; name: string; firstName: string; lastName: string; image: string | null; role: PortalPersonRole; profession: string; mission: string;
   self: boolean; teams: { id: string; name: string }[]; contactFor: string[];
   /** Nur für die Person selbst und Administratoren. */
-  private?: { email: string; bio: string; teamChatEnabled: boolean; knowledgeAccess: string; plugins?: { id: string; label: string; level: string }[] };
+  private?: { email: string; bio: string; teamChatEnabled: boolean; knowledgeAccess: string; taskAccess: TaskLevel; plugins?: { id: string; label: string; level: string }[] };
 };
 
 /** KI-Mitarbeiter, deren Personalakte diese Person als Bezugsperson führt (nur sichtbare Agenten). */

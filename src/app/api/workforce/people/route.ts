@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
       self, teams, contactFor: contactAgentIds(rows, portalPersonId(id), permitted),
       ...(admin || self ? { private: { email: person.email, bio: profile?.bio ?? "", teamChatEnabled: access?.teamChatEnabled === true, // Wirksames Recht wie getKnowledgeAccess: Admins und Systembetreuer verwalten das Wissen immer.
       knowledgeAccess: isAdministrator(person.role) ? "manager" : access?.knowledgeAccess ?? "none",
+      taskAccess: isAdministrator(person.role) ? "team" as const : access?.taskAccess ?? "none" as const,
       plugins: plugins.map(p => ({ id: p.pluginId, label: p.menu!.label, level: isAdministrator(person.role) ? "manager" : access?.pluginAccess[p.pluginId] ?? "none" })) } } : {}),
     };
     return json({ version: 1, person: file });

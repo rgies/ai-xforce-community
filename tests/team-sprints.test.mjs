@@ -143,8 +143,8 @@ test("order gateway: protected facade, capability probe and no retry on unclear 
 
 test("capability hidden state, server-side identity and UX standards", () => {
   const tasks = read("src/app/dashboard/tasks/page.tsx"), list = read("src/app/dashboard/tasks/sprints/page.tsx"), detail = read("src/app/dashboard/tasks/sprints/[orderId]/page.tsx");
-  assert.match(tasks, /sprintTeaser=\{await sprintsAvailable\(\)\?<SprintTeaser\/>:undefined\}/);
-  for (const page of [list, detail]) assert.match(page, /!\(await sprintsAvailable\(\)\)\)notFound\(\)/);
+  assert.match(tasks, /sprintTeaser=\{await sprintsAvailable\(session\.user\)\?<SprintTeaser\/>:undefined\}/);
+  for (const page of [list, detail]) assert.match(page, /!\(await sprintsAvailable\(session\.user\)\)\)notFound\(\)/);
   assert.match(read("src/components/sprint-teaser.tsx"), /e\.status === 404 \|\| e\.status === 401\)\) setHidden\(true\)/);
   const route = read("src/app/api/workforce/sprints/route.ts");
   assert.match(route, /guardWorkforceRequest\(request, \{ write: true \}\)/);

@@ -8,6 +8,6 @@ export const dynamic="force-dynamic";
 export default async function SprintDetailPage({params}:{params:Promise<{orderId:string}>}){
  const {orderId}=await params;
  const session=await getAuth().api.getSession({headers:await headers()});
- if(!session||!ORDER_ID.test(orderId)||!(await sprintsAvailable()))notFound();
+ if(!session||!ORDER_ID.test(orderId)||!(await sprintsAvailable(session.user)))notFound();
  return <SprintDetail key={orderId} orderId={orderId}/>;
 }

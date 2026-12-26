@@ -3,11 +3,12 @@ import { readWorkforceConfig } from "@/lib/workforce-config";
 import { createWorkforceGateway, type WorkforceAgent } from "@/lib/workforce-gateway";
 import { getDirectoryAccess } from "@/lib/agent-access";
 import { filterAgents, isSystemAdministrator } from "@/lib/agent-access-policy";
+import type { TaskLevel } from "@/lib/task-access-policy";
 import type { PortalTeam } from "@/lib/team-access-policy";
 import { createPromptGateway } from "@/lib/prompt-gateway";
 import { ensureChatSchema, portalDataPool } from "@/lib/chat-store";
 
-export type DashboardDirectory = { status: "ready" | "not-configured" | "unavailable" | "access-unavailable"; agents: WorkforceAgent[]; teams?: PortalTeam[]; taskAccessVersion?: 1; teamChatEnabled?: boolean };
+export type DashboardDirectory = { status: "ready" | "not-configured" | "unavailable" | "access-unavailable"; agents: WorkforceAgent[]; teams?: PortalTeam[]; /** Nur gesetzt, wenn die Workforce Aufgabenrechte kennt und dieser Benutzer Aufgaben nutzen darf. */ taskAccessVersion?: 1; taskLevel?: TaskLevel; teamChatEnabled?: boolean };
 export type DashboardDay = { day: string; requests: number; replies: number };
 export type DashboardActivity = { days: DashboardDay[]; conversations: number; recent: { id: string; title: string; updatedAt: string }[] };
 
@@ -18,9 +19,9 @@ export const dashboardDirectory = cache(async (userId: string, role: string | nu
     if (!config) return { status: "not-configured", agents: [] };
     const directory = await createWorkforceGateway(config).getDirectory();
     try {
-      const {grants,teams,teamChatEnabled}=await getDirectoryAccess(userId,role,config.directoryUrl,directory.agents.map(a=>a.id));
+      const {grants,teams,teamChatEnabled,taskLevel}=await getDirectoryAccess(userId,role,config.directoryUrl,directory.agents.map(a=>a.id));
       const agents = filterAgents(directory.agents, grants);
-      return { status: "ready", agents, teams, teamChatEnabled, ...(directory.taskAccessVersion===1?{taskAccessVersion:1 as const}:{}) };
+      return { status: "ready", agents, teams, teamChatEnabled, taskLevel, ...(directory.taskAccessVersion===1&&taskLevel!=="none"?{taskAccessVersion:1 as const}:{}) };
     } catch { return { status: "access-unavailable", agents: [] }; }
   } catch { return { status: "unavailable", agents: [] }; }
 });

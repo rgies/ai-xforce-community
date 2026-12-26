@@ -16,7 +16,7 @@ import { postTaskRequest, TaskGatewayError } from "@/lib/task-gateway";
 import { parseTaskList, type Task } from "@/lib/task-contract";
 import { unreadSharedConversations } from "@/lib/chat-store";
 import { sharedInboxMessages } from "@/lib/direct-policy";
-import { validTaskProjection, type TaskAccessActor } from "@/lib/task-access-policy";
+import { taskTeamGrants, validTaskProjection, type TaskAccessActor } from "@/lib/task-access-policy";
 import { postReminderRequest, ReminderGatewayError } from "@/lib/reminder-gateway";
 import { parseReminderList, reminderMessages } from "@/lib/reminder-policy";
 
@@ -88,8 +88,9 @@ async function taskInbox(user: User, config: WorkforceConfig): Promise<{ message
   const scoped = directory.taskAccessVersion === 1;
   if (!scoped && !admin) return { messages: [], complete: true };
   const access = await getDirectoryAccess(user.id, user.role, config.directoryUrl, directory.agents.map(a => a.id));
+  if (access.taskLevel === "none") return { messages: [], complete: true };
   const personId = portalPersonId(user.id);
-  const actor: TaskAccessActor = { personId, role: admin ? "admin" : "user", teamIds: admin ? [] : access.teams.map(t => t.id) };
+  const actor: TaskAccessActor = { personId, role: admin ? "admin" : "user", teamIds: admin ? [] : taskTeamGrants(access.taskLevel, access.teams.map(t => t.id)) };
   const userContext = { personId, displayName: user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer", role: actor.role, type: "human", channel: "PortalChat" };
   const names = new Map<string, string>([...directory.agents.map(a => [a.id, a.name] as [string, string]), ...access.teams.map(t => [t.id, t.name] as [string, string])]);
   const waiting: Task[] = [];

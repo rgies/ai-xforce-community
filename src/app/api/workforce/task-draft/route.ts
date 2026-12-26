@@ -3,6 +3,7 @@ import {getAuth} from "@/lib/auth";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {readWorkforceConfig,type WorkforceConfig} from "@/lib/workforce-config";
 import {taskCaller} from "@/lib/task-server";
+import {TaskGatewayError} from "@/lib/task-gateway";
 import {taskPeople} from "@/lib/task-people";
 import {mayAssignTask} from "@/lib/task-access-policy";
 import {isSystemHalted} from "@/lib/system-halt-server";
@@ -51,6 +52,6 @@ export async function POST(request:NextRequest){
   if(response.status===404){ready=null;return reply({error:"KI-Entwürfe sind in dieser AI-Workforce nicht verfügbar. Die Felder unten kannst du selbst ausfüllen."},404);}
   if(!response.ok)return reply({error:BROKEN},502);
   return reply({version:1,...parseDraftAnswer(await response.json(),allowed)});
- }catch{return reply({error:BROKEN},502);}
+ }catch(e){return e instanceof TaskGatewayError?reply({error:e.message},e.status):reply({error:BROKEN},502);}
  finally{if(user)active.delete(user);}
 }

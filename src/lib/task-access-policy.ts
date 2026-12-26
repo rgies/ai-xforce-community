@@ -8,6 +8,27 @@ export type TaskAccessActor = Readonly<{
   role: "admin" | "user";
   teamIds: readonly string[];
 }>;
+/**
+ * Zugriff eines normalen Benutzers auf den Bereich Aufgaben (Benutzerverwaltung, Berechtigungen). `personal`: nur Aufgaben für Menschen;
+ * `team`: zusätzlich Aufgaben der freigegebenen Teams und Aufträge an KI. Administratoren und Systembetreuer haben immer `team`.
+ */
+export const taskLevels = ["none", "personal", "team"] as const;
+export type TaskLevel = typeof taskLevels[number];
+export function parseTaskLevel(value: unknown): TaskLevel | null {
+  return taskLevels.find(level => level === value) ?? null;
+}
+export const taskLevelLabels: Record<TaskLevel, string> = { none: "Kein Zugriff", personal: "Personenaufgaben", team: "Teamaufgaben" };
+/** Teamfreigaben, die für Aufgaben zählen: Ohne sie zeigt und startet auch n8n nichts von Teams und KI-Mitarbeitern. */
+export function taskTeamGrants(level: TaskLevel, teamIds: readonly string[]): string[] {
+  return level === "team" ? [...teamIds] : [];
+}
+/**
+ * Teamfreigaben für die Aufgabenwerkzeuge eines KI-Mitarbeiters im Chat. `undefined` sperrt sie in n8n. Im Teamkontext verlangt n8n
+ * die Freigabe dieses Teams; damit könnte der KI-Mitarbeiter auch Teamaufgaben anlegen, deshalb bleiben sie dort ebenfalls gesperrt.
+ */
+export function chatTaskTeams(level: TaskLevel, teamIds: readonly string[], teamId: string): string[] | undefined {
+  return level === "team" || level === "personal" && teamId === "global" ? taskTeamGrants(level, teamIds) : undefined;
+}
 export type TaskAccessRow = Readonly<{
   createdBy: string;
   assigneeType: "human" | "agent" | "team" | "workflow";

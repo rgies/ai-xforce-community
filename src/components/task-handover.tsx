@@ -30,6 +30,6 @@ export function HandoverButton({task,name,busy,ctx,children}:{task:Task;name:str
    {count>6&&<input type="search" aria-label="Name oder Aufgabe suchen" placeholder="Name oder Funktion …" value={search} onChange={e=>setSearch(e.target.value)}/>}
    <div className="task-handover-scroll">{groups.map(g=><div key={g.label} role="group" aria-label={g.label}><small>{g.label}</small>{g.options.map(o=><button type="button" key={o.type+o.id} data-option disabled={o.current||!!o.disabled} title={o.disabled} aria-current={o.current||undefined} onClick={()=>{panel.current?.hidePopover();ctx.onPick(task,{type:o.type,id:o.id,name:o.name});}}><Person name={o.name} image={o.image} symbol={o.type==="human"?undefined:o.type==="team"?"✦":""}/><span><b>{o.name}</b><i>{o.detail}</i></span>{o.current&&<em aria-label="Aktuell zuständig">✓</em>}</button>)}</div>)}
     {!groups.length&&<p>Niemand gefunden.</p>}</div>
-   <p className="task-handover-hint">{task.schedule?"KI-Mitarbeiter und Teams starten nach Zeitplan.":"KI-Mitarbeiter und Teams starten nach "+HANDOVER_MS/1000+" Sekunden."}{files>0?" Angehängte Dateien lesen sie nicht.":""}</p></>}
+   {all.some(g=>g.label!=="Menschen")&&<p className="task-handover-hint">{task.schedule?"KI-Mitarbeiter und Teams starten nach Zeitplan.":"KI-Mitarbeiter und Teams starten nach "+HANDOVER_MS/1000+" Sekunden."}{files>0?" Angehängte Dateien lesen sie nicht.":""}</p>}</>}
   </div></span>;
 }
