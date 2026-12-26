@@ -52,7 +52,7 @@ Eine Nachricht kann auch an ein ganzes Team gehen, etwa mit @Marketing, @Team (d
 
 ## Aufgaben
 Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder Menschen. An KI heißt sie auch KI-Auftrag.
-- Ansichten: *Karten*, *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*) und *Kalender*. Auf dem Board ziehst du oder nutzt Symbol (mit Hinweis) oder Menü „…“ der Karte. Offene KI-Aufträge starten nach Rückfrage.
+- Ansichten: *Karten*, *Board* (*To-do*, *In Arbeit*, *Blockiert*, *Freigabe / Abnahme*, *Erledigt*) und *Kalender*. Auf dem Board ziehst du oder nutzt Symbol (mit Hinweis) oder Menü „…“ der Karte; innerhalb einer Spalte sortierst du so nur für dich (*Automatisch sortieren* hebt es auf). Offene KI-Aufträge starten nach Rückfrage.
 - *Kalender*: *Monat*, *Woche*, *Agenda* mit Starts, Prognosen und Fälligkeiten. Klick öffnet die Aufgabe, *+* legt eine an.
 - Die Zahlen im Kopf filtern: *Meine Aufgaben*, *Entscheidungen* (warten auf dich), *Blockaden*.
 - Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen* (*Filter → Backlog*).

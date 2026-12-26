@@ -31,6 +31,7 @@
 .task-workspace[data-compact=true] .task-search{flex-basis:130px}
 
 .task-board-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2);flex-wrap:wrap;font-size:var(--text-sm);color:var(--color-text-muted)}
+.task-board-head span{flex:1}
 .task-board-head button{border:0;background:transparent;color:var(--color-link);padding:0;font-size:var(--text-sm)}
 .task-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-2);align-items:start}
 /* Spalten ohne Fläche: Statuspunkt und Name genügen, die Karten tragen die Farbe. */
@@ -47,6 +48,10 @@
 .task-column[data-drop=no]{opacity:.45}
 .task-column[data-drop=yes]{outline:2px dashed var(--column);outline-offset:4px}
 .task-column[data-over=true]{background:var(--color-sprint-column)}
+/* Beim Sortieren zeigt eine Linie, wo die Karte landet, ohne dass sich etwas verschiebt. */
+.task-column .focus-card[data-insert]::after{content:"";position:absolute;left:0;right:0;height:3px;border-radius:var(--radius-pill);background:var(--color-link);pointer-events:none}
+.task-column .focus-card[data-insert=before]::after{top:calc(var(--space-2)/-2 - 2px)}
+.task-column .focus-card[data-insert=after]::after{bottom:calc(var(--space-2)/-2 - 2px)}
 .task-column-cards{display:flex;flex-direction:column;gap:var(--space-2)}
 .task-column-empty{margin:0;padding:var(--space-3) 0;text-align:center;font-size:var(--text-sm);color:var(--color-text-muted)}
 .task-column-more{display:flex;flex-direction:column;align-items:center;gap:var(--space-1)}
