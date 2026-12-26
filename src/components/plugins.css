@@ -14,9 +14,14 @@
 .plugin-app .plugin-block{display:none}
 .plugin-app h1{overflow-wrap:anywhere}
 .plugin-detail{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-3);align-items:start}
-.plugin-detail>*{display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
+.plugin-detail>*{display:flex;flex-wrap:wrap;gap:var(--space-3);min-width:0}
+/* Abschnitte untereinander; zugeklappte Formulare (nur ihr Knopf) stehen nebeneinander. */
+.plugin-detail>*>*{flex:1 1 100%;min-width:0}
+.plugin-detail>*>.plugin-collapsed{flex:none}
 .plugin-detail aside .plugin-status>div{flex-direction:column;align-items:flex-start;gap:0}
 .plugin-detail aside .plugin-status dd{text-align:left;font-weight:600;overflow-wrap:anywhere}
+.plugin-detail aside .plugin-status code{white-space:normal}
+.plugin-status dd button{flex:none}
 .plugin-collapsed{grid-column:1/-1}
 .plugin-search{display:flex;flex-wrap:wrap;gap:var(--space-2)}
 .plugin-search input{flex:1 1 240px;width:auto;min-width:0}
