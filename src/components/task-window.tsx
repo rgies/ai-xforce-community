@@ -13,6 +13,7 @@ import {AGENT_TASK_TOO_LONG,agentTaskTooLong,assignmentAvailable,canArchiveTask,
 import {askFirst,AssigneePanel,AutonomyPanel,DuePanel,Picker,PriorityPanel,ReviewPanel,StartPanel,TagsPanel,TeamPanel,TextField,type PanelProps,type TaskContext} from "./task-fields";
 import {Activity,canCheck,Comments,InlineSteps,openPoints,Person,slotLabel,TaskFiles,type WorkRequest} from "./task-human";
 import {AiMark,AiReason,TaskAiCard,useTaskAi} from "./task-ai";
+import {TaskLinkButton} from "./task-link";
 import {TaskRatingChip,TaskReviewInput} from "./task-review-input";
 import type {AiKey} from "@/lib/task-draft";
 import "./task-window.css";
@@ -168,7 +169,7 @@ export function TaskWindow(p:TaskWindowProps){
  return <dialog ref={dialog} tabIndex={-1} className="task-dialog task-window" aria-label={task?"Aufgabe: "+task.title:"Neue Aufgabe"} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();cancel();}}><div className="tw-body">
   <header className="tw-head"><span className="tw-status" data-status={task?task.status==="running"&&p.sprint&&(p.sprint.pending||p.sprint.status==="stopped")?"approval":task.status:"new"}>{!task?"Neue Aufgabe"+(p.day?" · "+p.day:""):human&&task.assigneeType==="human"?humanStatusLabel(task):task.status==="running"&&p.sprint?taskSprintLabel(p.sprint):taskStatusLabel[task.status]}</span>
    <span className="tw-saved" role="status" data-bad={!!problem||undefined}>{saving?"Speichert …":problem?"Nicht gespeichert":saved}{!saving&&!problem&&undo&&!locked&&<button type="button" title={"Letzte Änderung zurücknehmen: "+undo.label} onClick={()=>send(undo.change,undo.label,{back:true})}>Rückgängig</button>}</span>
-   {more}<button type="button" className="tw-icon" aria-label="Schließen" title={fresh&&(touched||ai.dirty)?"Schließen, fragt vor dem Verwerfen nach":"Schließen"} onClick={close}>×</button></header>
+   {task&&<TaskLinkButton key={task.id} id={task.id} icon/>}{more}<button type="button" className="tw-icon" aria-label="Schließen" title={fresh&&(touched||ai.dirty)?"Schließen, fragt vor dem Verwerfen nach":"Schließen"} onClick={close}>×</button></header>
   <div className="tw-scroll-area">
    {ai.on&&<TaskAiCard ai={ai}/>}
    <div className="tw-title" {...aiState("title")}>{mark("title")}{locked?<h2>{d.title}</h2>:<TextField label="Titel" max={150} line required className="tw-h2" placeholder="Was soll erledigt werden?" {...field("title","Titel")}/>}{owner}{trouble("title")}</div>

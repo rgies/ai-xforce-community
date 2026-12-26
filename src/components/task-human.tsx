@@ -6,6 +6,7 @@ import {taskMoves,type TaskMove} from "@/lib/task-board";
 import {CHAT_FILE_ACCEPT,chatFileError,chatFileSize,isChatImage} from "@/lib/chat-attachment-policy";
 import {canAttachFiles,taskFilesMax,unreadFiles,type Task,type TaskPerson,type TaskWorkOp} from "@/lib/task-contract";
 import {initials} from "@/lib/avatar-policy";
+import {TaskLinkButton} from "./task-link";
 import "./task-board.css";
 export type WorkRequest=(t:Task,op:TaskWorkOp,extra?:Record<string,unknown>)=>Promise<boolean>;
 const stamp=(v:string|null,zone?:string)=>v?new Date(v).toLocaleString("de-DE",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",...(zone?{timeZone:zone}:{})}):"";
@@ -100,7 +101,7 @@ export function MoveMenu({task,skip=0,startable=true,busy,onMove,onDetails,onArc
  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false);},escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){setOpen(false);trigger.current?.focus();}};document.addEventListener("pointerdown",outside);document.addEventListener("keydown",escape);return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape);};},[open]);
  const act=(f:()=>void)=>{setOpen(false);f();},moves=taskMoves(task).slice(skip).filter(m=>m.op!=="run"||startable).filter(m=>m.op!=="open"||!onDetails);
  return <div ref={root} className="task-card-menu" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))setOpen(false);}}><button ref={trigger} type="button" className="secondary task-menu-trigger" aria-label={"Verschieben und weitere Aktionen: "+task.title} aria-expanded={open} disabled={busy} onClick={()=>setOpen(v=>!v)}>⋯</button>
-  {open&&<><span className="task-menu-scrim" aria-hidden="true" onClick={()=>setOpen(false)}/><div className="task-menu-panel" role="group" aria-label="Aufgabe verschieben"><strong className="task-menu-title">{task.title}</strong>{moves.map(m=><button type="button" key={m.op} onClick={()=>act(()=>onMove(m.op))}>{m.label}</button>)}{onDetails&&moves.length>0&&<hr/>}{onDetails&&<button type="button" onClick={()=>act(onDetails)}>Öffnen</button>}{onArchive&&<button type="button" className="task-menu-danger" onClick={()=>act(onArchive)}>Archivieren</button>}</div></>}</div>;
+  {open&&<><span className="task-menu-scrim" aria-hidden="true" onClick={()=>setOpen(false)}/><div className="task-menu-panel" role="group" aria-label="Aufgabe verschieben"><strong className="task-menu-title">{task.title}</strong>{moves.map(m=><button type="button" key={m.op} onClick={()=>act(()=>onMove(m.op))}>{m.label}</button>)}{onDetails&&moves.length>0&&<hr/>}{onDetails&&<button type="button" onClick={()=>act(onDetails)}>Öffnen</button>}<TaskLinkButton id={task.id} onDone={()=>setOpen(false)}/>{onArchive&&<button type="button" className="task-menu-danger" onClick={()=>act(onArchive)}>Archivieren</button>}</div></>}</div>;
 }
 /** Abhaken: bei Menschen die Beteiligten, bei KI-Aufgaben Auftraggeber und Prüfer, solange kein Lauf daran arbeitet. */
 export const canCheck=(t:Task)=>t.assigneeType==="human"?t.canWork&&["backlog","open","inProgress","blocked"].includes(t.status):(t.canManage||t.reviewing)&&["open","waiting","blocked","review"].includes(t.status);
