@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { SignOutButton } from "@/components/signout-button";
 import { PowerIcon, useSystemHalt } from "@/components/system-halt";
 import { HELP_EVENT } from "@/lib/live-policy";
 
-export type HomeAccess = { admin: boolean; system: boolean; tasks: boolean; teams: boolean; knowledge: boolean };
+export type HomeAccess = { admin: boolean; system: boolean; tasks: boolean; teams: boolean; knowledge: boolean; plugins: { href: string; label: string }[] };
 const icon = (d: ReactNode) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 
 /** Menü der mobilen Startseite: ersetzt dort Kopfzeile, Zahnrad und Hilfe-Maskottchen. Rechte prüft jede Seite selbst. */
@@ -26,6 +26,7 @@ export function MobileHomeMenu({ access }: { access: HomeAccess }) {
         {access.tasks && row("/dashboard/tasks", "Aufgaben", <path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" />)}
         {access.teams && row("/dashboard/teams", "Teams", <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" /></>)}
         {access.knowledge && row("/dashboard/knowledge", "Wissen", <path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2Zm0 0v14" />)}
+        {access.plugins.map(p => <Fragment key={p.href}>{row(p.href, p.label, <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>)}</Fragment>)}
         {access.admin && row("/dashboard/activity", "Aktivität", <path d="M3 12h4l3-8 4 16 3-8h4" />)}
         {row("/dashboard/inbox", "Nachrichten", <><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" /><path d="M10 20a2 2 0 0 0 4 0" /></>)}
       </nav>

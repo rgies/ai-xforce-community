@@ -50,7 +50,7 @@ export type PersonFile = {
   id: string; name: string; firstName: string; lastName: string; image: string | null; role: PortalPersonRole; profession: string; mission: string;
   self: boolean; teams: { id: string; name: string }[]; contactFor: string[];
   /** Nur für die Person selbst und Administratoren. */
-  private?: { email: string; bio: string; teamChatEnabled: boolean; knowledgeAccess: string };
+  private?: { email: string; bio: string; teamChatEnabled: boolean; knowledgeAccess: string; plugins?: { id: string; label: string; level: string }[] };
 };
 
 /** KI-Mitarbeiter, deren Personalakte diese Person als Bezugsperson führt (nur sichtbare Agenten). */

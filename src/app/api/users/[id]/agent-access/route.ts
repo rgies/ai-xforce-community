@@ -6,10 +6,14 @@ import { directoryScope, getUserAgentAccess, setUserAgentAccess, listPortalTeams
 import { isAdministrator } from "@/lib/agent-access-policy";
 import { parseKnowledgeAccess } from "@/lib/knowledge-access-policy";
 import { parseTeamIds } from "@/lib/team-access-policy";
+import { installedPlugins } from "@/lib/plugin-access";
+import { pluginAccessInput } from "@/lib/plugin-access-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** Plugins mit Hauptmenüpunkt; nur sie haben Rechte je Benutzer. */
+const menuPlugins = async () => (await installedPlugins()).flatMap(p => p.menu ? [{ id: p.pluginId, label: p.menu.label, levels: p.menu.levels }] : []);
 type Context = { params: Promise<{ id: string }> };
 const json = (data: object, status = 200) => NextResponse.json(data, {
   status, headers: { "Cache-Control": "no-store" },
@@ -28,7 +32,7 @@ export async function GET(request: NextRequest, context: Context) {
     if (isAdministrator(user.role)) return json({ error: "Administratoren haben Zugriff auf alle Agenten." }, 409);
     const directory = await createWorkforceGateway(config).getDirectory();
     const teams = await listPortalTeams(scope, id, true, directory.agents.map(a=>a.id));
-    return json({ scope, teams, knowledgeAccess: user.knowledgeAccess, teamChatEnabled: user.teamChatEnabled, teamIds: user.teamIds.filter(id=>teams.some(t=>t.id===id)) });
+    return json({ plugins: await menuPlugins(), pluginAccess: user.pluginAccess, scope, teams, knowledgeAccess: user.knowledgeAccess, teamChatEnabled: user.teamChatEnabled, teamIds: user.teamIds.filter(id=>teams.some(t=>t.id===id)) });
   } catch (error) { return workforceError(error); }
 }
 
@@ -45,16 +49,17 @@ export async function PUT(request: NextRequest, context: Context) {
     const teamIds = parseTeamIds(input.teamIds);
     const knowledgeAccess = parseKnowledgeAccess(input.knowledgeAccess);
     const teamChatEnabled = typeof input.teamChatEnabled === "boolean" ? input.teamChatEnabled : undefined;
-    if (!teamIds || ("teamChatEnabled" in input && teamChatEnabled === undefined) || ("knowledgeAccess" in input && !knowledgeAccess) || Object.keys(input).some(key => key !== "scope" && key !== "teamIds" && key !== "knowledgeAccess" && key !== "teamChatEnabled"))
+    const pluginAccess = "pluginAccess" in input ? pluginAccessInput(input.pluginAccess, (await menuPlugins()).map(p => p.id)) : undefined;
+    if (!teamIds || pluginAccess === null || ("teamChatEnabled" in input && teamChatEnabled === undefined) || ("knowledgeAccess" in input && !knowledgeAccess) || Object.keys(input).some(key => key !== "scope" && key !== "teamIds" && key !== "knowledgeAccess" && key !== "teamChatEnabled" && key !== "pluginAccess"))
       return json({error:"Ungültige Berechtigungen. Bitte neu laden."},400);
     const config = readWorkforceConfig();
     if (!config) return json({ error: "Bitte zuerst die AI-Workforce verbinden." }, 409);
     const scope = directoryScope(config.directoryUrl);
     if (input.scope !== scope) return json({ error: "AI-Workforce wurde geändert. Bitte neu laden." }, 409);
     const { id } = await context.params;
-    if (!await setUserAgentAccess(id, scope, teamIds, knowledgeAccess ?? undefined, teamChatEnabled)) return json({ error: "Benutzer oder Team nicht mehr verfügbar. Bitte neu laden." }, 409);
+    if (!await setUserAgentAccess(id, scope, teamIds, knowledgeAccess ?? undefined, teamChatEnabled, pluginAccess)) return json({ error: "Benutzer oder Team nicht mehr verfügbar. Bitte neu laden." }, 409);
     const saved = await getUserAgentAccess(id, scope);
-    return json({ teamIds, knowledgeAccess: saved?.knowledgeAccess ?? 'none', teamChatEnabled: saved?.teamChatEnabled === true });
+    return json({ teamIds, knowledgeAccess: saved?.knowledgeAccess ?? 'none', teamChatEnabled: saved?.teamChatEnabled === true, pluginAccess: saved?.pluginAccess ?? {} });
   } catch (error) {
     if (error instanceof SyntaxError) return json({ error: "Ungültige Anfrage." }, 400);
     return workforceError(error);

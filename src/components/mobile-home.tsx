@@ -79,7 +79,7 @@ export function MobileHome({ name, access, speech }: { name: string; access: Hom
   // Jede neue Eingabe oder jedes Weggehen macht ältere Antworten ungültig: Sie bleiben im Chat, springen hier aber nicht mehr auf.
   const turn = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null), cardRef = useRef<HTMLDivElement>(null);
-  const targets = HOME_DESTINATIONS.filter(d => d.href === "/dashboard/tasks" ? access.tasks : d.href === "/dashboard/teams" ? access.teams : d.href === "/dashboard/knowledge" ? access.knowledge : d.href === "/dashboard/activity" ? access.admin : true);
+  const targets = [...access.plugins.map(p => ({ ...p, words: [p.label.toLocaleLowerCase("de")] })), ...HOME_DESTINATIONS].filter(d => d.href === "/dashboard/tasks" ? access.tasks : d.href === "/dashboard/teams" ? access.teams : d.href === "/dashboard/knowledge" ? access.knowledge : d.href === "/dashboard/activity" ? access.admin : true);
 
   const loadDirectory = useCallback(() => directory.current ??= api<{ configured: boolean; agents?: Agent[]; teams?: { id: string }[]; teamRouteVersion?: number }>("/api/workforce/directory")
     .then(d => ({ agents: d.agents ?? [], teams: d.teams ?? [], route: d.configured && d.teamRouteVersion === 1 }))

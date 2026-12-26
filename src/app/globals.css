@@ -245,6 +245,8 @@ button.settings-trigger:hover,button.settings-trigger[aria-expanded="true"]{back
 .brand{flex:1 1 8rem;min-width:0}.brand-name{display:flex;flex-wrap:wrap;column-gap:.3em;height:1.25em;line-height:1.25;overflow:hidden}
 .topbar nav .nav-secondary,.account-name,.signout-label{display:none}
 .nav-more,.signout-icon{display:block}
+/* Rechts außen, damit das Menü auch bei wenigen Bereichen nicht links aus dem Bild ragt. */
+.nav-more{margin-left:auto}
 .nav-more button.nav-more-trigger{width:32px;height:32px;padding:0}
 .nav-more-trigger[data-active]{color:var(--color-text)}
 .nav-more .settings-links{left:auto;right:0}

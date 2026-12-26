@@ -3,6 +3,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
+import {build} from "esbuild";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const run=code=>{const r=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","-e",code],{encoding:"utf8"});assert.equal(r.status,0,r.stderr);};
 const lib=JSON.stringify(new URL("../src/lib/plugins.ts",import.meta.url).href);
@@ -35,7 +36,7 @@ test("Anfragen streng; installierte Plugins und Katalog lassen Ungültiges aus s
  assert.ok(cmp("1.10.0","1.9.9")>0&&cmp("1.0.0","1.0.0")===0&&cmp("0.9.0","1.0.0")<0);
 `));
 
-test("Plugin-Seite: vier Bausteine, Aktionen nur von der Seite selbst",()=>run(`
+test("Plugin-Seite: Bausteine, Aktionen nur von der Seite selbst",()=>run(`
  import {parsePluginPage as page,parsePluginAction as act} from ${lib};
  import assert from "node:assert/strict";
  const p=page({title:"Google Kalender",status:{label:"Bereit",tone:"ok"},sections:[
@@ -95,3 +96,56 @@ test("Plugin-Seite: Links nur https, Vorbelegung nur für gültige Werte",()=>ru
  assert.equal(page({title:"X",sections:[form({links:[1,2,3,4,5].map(i=>({label:"L"+i,url:"https://a.de/"+i}))})]}),null);
  assert.equal(page({title:"X",sections:[form({fields:[{name:"m",label:"M",type:"select",options:[{value:"3",label:"Eva"}],default:"9"}]})]}),null);
 `));
+
+test("Hauptmenü aus Plugins: strenges Menü, Liste mit Suche und Sprung, Verlauf mit Antwort, Datumsfeld",()=>run(`
+ import {parsePluginMenu as menu,parseInstalledPlugins as inst,parsePluginPage as page,parsePluginAction as act,parsePluginTarget as target} from ${lib};
+ import assert from "node:assert/strict";
+ const m={label:"CRM",pages:[{key:"vorgaenge",label:"Vorgänge",level:"reader"},{key:"pflege",label:"Pflege",level:"manager"}],levels:{reader:"Ansehen.",evil:"x"}};
+ assert.deepEqual(menu(m),{...m,levels:{reader:"Ansehen."}});
+ for(const bad of [null,{...m,label:" "},{...m,pages:[]},{...m,pages:[{key:"A",label:"x"}]},{...m,pages:[{key:"a",label:"x",level:"none"}]},{...m,pages:[m.pages[0],m.pages[0]]}])assert.equal(menu(bad),null);
+ const row={pluginId:"crm",name:"CRM",version:"1.0.0",status:"ready",tools:[],api:{path:"x"}};
+ assert.equal(inst({version:1,plugins:[{...row,menu:m}]})[0].menu.label,"CRM");
+ assert.deepEqual([inst({version:1,plugins:[row]})[0].menu,inst({version:1,plugins:[{...row,api:null,menu:m}]})[0].menu,inst({version:1,plugins:[{...row,menu:{label:"x"}}]})[0].menu],[null,null,null]);
+ assert.deepEqual(target({page:"kontakte",item:"12"}),{page:"kontakte",item:"12"});
+ for(const bad of [null,{},{item:"../x"},{page:"X"},{page:"a",item:"b/c"}])assert.equal(target(bad),undefined);
+ const p=page({title:"CRM",counts:{fragen:3,"../x":1,leer:0},sections:[
+  {type:"rows",id:"l",title:"Vorgänge",search:true,columns:[{key:"t",label:"Vorgang"}],rows:[{id:"1",cells:{t:"Pilot"},note:"Firma",status:"Interesse",open:{item:"1"}},{id:"2",cells:{t:"B"},open:{item:"a b"}}]},
+  {type:"timeline",id:"v",title:"Verlauf",entries:[{id:"e1",title:"Was kam heraus?",date:"26.12.2026",reply:{label:"Antworten",action:"answer"}},{id:"e2",title:"Telefonat"}]},
+  {type:"form",id:"f",title:"Eintrag",collapsed:true,fields:[{name:"d",label:"Termin",type:"date",default:"2027-01-05"}],submit:{label:"OK",action:"add"}}]});
+ assert.deepEqual(p.counts,{fragen:3});
+ assert.deepEqual([p.sections[0].search,p.sections[0].rows[0].open,p.sections[0].rows[0].note,p.sections[0].rows[1].open],[true,{item:"1"},"Firma",undefined]);
+ assert.equal(p.sections[2].collapsed,true);
+ assert.deepEqual(act({action:"answer",rowId:"e1",values:{text:" Gut. ",evil:"x"}},p),{action:"answer",rowId:"e1",values:{text:"Gut."}});
+ for(const bad of [{rowId:"e2",values:{text:"x"}},{rowId:"e1",values:{text:" "}},{rowId:"e1"},{rowId:"e1",values:{text:"x".repeat(4001)}}])assert.equal(act({action:"answer",...bad},p),null);
+ assert.deepEqual(act({action:"add",values:{d:"2027-02-28"}},p),{action:"add",values:{d:"2027-02-28"}});
+ for(const d of ["2027-02-30","28.02.2027"])assert.equal(act({action:"add",values:{d}},p),null,d);
+ assert.equal(page({title:"X",sections:[{type:"timeline",id:"v",title:"V",entries:[{id:"a",title:"A"},{id:"a",title:"B"}]}]}),null);
+`));
+
+test("Plugin-Rechte: Standard kein Zugriff, Menü nur mit erlaubter Seite, Eingabe nur für installierte Plugins",async()=>{
+  const root=new URL("../",import.meta.url).pathname;
+  const out=await build({entryPoints:[root+"src/lib/plugin-access-policy.ts"],bundle:true,format:"esm",platform:"neutral",write:false,absWorkingDir:root,tsconfig:root+"tsconfig.json"});
+  const p=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+  const menu={label:"CRM",pages:[{key:"einstellungen",label:"Einstellungen",level:"manager"},{key:"vorgaenge",label:"Vorgänge",level:"reader"}],levels:{}};
+  const plugins=[{pluginId:"crm",menu},{pluginId:"image",menu:null}],nav=level=>p.pluginNavigation(plugins,()=>level);
+  assert.deepEqual(nav("none"),[]);
+  assert.deepEqual([nav("reader")[0].href,nav("reader")[0].pages.length],["/dashboard/app/crm/vorgaenge",1],"erste erlaubte Seite");
+  assert.equal(nav("manager")[0].pages.length,2);
+  assert.deepEqual(p.parsePluginAccess({crm:"editor",x1:"root","../y":"reader"}),{crm:"editor"});
+  assert.deepEqual(p.parsePluginAccess(null),{});
+  assert.deepEqual(p.pluginAccessInput({crm:"reader"},["crm"]),{crm:"reader"});
+  for(const bad of [{other:"reader"},{crm:"root"},{constructor:"reader"},[],"x"])assert.equal(p.pluginAccessInput(bad,["crm"]),null);
+});
+
+test("Hauptmenü-Seiten: Recht serverseitig vor jedem Aufruf, Person und Stufe nur vom Server, Löschen der Daten nimmt Rechte mit",()=>{
+  const api=read("src/app/api/workforce/plugin-pages/[id]/[page]/route.ts"),access=read("src/lib/plugin-access.ts"),page=read("src/app/dashboard/app/[...path]/page.tsx"),plugins=read("src/app/api/workforce/plugins/route.ts");
+  assert.match(api,/guardWorkforceRequest\(request,\{write\}\)/);
+  assert.ok(api.indexOf("pluginPageAccess(session.user.id,session.user.role,id,page)")<api.indexOf("await describe(r.id,r.context)"));
+  assert.match(api,/viewer:\{personId:portalPersonId\(session\.user\.id\),name,level:access\.level\}/);
+  assert.match(api,/\{\.\.\.action,\.\.\.r\.context,actor:r\.name\}/,"Serverwerte stehen hinter den Eingaben");
+  assert.match(access,/if \(isAdministrator\(role\)\) return \(\) => "manager"/);
+  assert.match(access,/Object\.hasOwn\(access, id\) \? access\[id\] : "none"/);
+  assert.match(page,/if \(!plugin \|\| rest\.length/);assert.match(page,/notFound\(\)/);
+  assert.match(plugins,/req\.action==="remove"&&req\.purge/);
+  assert.match(read("src/app/dashboard/layout.tsx"),/plugins\.map\(p => <Link key=\{p\.id\} href=\{p\.href\} className="nav-secondary">/);
+});
