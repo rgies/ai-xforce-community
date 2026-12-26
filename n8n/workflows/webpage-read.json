@@ -5,13 +5,15 @@
   "nodes": [
     {
       "parameters": {
-        "url": "=https://r.jina.ai/{{ $json.url }}",
-        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Accept",
               "value": "text/plain"
+            },
+            {
+              "name": "X-Engine",
+              "value": "direct"
             }
           ]
         },
@@ -20,8 +22,11 @@
             "redirect": {
               "maxRedirects": 5
             }
-          }
-        }
+          },
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "url": "=https://r.jina.ai/{{ $('Configuration').first().json.url }}"
       },
       "name": "Jina Reader API",
       "type": "n8n-nodes-base.httpRequest",
@@ -29,17 +34,18 @@
       "position": [
         560,
         336
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "// Lange Seiten: ohne Suchwort der Anfang, mit Suchwort nur die Fundstellen. Kürzere Seiten kommen immer vollständig.\nconst c=$('Configuration').first().json,max=c.maxChars,text=String($input.first().json.data??''),total=text.length;\nconst search=String(c.search??'').trim().slice(0,200),n=x=>x.toLocaleString('de-DE');\nif(total<=max)return [{json:{content:text}}];\nif(!search)return [{json:{content:`[Gekürzt: Zeichen 1–${n(max)} von ${n(total)}. Fehlt etwas, rufe die Seite mit \\`search\\` erneut auf.]\\n\\n${text.slice(0,max)}`}}];\n// Leerzeichen sind beim Vergleich beliebig: „2. Februar“ findet auch „2.Februar“.\nconst pattern=[...search.replace(/\\s+/g,'')].map(x=>x.replace(/[\\\\^$.*+?()[\\]{}|\\/-]/g,'\\\\$&')).join('\\\\s*');\nconst hits=[...text.matchAll(new RegExp(pattern,'gi'))].map(m=>m.index),parts=[];\nif(!hits.length)return [{json:{content:`[„${search}“ kommt auf der Seite nicht vor (${n(total)} Zeichen). Versuche ein einzelnes Wort in der Sprache der Seite.]`}}];\nlet used=0,shown=0;\nfor(const at of hits){\n const last=parts[parts.length-1],from=Math.max(0,at-c.contextChars,last?last[1]:0),to=Math.min(total,at+c.contextChars);\n if(to<=from){shown++;continue;}\n if(used+to-from>max)break;\n used+=to-from;shown++;\n if(last&&from===last[1])last[1]=to;else parts.push([from,to]);\n}\nreturn [{json:{content:`[„${search}“: ${shown} von ${hits.length} Fundstellen, Seite hat ${n(total)} Zeichen.]\\n\\n`+parts.map(([a,b])=>`[Zeichen ${n(a+1)}–${n(b)}]\\n${text.slice(a,b)}`).join('\\n\\n')}}];"
+        "jsCode": "// HTTP-Abruf zuerst; der Browser-Abruf läuft nur, wenn der erste scheitert oder kaum Text liefert. Der längere Text gewinnt.\nconst read=name=>{\n if(!$(name).isExecuted)return {text:'',reason:''};\n const j=$(name).first().json,text=typeof j.data==='string'?j.data:'',status=/^Warning: Target URL returned error (\\d+)/m.exec(text)?.[1];\n if(status)return {text:'',reason:'Fehler '+status};\n return j.error?{text:'',reason:/time(d )?-?out/i.test(JSON.stringify(j.error))?'Zeitüberschreitung':'Abruf fehlgeschlagen'}:{text,reason:''};\n};\nconst http=read('Jina Reader API'),browser=read('Browser Fallback');\nconst text=browser.text.length>http.text.length?browser.text:http.text;\nif(!text)return [{json:{content:`[Seite zurzeit nicht lesbar: ${browser.reason||http.reason||'kein Text'}. Nicht erneut abrufen, auch nicht in anderer Form; nutze die Websuche oder nenne die Lücke.]`}}];\n// Lange Seiten: ohne Suchwort der Anfang, mit Suchwort nur die Fundstellen. Kürzere Seiten kommen immer vollständig.\nconst c=$('Configuration').first().json,max=c.maxChars,total=text.length;\nconst search=String(c.search??'').trim().slice(0,200),n=x=>x.toLocaleString('de-DE');\nif(total<=max)return [{json:{content:text}}];\nif(!search)return [{json:{content:`[Gekürzt: Zeichen 1–${n(max)} von ${n(total)}. Fehlt etwas, rufe die Seite mit \\`search\\` erneut auf.]\\n\\n${text.slice(0,max)}`}}];\n// Leerzeichen sind beim Vergleich beliebig: „2. Februar“ findet auch „2.Februar“.\nconst pattern=[...search.replace(/\\s+/g,'')].map(x=>x.replace(/[\\\\^$.*+?()[\\]{}|\\/-]/g,'\\\\$&')).join('\\\\s*');\nconst hits=[...text.matchAll(new RegExp(pattern,'gi'))].map(m=>m.index),parts=[];\nif(!hits.length)return [{json:{content:`[„${search}“ kommt auf der Seite nicht vor (${n(total)} Zeichen). Versuche ein einzelnes Wort in der Sprache der Seite.]`}}];\nlet used=0,shown=0;\nfor(const at of hits){\n const last=parts[parts.length-1],from=Math.max(0,at-c.contextChars,last?last[1]:0),to=Math.min(total,at+c.contextChars);\n if(to<=from){shown++;continue;}\n if(used+to-from>max)break;\n used+=to-from;shown++;\n if(last&&from===last[1])last[1]=to;else parts.push([from,to]);\n}\nreturn [{json:{content:`[„${search}“: ${shown} von ${hits.length} Fundstellen, Seite hat ${n(total)} Zeichen.]\\n\\n`+parts.map(([a,b])=>`[Zeichen ${n(a+1)}–${n(b)}]\\n${text.slice(a,b)}`).join('\\n\\n')}}];"
       },
       "name": "Format Output",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        784,
+        1232,
         336
       ]
     },
@@ -66,10 +72,10 @@
     },
     {
       "parameters": {
-        "content": "## 🌐 Webpage - Read\n\n**Funktion:** Lädt den Text einer Webseite über den öffentlichen Reader-Dienst r.jina.ai und gibt ihn als `content` zurück.\n\n**Übergabeparameter:** `url` (vollständige HTTPS-URL), `search` (optional). Rückgabe: `content`.\n\n**Konfiguration:** `maxChars` = höchstens gelieferte Zeichen, `contextChars` = Zeichen vor und nach jeder Fundstelle.\n\n**Besonderheiten:** Seiten bis `maxChars` kommen vollständig. Von längeren kommt der Anfang mit Hinweis, mit `search` nur die passenden Stellen. Keine Websuche, nur bekannte URLs. Der Seiteninhalt wird an den externen Reader-Dienst übertragen.",
+        "color": 7,
+        "content": "## 🌐 Webpage - Read\n\n**Funktion:** Lädt den Text einer Webseite über den öffentlichen Reader-Dienst r.jina.ai und gibt ihn als `content` zurück.\n\n**Übergabeparameter:** `url` (vollständige HTTPS-URL), `search` (optional). Rückgabe: `content`.\n\n**Konfiguration:** `maxChars` = höchstens gelieferte Zeichen, `contextChars` = Zeichen vor und nach jeder Fundstelle, `minChars` = ab so vielen Zeichen gilt der HTTP-Abruf als brauchbar.\n\n**Ablauf:** Zuerst einfacher HTTP-Abruf (schnell, reicht für die meisten Seiten). Scheitert er oder kommt kaum Text, folgt einmal der Browser-Abruf für Seiten, die ihren Text erst im Browser aufbauen. Scheitern beide, kommt eine klare Meldung statt eines Fehlers.\n\n**Besonderheiten:** Seiten bis `maxChars` kommen vollständig. Von längeren kommt der Anfang mit Hinweis, mit `search` nur die passenden Stellen. Keine Websuche, nur bekannte URLs. Der Seiteninhalt wird an den externen Reader-Dienst übertragen.",
         "height": 520,
-        "width": 560,
-        "color": 7
+        "width": 560
       },
       "name": "Documentation",
       "type": "n8n-nodes-base.stickyNote",
@@ -94,6 +100,12 @@
               "name": "contextChars",
               "type": "number",
               "value": 1000
+            },
+            {
+              "id": "minChars",
+              "name": "minChars",
+              "type": "number",
+              "value": 500
             }
           ]
         },
@@ -107,20 +119,80 @@
         336,
         336
       ]
+    },
+    {
+      "name": "Text Usable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        784,
+        336
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "text-usable",
+              "leftValue": "={{ !$json.error && !/^Warning: Target URL returned error/m.test($json.data ?? '') && String($json.data ?? '').replace(/\\]\\([^)]*\\)/g, ']').length >= $('Configuration').first().json.minChars }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Browser Fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1008,
+        480
+      ],
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "text/plain"
+            },
+            {
+              "name": "X-Engine",
+              "value": "browser"
+            },
+            {
+              "name": "X-No-Cache",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          },
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "url": "=https://r.jina.ai/{{ $('Configuration').first().json.url }}"
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
-    "Jina Reader API": {
-      "main": [
-        [
-          {
-            "node": "Format Output",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "When Executed by Another Workflow": {
       "main": [
         [
@@ -137,6 +209,46 @@
         [
           {
             "node": "Jina Reader API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jina Reader API": {
+      "main": [
+        [
+          {
+            "node": "Text Usable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Usable?": {
+      "main": [
+        [
+          {
+            "node": "Format Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Browser Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Browser Fallback": {
+      "main": [
+        [
+          {
+            "node": "Format Output",
             "type": "main",
             "index": 0
           }
