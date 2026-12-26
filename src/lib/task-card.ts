@@ -65,3 +65,16 @@ export function cardFocus(t:Task,{name,sprint,sprintPage=false,handover}:Context
 }
 /** Direktlink zu einer Aufgabe; die Aufgabenseite öffnet sie damit im Fenster. */
 export const taskLink=(id:number,origin:string)=>origin+"/dashboard/tasks?task="+id;
+export type TextLink={href:string;label:string;/** Aufgabe in diesem Portal; sie öffnet im selben Fenster. */task?:number};
+/** Webadressen aus einem Text, jede einmal und ohne angehängte Satzzeichen. Die Beschriftung zeigt immer das echte Ziel. */
+export function textLinks(text:string,origin:string):TextLink[]{
+ const found=new Map<string,TextLink>();
+ for(const [raw] of text.matchAll(/https?:\/\/[^\s<>"„“”«»]+/gi)){
+  let address=raw.replace(/[.,;:!?'’*_]+$/,"");
+  while(/[)\]]$/.test(address)&&address.split(/[([]/).length<address.split(/[)\]]/).length)address=address.slice(0,-1).replace(/[.,;:!?'’*_]+$/,"");
+  let url:URL;try{url=new URL(address);}catch{continue;}
+  const id=url.origin===origin&&url.pathname==="/dashboard/tasks"?/^[1-9]\d{0,14}$/.exec(url.searchParams.get("task")??"")?.[0]:undefined;
+  if(!found.has(url.href))found.set(url.href,id?{href:url.href,label:"Aufgabe "+id,task:Number(id)}:{href:url.href,label:(url.host+url.pathname+url.search).replace(/^www\./,"").replace(/\/$/,"")});
+ }
+ return [...found.values()];
+}
