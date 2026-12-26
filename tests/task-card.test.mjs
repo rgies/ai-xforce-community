@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {build} from "esbuild";
 const bundle=async entry=>{const r=await build({entryPoints:[entry],bundle:true,write:false,format:"esm",platform:"node",alias:{"@":"./src"}});return import("data:text/javascript;base64,"+Buffer.from(r.outputFiles[0].text).toString("base64"));};
-const {cardFocus,moveHint,taskLink}=await bundle("src/lib/task-card.ts"),{handoverCard}=await bundle("src/lib/task-handover.ts"),{taskMoves}=await bundle("src/lib/task-board.ts");
+const {cardFocus,moveHint,taskLink,textLinks}=await bundle("src/lib/task-card.ts"),{handoverCard}=await bundle("src/lib/task-handover.ts"),{taskMoves}=await bundle("src/lib/task-board.ts");
 const work=(x={})=>({assigneeName:"Robert",assignedBy:"",due:true,missed:0,notice:null,block:null,reviewerName:"",returned:null,total:0,done:0,fileCount:0,comments:0,files:[],checklist:[],activity:[],...x});
 const human=(x={})=>({id:1,revision:1,title:"Aufgabe",assigneeType:"human",assigneeId:"p",status:"open",completionMode:"auto",triggerType:"manual",schedule:null,ownerName:"Robert",mine:true,canManage:true,canWork:true,assigned:true,reviewing:false,canReview:false,work:work(),...x});
 const agent=(x={})=>human({assigneeType:"agent",assigned:false,canWork:false,completionMode:"review",...x});
@@ -85,4 +85,27 @@ test("Der kopierte Link ist genau der Direktlink, den die Aufgabenseite öffnet"
  const rule=read("app/dashboard/tasks/page.tsx").match(/&&\/(.+?)\/\.test\(params\.task\)/);assert.match(url.searchParams.get("task"),new RegExp(rule[1]));
  // Im Fenster und in beiden Kartenmenüs, auch bei reinen Leserechten.
  assert.match(read("components/task-window.tsx"),/\{task&&<TaskLinkButton /);for(const f of ["task-human.tsx","task-workspace.tsx"])assert.match(read("components/"+f),/<TaskLinkButton id=\{task\.id\}/);
+});
+
+test("Adressen in Aufgabentexten werden zu Links mit ehrlichem Ziel; Aufgaben dieses Portals öffnen im Fenster",()=>{
+ const home="https://portal.example",of=t=>textLinks(t,home);
+ assert.deepEqual(of("Kein Link, auch nicht javascript:alert(1), ftp://x.example oder http://"),[]);
+ assert.deepEqual(of("Zum Masterplan: "+taskLink(53,home)),[{href:taskLink(53,home),label:"Aufgabe 53",task:53}]);
+ // Satzzeichen und Klammern gehören zum Satz, Klammern in der Adresse bleiben.
+ assert.deepEqual(of("Siehe (https://docs.example/a/edit). Oder „https://docs.example/b“, [Titel](https://docs.example/c) und https://docs.example/d_(e).").map(x=>x.href),["a/edit","b","c","d_(e)"].map(x=>"https://docs.example/"+x));
+ assert.equal(of("https://docs.example/a\nhttps://docs.example/a").length,1);
+ // Fremde Portale, andere Seiten und ungültige Nummern sind gewöhnliche Links; die Beschriftung nennt den wirklichen Host.
+ for(const t of [taskLink(53,"https://fremd.example"),home+"/dashboard/chat?task=53",home+"/dashboard/tasks?task=abc",home+"/dashboard/tasks?task=0"])assert.equal(of(t)[0].task,undefined);
+ assert.equal(of("https://portal.example@boese.example/x")[0].label,"boese.example/x");
+ assert.equal(of("https://www.docs.example/")[0].label,"docs.example");
+});
+
+test("Ein Aufgabenlink wartet wie × auf offene Felder und öffnet über dieselbe Rechteprüfung wie der Direktlink",()=>{
+ const read=f=>readFileSync("src/components/"+f,"utf8"),win=read("task-window.tsx"),space=read("task-workspace.tsx");
+ assert.match(win,/\{!fresh&&<TaskTextLinks text=\{v\} onTask=\{close\}\/>\}/);
+ assert.match(win,/if\(!closing\|\|saving\)return;.+setStep\("discard"\);return;\}leaveTo\(\);/);
+ assert.match(win,/target\.current=0;left\.current=p\.leaving;/);
+ assert.match(space,/void openLinked\(id\);\n \},\[loaded,openLinked\]\)/);assert.match(space,/onOpenTask=\{id=>void queued\(\(\)=>openLinked\(id\)\)\}/);
+ assert.match(read("task-link.tsx"),/target="_blank" rel="noopener noreferrer"/);
+ assert.match(read("task-link.tsx"),/className="tw-links"[^>]+onMouseDown=\{e=>e\.preventDefault\(\)/,"ein Klick aus dem offenen Textfeld trifft");
 });

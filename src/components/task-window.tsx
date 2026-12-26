@@ -13,7 +13,7 @@ import {AGENT_TASK_TOO_LONG,SYSTEM_REVIEWER,agentTaskTooLong,assignmentAvailable
 import {askFirst,AssigneePanel,AutonomyPanel,DuePanel,Picker,PriorityPanel,ReviewPanel,StartPanel,TagsPanel,TeamPanel,TextField,type PanelProps,type TaskContext} from "./task-fields";
 import {Activity,canCheck,Comments,InlineSteps,openPoints,Person,slotLabel,TaskFiles,type WorkRequest} from "./task-human";
 import {AiMark,AiReason,TaskAiCard,useTaskAi} from "./task-ai";
-import {TaskLinkButton} from "./task-link";
+import {TaskLinkButton,TaskTextLinks} from "./task-link";
 import {TaskRatingChip,TaskReviewInput} from "./task-review-input";
 import type {AiKey} from "@/lib/task-draft";
 import "./task-window.css";
@@ -21,7 +21,7 @@ export type SaveResult={ok:true;task:Task;note?:string}|{ok:false;text:string;/*
 type Problem={change:TaskChange;label:string;final:boolean;text:string;fresh?:Task;base:TaskDraft};
 type Step="archive"|"delete"|"identity"|"discard"|null;
 export type TaskWindowProps={/** Gespeicherte Aufgabe oder neuer Entwurf. */task:Task|null;draft:TaskDraft|null;day?:string;/** n8n kann Entwürfe erstellen; sonst fehlt das KI-Feld. */ai?:boolean;/** Vollständiger Stand geladen; vorher nur ansehen. */full:boolean;ctx:TaskContext;sprint?:TaskSprint|null;sprintHref:string|null;busy:boolean;error:string;notice:string;startWith:"archive"|null;/** Rückfrage aus `useTaskWork`, im Fenster statt darüber. */question:ReactNode;onCancelQuestion:()=>void;
- nameOf:PanelProps["nameOf"];imageOf:(d:Pick<TaskDraft,"assigneeType"|"assigneeId">)=>string|null|undefined;onDraft:(d:TaskDraft)=>void;onCreate:(how:{start?:boolean;backlog?:boolean})=>Promise<void>;onSave:(id:number,change:TaskChange,base:TaskDraft)=>Promise<SaveResult>;onWork:WorkRequest;/** Blockierte KI-Aufgabe selbst erledigen; eine schon getippte Antwort wird zum Kommentar. */onTakeOver:(t:Task,note:string)=>Promise<boolean>;onStep:(t:Task,op:TaskMove["op"])=>void;onMutate:(action:"complete"|"cancel"|"reopen"|"delete",t:Task,extra?:Record<string,unknown>)=>Promise<boolean>;onStart:(t:Task)=>void;onSync:(t:Task)=>void;onUpdated:(t:Task)=>void;/** Zählt hoch, sobald ein Schritt gelungen ist, nach dem das Fenster nicht mehr gebraucht wird. */leaving:number;onClose:()=>void};
+ nameOf:PanelProps["nameOf"];imageOf:(d:Pick<TaskDraft,"assigneeType"|"assigneeId">)=>string|null|undefined;onDraft:(d:TaskDraft)=>void;onCreate:(how:{start?:boolean;backlog?:boolean})=>Promise<void>;onSave:(id:number,change:TaskChange,base:TaskDraft)=>Promise<SaveResult>;onWork:WorkRequest;/** Blockierte KI-Aufgabe selbst erledigen; eine schon getippte Antwort wird zum Kommentar. */onTakeOver:(t:Task,note:string)=>Promise<boolean>;onStep:(t:Task,op:TaskMove["op"])=>void;onMutate:(action:"complete"|"cancel"|"reopen"|"delete",t:Task,extra?:Record<string,unknown>)=>Promise<boolean>;onStart:(t:Task)=>void;onSync:(t:Task)=>void;onUpdated:(t:Task)=>void;/** Zählt hoch, sobald ein Schritt gelungen ist, nach dem das Fenster nicht mehr gebraucht wird. */leaving:number;onClose:()=>void;/** Verlinkte Aufgabe statt dieser öffnen. */onOpenTask:(id:number)=>void};
 const at=(v:string|null,zone?:string)=>v?new Date(v).toLocaleString("de-DE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",...(new Date(v).getFullYear()===new Date().getFullYear()?{}:{year:"numeric" as const}),...(zone?{timeZone:zone}:{})}):"–";
 const nextStart=(t:Task)=>new Date(t.nextRunAt!).toLocaleString("de-DE",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:t.schedule?.timeZone});
 const RUNNING=["running","agentReview","reviewing"],LONG=330;
@@ -69,15 +69,18 @@ export function TaskWindow(p:TaskWindowProps){
    setSaved(r.note??"Gespeichert");if(!final&&!opts.back)setUndo({change:reverseChange(base,draftOf(r.task),change),label});timer.current=window.setTimeout(()=>{setSaved("");setUndo(null);},r.note?12000:6000);});
  };
  const change:PanelProps["onChange"]=(c,label,opts)=>send(c,label,opts);
- const close=()=>{
+ /** Wohin es nach dem Schließen geht: 0 zurück zur Übersicht, sonst zur verlinkten Aufgabe. */
+ const target=useRef(0),leaveTo=()=>{const id=target.current;target.current=0;if(id)p.onOpenTask(id);else p.onClose();};
+ const close=(to=0)=>{
+  target.current=to;
   // Verlässt das Feld und speichert es damit, bevor sich das Fenster schließt.
   if(document.activeElement instanceof HTMLElement&&document.activeElement.matches("[data-task-text]"))document.activeElement.blur();
   setClosing(true);
  };
- useEffect(()=>{if(!closing||saving)return;setClosing(false);if(fresh?touched||!!points.trim()||ai.dirty:!!problem){setStep("discard");return;}p.onClose();},[closing,saving,problem,fresh,touched,points,ai.dirty,p]);
+ useEffect(()=>{if(!closing||saving)return;setClosing(false);if(fresh?touched||!!points.trim()||ai.dirty:!!problem){setStep("discard");return;}leaveTo();},[closing,saving,problem,fresh,touched,points,ai.dirty,p]);
  // Der Schritt ist getan, zurück zum Board. Derselbe Weg wie ×: Was noch speichert, wird fertig, Ungespeichertes fragt nach.
  const left=useRef(p.leaving);
- useEffect(()=>{if(p.leaving===left.current)return;left.current=p.leaving;setClosing(true);},[p.leaving]);
+ useEffect(()=>{if(p.leaving===left.current)return;target.current=0;left.current=p.leaving;setClosing(true);},[p.leaving]);
  const cancel=()=>{if(menu){setMenu(false);menuTrigger.current?.focus();}else if(p.question)p.onCancelQuestion();else if(ai.busy)ai.stop();else if(step){pending.current=null;setStep(null);}else close();};
  const field=(key:"title"|"description"|"expectedOutcome",label:string)=>({value:d[key],held:problem&&problem.change.fields&&Object.keys(problem.change.fields)[0]===key?problem.change.fields[key]:undefined,ask:asks,...(fresh?{onLive:(v:string)=>{setTouched(true);p.onDraft({...p.draft!,[key]:v});}}:{onSave:(v:string)=>{
    if(key==="expectedOutcome"&&!v&&d.completionMode==="agent"){setProblem({change:{fields:{expectedOutcome:v}},label,final:false,text:"Die Abnahme durch die KI braucht ein erwartetes Ergebnis.",base:d});return;}
@@ -108,7 +111,7 @@ export function TaskWindow(p:TaskWindowProps){
    {!locked&&list.length<TASK_CHECKLIST_MAX&&<input className="tw-add" aria-label="Punkt hinzufügen" value={points} maxLength={500} placeholder="+ Punkt hinzufügen, Enter für den nächsten" onFocus={e=>askFirst(asks,e.currentTarget)} onChange={e=>setPoints(e.target.value)} onPaste={e=>{const v=e.clipboardData.getData("text");if(/\n/.test(v.trim())){e.preventDefault();addPoints(v);}}} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();addPoints(points);}else if(e.key==="Escape"&&points){e.preventDefault();setPoints("");}}} onBlur={()=>points.trim()&&addPoints(points)}/>}{trouble("check")}</section>;
  const textBlock=(id:"description"|"expectedOutcome",label:string,max:number,placeholder:string)=>{
   const v=d[id],long=!fresh&&id==="description"&&isLong(v),fold=long&&!longOpen;
-  return <section className="tw-block" {...aiState(id)}><h3>{label}{mark(id)}</h3>{locked||fold?<p className={"tw-plain"+(fold?" tw-clamp":"")} data-empty={!v||undefined}>{v||(p.full?"Nicht angegeben":"Wird geladen …")}</p>:<TextField label={label} max={max} placeholder={placeholder} hint="Speichert beim Verlassen des Felds, Esc verwirft." {...field(id,label)}/>}{long&&<button type="button" className="tw-link" aria-expanded={longOpen} onClick={()=>setLongOpen(x=>!x)}>{longOpen?"Einklappen":locked?"Vollständig anzeigen":"Vollständig anzeigen und ändern"}</button>}{trouble(id)}</section>;
+  return <section className="tw-block" {...aiState(id)}><h3>{label}{mark(id)}</h3>{locked||fold?<p className={"tw-plain"+(fold?" tw-clamp":"")} data-empty={!v||undefined}>{v||(p.full?"Nicht angegeben":"Wird geladen …")}</p>:<TextField label={label} max={max} placeholder={placeholder} hint="Speichert beim Verlassen des Felds, Esc verwirft." {...field(id,label)}/>}{long&&<button type="button" className="tw-link" aria-expanded={longOpen} onClick={()=>setLongOpen(x=>!x)}>{longOpen?"Einklappen":locked?"Vollständig anzeigen":"Vollständig anzeigen und ändern"}</button>}{!fresh&&<TaskTextLinks text={v} onTask={close}/>}{trouble(id)}</section>;
  };
  const experiment=!!task?.description.includes("[Learning Experiment: ");
  const owner=task&&<p className="tw-owner">{ctx.access&&<>{task.mine?(task.assigned?"Eigene Aufgabe":"Von dir beauftragt"):"Auftraggeber: "+(task.ownerName||"Nicht angegeben")}{task.reviewing?" · Du nimmst ab":task.work?.block?.mine?" · Du sollst die Blockade lösen":task.canManage?"":task.canWork?" · Du erledigst die Aufgabe":" · Nur Leserechte"}</>}{experiment&&<>{ctx.access?" · ":""}Aufgaben-ID {task.id} · <a href="/dashboard/knowledge?view=improvement">Learning Brain öffnen</a></>}</p>;
@@ -146,7 +149,7 @@ export function TaskWindow(p:TaskWindowProps){
  const tabs=task&&p.full&&<section className="tw-pages"><div role="tablist" aria-label="Weitere Inhalte">{pages.map(x=><button type="button" role="tab" key={x[0]} aria-selected={x===page} onClick={()=>setTab(x[0])}>{x[1]}</button>)}</div><div role="tabpanel" aria-label={page[1]}>{page[2]}</div></section>;
  const question=(title:string,text:string,label:string,go:()=>void,danger=false)=><section className="tw-step" role="group" aria-label={title}><strong>{title}</strong><p>{text}</p><div className="tw-confirm"><button type="button" className="secondary" autoFocus onClick={()=>{pending.current=null;setStep(null);}}>Zurück</button><button type="button" className={danger?"tw-danger":"task-primary"} disabled={busy} onClick={go}>{label}</button></div></section>;
  const ask=()=>step==="identity"?question("Künftige Starts laufen dann unter deinem Namen",(task?.ownerName||"Der Auftraggeber")+" bleibt Auftraggeber. Sobald du etwas an diesem Auftrag änderst, startet der Zeitplan mit deinen Berechtigungen.","Verstanden, ändern",()=>{agreed.current=true;setStep(null);const go=pending.current;pending.current=null;go?.();})
-  :step==="discard"?question(fresh?"Ohne Speichern schließen?":"Nicht gespeicherte Änderung verwerfen?",fresh?"Deine Eingaben sind noch nicht gespeichert und gehen verloren.":"„"+(problem?.label??"Die Änderung")+"“ ist noch nicht gespeichert und geht verloren.","Verwerfen und schließen",p.onClose,true)
+  :step==="discard"?question(fresh?"Ohne Speichern schließen?":"Nicht gespeicherte Änderung verwerfen?",fresh?"Deine Eingaben sind noch nicht gespeichert und gehen verloren.":"„"+(problem?.label??"Die Änderung")+"“ ist noch nicht gespeichert und geht verloren.","Verwerfen und schließen",leaveTo,true)
   :step==="archive"?question("Ohne Abschluss archivieren?","Geplante Starts entfallen, reaktivieren geht jederzeit. Ein laufender Lauf wird hier nicht gestoppt.","Aufgabe archivieren",()=>void p.onMutate("cancel",task!).then(ok=>ok&&setStep(null)))
   :question("Endgültig löschen?","Aufgabe, Ergebnis und Laufhistorie werden unwiderruflich gelöscht. Ausführungsprotokolle in n8n bleiben.","Endgültig löschen",()=>void p.onMutate("delete",task!),true);
  const button=(label:string,hint:string,go:()=>void,main:boolean,disabled=false)=><button type="button" key={label} className={main?"task-primary":"secondary"} title={hint} disabled={busy||!!task&&!p.full||disabled} onClick={go}>{label}</button>;
@@ -169,7 +172,7 @@ export function TaskWindow(p:TaskWindowProps){
  return <dialog ref={dialog} tabIndex={-1} className="task-dialog task-window" aria-label={task?"Aufgabe: "+task.title:"Neue Aufgabe"} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();cancel();}}><div className="tw-body">
   <header className="tw-head"><span className="tw-status" data-status={task?task.status==="running"&&p.sprint&&(p.sprint.pending||p.sprint.status==="stopped")?"approval":task.status:"new"}>{!task?"Neue Aufgabe"+(p.day?" · "+p.day:""):human&&task.assigneeType==="human"?humanStatusLabel(task):task.status==="running"&&p.sprint?taskSprintLabel(p.sprint):taskStatusLabel[task.status]}</span>
    <span className="tw-saved" role="status" data-bad={!!problem||undefined}>{saving?"Speichert …":problem?"Nicht gespeichert":saved}{!saving&&!problem&&undo&&!locked&&<button type="button" title={"Letzte Änderung zurücknehmen: "+undo.label} onClick={()=>send(undo.change,undo.label,{back:true})}>Rückgängig</button>}</span>
-   {task&&<TaskLinkButton key={task.id} id={task.id} icon/>}{more}<button type="button" className="tw-icon" aria-label="Schließen" title={fresh&&(touched||ai.dirty)?"Schließen, fragt vor dem Verwerfen nach":"Schließen"} onClick={close}>×</button></header>
+   {task&&<TaskLinkButton key={task.id} id={task.id} icon/>}{more}<button type="button" className="tw-icon" aria-label="Schließen" title={fresh&&(touched||ai.dirty)?"Schließen, fragt vor dem Verwerfen nach":"Schließen"} onClick={()=>close()}>×</button></header>
   <div className="tw-scroll-area">
    {ai.on&&<TaskAiCard ai={ai}/>}
    <div className="tw-title" {...aiState("title")}>{mark("title")}{locked?<h2>{d.title}</h2>:<TextField label="Titel" max={150} line required className="tw-h2" placeholder="Was soll erledigt werden?" {...field("title","Titel")}/>}{owner}{trouble("title")}</div>

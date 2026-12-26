@@ -60,7 +60,7 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - *Blockieren …* fragt Grund und wer hilft; die Person bekommt eine Nachricht und darf die *Blockade lösen*. KI meldet Blockaden auch selbst: Antwort und *Datei anhängen* gehen in den nächsten Lauf, *Selbst übernehmen* holt sie zu dir.
 - Klick auf eine Aufgabe öffnet sie: Text oder Wert anklicken und ändern. Jedes Feld speichert sofort, *Rückgängig* nimmt das zurück. Gesperrt im Lauf.
 - Darin: Checkliste (bei KI Akzeptanzkriterien), *Dateien* (KI-Mitarbeiter lesen sie), *Kommentare*, *Verlauf*. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
-- *Link kopieren*: Kettensymbol im Fenster oder Menü „…“; KI findet die Aufgabe damit im Chat.
+- *Link kopieren*: Kettensymbol im Fenster oder Menü „…“; KI findet die Aufgabe damit im Chat. Adressen in der Anweisung stehen darunter als Links zum Anklicken.
 - Aufgaben mit Termin erscheinen erst dann im To-do; Serien rücken nach *Erledigen* auf den nächsten.
 - *＋ Neue Aufgabe* öffnet dasselbe Fenster. Oben beschreiben oder sprechen: *Ausfüllen* trägt die Felder ein (✦) und schlägt vor, wer passt. Angelegt wird erst per Knopf.
 - *Zuständig*: erst du, änderbar in Mensch, KI-Mitarbeiter, Team oder Workflow; startet nichts. Dazu *Fällig*, *Priorität*, *Tags*.

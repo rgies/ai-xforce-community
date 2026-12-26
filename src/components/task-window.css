@@ -39,6 +39,8 @@
 .tw-clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:0}
 :is(.task-window,.task-work-dialog) .tw-link{align-self:flex-start;min-height:32px;padding:0;border:0;background:transparent;color:var(--color-link);font-size:var(--text-sm);font-weight:650;text-align:left}
 .task-window a.tw-link{display:inline-flex;align-items:center}
+.tw-links{display:flex;flex-wrap:wrap;gap:0 1rem;margin:0;padding:0;list-style:none;font-size:var(--text-sm)}.tw-links li{min-width:0;max-width:100%}
+.tw-links a{display:block;padding:.4rem 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--color-link);text-decoration:underline}
 /* Lage: warum es gerade nicht oder nur mit dir weitergeht. */
 .tw-box{display:flex;flex-direction:column;gap:.6rem;padding:.8rem .95rem;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg);font-size:var(--text-md);line-height:1.55;overflow-wrap:anywhere}
 .tw-box>p{white-space:pre-wrap}.task-dialog .tw-box :is(textarea,input){font-weight:400;font-size:var(--text-md)}

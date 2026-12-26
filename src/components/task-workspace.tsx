@@ -160,13 +160,18 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
   if(task.canManage&&teamRunAvailable(task)){try{const state=await request({action:"teamStatus",id:task.id,revision:task.revision});if(state.task){task=state.task;keepSprint(task.id,state.sprint??null);}}catch{/* Teamzustand nicht bestätigt; gespeicherten Zustand unverändert anzeigen. */}}
   return {task};
  },[keepSprint]);
+ /** Aufgabe über ihre Nummer öffnen; das bisherige Fenster bleibt stehen, bis sie geladen ist. */
+ const openLinked=useCallback(async(id:number)=>{
+  mutation.current=true;setBusy(true);setError("");setNotice("");
+  try{const d=await readDetail({id} as Task);replaceTask(d.task);setStartWith(null);setSession(n=>n+1);show(d.task);setFull(true);}
+  catch{setError("Die verlinkte Aufgabe ist nicht mehr verfügbar.");}finally{mutation.current=false;setBusy(false);}
+ },[readDetail,replaceTask,show]);
  // Direktlink (?task=ID) genau einmal nach dem ersten Laden öffnen; danach den Parameter aus der Adresse nehmen.
  const deepLink=useRef(initialTaskId??null);
  useEffect(()=>{const id=deepLink.current;if(!loaded||!id||mutation.current)return;deepLink.current=null;
   try{const url=new URL(window.location.href);url.searchParams.delete("task");window.history.replaceState(window.history.state,"",url);}catch{/* Adresse bleibt; erneutes Öffnen ist harmlos. */}
-  mutation.current=true;setBusy(true);
-  readDetail({id} as Task).then(d=>{replaceTask(d.task);setSession(n=>n+1);show(d.task);setFull(true);}).catch(()=>setError("Die verlinkte Aufgabe ist nicht mehr verfügbar.")).finally(()=>{mutation.current=false;setBusy(false);});
- },[loaded,readDetail,replaceTask,show]);
+  void openLinked(id);
+ },[loaded,openLinked]);
  const openTask=async(t:Task,mode:"details"|"archive"="details")=>{
   await turn.current;
   if(mutation.current||inFlight.current)return;mutation.current=true;setBusy(true);setError("");setNotice("");setStartWith(null);setFull(false);if(mode==="details"){setSession(n=>n+1);show(t);}
@@ -360,6 +365,6 @@ export function TaskWorkspace({initialExperimentDraft,sprintTeaser,initialTaskId
   {dialogOpen&&<TaskWindow key={session} task={selected} draft={creating?.draft??null} day={creating?.day?dayOf(creating.day).toLocaleDateString("de-DE",{day:"numeric",month:"long"}):undefined} ai={aiDraft&&!!self&&!creating?.draft.tags.includes("Learning Brain")} full={full||!!creating} startWith={startWith} busy={busy} error={error} notice={notice}
    ctx={{agents,teams,workflows,people,knownTags,workflowError:workflowCatalogError,onWorkflows:()=>{if(workflowTasksAvailable)void loadWorkflowCatalog();},directory:!!directory,workflowsAvailable:workflowTasksAvailable,automation:automationAvailable,manualRepeat:manualRepeatAvailable,extended:extendedScheduleAvailable,extras,checklists,agentFiles,systemReview,ratings:reviewRatingAvailable,deletion:permanentDeleteAvailable,access:taskAccessEnabled}}
    sprint={selected?sprints[selected.id]:null} sprintHref={selected?sprintHref(selected):null} question={taskWork.dialog} onCancelQuestion={taskWork.cancel} nameOf={d=>d.assigneeType==="human"&&d.assigneeId!==selected?.assigneeId?people.find(p=>p.id===d.assigneeId)?.name??"Person nicht verfügbar":assigneeName(selected&&d.assigneeId===selected.assigneeId?selected:d)} imageOf={d=>d.assigneeType==="human"?personImage(d):d.assigneeType==="agent"?agents.find(a=>a.id===d.assigneeId)?.image:null}
-   onDraft={draftChanged} onCreate={createTask} onSave={saveChange} onWork={work} onTakeOver={takeOver} onStep={taskWork.run} onMutate={(action,t,extra)=>queued(()=>mutate(action,t,extra))} onStart={start} onSync={t=>void syncSelected(t)} onUpdated={t=>{replaceTask(t);refreshOpen(t);}} leaving={leaving} onClose={closeWindow}/>}
+   onDraft={draftChanged} onCreate={createTask} onSave={saveChange} onWork={work} onTakeOver={takeOver} onStep={taskWork.run} onMutate={(action,t,extra)=>queued(()=>mutate(action,t,extra))} onStart={start} onSync={t=>void syncSelected(t)} onUpdated={t=>{replaceTask(t);refreshOpen(t);}} leaving={leaving} onClose={closeWindow} onOpenTask={id=>void queued(()=>openLinked(id))}/>}
  </section>;
 }
