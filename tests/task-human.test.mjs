@@ -108,6 +108,7 @@ import {boardColumn as c,boardTasks,taskMoves,moveTo,movedTask,onBoard,canDrag,d
 const w={due:true,block:null},h=x=>({id:1,assigneeType:"human",status:"open",triggerType:"manual",canWork:true,schedule:null,work:w,priority:"normal",dueAt:null,nextRunAt:null,updatedAt:"2026-12-01",completedAt:null,...x}),ai=x=>h({assigneeType:"agent",work:null,canWork:false,...x});
 assert.equal(c(h({})),"todo");assert.equal(c(h({work:{due:false}})),null);assert.equal(c(h({status:"backlog"})),null);
 assert.equal(c(ai({status:"running"})),"doing");assert.equal(c(ai({status:"running"}),{pending:true,status:"active"}),"review");assert.equal(c(ai({status:"uncertain"})),"blocked");
+assert.equal(c(ai({status:"waiting",work:{block:null,returned:{reason:"Kürzer",by:"Anna",at:""}}})),"todo","zurückgegeben: bereit für den nächsten Start");for(const work of [null,{block:null,returned:null}])assert.equal(c(ai({status:"waiting",work})),"blocked","Lauf hängt fest");
 assert.deepEqual(taskMoves(h({canWork:false})),[]);
 // KI-Aufträge: ziehen startet erst nach Rückfrage, nur manuelle Aufträge; Läufe und unklare Zustände bewegt niemand.
 const own={canManage:true,canReview:false,work:{block:null}},ops=t=>taskMoves(t).map(m=>m.op);
