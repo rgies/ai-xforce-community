@@ -58,8 +58,9 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - Schnell notieren: im Board unter *To-do* Titel eingeben, Enter. Später: *Ins Backlog legen* (*Filter → Backlog*).
 - Zuweisen: Klick aufs Profilbild. KI startet nach 5 Sekunden, bis dahin *Rückgängig*. Kreist der Ring, arbeitet sie.
 - *Blockieren …* fragt Grund und wer hilft; die Person bekommt eine Nachricht und darf die *Blockade lösen*. KI meldet Blockaden auch selbst: Antwort und *Datei anhängen* gehen in den nächsten Lauf, *Selbst übernehmen* holt sie zu dir.
-- Klick auf eine Aufgabe öffnet sie: Text oder Wert anklicken und ändern. Jedes Feld speichert sofort, *Rückgängig* nimmt die letzte Änderung zurück. Gesperrt im Lauf.
+- Klick auf eine Aufgabe öffnet sie: Text oder Wert anklicken und ändern. Jedes Feld speichert sofort, *Rückgängig* nimmt das zurück. Gesperrt im Lauf.
 - Darin: Checkliste (bei KI Akzeptanzkriterien), *Dateien* (KI-Mitarbeiter lesen sie), *Kommentare*, *Verlauf*. Sichtbar für Beteiligte, mit *Teamkontext* fürs Team.
+- *Link kopieren*: Kettensymbol im Fenster oder Menü „…“; KI findet die Aufgabe damit im Chat.
 - Aufgaben mit Termin erscheinen erst dann im To-do. Eine Serie rückt nach *Erledigen* auf den nächsten Termin.
 - *＋ Neue Aufgabe* öffnet dasselbe Fenster. Oben beschreiben oder sprechen: *Ausfüllen* trägt die Felder ein (✦) und schlägt vor, wer passt. Angelegt wird erst per Knopf.
 - *Zuständig*: erst du, änderbar in Mensch, KI-Mitarbeiter, Team oder Workflow; startet nichts. Dazu *Fällig*, *Priorität*, *Tags*.
@@ -124,6 +125,6 @@ Das Zahnrad oben rechts öffnet die Einstellungen; außer Profil sind sie nur f�
 
 ## Aktivität
 Die Aktivität (nur Administratoren und Systembetreuer) zeigt laufende und vergangene Ausführungen mit Status, Dauer, Tokens und Kosten.
-- Zeitraum und Filter oben wählen; ein Klick auf eine Zeile öffnet die Details mit Ablauf und Kosten der Ausführung.
-- In der Entwicklung (Aktivität oder Kosten, Tage oder Monate) zeigt das Überfahren eines Balkens sofort Datum, Wert, Aufschlüsselung und Anteil am Zeitraum; auf Touchgeräten genügt ein Tipp.
+- Zeitraum und Filter oben wählen; Klick auf eine Zeile zeigt Ablauf und Kosten der Ausführung.
+- In der Entwicklung (Aktivität oder Kosten, Tage oder Monate) zeigt Überfahren oder Antippen eines Balkens Datum, Wert, Aufschlüsselung und Anteil am Zeitraum.
 `;

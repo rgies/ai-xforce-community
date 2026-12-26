@@ -63,3 +63,5 @@ export function cardFocus(t:Task,{name,sprint,sprintPage=false,handover}:Context
  const launch=!human&&t.canManage&&canStartTask(t)&&!(t.status==="open"&&t.schedule);
  return {...none,tone:t.status==="blocked"||t.status==="waiting"&&!returned?"bad":null,note,action:move&&icon?{icon,does:move.op,hint:moveHint(t,move)}:launch?{icon:"run",does:"launch",hint:launchHint(t,name)}:null};
 }
+/** Direktlink zu einer Aufgabe; die Aufgabenseite öffnet sie damit im Fenster. */
+export const taskLink=(id:number,origin:string)=>origin+"/dashboard/tasks?task="+id;

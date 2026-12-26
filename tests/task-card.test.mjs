@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {build} from "esbuild";
 const bundle=async entry=>{const r=await build({entryPoints:[entry],bundle:true,write:false,format:"esm",platform:"node",alias:{"@":"./src"}});return import("data:text/javascript;base64,"+Buffer.from(r.outputFiles[0].text).toString("base64"));};
-const {cardFocus,moveHint}=await bundle("src/lib/task-card.ts"),{handoverCard}=await bundle("src/lib/task-handover.ts"),{taskMoves}=await bundle("src/lib/task-board.ts");
+const {cardFocus,moveHint,taskLink}=await bundle("src/lib/task-card.ts"),{handoverCard}=await bundle("src/lib/task-handover.ts"),{taskMoves}=await bundle("src/lib/task-board.ts");
 const work=(x={})=>({assigneeName:"Robert",assignedBy:"",due:true,missed:0,notice:null,block:null,reviewerName:"",returned:null,total:0,done:0,fileCount:0,comments:0,files:[],checklist:[],activity:[],...x});
 const human=(x={})=>({id:1,revision:1,title:"Aufgabe",assigneeType:"human",assigneeId:"p",status:"open",completionMode:"auto",triggerType:"manual",schedule:null,ownerName:"Robert",mine:true,canManage:true,canWork:true,assigned:true,reviewing:false,canReview:false,work:work(),...x});
 const agent=(x={})=>human({assigneeType:"agent",assigned:false,canWork:false,completionMode:"review",...x});
@@ -77,4 +77,12 @@ test("Board und Kartenansicht nutzen dieselbe Karte; am Handy steht jeder Schrit
  const read=f=>readFileSync("src/components/"+f,"utf8"),css=read("task-focus-card.css");
  for(const f of ["task-board.tsx","task-workspace.tsx"])assert.match(read(f),/<FocusCard /);
  assert.match(read("task-focus-card.tsx"),/aria-label=\{label\}/);assert.match(css,/@media\(max-width:700px\)\{\s*\.focus-card\{--fc-size:44px/);assert.match(css,/overscroll-behavior:contain/);
+});
+
+test("Der kopierte Link ist genau der Direktlink, den die Aufgabenseite öffnet",async()=>{
+ const read=f=>readFileSync("src/"+f,"utf8"),url=new URL(taskLink(44,"https://portal.example"));
+ assert.equal(url.href,"https://portal.example/dashboard/tasks?task=44");
+ const rule=read("app/dashboard/tasks/page.tsx").match(/&&\/(.+?)\/\.test\(params\.task\)/);assert.match(url.searchParams.get("task"),new RegExp(rule[1]));
+ // Im Fenster und in beiden Kartenmenüs, auch bei reinen Leserechten.
+ assert.match(read("components/task-window.tsx"),/\{task&&<TaskLinkButton /);for(const f of ["task-human.tsx","task-workspace.tsx"])assert.match(read("components/"+f),/<TaskLinkButton id=\{task\.id\}/);
 });
