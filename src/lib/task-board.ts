@@ -56,12 +56,6 @@ export function movedTask(t:Task,op:TaskMove["op"],extra:Record<string,unknown>=
   block:op==="block"?{reason:text(extra.reason),resolver:text(extra.resolver),at:now,by:"",from:t.status==="inProgress"?"inProgress":"open",mine:false}:null,
   returned:op==="reject"||op==="resolve"&&text(extra.text)&&(t.assigneeType==="agent"||t.assigneeType==="team")?{reason:text(op==="reject"?extra.reason:extra.text),by:"",at:now}:["finish","submit","accept","run"].includes(op)?null:w.returned}};
 }
-/** Zeitraum der Spalte „Erledigt“. Reine Ansicht: Erledigtes liegt ohnehin im Archiv. Mehr als 7 Tage liefert die Tasks API für das Board nicht (`recent`). */
-export const DONE_WINDOWS=[[1,"heute"],[3,"letzte 3 Tage"],[7,"letzte 7 Tage"]] as const;
-export type DoneWindow=typeof DONE_WINDOWS[number][0];
-export const doneWindow=(v:unknown):DoneWindow=>DONE_WINDOWS.find(([days])=>days===v)?.[0]??7;
-/** „Heute“ beginnt um Mitternacht, die anderen Zeiträume zählen ab jetzt zurück. */
-export const inDoneWindow=(t:Pick<Task,"status"|"completedAt"|"updatedAt">,days:DoneWindow,now=new Date())=>t.status==="done"&&Date.parse(t.completedAt??t.updatedAt)>=(days===1?new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime():now.getTime()-days*864e5);
 /** So viele erledigte Karten stehen offen, der Rest auf Wunsch. */
 export const DONE_VISIBLE=10;
 /** Steht der Auftrag gerade auf dem Board? */

@@ -132,15 +132,6 @@ assert.equal(boardTasks([ai({id:1,triggerType:"recurring"})],{},true).todo.lengt
 const now=new Date(2026,11,23,12);assert.equal(dueLabel(h({dueAt:new Date(2026,11,22,9).toISOString()}),now).urgent,true);assert.equal(dueLabel(h({dueAt:new Date(2026,11,24,9).toISOString()}),now).text,"Morgen");
 assert.equal(dueLabel(h({status:"done",dueAt:new Date(2026,11,22,9).toISOString()}),now).urgent,false);`));
 
-test("Spalte „Erledigt“: Zeitraum ist reine Ansicht, unbekannte Werte fallen auf 7 Tage zurück",()=>ts(`
-import {DONE_WINDOWS,doneWindow,inDoneWindow} from ${u("task-board.ts")};
-const now=new Date(2026,11,26,8),at=(d,h)=>new Date(2026,11,d,h).toISOString(),t=(completedAt,status="done")=>({status,completedAt,updatedAt:at(26,7)});
-assert.ok(inDoneWindow(t(at(26,0)),1,now)&&!inDoneWindow(t(at(25,23)),1,now),"heute beginnt um Mitternacht");
-assert.ok(inDoneWindow(t(at(23,9)),3,now)&&!inDoneWindow(t(at(23,7)),3,now));assert.ok(inDoneWindow(t(at(19,9)),7,now)&&!inDoneWindow(t(at(19,7)),7,now));
-assert.ok(inDoneWindow(t(null),1,now),"ohne Abschlusszeit zählt die letzte Änderung");assert.ok(!inDoneWindow(t(at(26,7),"cancelled"),7,now)&&!inDoneWindow(t(at(26,7),"open"),7,now));
-assert.equal(doneWindow(3),3);for(const v of [undefined,"3",30,null])assert.equal(doneWindow(v),7);
-assert.ok(DONE_WINDOWS.every(([days])=>days<=7),"die Tasks API liefert dem Board höchstens 7 Tage");`));
-
 test("Nachrichtenzentrale: nur der Zuständige, ein Eintrag je Anlass",()=>ts(`
 import {workMessages as m} from ${u("approval-policy.ts")};
 const r=(notice,x={})=>({id:4,title:"T",assigned:true,work:{assignedBy:"Bo",missed:2,notice},...x}),n=kind=>({kind,at:"2026-12-23T08:00:00.000Z"});

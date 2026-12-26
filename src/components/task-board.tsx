@@ -24,7 +24,7 @@ export function TaskBoard(p:Props){
    <header><h3>{label}</h3><span>{groups[id].length}</span></header>
    {id==="todo"&&<form className="task-quick" onSubmit={e=>void add(e)}><input aria-label="Neue Aufgabe für mich" placeholder="＋ Aufgabe für mich" maxLength={150} value={title} disabled={p.busy&&!title} onChange={e=>setTitle(e.target.value)}/>{title.trim()&&<button type="submit" className="task-primary" disabled={p.busy}>Anlegen</button>}</form>}
    <div className="task-column-cards">{(id==="done"&&!allDone?groups[id].slice(0,DONE_VISIBLE):groups[id]).map(t=><BoardCard key={t.id} task={t} p={p} dragging={drag?.id===t.id} onDrag={setDrag} onEnd={()=>{setDrag(null);setOver(null);}}/>)}</div>
-   {!groups[id].length&&id!=="todo"&&<p className="task-column-empty">{drag&&target?"Hier ablegen":id==="done"?"Nichts in diesem Zeitraum":"Nichts offen"}</p>}
+   {!groups[id].length&&id!=="todo"&&<p className="task-column-empty">{drag&&target?"Hier ablegen":id==="done"?"Noch nichts erledigt":"Nichts offen"}</p>}
    {id==="done"&&<div className="task-column-more">{groups.done.length>DONE_VISIBLE&&<button type="button" aria-expanded={allDone} onClick={()=>setAllDone(v=>!v)}>{allDone?"Weniger anzeigen":groups.done.length-DONE_VISIBLE+" weitere anzeigen"}</button>}<button type="button" onClick={p.onShowArchive}>Archiv ansehen →</button></div>}
   </section>;})}</div>
  </div>;

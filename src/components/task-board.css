@@ -30,11 +30,7 @@
 .task-workspace[data-compact=true] .task-segments button{padding:0 .65rem}
 .task-workspace[data-compact=true] .task-search{flex-basis:130px}
 
-.task-board-head{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;font-size:var(--text-sm);color:var(--color-text-muted)}
-.task-board-head label{flex-direction:row;align-items:center;gap:.15rem;font-size:inherit;font-weight:500;color:inherit}
-.task-board-head select{width:auto;min-height:32px;padding:0 .3rem;border-color:transparent;background:transparent;font-weight:650;cursor:pointer}
-.task-board-head select:hover{border-color:var(--color-border-strong)}
-.task-board-head>button{margin-left:auto}
+.task-board-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2);flex-wrap:wrap;font-size:var(--text-sm);color:var(--color-text-muted)}
 .task-board-head button{border:0;background:transparent;color:var(--color-link);padding:0;font-size:var(--text-sm)}
 .task-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-2);align-items:start}
 /* Spalten ohne Fläche: Statuspunkt und Name genügen, die Karten tragen die Farbe. */
@@ -94,7 +90,8 @@
 .task-workspace[data-compact=true] .task-search{order:1;flex:1 1 120px}
 .task-workspace[data-compact=true] .task-filter{flex:0 1 auto}
 .task-workspace[data-compact=true] .task-toolbar>.task-primary{order:2;flex:0 0 auto;padding:0 .8rem}
-.task-board-head select,.task-column-more button{min-height:44px}
+.task-board-head{justify-content:flex-end}
+.task-column-more button{min-height:44px}
 .task-dialog .task-segments{overflow-x:auto}
 .task-workspace[data-compact=true] .task-dialog .task-segments button{padding:0 .4rem;font-size:var(--text-xs)}
 .task-workspace[data-compact=true] .sprint-teaser-body{grid-template-columns:minmax(0,1fr)}
