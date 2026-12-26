@@ -12,7 +12,9 @@ export function boardColumn(t:Task,sprint?:SprintState):BoardColumn|null{
   // Aufgaben mit Termin erscheinen erst, wenn sie dran sind.
   case "open":return t.assigneeType==="human"&&!t.work?.due?null:"todo";
   case "inProgress":return "doing";
-  case "blocked":case "waiting":case "uncertain":return "blocked";
+  // Zurückgegeben heißt: bereit für den nächsten Start. Andere wartende Aufträge hängen fest (Team-Sprint abgebrochen, Start fehlgeschlagen).
+  case "waiting":return t.work?.returned?"todo":"blocked";
+  case "blocked":case "uncertain":return "blocked";
   case "running":return sprint?.pending?"review":sprint?.status==="stopped"?"blocked":"doing";
   case "approval":case "review":case "agentReview":case "reviewing":return "review";
  }
@@ -24,7 +26,7 @@ type Movable=Pick<Task,"assigneeType"|"status"|"canWork"|"schedule"|"work">&Part
 function agentMoves(t:Movable):TaskMove[]{
  const resolve:TaskMove={op:"resolve",to:"todo",label:"Blockade lösen"},extras=t.work!==null&&t.work!==undefined;
  if(t.status==="blocked")return t.canManage||t.work?.block?.mine?[resolve]:[];
- if(t.status==="review"&&t.canReview)return [{op:"open",to:"done",label:"Ergebnis prüfen",...(t.triggerType==="recurring"||t.triggerType==="manualRepeat"?{menuOnly:true as const}:{})},...(extras?[{op:"reject",to:"blocked",label:"Zurückgeben …",menuOnly:true} as TaskMove]:[])];
+ if(t.status==="review"&&t.canReview)return [{op:"open",to:"done",label:"Ergebnis prüfen",...(t.triggerType==="recurring"||t.triggerType==="manualRepeat"?{menuOnly:true as const}:{})},...(extras?[{op:"reject",to:"todo",label:"Zurückgeben …",menuOnly:true} as TaskMove]:[])];
  if(!t.canManage||t.status!=="open"&&t.status!=="waiting")return [];
  // Zeitgesteuerte Aufträge startet der Knopf, nicht das Ziehen: Sonst wäre unklar, was mit dem nächsten Termin geschieht.
  const run:TaskMove={op:"run",to:"doing",label:"Jetzt starten",...(t.schedule||t.status==="waiting"?{menuOnly:true as const}:{})};
