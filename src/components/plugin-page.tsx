@@ -1,70 +1,92 @@
 "use client";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {ConfirmDialog} from "@/components/confirm-dialog";
+import {Glyph} from "@/components/plugin-glyph";
+import {initials} from "@/lib/avatar-policy";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {pluginHref,type PluginNavItem} from "@/lib/plugin-access-policy";
-import {parsePluginPage,parsePluginTarget,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
+import {parsePluginPage,parsePluginTarget,pluginPortalLinks,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
 import "./plugins.css";
 
 const chip=(tone:Tone|undefined)=>"plugin-chip "+(tone==="ok"?"ok":tone==="warn"?"warn":tone==="error"?"error":"neutral");
 
-function Field({field,value,onChange}:{field:FormField;value:string;onChange:(v:string)=>void}){
+function Field({field,value,onChange,rows=6}:{field:FormField;value:string;onChange:(v:string)=>void;rows?:number}){
+  const half=field.half?"half":undefined;
   const [fileName,setFileName]=useState("");const [fileError,setFileError]=useState("");
-  if(field.type==="select")return <label>{field.label}<select value={value} required={field.required} onChange={e=>onChange(e.target.value)}><option value="">Bitte wählen</option>{field.options?.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>{field.help&&<small>{field.help}</small>}</label>;
-  if(field.type==="file")return <label>{field.label}<input type="file" accept={field.accept} required={field.required} onChange={async e=>{
+  if(field.type==="select")return <label className={half}>{field.label}<select value={value} required={field.required} onChange={e=>onChange(e.target.value)}><option value="">Bitte wählen</option>{field.options?.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>{field.help&&<small>{field.help}</small>}</label>;
+  if(field.type==="file")return <label className={half}>{field.label}<input type="file" accept={field.accept} required={field.required} onChange={async e=>{
       const f=e.target.files?.[0];setFileError("");setFileName("");onChange("");if(!f)return;
       if(f.size>(field.maxBytes??16384)){setFileError("Datei zu groß.");return;}
       onChange(await f.text());setFileName(f.name);}}/>
     {fileName&&<small>{fileName} ausgewählt · wird nur an n8n übertragen</small>}{fileError&&<small className="error">{fileError}</small>}{field.help&&<small>{field.help}</small>}</label>;
   // Geheimnis (API-Schlüssel): maskiert, ohne Vorbelegung und ohne Autovervollständigung; geht nur an n8n.
-  if(field.type==="secret")return <label>{field.label}<input type="password" autoComplete="new-password" spellCheck={false} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
-  if(field.type==="textarea")return <label>{field.label}<textarea rows={6} maxLength={4000} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
-  return <label>{field.label}<input type={field.type} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
+  if(field.type==="secret")return <label className={half}>{field.label}<input type="password" autoComplete="new-password" spellCheck={false} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
+  if(field.type==="textarea")return <label className={half}>{field.label}<textarea rows={rows} maxLength={4000} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
+  return <label className={half}>{field.label}<input type={field.type} value={value} placeholder={field.placeholder} required={field.required} onChange={e=>onChange(e.target.value)}/>{field.help&&<small>{field.help}</small>}</label>;
 }
 
 function Links({links}:{links:{label:string;url:string}[]}){
   return links.length?<p className="plugin-links">{links.map(l=><a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}</p>:null;
 }
 
+/** Kürzel mit fester Farbe je Name: dieselbe Firma sieht überall gleich aus. */
+function Tile({name,round,size}:{name:string;round?:boolean;size?:"lg"}){
+  const tint=[...name].reduce((n,c)=>(n*31+c.charCodeAt(0))%5,7);
+  return <span className={"plugin-tile"+(round?" round":"")+(size?" "+size:"")} data-tint={tint} aria-hidden="true">{initials(name)}</span>;
+}
+function Copy({item}:{item:{label:string;value:string;icon?:unknown}}){
+  const [copied,setCopied]=useState(false),copy=()=>{void navigator.clipboard?.writeText(item.value);setCopied(true);};
+  return item.icon?<button type="button" className="plugin-copy" aria-label={item.label+(copied?" kopiert":" kopieren")} onClick={copy}><Glyph name={copied?"check":"copy"} size={17}/></button>
+    :<button type="button" className="secondary small" onClick={copy}>{copied?"Kopiert":"Kopieren"}</button>;
+}
+
 type Send=(body:object,confirm?:{title:string;label:string;danger:boolean})=>void;
 type Href=(target:PluginTarget)=>string|null;
 type Of<T extends PluginSection["type"]>=Extract<PluginSection,{type:T}>;
 
-/** Zeilenliste, auf Wunsch mit Suche und Statusfilter im Browser; Zeilen können auf einen Eintrag führen. */
-function Rows({section,busy,send,href}:{section:Of<"rows">;busy:boolean;send:Send;href:Href}){
+/** Zeilenliste, auf Wunsch mit Suche und Statusfilter im Browser; Zeilen können auf einen Eintrag führen. Mit `statusLabel` steht der Status als zweite Spalte. */
+function Rows({section,busy,send,href,plain}:{section:Of<"rows">;busy:boolean;send:Send;href:Href;plain?:boolean}){
   const [query,setQuery]=useState(""),[status,setStatus]=useState("");
-  const states=[...new Set(section.rows.flatMap(r=>r.status?[r.status]:[]))],hasStatus=states.length>0;
+  const states=[...new Set(section.rows.flatMap(r=>r.status?[r.status]:[]))],hasStatus=states.length>0,label=section.statusLabel??"Status";
   const words=section.search?query.toLocaleLowerCase("de").split(/\s+/).filter(Boolean):[];
   // Ein Status, den es nach einer Aktion nicht mehr gibt, filtert nicht weiter.
   const wanted=section.search&&states.includes(status)?status:"";
   const rows=section.rows.filter(r=>{const all=[...Object.values(r.cells),r.note??"",r.status??""].join(" ").toLocaleLowerCase("de");return (!wanted||r.status===wanted)&&words.every(w=>all.includes(w));});
+  type Row=typeof rows[number];type Column=typeof section.columns[number];
+  const early=!!section.statusLabel,first=section.columns[0];
+  const statusCell=(r:Row)=>hasStatus&&<td className="plugin-cell-status" data-label={label}>{r.status&&(r.progress
+    ?<span className="plugin-progress" data-tone={r.tone}><strong>{r.status}</strong><span aria-hidden="true">{Array.from({length:r.progress.max},(_,i)=><i key={i} data-on={i<r.progress!.value||undefined}/>)}</span></span>
+    :<span className={chip(r.tone)}>{r.status}</span>)}</td>;
+  const cell=(r:Row,c:Column)=>{const v=r.cells[c.key],h=r.hints?.[c.key];
+    return <td key={c.key} data-label={c.label} data-empty={!v&&!h||undefined}>{v&&(c.as==="avatar"?<span className="plugin-person" title={v}><Tile name={v} round/><span className="sr-only">{v}</span></span>:c.as==="chip"?<span className={chip(c.tone)}>{v}</span>:<span>{v}</span>)}
+      {h&&<small className="plugin-hint" data-tone={h.tone}>{h.icon&&<Glyph name={h.icon} size={14}/>}{h.text}</small>}</td>;};
   return <section className="plugin-section">
-    <span className="plugin-block">Liste</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
+    <h2 className={plain?"sr-only":undefined}>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     {section.search&&section.rows.length>0&&<div className="plugin-search">
-      <input type="search" aria-label={section.title+" durchsuchen"} placeholder="Suchen" value={query} onChange={e=>setQuery(e.target.value)}/>
-      {states.length>1&&<select aria-label="Status" value={wanted} onChange={e=>setStatus(e.target.value)}><option value="">Alle Status</option>{states.map(x=><option key={x}>{x}</option>)}</select>}
+      <span className="plugin-search-field"><Glyph name="search"/><input type="search" aria-label={section.title+" durchsuchen"} placeholder="Suchen" value={query} onChange={e=>setQuery(e.target.value)}/></span>
+      {states.length>1&&<select aria-label={label} value={wanted} onChange={e=>setStatus(e.target.value)}><option value="">{label}: alle</option>{states.map(x=><option key={x}>{x}</option>)}</select>}
     </div>}
-    {rows.length?<div className="plugin-table-wrap"><table className="plugin-table">
-      <thead><tr>{section.columns.map(c=><th key={c.key} scope="col">{c.label}</th>)}{hasStatus&&<th scope="col">Status</th>}{section.actions.length>0&&<th scope="col"><span className="sr-only">Aktionen</span></th>}</tr></thead>
-      <tbody>{rows.map(r=>{const link=r.open?href(r.open):null;return <tr key={r.id}>{section.columns.map((c,i)=>i===0
-          ?<th key={c.key} scope="row" data-label={c.label}>{link?<Link className="plugin-row-link" href={link}>{r.cells[c.key]}</Link>:r.cells[c.key]}{r.note&&<small className="plugin-row-note">{r.note}</small>}</th>
-          :<td key={c.key} data-label={c.label}>{r.cells[c.key]}</td>)}
-        {hasStatus&&<td data-label="Status">{r.status&&<span className={chip(r.tone)}>{r.status}</span>}</td>}
+    {rows.length?<div className="plugin-table-wrap"><table className={"plugin-table"+(early?" rich":"")}>
+      <thead><tr><th scope="col">{first.label}</th>{early&&hasStatus&&<th scope="col">{label}</th>}{section.columns.slice(1).map(c=><th key={c.key} scope="col">{c.label}</th>)}{!early&&hasStatus&&<th scope="col">{label}</th>}{section.actions.length>0&&<th scope="col"><span className="sr-only">Aktionen</span></th>}</tr></thead>
+      <tbody>{rows.map(r=>{const link=r.open?href(r.open):null,name=r.cells[first.key];return <tr key={r.id}>
+        <th scope="row" data-label={first.label}><span className="plugin-lead">{r.avatar&&<Tile name={r.avatar}/>}<span>{link?<Link className="plugin-row-link" href={link}>{name}</Link>:name}{r.note&&<small className="plugin-row-note">{r.note}</small>}</span></span></th>
+        {early&&statusCell(r)}{section.columns.slice(1).map(c=>cell(r,c))}{!early&&statusCell(r)}
         {section.actions.length>0&&<td className="plugin-row-actions">{section.actions.map(a=><button key={a.action} type="button" className={a.danger?"secondary danger small":"secondary small"} disabled={busy}
-          onClick={()=>send({action:a.action,rowId:r.id},a.danger?{title:a.label+": "+r.cells[section.columns[0].key],label:a.label,danger:true}:undefined)}>{a.label}</button>)}</td>}
+          onClick={()=>send({action:a.action,rowId:r.id},a.danger?{title:a.label+": "+name,label:a.label,danger:true}:undefined)}>{a.label}</button>)}</td>}
       </tr>;})}</tbody></table></div>:<p className="muted">{section.rows.length?"Keine Treffer.":"Noch keine Einträge."}</p>}
   </section>;
 }
 
 /** Einträge untereinander, etwa ein Verlauf oder offene Fragen; ein Eintrag kann ein Antwortfeld anbieten. */
-function Timeline({section,busy,send,href}:{section:Of<"timeline">;busy:boolean;send:Send;href:Href}){
+function Timeline({section,busy,send,href,plain}:{section:Of<"timeline">;busy:boolean;send:Send;href:Href;plain?:boolean}){
   const [open,setOpen]=useState(""),[answer,setAnswer]=useState("");
   return <section className="plugin-section plugin-section-wide">
-    <span className="plugin-block">Verlauf</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
-    {section.entries.length?<ul className="plugin-timeline">{section.entries.map(e=>{const link=e.open?href(e.open):null,reply=e.reply;return <li key={e.id}>
+    <h2 className={plain?"sr-only":undefined}>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
+    {section.entries.length?<ul className="plugin-timeline">{section.entries.map(e=>{const link=e.open?href(e.open):null,reply=e.reply;return <li key={e.id} data-icon={e.icon}>
       <div className="plugin-entry">
+        {e.icon&&<span className="plugin-entry-icon" aria-hidden="true"><Glyph name={e.icon} size={17}/></span>}
         <div className="plugin-entry-main"><strong>{e.title}</strong>{e.text&&<p className="plugin-text">{e.text}</p>}
           {(e.date||e.note||link)&&<small>{[e.date,e.note].filter(Boolean).join(" · ")}{link&&<Link href={link}>Öffnen</Link>}</small>}</div>
         {e.status&&<span className={chip(e.tone)}>{e.status}</span>}
@@ -78,30 +100,44 @@ function Timeline({section,busy,send,href}:{section:Of<"timeline">;busy:boolean;
   </section>;
 }
 
-function Section({section,busy,send,href}:{section:PluginSection;busy:boolean;send:Send;href:Href}){
-  const [values,setValues]=useState<Record<string,string>>(()=>section.type==="form"?Object.fromEntries(section.fields.filter(f=>f.default!==undefined).map(f=>[f.name,f.default!])):{});
-  const [copied,setCopied]=useState(""),[expanded,setExpanded]=useState(false);
-  if(section.type==="status")return <section className="plugin-section">
-    <span className="plugin-block">Status</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
-    <dl className="plugin-status">{section.items.map(i=><div key={i.label}><dt>{i.label}</dt><dd>
-      {i.tone?<span className={chip(i.tone)}>{i.value}</span>:i.copy?<code>{i.value}</code>:i.value}
-      {i.copy&&<button type="button" className="secondary small" onClick={()=>{void navigator.clipboard?.writeText(i.value);setCopied(i.label);}}>{copied===i.label?"Kopiert":"Kopieren"}</button>}
+function StatusSection({section}:{section:Of<"status">}){
+  // Hervorgehoben: der erste Wert als Überschrift, die übrigen klein darunter (etwa nächster Schritt mit Termin).
+  if(section.highlight&&section.items.length){const [head,...rest]=section.items;return <section className="plugin-section plugin-highlight">
+    <span className="plugin-highlight-label">{head.label}</span><h2>{head.value}</h2>
+    {rest.map(i=><p key={i.label} data-tone={i.tone}>{i.icon&&<Glyph name={i.icon} size={17}/>}<span className={i.icon?"sr-only":undefined}>{i.label}: </span>{i.value}</p>)}
+  </section>;}
+  return <section className="plugin-section">
+    {section.avatar?<div className="plugin-lead"><Tile name={section.avatar} round/><span><h2>{section.title}</h2>{section.text&&<small className="plugin-row-note">{section.text}</small>}</span></div>
+      :<><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}</>}<Links links={section.links}/>
+    <dl className="plugin-status">{section.items.map(i=><div key={i.label} className={i.icon?"with-icon":i.value.length>60?"long":undefined}><dt>{i.icon?<><Glyph name={i.icon}/><span className="sr-only">{i.label}</span></>:i.label}</dt><dd>
+      {i.tone?<span className={chip(i.tone)}>{i.value}</span>:i.copy&&!i.icon?<code>{i.value}</code>:<span>{i.value}</span>}{i.copy&&<Copy item={i}/>}
     </dd></div>)}</dl>
   </section>;
+}
+
+/** Ein Baustein. `onClose` kommt vom Seitenkopf, der zugeklappte Formulare öffnet; ohne ihn klappt das Formular an Ort und Stelle auf. */
+function Section({section,busy,send,href,plain,onClose}:{section:PluginSection;busy:boolean;send:Send;href:Href;plain?:boolean;onClose?:()=>void}){
+  const [values,setValues]=useState<Record<string,string>>(()=>section.type==="form"?Object.fromEntries(section.fields.filter(f=>f.default!==undefined).map(f=>[f.name,f.default!])):{});
+  const [expanded,setExpanded]=useState(false);
+  if(section.type==="status")return <StatusSection section={section}/>;
   if(section.type==="unsupported")return <section className="plugin-section">
     <h2>{section.title}</h2><p className="plugin-note warn">Dieser Bereich braucht eine neuere AI-XForce-Version. Bitte das Portal aktualisieren.</p><Links links={section.links}/>
   </section>;
-  if(section.type==="text")return <section className="plugin-section plugin-section-wide">
-    <span className="plugin-block">Text</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
+  if(section.type==="text")return <section className={"plugin-section"+(section.icon?" plugin-step":" plugin-section-wide")}>
+    {section.icon?<div className="plugin-lead"><span className="plugin-step-icon" data-icon={section.icon} aria-hidden="true"><Glyph name={section.icon} size={24}/></span><span>{section.eyebrow&&<small className="plugin-row-note">{section.eyebrow}</small>}<h2>{section.title}</h2></span></div>:<h2>{section.title}</h2>}
+    {section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     {section.monospace?<pre className="plugin-pre">{section.body}</pre>:<p className="plugin-text">{section.body}</p>}
+    {section.hint&&<p className="plugin-callout"><Glyph name="lock" size={17}/><span>{section.hint}</span></p>}
+    {section.portal&&<Link className="plugin-go" href={pluginPortalLinks[section.portal.to]}>{section.portal.label}<Glyph name="arrow" size={17}/></Link>}
   </section>;
-  if(section.type==="timeline")return <Timeline section={section} busy={busy} send={send} href={href}/>;
-  if(section.type==="rows")return <Rows section={section} busy={busy} send={send} href={href}/>;
-  if(section.collapsed&&!expanded)return <div className="plugin-collapsed"><button type="button" className="secondary" disabled={busy} onClick={()=>setExpanded(true)}>{section.title}</button></div>;
-  return <form className="plugin-section" onSubmit={e=>{e.preventDefault();send({action:section.submit.action,values});}}>
-    <span className="plugin-block">Formular</span><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
-    <div className="plugin-fields">{section.fields.map(f=><Field key={f.name} field={f} value={values[f.name]??""} onChange={v=>setValues(x=>({...x,[f.name]:v}))}/>)}</div>
-    <div className="actions"><button type="submit" disabled={busy}>{busy?"Läuft…":section.submit.label}</button>{section.collapsed&&<button type="button" className="secondary" disabled={busy} onClick={()=>setExpanded(false)}>Abbrechen</button>}</div>
+  if(section.type==="timeline")return <Timeline section={section} busy={busy} send={send} href={href} plain={plain}/>;
+  if(section.type==="rows")return <Rows section={section} busy={busy} send={send} href={href} plain={plain}/>;
+  if(section.collapsed&&!expanded&&!onClose)return <div className="plugin-collapsed"><button type="button" className="secondary" disabled={busy} onClick={()=>setExpanded(true)}>{section.title}</button></div>;
+  return <form className={"plugin-section"+(section.highlight?" plugin-question":"")} onSubmit={e=>{e.preventDefault();send({action:section.submit.action,values});}}>
+    {section.highlight?<div className="plugin-lead"><span className="plugin-entry-icon" aria-hidden="true"><Glyph name="question" size={19}/></span><span><h2>{section.title}</h2>{section.text&&<small className="plugin-row-note plugin-text">{section.text}</small>}</span></div>
+      :<><h2>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}</>}<Links links={section.links}/>
+    <div className="plugin-fields">{section.fields.map(f=><Field key={f.name} field={f} rows={section.highlight?3:6} value={values[f.name]??""} onChange={v=>setValues(x=>({...x,[f.name]:v}))}/>)}</div>
+    <div className="actions"><button type="submit" disabled={busy}>{busy?"Läuft…":section.submit.label}</button>{section.collapsed&&<button type="button" className="secondary" disabled={busy} onClick={()=>onClose?onClose():setExpanded(false)}>Abbrechen</button>}</div>
   </form>;
 }
 
@@ -148,15 +184,26 @@ function usePluginPage(endpoint:string,onOpen?:(target:PluginTarget)=>void){
   return {page,busy,round,send,notices,dialog};
 }
 
+/** Dunkler Kopf wie auf Aufgaben und Teams: Titel, Untertitel, Kennzahlen und Knöpfe. Alles außer dem Titel ist freiwillig. */
+function Hero({title,page,icon,children}:{title:string;page:PluginPage|null;icon?:ReactNode;children?:ReactNode}){
+  return <header className="mc-hero plugin-hero">
+    <div className="plugin-hero-main">{icon}<div>{page?.eyebrow&&<div className="mc-eyebrow">{page.eyebrow}</div>}<div className="plugin-page-head"><h1>{title}</h1>{page?.status&&<span className={chip(page.status.tone)}>{page.status.label}</span>}</div>{page?.subtitle&&<p>{page.subtitle}</p>}</div></div>
+    <div className="plugin-hero-side">{children}</div>
+  </header>;
+}
+
 /** Einrichtungsseite eines Plugins unter Einstellungen: Inhalt und Aktionen liefert das Plugin über `describe`; das Portal kennt kein einzelnes Plugin. */
-export function PluginPageView({id}:{id:string}){
+export function PluginPageView({id,app,icon}:{id:string;app:PluginNavItem|null;icon:string|null}){
   const {page,busy,round,send,notices,dialog}=usePluginPage("/api/workforce/plugins/"+id);
   return <section className="stack plugins">
     <div className="plugin-breadcrumb"><Link href="/dashboard/plugins">Plugins</Link> / {page?.title??id}</div>
-    <div className="plugin-page-head"><h1>{page?.title??"Plugin"}</h1>{page?.status&&<span className={chip(page.status.tone)}>{page.status.label}</span>}</div>
-    <p className="muted">Inhalt und Aktionen dieser Seite liefert das Plugin. Eingaben gehen direkt an n8n; das Portal speichert sie nicht.</p>
+    <Hero title={page?.title??"Plugin"} page={page} icon={icon?<img className="plugin-hero-icon" src={icon} alt="" width={64} height={64}/>:<span className="plugin-hero-icon" aria-hidden="true"><Glyph name="puzzle" size={32}/></span>}>
+      {app&&<Link className="plugin-hero-button solid" href={app.href}>{app.label} öffnen<Glyph name="arrow" size={17}/></Link>}
+      {page?.links?.map(l=><a key={l.url} className="plugin-hero-button" href={l.url} target="_blank" rel="noopener noreferrer"><Glyph name="book" size={17}/>{l.label}</a>)}
+    </Hero>
     {notices}
     {page&&<div className="plugin-sections">{page.sections.map(s=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={()=>null}/>)}</div>}
+    <p className="plugin-meta">Inhalt und Aktionen dieser Seite liefert das Plugin. Eingaben gehen direkt an n8n; das Portal speichert sie nicht.</p>
     {dialog}
   </section>;
 }
@@ -167,16 +214,36 @@ export function PluginAppView({plugin,page:key,item}:{plugin:PluginNavItem;page:
   // Sprünge nur auf Seiten, die dieser Benutzer öffnen darf.
   const href:Href=t=>{const target=t.page??key;return plugin.pages.some(p=>p.key===target)?pluginHref(plugin.id,target,t.item):null;};
   const {page,busy,round,send,notices,dialog}=usePluginPage("/api/workforce/plugin-pages/"+plugin.id+"/"+key+(item?"?item="+item:""),t=>{const to=href(t);if(to)router.push(to);});
-  const current=plugin.pages.find(p=>p.key===key),sections=page?.sections??[];
-  const view=(s:PluginSection)=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={href}/>;
-  const aside=item?sections.filter(s=>s.type==="status"):[];
-  return <section className="stack plugins plugin-app">
-    {item?<div className="plugin-breadcrumb"><Link href={pluginHref(plugin.id,key)}>{plugin.label} / {current?.label}</Link> / {page?.title??"…"}</div>:<h1>{plugin.label}</h1>}
-    {item?<div className="plugin-page-head"><h1>{page?.title??"…"}</h1>{page?.status&&<span className={chip(page.status.tone)}>{page.status.label}</span>}</div>
-      :plugin.pages.length>1&&<nav className="plugin-tabs" aria-label={plugin.label}>{plugin.pages.map(p=><Link key={p.key} href={pluginHref(plugin.id,p.key)} aria-current={p.key===key?"page":undefined}>{p.label}{!!page?.counts[p.key]&&<span className="plugin-count">{page.counts[p.key]}</span>}</Link>)}</nav>}
+  // Zugeklappte Formulare öffnet ihr Knopf im Kopf; nach einer Aktion (neue Runde) sind alle wieder zu.
+  const [form,setForm]=useState({id:"",round:0}),openForm=form.round===round?form.id:"";
+  const current=plugin.pages.find(p=>p.key===key),sections=page?.sections??[],single=!item&&sections.filter(s=>s.type!=="form").length===1;
+  const folded=(s:PluginSection):s is Of<"form">=>s.type==="form"&&s.collapsed;
+  const view=(s:PluginSection)=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={href} plain={single&&s.title===current?.label} onClose={folded(s)?()=>setForm({id:"",round}):undefined}/>;
+  const shown=[...sections.filter(s=>folded(s)&&s.id===openForm),...sections.filter(s=>!folded(s))];
+  const aside=item?shown.filter(s=>s.type==="status"):[],body=item?shown.filter(s=>s.type!=="status"):shown;
+  const buttons=(kind:"hero"|"head")=>sections.filter(folded).sort((a,b)=>Number(!!a.primary)-Number(!!b.primary)).map(s=><button key={s.id} type="button" disabled={busy} aria-expanded={s.id===openForm}
+    className={kind==="hero"?"plugin-hero-button"+(s.primary?" solid":""):s.primary?"plugin-primary":"secondary plugin-secondary"} onClick={()=>setForm({id:s.id===openForm?"":s.id,round})}>{s.primary&&<Glyph name="plus" size={17}/>}{s.title}</button>);
+  if(item)return <section className="stack plugins plugin-app">
+    <div className="plugin-breadcrumb"><Link href={pluginHref(plugin.id,key)}>{plugin.label} / {current?.label}</Link> / {page?.title??"…"}</div>
+    <header className="plugin-section plugin-item-head">
+      <div className="plugin-item-top"><div className="plugin-lead">{page?.avatar&&<Tile name={page.avatar} size="lg"/>}<div><div className="plugin-page-head"><h1>{page?.title??"…"}</h1>{page?.status&&!page.steps&&<span className={chip(page.status.tone)}>{page.status.label}</span>}</div>{page?.subtitle&&<p className="muted">{page.subtitle}</p>}</div></div>
+        {sections.some(folded)&&<div className="plugin-item-actions">{buttons("head")}</div>}</div>
+      {page?.steps&&<ol className="plugin-steps" aria-label="Fortschritt">{page.steps.labels.map((l,i)=><li key={l} data-state={i<page.steps!.current?"done":i===page.steps!.current?"current":undefined} aria-current={i===page.steps!.current?"step":undefined}>{l}</li>)}</ol>}
+    </header>
     {notices}
-    {page&&(aside.length?<div className="plugin-detail"><div>{sections.filter(s=>s.type!=="status").map(view)}</div><aside>{aside.map(view)}</aside></div>
-      :<div className="plugin-sections">{sections.map(view)}</div>)}
+    {page&&(aside.length?<div className="plugin-detail"><div>{body.map(view)}</div><aside>{aside.map(view)}</aside></div>:<div className="plugin-sections">{body.map(view)}</div>)}
+    {dialog}
+  </section>;
+  return <section className="stack plugins plugin-app">
+    <Hero title={plugin.label} page={page}>
+      {page?.metrics?.map(m=>{const to=m.open?href(m.open):null,inner=<><strong>{m.value}</strong><span>{m.label}</span></>;return to?<Link key={m.label} className="plugin-metric" data-tone={m.tone} href={to}>{inner}</Link>:<div key={m.label} className="plugin-metric" data-tone={m.tone}>{inner}</div>;})}
+      {buttons("hero")}
+    </Hero>
+    {notices}
+    <div className="plugin-panel">
+      {plugin.pages.length>1&&<nav className="plugin-tabs" aria-label={plugin.label}>{plugin.pages.map(p=><Link key={p.key} href={pluginHref(plugin.id,p.key)} aria-current={p.key===key?"page":undefined}>{p.label}{!!page?.counts[p.key]&&<span className="plugin-count">{page.counts[p.key]}</span>}</Link>)}</nav>}
+      {body.map(view)}
+    </div>
     {dialog}
   </section>;
 }

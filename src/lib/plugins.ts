@@ -85,31 +85,43 @@ export function compareVersions(a:string,b:string){
 
 // ---------- Plugin-Seite: fünf generische Bausteine, Inhalt und Aktionen liefert das Plugin ----------
 export type Tone="ok"|"warn"|"error"|"neutral";
-export type StatusItem={label:string;value:string;tone?:Tone;copy?:boolean};
+/** Feste Symbole des Portals; Plugins nennen nur den Namen, nie eigene Grafik. */
+export const pluginGlyphs=["users","bot","phone","mail","calendar","note","question","flag"] as const;
+export type PluginGlyph=typeof pluginGlyphs[number];
+export type StatusItem={label:string;value:string;tone?:Tone;copy?:boolean;icon?:PluginGlyph};
 export type FieldType="text"|"email"|"select"|"file"|"secret"|"textarea"|"date";
-export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number;default?:string};
+export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number;default?:string;half?:boolean};
 export type SectionLink={label:string;url:string};
 /** Sprung zu einer Seite des Plugins oder zu einem Eintrag darin; ohne `page` auf derselben Seite. */
 export type PluginTarget={page?:string;item?:string};
-export type TimelineEntry={id:string;title:string;text?:string;date?:string;note?:string;tone?:Tone;status?:string;open?:PluginTarget;reply?:{label:string;action:string;placeholder?:string}};
-export type PluginRow={id:string;cells:Record<string,string>;note?:string;tone?:Tone;status?:string;open?:PluginTarget};
+export type TimelineEntry={id:string;title:string;text?:string;date?:string;note?:string;tone?:Tone;status?:string;icon?:PluginGlyph;open?:PluginTarget;reply?:{label:string;action:string;placeholder?:string}};
+/** `avatar`: Name, aus dem das Portal Kürzel und Farbe bildet; `progress`: Balken unter dem Status; `hints`: zweite Zeile je Spalte. */
+export type PluginRow={id:string;cells:Record<string,string>;note?:string;tone?:Tone;status?:string;open?:PluginTarget;avatar?:string;progress?:{value:number;max:number};hints?:Record<string,{text:string;tone?:Tone;icon?:PluginGlyph}>};
+export type PluginColumn={key:string;label:string;as?:"chip"|"avatar";tone?:Tone};
+/** Seiten des Portals, auf die ein Abschnitt verweisen darf (feste Liste, nie freie Adressen). */
+export const pluginPortalLinks={users:"/dashboard/users",teams:"/dashboard/teams"} as const;
 export type PluginSection=
-  |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[]}
-  |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string};collapsed:boolean}
-  |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:{key:string;label:string}[];rows:PluginRow[];actions:{label:string;action:string;danger?:boolean}[];search:boolean}
+  |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[];highlight?:boolean;avatar?:string}
+  |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string};collapsed:boolean;highlight?:boolean;primary?:boolean}
+  |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:PluginColumn[];statusLabel?:string;rows:PluginRow[];actions:{label:string;action:string;danger?:boolean}[];search:boolean}
   // Einträge untereinander, z. B. ein Verlauf oder offene Fragen; `reply` öffnet ein Antwortfeld (Wert `text`).
   |{type:"timeline";id:string;title:string;text?:string;links:SectionLink[];entries:TimelineEntry[]}
   // Längerer Text zum Lesen, z. B. eine Vorschau; mit monospace unverändert (Zeilen und Leerzeichen) in Festbreitenschrift.
-  |{type:"text";id:string;title:string;text?:string;links:SectionLink[];body:string;monospace:boolean}
+  |{type:"text";id:string;title:string;text?:string;links:SectionLink[];body:string;monospace:boolean;icon?:PluginGlyph;eyebrow?:string;hint?:string;portal?:{label:string;to:keyof typeof pluginPortalLinks}}
   // Baustein, den dieses Portal nicht kennt (neuerer Plugin-Vertrag): wird als Hinweis angezeigt, nicht als Fehler der ganzen Seite.
   |{type:"unsupported";id:string;title:string;links:SectionLink[]};
-export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sections:PluginSection[];counts:Record<string,number>};
+/** Kopf der Seite, alles freiwillig: `subtitle`, `eyebrow`, Kennzahlen, Links; in der Akte eines Eintrags `avatar` und die Stufenleiste `steps`. */
+export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sections:PluginSection[];counts:Record<string,number>;
+  subtitle?:string;eyebrow?:string;avatar?:string;links?:SectionLink[];metrics?:{label:string;value:string;tone?:Tone;open?:PluginTarget}[];steps?:{labels:string[];current:number}};
 
 const KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
 // Höchstlänge je Feldwert: mehrzeilige Felder für längere Texte (z. B. Regeln, Vorlagen), sonst eine Zeile.
 const maxValue=(f:FormField)=>f.type==="file"?(f.maxBytes??16384):f.type==="textarea"?4000:1000;
 const tone=(v:unknown):Tone|undefined=>["ok","warn","error","neutral"].includes(v as string)?v as Tone:undefined;
 const text=(v:unknown,max:number)=>v===undefined?undefined:str(v,max)??undefined;
+const glyph=(v:unknown):PluginGlyph|undefined=>pluginGlyphs.includes(v as PluginGlyph)?v as PluginGlyph:undefined;
+/** Nur gesetzte Werte übernehmen: Gestaltungsfelder sind freiwillig, ein unbekannter Wert ändert nur das Aussehen, nie die Gültigkeit der Seite. */
+const some=<T extends object>(o:T):Partial<T>=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==undefined&&v!==false&&v!=="")) as Partial<T>;
 const day=(v:unknown)=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().startsWith(v);
 export function parsePluginTarget(v:unknown):PluginTarget|undefined{
   if(!isRecord(v))return undefined;
@@ -117,19 +129,24 @@ export function parsePluginTarget(v:unknown):PluginTarget|undefined{
   return (v.page!==undefined&&!page)||(v.item!==undefined&&!item)||(!page&&!item)?undefined:{...(page?{page}:{}),...(item?{item}:{})};
 }
 
+/** Links nur https; das Portal öffnet sie in einem neuen Tab ohne Verweis auf die Herkunft. */
+function parseLinks(v:unknown,max:number):SectionLink[]|null{
+  if(v===undefined)return [];
+  if(!Array.isArray(v)||v.length>max)return null;
+  const links:SectionLink[]=[];
+  for(const l of v){const label=isRecord(l)?str(l.label,60):null,url=isRecord(l)&&typeof l.url==="string"&&l.url.length<=500&&/^https:\/\/[^\s/?#]+[^\s]*$/.test(l.url)?l.url:null;if(!label||!url)return null;links.push({label,url});}
+  return links;
+}
 function parseSection(s:unknown):PluginSection|null{
   if(!isRecord(s)||typeof s.id!=="string"||!KEY.test(s.id))return null;
   const title=str(s.title,120);if(!title)return null;
-  // Links nur https, höchstens vier je Abschnitt; das Portal öffnet sie in einem neuen Tab ohne Verweis auf die Herkunft.
-  if(s.links!==undefined&&(!Array.isArray(s.links)||s.links.length>4))return null;
-  const links:SectionLink[]=[];
-  for(const l of (s.links as unknown[])??[]){const label=isRecord(l)?str(l.label,60):null,url=isRecord(l)&&typeof l.url==="string"&&l.url.length<=500&&/^https:\/\/[^\s/?#]+[^\s]*$/.test(l.url)?l.url:null;if(!label||!url)return null;links.push({label,url});}
+  const links=parseLinks(s.links,4);if(!links)return null;
   const base={id:s.id,title,text:text(s.text,1200),links};
   if(s.type==="status"){
     if(!Array.isArray(s.items)||s.items.length>30)return null;
     const items:StatusItem[]=[];
-    for(const i of s.items){const label=isRecord(i)?str(i.label,80):null,value=isRecord(i)?str(i.value,500):null;if(!label||value===null)return null;items.push({label,value,tone:tone((i as Record<string,unknown>).tone),copy:(i as Record<string,unknown>).copy===true});}
-    return {type:"status",...base,items};
+    for(const i of s.items){const label=isRecord(i)?str(i.label,80):null,value=isRecord(i)?str(i.value,500):null;if(!label||value===null)return null;items.push({label,value,tone:tone((i as Record<string,unknown>).tone),copy:(i as Record<string,unknown>).copy===true,...some({icon:glyph((i as Record<string,unknown>).icon)})});}
+    return {type:"status",...base,items,...some({highlight:s.highlight===true,avatar:text(s.avatar,120)})};
   }
   if(s.type==="form"){
     if(!Array.isArray(s.fields)||!s.fields.length||s.fields.length>12||!isRecord(s.submit))return null;
@@ -145,26 +162,29 @@ function parseSection(s:unknown):PluginSection|null{
       const def=f.type==="file"||f.type==="secret"?undefined:text(f.default,f.type==="textarea"?4000:1000);
       if(def!==undefined&&f.type==="select"&&!options?.some(o=>o.value===def))return null;
       if(def&&f.type==="date"&&!day(def))return null;
-      fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes,default:def});
+      fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes,default:def,...some({half:f.half===true})});
     }
     const sl=str(s.submit.label,40),sa=typeof s.submit.action==="string"&&ACTION.test(s.submit.action)?s.submit.action:null;
     if(!sl||!sa||new Set(fields.map(f=>f.name)).size!==fields.length)return null;
-    return {type:"form",...base,fields,submit:{label:sl,action:sa},collapsed:s.collapsed===true};
+    return {type:"form",...base,fields,submit:{label:sl,action:sa},collapsed:s.collapsed===true,...some({highlight:s.highlight===true,primary:s.primary===true})};
   }
   if(s.type==="rows"){
     if(!Array.isArray(s.columns)||!s.columns.length||s.columns.length>8||!Array.isArray(s.rows)||s.rows.length>500||!Array.isArray(s.actions??[])||((s.actions as unknown[])??[]).length>4)return null;
-    const columns:{key:string;label:string}[]=[];
-    for(const c of s.columns){if(!isRecord(c)||typeof c.key!=="string"||!KEY.test(c.key)||!str(c.label,60))return null;columns.push({key:c.key,label:c.label as string});}
+    const columns:PluginColumn[]=[];
+    for(const c of s.columns){if(!isRecord(c)||typeof c.key!=="string"||!KEY.test(c.key)||!str(c.label,60))return null;columns.push({key:c.key,label:c.label as string,...some({as:c.as==="chip"||c.as==="avatar"?c.as as "chip"|"avatar":undefined,tone:tone(c.tone)})});}
     const rows:PluginRow[]=[];
     for(const r of s.rows){
       if(!isRecord(r)||!str(r.id,80)||!isRecord(r.cells))return null;
       const cells:Record<string,string>={};for(const c of columns){const v=r.cells[c.key];cells[c.key]=typeof v==="string"?v.slice(0,300):typeof v==="number"?String(v):"";}
       const note=text(r.note,200),open=parsePluginTarget(r.open);
-      rows.push({id:r.id as string,cells,tone:tone(r.tone),status:text(r.status,60),...(note?{note}:{}),...(open?{open}:{})});
+      const p=isRecord(r.progress)?r.progress:{},progress=Number.isSafeInteger(p.value)&&Number.isSafeInteger(p.max)&&(p.max as number)>=1&&(p.max as number)<=10&&(p.value as number)>=0&&(p.value as number)<=(p.max as number)?{value:p.value as number,max:p.max as number}:undefined;
+      const hintsIn=isRecord(r.hints)?r.hints:{},hints:NonNullable<PluginRow["hints"]>={};
+      for(const c of columns){const h=hintsIn[c.key],t=isRecord(h)?str(h.text,120):null;if(isRecord(h)&&t)hints[c.key]={text:t,...some({tone:tone(h.tone),icon:glyph(h.icon)})};}
+      rows.push({id:r.id as string,cells,tone:tone(r.tone),status:text(r.status,60),...(note?{note}:{}),...(open?{open}:{}),...some({avatar:text(r.avatar,120),progress,hints:Object.keys(hints).length?hints:undefined})});
     }
     const actions:{label:string;action:string;danger?:boolean}[]=[];
     for(const a of (s.actions as unknown[])??[]){if(!isRecord(a)||!str(a.label,30)||typeof a.action!=="string"||!ACTION.test(a.action))return null;actions.push({label:a.label as string,action:a.action,danger:a.danger===true});}
-    return {type:"rows",...base,columns,rows,actions,search:s.search===true};
+    return {type:"rows",...base,columns,rows,actions,search:s.search===true,...some({statusLabel:text(s.statusLabel,30)})};
   }
   if(s.type==="timeline"){
     if(!Array.isArray(s.entries)||s.entries.length>200)return null;
@@ -173,13 +193,14 @@ function parseSection(s:unknown):PluginSection|null{
       const id=isRecord(e)?str(e.id,80):null,head=isRecord(e)?str(e.title,300):null;if(!isRecord(e)||!id||!head)return null;
       let reply:TimelineEntry["reply"];
       if(e.reply!==undefined){const r=isRecord(e.reply)?e.reply:{},l=str(r.label,30);if(!l||typeof r.action!=="string"||!ACTION.test(r.action))return null;reply={label:l,action:r.action,placeholder:text(r.placeholder,120)};}
-      entries.push({id,title:head,text:text(e.text,4000),date:text(e.date,40),note:text(e.note,300),tone:tone(e.tone),status:text(e.status,60),open:parsePluginTarget(e.open),reply});
+      entries.push({id,title:head,text:text(e.text,4000),date:text(e.date,40),note:text(e.note,300),tone:tone(e.tone),status:text(e.status,60),open:parsePluginTarget(e.open),reply,...some({icon:glyph(e.icon)})});
     }
     return new Set(entries.map(e=>e.id)).size===entries.length?{type:"timeline",...base,entries}:null;
   }
   if(s.type==="text"){
     const body=str(s.body,8000);if(!body)return null;
-    return {type:"text",...base,body,monospace:s.monospace===true};
+    const to=isRecord(s.portal)&&typeof s.portal.to==="string"&&Object.hasOwn(pluginPortalLinks,s.portal.to)?s.portal.to as keyof typeof pluginPortalLinks:null,go=isRecord(s.portal)?str(s.portal.label,40):null;
+    return {type:"text",...base,body,monospace:s.monospace===true,...some({icon:glyph(s.icon),eyebrow:text(s.eyebrow,40),hint:text(s.hint,300),portal:to&&go?{label:go,to}:undefined})};
   }
   return typeof s.type==="string"&&/^[a-z][a-z0-9-]{0,39}$/.test(s.type)?{type:"unsupported",id:s.id,title,links}:null;
 }
@@ -193,7 +214,12 @@ export function parsePluginPage(v:unknown):PluginPage|null{
   for(const s of v.sections){const p=parseSection(s);if(!p)return null;sections.push(p);}
   // Zähler für die Reiter (z. B. offene Fragen), je Seitenschlüssel.
   const counts=Object.fromEntries(Object.entries(isRecord(v.counts)?v.counts:{}).filter((e):e is [string,number]=>PAGE_KEY.test(e[0])&&Number.isSafeInteger(e[1])&&(e[1] as number)>0).slice(0,6));
-  return new Set(sections.map(s=>s.id)).size===sections.length?{title,status,sections,counts}:null;
+  const metrics=(Array.isArray(v.metrics)?v.metrics:[]).slice(0,4).flatMap(m=>{const l=isRecord(m)?str(m.label,30):null,x=isRecord(m)?typeof m.value==="number"?String(m.value):str(m.value,20):null;return isRecord(m)&&l&&x?[{label:l,value:x,...some({tone:tone(m.tone),open:parsePluginTarget(m.open)})}]:[];});
+  const st=isRecord(v.steps)?v.steps:{},labels=Array.isArray(st.labels)&&st.labels.length>=2&&st.labels.length<=10&&st.labels.every(x=>str(x,30))?st.labels as string[]:null;
+  const steps=labels&&Number.isSafeInteger(st.current)&&(st.current as number)>=0&&(st.current as number)<labels.length?{labels,current:st.current as number}:undefined;
+  const links=parseLinks(v.links,2);
+  const head=some({subtitle:text(v.subtitle,200),eyebrow:text(v.eyebrow,40),avatar:text(v.avatar,120),links:links?.length?links:undefined,metrics:metrics.length?metrics:undefined,steps});
+  return new Set(sections.map(s=>s.id)).size===sections.length?{title,status,sections,counts,...head}:null;
 }
 
 /** Aktion an das Plugin: nur Aktionen, die die Seite selbst anbietet; Werte nur als Zeichenketten. */
