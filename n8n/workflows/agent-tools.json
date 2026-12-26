@@ -154,7 +154,7 @@
   "nodes": [
     {
       "parameters": {
-        "description": "Liest den Inhalt einer bekannten Webseite.\n\nLädt Text einer bekannten Webseite per vollständiger HTTPS-URL. Keine Websuche.",
+        "description": "Liest den Inhalt einer bekannten Webseite.\n\nLädt Text einer bekannten Webseite per vollständiger HTTPS-URL. Keine Websuche. Von sehr langen Seiten kommt nur der Anfang; bestimmte Stellen dann mit `search` abrufen.",
         "workflowId": {
           "__rl": true,
           "mode": "id",
@@ -218,7 +218,7 @@
             }
           ],
           "value": {
-            "args": "={{ { url: $fromAI('url', `Vollständige URL inklusive https://`, 'string') } }}",
+            "args": "={{ { url: $fromAI('url', `Vollständige URL inklusive https://`, 'string'), search: $fromAI('search', `Nur wenn die Seite gekürzt kam: ein Wort oder kurzer Ausdruck, wie er dort steht. Liefert die passenden Stellen. Sonst leer.`, 'string', '') } }}",
             "effect": "read",
             "mcpContextHeader": "={{ $json.headers?.['x-xforce-context'] ?? '' }}",
             "target": "{{WORKFLOW:Webpage Read}}",
