@@ -30,6 +30,11 @@ export function handoverDraft(t:Task,to:Pick<HandoverTarget,"type"|"id">,teams:r
  const teamContextId=human?d.teamContextId:to.type==="agent"&&teams.find(x=>x.id===d.teamContextId)?.agentIds.includes(to.id)?d.teamContextId:"";
  return {...d,assigneeType:to.type,assigneeId:to.id,teamContextId,completionMode,reviewerId:completionMode===d.completionMode&&reviewer?d.reviewerId:"",...(manual?{triggerType:"manual" as const,schedule:null}:{}),...(human||to.type==="workflow"?{autonomy:null}:{})};
 }
+/** Neue Aufgabe: Vorgaben des neuen Zuständigen, ohne bisherigen Stand. Ohne automatischen Abschluss nimmt der Auftraggeber KI-Ergebnisse ab. Ein KI-Mitarbeiter in genau einem Team bekommt dessen Kontext. */
+export function assignNew(d:TaskDraft,to:Pick<HandoverTarget,"type"|"id">,teams:readonly TaskTeam[],automation:boolean):TaskDraft{
+ const human=to.type==="human",mine=to.type==="agent"?teams.filter(t=>t.agentIds.includes(to.id)):[],keep=d.completionMode==="human"&&to.type!=="workflow"&&d.reviewerId!==to.id||d.completionMode==="agent"&&!human&&d.reviewerId!==to.id&&!(to.type==="team"&&teams.find(t=>t.id===to.id)?.agentIds.includes(d.reviewerId));
+ return {...d,assigneeType:to.type,assigneeId:to.id,teamContextId:human&&d.assigneeType==="human"?d.teamContextId:mine.length===1?mine[0].id:"",completionMode:keep?d.completionMode:human?"auto":!automation||d.completionMode==="human"||d.completionMode==="agent"?"review":d.completionMode,reviewerId:keep?d.reviewerId:"",autonomy:human||to.type==="workflow"?null:d.autonomy,backlog:human?d.backlog:undefined,...(human&&d.triggerType==="manualRepeat"?{triggerType:"manual" as const}:{})};
+}
 /** Sofort starten nur ohne Zeitplan; geplante Aufgaben laufen zu ihrem Termin. */
 export const startsNow=(d:Pick<TaskDraft,"assigneeType"|"triggerType">)=>d.assigneeType!=="human"&&(d.triggerType==="manual"||d.triggerType==="manualRepeat");
 /** Karte während der Frist: Sie steht schon beim neuen Zuständigen; die Revision bleibt die alte. */

@@ -93,7 +93,7 @@ test("Neue Aufgabe gehört zuerst dem Anlegenden; der Wechsel zu KI setzt deren 
  const src=f=>readFileSync("src/components/"+f,"utf8"),{transform}=await import("esbuild"),js=async(code,params,body)=>new Function(...params,(await transform(code,{loader:"ts"})).code+body);
  const line=(f,start,end)=>{const s=src(f),i=s.indexOf(start);assert.ok(i>=0,start);return s.slice(i,s.indexOf(end,i)+end.length);};
  const empty=line("task-workspace.tsx","const emptyDraft=","autonomy:null});"),create=line("task-workspace.tsx","const draft:TaskDraft={...emptyDraft()","})};");
- const make=await js(empty+create,["self","status","automationAvailable"],"return draft;"),assign=await js(line("task-fields.tsx","export function assignNew(","\n}").replace("export ",""),[],"return assignNew;"),assignNew=assign();
+ const make=await js(empty+create,["self","status","automationAvailable"],"return draft;"),{assignNew}=await load("task-handover.ts");
  const d=make({id:ME},"active",true);assert.deepEqual([d.assigneeType,d.assigneeId,d.completionMode,d.checklist,d.backlog],["human",ME,"auto",[],undefined]);
  assert.equal(make({id:ME},"backlog",true).backlog,true);assert.equal(make(undefined,"active",true).assigneeId,"","ohne Verzeichnis bleibt die Wahl offen");
  const pia={type:"agent",id:"pia"},teams=[{id:"t1",agentIds:["pia"]}],ai=assignNew({...d,backlog:true},pia,teams,true);
