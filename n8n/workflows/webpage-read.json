@@ -1,6 +1,6 @@
 {
   "name": "🌐 Webpage - Read",
-  "description": "Liest den Textinhalt einer bekannten Webseite für KI-Mitarbeiter.",
+  "description": "Lädt den Text einer bekannten Webseite. Lange Seiten werden begrenzt; über ein Suchwort kommen gezielt die passenden Stellen.",
   "active": false,
   "nodes": [
     {
@@ -27,29 +27,19 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        336,
+        560,
         336
       ]
     },
     {
       "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "7f093122-3850-482a-bc91-2dc06a7b21dc",
-              "name": "content",
-              "value": "={{ $json.data }}",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
+        "jsCode": "// Lange Seiten: ohne Suchwort der Anfang, mit Suchwort nur die Fundstellen. Kürzere Seiten kommen immer vollständig.\nconst c=$('Configuration').first().json,max=c.maxChars,text=String($input.first().json.data??''),total=text.length;\nconst search=String(c.search??'').trim().slice(0,200),n=x=>x.toLocaleString('de-DE');\nif(total<=max)return [{json:{content:text}}];\nif(!search)return [{json:{content:`[Gekürzt: Zeichen 1–${n(max)} von ${n(total)}. Fehlt etwas, rufe die Seite mit \\`search\\` erneut auf.]\\n\\n${text.slice(0,max)}`}}];\n// Leerzeichen sind beim Vergleich beliebig: „2. Februar“ findet auch „2.Februar“.\nconst pattern=[...search.replace(/\\s+/g,'')].map(x=>x.replace(/[\\\\^$.*+?()[\\]{}|\\/-]/g,'\\\\$&')).join('\\\\s*');\nconst hits=[...text.matchAll(new RegExp(pattern,'gi'))].map(m=>m.index),parts=[];\nif(!hits.length)return [{json:{content:`[„${search}“ kommt auf der Seite nicht vor (${n(total)} Zeichen). Versuche ein einzelnes Wort in der Sprache der Seite.]`}}];\nlet used=0,shown=0;\nfor(const at of hits){\n const last=parts[parts.length-1],from=Math.max(0,at-c.contextChars,last?last[1]:0),to=Math.min(total,at+c.contextChars);\n if(to<=from){shown++;continue;}\n if(used+to-from>max)break;\n used+=to-from;shown++;\n if(last&&from===last[1])last[1]=to;else parts.push([from,to]);\n}\nreturn [{json:{content:`[„${search}“: ${shown} von ${hits.length} Fundstellen, Seite hat ${n(total)} Zeichen.]\\n\\n`+parts.map(([a,b])=>`[Zeichen ${n(a+1)}–${n(b)}]\\n${text.slice(a,b)}`).join('\\n\\n')}}];"
       },
       "name": "Format Output",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        560,
+        784,
         336
       ]
     },
@@ -59,6 +49,9 @@
           "values": [
             {
               "name": "url"
+            },
+            {
+              "name": "search"
             }
           ]
         }
@@ -73,7 +66,7 @@
     },
     {
       "parameters": {
-        "content": "## 🌐 Webpage - Read\n\n**Funktion:** Lädt den Text einer Webseite über den öffentlichen Reader-Dienst r.jina.ai und gibt ihn als `content` zurück.\n\n**Übergabeparameter:** `url` (vollständige HTTPS-URL). Rückgabe: `content`.\n\n**Konfiguration:** Keine.\n\n**Besonderheiten:** Keine Websuche, nur bekannte URLs. Der Seiteninhalt wird an den externen Reader-Dienst übertragen.",
+        "content": "## 🌐 Webpage - Read\n\n**Funktion:** Lädt den Text einer Webseite über den öffentlichen Reader-Dienst r.jina.ai und gibt ihn als `content` zurück.\n\n**Übergabeparameter:** `url` (vollständige HTTPS-URL), `search` (optional). Rückgabe: `content`.\n\n**Konfiguration:** `maxChars` = höchstens gelieferte Zeichen, `contextChars` = Zeichen vor und nach jeder Fundstelle.\n\n**Besonderheiten:** Seiten bis `maxChars` kommen vollständig. Von längeren kommt der Anfang mit Hinweis, mit `search` nur die passenden Stellen. Keine Websuche, nur bekannte URLs. Der Seiteninhalt wird an den externen Reader-Dienst übertragen.",
         "height": 520,
         "width": 560,
         "color": 7
@@ -83,6 +76,35 @@
       "typeVersion": 1,
       "position": [
         -528,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "maxChars",
+              "name": "maxChars",
+              "type": "number",
+              "value": 40000
+            },
+            {
+              "id": "contextChars",
+              "name": "contextChars",
+              "type": "number",
+              "value": 1000
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        336,
         336
       ]
     }
@@ -100,6 +122,17 @@
       ]
     },
     "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
       "main": [
         [
           {
