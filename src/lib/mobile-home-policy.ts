@@ -122,6 +122,13 @@ export function speechParts(text: string, max = 200): string[] {
   }
   return parts;
 }
+/** KI-Stimme: ein kurzer erster Teil, damit der Ton früh beginnt; während er läuft, entsteht der Rest. */
+export function speechSegments(text: string, first = 120): string[] {
+  const parts = speechParts(text);
+  let at = 0, length = 0;
+  while (at < parts.length && length < first) length += parts[at++].length + 1;
+  return [parts.slice(0, at).join(" "), parts.slice(at).join(" ")].filter(Boolean);
+}
 /** Nur eine deutsche Stimme auf dem Gerät: Online-Stimmen schickten den Antworttext an den Browser-Hersteller. */
 export function localGermanVoice<T extends { lang: string; localService: boolean }>(voices: readonly T[]): T | null {
   const local = voices.filter(v => v.localService && /^de([-_]|$)/i.test(v.lang));

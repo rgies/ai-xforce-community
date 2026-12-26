@@ -95,6 +95,18 @@ Das Portal ist ein eigenständig deploybarer Zusatzcontainer zu einer vorhandene
 
 Vor Updates die lokale Konfiguration und das Schema `ai_portal` einschließlich Chat-Historie sichern; ein reines n8n-Workflow-Backup reicht nicht. Aus dem eigenen Installationsverzeichnis `bash ops/deploy.sh` ausführen; bei Bedarf mit `--tag sha-<commit>` auf ein unveränderliches Image zurückrollen. Nach erfolgreichem Start räumt `ops/deploy.sh` alte Portal-Images auf (behält das laufende und die zwei neuesten weiteren für einen Rollback, `PORTAL_KEEP_IMAGES` ändert die Anzahl; andere Images, Container und Volumes bleiben unberührt) und warnt ab 85 % belegtem Speicher, denn eine volle Platte legt Datenbank, n8n und Portal still. Datenbankmigrationen gesondert auf Kompatibilität prüfen: ein Image-Rollback ist kein automatischer Datenbank-Rollback. Nach dem Update Login, Admin-Zugriff, Verzeichnis und – bei konfigurierter Fassade – Chat inklusive Wiederöffnen eines eigenen Gesprächs prüfen. Keine fremden Compose-Stacks stoppen. Siehe [README](../README.md) für die aktuellen Installationsvarianten.
 
+## Optional: KI-Stimme zum Vorlesen
+
+Auf dem Smartphone liest das Portal Antworten auf Wunsch vor. Für eine natürliche Stimme von OpenAI auf dem Zielserver in der geschützten `.env` eintragen und danach normal deployen:
+
+```
+OPENAI_SPEECH_KEY=<eigener OpenAI-Schlüssel>
+# optional: marin (Standard), cedar, alloy, ash, ballad, coral, echo, sage, shimmer, verse
+OPENAI_SPEECH_VOICE=marin
+```
+
+Am besten ein eigener Schlüssel in einem eigenen OpenAI-Projekt mit Budgetgrenze: Diese Kosten erscheinen nicht im Verbrauch des Portals. Der vorgelesene Text geht an OpenAI; Portal und Browser speichern keinen Ton. Der Container braucht ausgehend Zugriff auf `api.openai.com` (Port 443, WebSocket). Ohne Schlüssel spricht die Stimme des Geräts. Fehler stehen im Containerlog unter „Vorlesen fehlgeschlagen“.
+
 ## Optional: Passwort vergessen per E-Mail
 
 Im Portal unter *System Setup → E-Mail → Systemkonto einrichten* (Administratoren): Server, Port, Anmeldename, Passwort, Absenderadresse und -name. Das Portal meldet sich vor dem Speichern beim SMTP-Server an und speichert nur bei Erfolg in `mail-config.json` im Portal-Datenverzeichnis (Rechte 600, gehört zur Sicherung des Konfigurationsvolumes); das Passwort wird nie wieder angezeigt. *Testmail an mich senden* schickt eine Mail an die eigene Portal-Adresse. Ein gespeicherter Portal-Zugang hat Vorrang und gilt ohne Neustart.

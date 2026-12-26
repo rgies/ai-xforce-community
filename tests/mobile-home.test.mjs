@@ -75,6 +75,8 @@ test("Vorlesen: ohne Markdown, begrenzt, in kurzen Abschnitten und nur mit Gerä
   assert.ok(long.length < 760); assert.match(long, /Inhalt\. Den Rest findest du im Text\.$/);
   const parts = p.speechParts("Kurz. " + "wort ".repeat(120) + "Ende. Noch ein Satz.");
   assert.ok(parts.length > 2); assert.ok(parts.every(x => x.length <= 200)); assert.match(parts.join(" "), /Noch ein Satz\.$/);
+  assert.deepEqual(p.speechSegments("Kurz."), ["Kurz."]); assert.deepEqual(p.speechSegments(""), []);
+  const [head, tail] = p.speechSegments(long); assert.ok(head.length >= 119 && head.length <= 320); assert.equal((head + " " + tail).replace(/\s+/g, " "), long.replace(/\s+/g, " "));
   const voices = [{ lang: "de-DE", localService: false, name: "online" }, { lang: "de_AT", localService: true, name: "at" }, { lang: "de-DE", localService: true, name: "Anna" }];
   assert.equal(p.localGermanVoice(voices).name, "Anna"); assert.equal(p.localGermanVoice(voices.slice(0, 1)), null);
 });
@@ -118,7 +120,7 @@ test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deck
   const known = new Set(links(menu));
   for (const href of [...links(read("src/app/dashboard/layout.tsx")), ...links(read("src/components/settings-menu.tsx"))]) assert.ok(known.has(href), href + " fehlt im Menü der mobilen Startseite");
   assert.match(menu, /<SignOutButton \/>/); assert.match(menu, /openHalt\(\)/); assert.match(menu, /HELP_EVENT/); assert.match(ui, /<InboxIndicator \/>/);
-  assert.match(ui, /data-working=\{working\}/); assert.match(css, /prefers-reduced-motion:reduce\)\{\.mh-status/);
+  assert.match(ui, /data-working=\{working \|\| speaking === "wait"\}/); assert.match(css, /prefers-reduced-motion:reduce\)\{\.mh-status/);
   // Genau eine Stelle sendet; nach Fehlern wird nur gelesen.
   assert.equal((ui.match(/"\/api\/workforce\/chat"/g) ?? []).length, 1);
   assert.doesNotMatch(ui, /\/api\/workforce\/tasks", \{ action: "(create|start)/);
@@ -127,6 +129,7 @@ test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deck
   assert.equal((ui.match(/\bsay\(/g) ?? []).length, 2); assert.equal((ui.match(/onClick=\{\(\) => say\(/g) ?? []).length, 2);
   assert.match(speech, /speechSupported\(\) \{[^}]*getVoices\(\)/); assert.match(speech, /localGermanVoice/);
   // Stummmodus am iPhone: vor der Ausgabe umstellen, bei jedem Ende und beim Anhalten zurück (sonst bleibt das Mikrofon gesperrt).
-  assert.match(speech, /likeMedia\(true\);\s+run\.parts\.forEach\(u => s\.speak\(u\)\)/); assert.equal((speech.match(/likeMedia\(false\)/g) ?? []).length, 2);
+  assert.match(speech, /const close = \(\) => \{[^\n]*mediaSession\("auto"\)/); assert.match(speech, /mediaSession\("playback"\); audio\.src = silentWav\(\)/);
+  assert.match(ui, /KI-Stimme von OpenAI/, "Anbieter verlangt den Hinweis auf eine KI-Stimme");
   assert.match(ui, /silence\(\); setSoundNote\(""\); setError\(""\);[\s\S]{0,600}await voice\.start\(\)/);
 });

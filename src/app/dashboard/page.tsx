@@ -7,6 +7,7 @@ import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-polic
 import { dashboardDirectory } from "@/lib/dashboard-data";
 import { dashboardKnowledgeAccess } from "@/lib/knowledge-access";
 import { isPhone } from "@/lib/mobile-home-policy";
+import { speechReady } from "@/lib/speech-gateway";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const admin = isAdministrator(role);
     // Dieselben Bedingungen wie die Menüpunkte im Layout; beide Abfragen sind je Seitenaufruf zwischengespeichert.
     const [knowledge, directory] = await Promise.all([dashboardKnowledgeAccess(id, role), admin ? null : dashboardDirectory(id, role)]);
-    return <MobileHome name={name} access={{ admin, system: isSystemAdministrator(role), knowledge: knowledge !== "none",
+    return <MobileHome name={name} speech={speechReady() ? "online" : "device"} access={{ admin, system: isSystemAdministrator(role), knowledge: knowledge !== "none",
       tasks: admin || directory?.taskAccessVersion === 1, teams: admin || !!directory?.teams?.length }} />;
   }
   return <MissionControl userId={id} name={name} role={role} />;
