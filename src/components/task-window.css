@@ -37,17 +37,17 @@
 :is(.task-window,.task-work-dialog) .tw-link{align-self:flex-start;min-height:32px;padding:0;border:0;background:transparent;color:var(--color-link);font-size:var(--text-sm);font-weight:650;text-align:left}
 .task-window a.tw-link{display:inline-flex;align-items:center}
 /* Lage: warum es gerade nicht oder nur mit dir weitergeht. */
-.tw-card{display:flex;flex-direction:column;gap:.6rem;padding:.8rem .95rem;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg);font-size:var(--text-md);line-height:1.55;overflow-wrap:anywhere}
-.tw-card>p{white-space:pre-wrap}.task-dialog .tw-card :is(textarea,input){font-weight:400;font-size:var(--text-md)}
-.tw-card-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .8rem}.tw-card-head>span{font-size:var(--text-xs);color:var(--color-text-muted)}
-.tw-card[data-tone=red]{background:var(--color-danger-bg);border-color:var(--color-danger-border)}.tw-card[data-tone=red]>.tw-card-head strong{color:var(--color-danger)}
-.tw-card[data-tone=orange]{background:var(--color-surface);border-color:var(--color-sprint-decision-border)}.tw-card[data-tone=orange]>.tw-card-head strong{color:var(--color-warning)}
-.tw-card[data-tone=blue]{background:var(--color-ai-bg);border-color:var(--color-ai-border)}.tw-card[data-tone=blue]>.tw-card-head strong{color:var(--color-ai)}
-.tw-card .task-review{padding:0;margin:0;border:0}.task-window .task-review-option{min-width:0;padding:0 .2rem;font-size:var(--text-md);overflow-wrap:normal}
+.tw-box{display:flex;flex-direction:column;gap:.6rem;padding:.8rem .95rem;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg);font-size:var(--text-md);line-height:1.55;overflow-wrap:anywhere}
+.tw-box>p{white-space:pre-wrap}.task-dialog .tw-box :is(textarea,input){font-weight:400;font-size:var(--text-md)}
+.tw-box-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .8rem}.tw-box-head>span{font-size:var(--text-xs);color:var(--color-text-muted)}
+.tw-box[data-tone=red]{background:var(--color-danger-bg);border-color:var(--color-danger-border)}.tw-box[data-tone=red]>.tw-box-head strong{color:var(--color-danger)}
+.tw-box[data-tone=orange]{background:var(--color-surface);border-color:var(--color-sprint-decision-border)}.tw-box[data-tone=orange]>.tw-box-head strong{color:var(--color-warning)}
+.tw-box[data-tone=blue]{background:var(--color-ai-bg);border-color:var(--color-ai-border)}.tw-box[data-tone=blue]>.tw-box-head strong{color:var(--color-ai)}
+.tw-box .task-review{padding:0;margin:0;border:0}.task-window .task-review-option{min-width:0;padding:0 .2rem;font-size:var(--text-md);overflow-wrap:normal}
 .tw-result{max-height:8.5rem;overflow:hidden}.tw-result[data-tall]{max-height:17rem}.tw-result[data-open]{max-height:none}
 .tw-result[data-cut]{mask-image:linear-gradient(black 70%,transparent)}
 .tw-result>:first-child{margin-top:0}.tw-result>:last-child{margin-bottom:0}
-.task-window button.tw-more{align-self:flex-start;min-height:36px;padding:0 .85rem;font-size:var(--text-sm)}
+.task-window button.tw-expand{align-self:flex-start;min-height:36px;padding:0 .85rem;font-size:var(--text-sm)}
 .tw-verdict{padding:.6rem .75rem;border-radius:var(--radius-sm);background:var(--color-danger-bg)}.tw-verdict strong{color:var(--color-danger)}
 .tw-problem{display:flex;flex-direction:column;gap:.5rem;grid-column:1/-1;margin:.35rem 0;padding:.7rem .85rem;border:1px solid var(--color-danger-border);border-radius:var(--radius-sm);background:var(--color-danger-bg);font-size:var(--text-sm);overflow-wrap:anywhere}
 .tw-problem strong{color:var(--color-danger)}.tw-problem p{white-space:pre-wrap}.tw-problem div{display:flex;flex-wrap:wrap;gap:var(--space-1)}
@@ -98,15 +98,15 @@
 .task-window input.tw-add{min-height:38px;margin-left:27px;width:calc(100% - 27px);padding:0 .6rem;border-color:transparent;background:transparent;font-size:var(--text-md)}
 .task-window input.tw-add:is(:hover,:focus){border-color:var(--color-border-strong);background:var(--color-surface)}
 /* Reiter */
-.tw-tabs{display:flex;flex-direction:column;gap:.75rem}
-.tw-tabs>[role=tablist]{display:flex;overflow-x:auto;overscroll-behavior:contain;border-bottom:1px solid var(--color-border)}
-.task-window .tw-tabs [role=tab]{flex:none;min-height:38px;padding:0 .8rem;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--color-text-muted);font-size:var(--text-md);font-weight:650}
-.task-window .tw-tabs [role=tab][aria-selected=true]{border-color:var(--color-brand-navy);color:var(--color-text)}
+.tw-pages{display:flex;flex-direction:column;gap:.75rem}
+.tw-pages>[role=tablist]{display:flex;overflow-x:auto;overscroll-behavior:contain;border-bottom:1px solid var(--color-border)}
+.task-window .tw-pages [role=tab]{flex:none;min-height:38px;padding:0 .8rem;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--color-text-muted);font-size:var(--text-md);font-weight:650}
+.task-window .tw-pages [role=tab][aria-selected=true]{border-color:var(--color-brand-navy);color:var(--color-text)}
 .tw-comments,.tw-files,.tw-runs{display:flex;flex-direction:column;gap:.6rem}
 .tw-comment{display:flex;align-items:flex-start;gap:var(--space-2)}
 .task-dialog .tw-comment textarea{flex:1;min-width:0;min-height:42px;padding:.55rem .7rem;font-size:var(--text-md);field-sizing:content}
 .task-window .tw-comment button{flex:none;min-height:42px;padding:0 1rem;font-size:var(--text-md)}
-.tw-tabs .task-activity{margin:0 0 .6rem}
+.tw-pages .task-activity{margin:0 0 .6rem}
 .tw-files>button{align-self:flex-start;min-height:40px;padding:0 1rem;font-size:var(--text-md)}
 .tw-runs details{padding:.6rem .8rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:var(--text-sm);line-height:1.5;overflow-wrap:anywhere}.tw-runs summary{font-weight:650;cursor:pointer}.tw-runs p{margin-top:.35rem;white-space:pre-wrap}
 /* Nächster Schritt, Rückfragen im selben Fenster */
@@ -129,7 +129,7 @@
  .tw-props{grid-template-columns:minmax(0,1fr)}.tw-prop{min-height:48px}.task-window .tw-value{min-height:44px}
  .tw-props:not([data-all]) .tw-prop[data-calm]{display:none}.task-window .tw-unfold{display:block;min-height:44px}
  .tw-checks li{min-height:46px}.tw-checks li>input{width:22px;height:22px}.task-window input.tw-add{min-height:44px;margin-left:30px;width:calc(100% - 30px)}
- .task-window .tw-tabs [role=tab]{min-height:44px}
+ .task-window .tw-pages [role=tab]{min-height:44px}
  /* iOS vergrößert die Seite bei Feldern unter 16 px. */
  .task-window :is(input,select,textarea):not(.tw-h2){font-size:16px}
  .tw-panel{inset:auto 0 0!important;width:100%;max-width:none;max-height:86dvh;border-width:1px 0 0;border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding:1rem 1rem max(1rem,env(safe-area-inset-bottom))}
