@@ -24,14 +24,15 @@ test("Model Text ist Kern-Workflow: gleicher Besitzer, keine gespeicherten Läuf
 
 test("Model Text: Systemmodell Schnell, Pflichtangaben und Grenzen", () => {
   const ok = { operation: "extract", instructions: "Werte aus.", input: "Text", schema };
-  assert.deepEqual(validate(ok), { model: "gpt-x", instructions: "Werte aus.", input: "Text", schema: JSON.stringify(schema) });
+  assert.deepEqual(validate(ok), { ref: "", model: "gpt-x", instructions: "Werte aus.", input: "Text", schema: JSON.stringify(schema) });
   assert.equal(validate(ok, []).model, "gpt-6-luna", "Ersatzmodell ohne Klasse");
-  for (const [bad, re] of [[{ operation: "chat" }, /operation/], [{ instructions: " " }, /instructions/], [{ input: "" }, /input/], [{ input: "x".repeat(cfg.maxInputChars + 1) }, /input/], [{ schema: undefined }, /schema/], [{ schema: { type: "array" } }, /schema/]]) assert.throws(() => validate({ ...ok, ...bad }), re);
+  for (const [bad, re] of [[{ operation: "chat" }, /operation/], [{ instructions: " " }, /instructions/], [{ input: "" }, /input/], [{ input: "x".repeat(cfg.maxInputChars + 1) }, /input/], [{ ref: "x".repeat(101) }, /ref/], [{ schema: undefined }, /schema/], [{ schema: { type: "array" } }, /schema/]]) assert.throws(() => validate({ ...ok, ...bad }), re);
 });
 
 test("Model Text: Daten und Verbrauch; unvollständige oder unlesbare Antwort ist ein Fehler", () => {
   const out = (text) => ({ status: "completed", output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text }] }], usage: { input_tokens: 12, output_tokens: 3 } });
   assert.deepEqual(result(out({ ok: true })), { data: { ok: true }, provider: "openai", model: "gpt-x", usage: { inputTokens: 12, outputTokens: 3 } });
+  assert.equal(run("Text Result", [{ json: out({ ok: true }) }], { "Validate Request": [{ json: { ...validate({ operation: "extract", instructions: "a", input: "b", schema, ref: "g1" }) } }] })[0].json.ref, "g1", "Kennung kommt zurück");
   assert.deepEqual(result(out('{"ok":false}')).data, { ok: false }, "auch als Text");
   for (const bad of [out("kein JSON"), out([1]), { output: [] }, {}, { status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [] }]) assert.throws(() => result(bad), /Model Text/);
 });
