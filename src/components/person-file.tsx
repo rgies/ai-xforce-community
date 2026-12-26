@@ -158,6 +158,9 @@ export function PersonFile({personId,admin,agents,titleId,onClose,onOpenAgent}:{
           <small className="muted">Team-Chat ergibt sich aus der Teammitgliedschaft. {person.role==="user"?"Das Recht am Teamwissen gilt für alle Teams und wird in der Benutzerverwaltung gepflegt.":"Als "+role.label+" verwaltet "+my("du","die Person")+" das Teamwissen immer, unabhängig von der Einstellung in der Benutzerverwaltung."}</small>
           <div className="person-file-legend"><small className="muted">Stufen für Teamwissen</small><div>{KNOWLEDGE.map(([k,l])=><span key={k} className={"person-file-pill "+k}>{l}</span>)}</div></div>
         </Card>
+        {!!person.private.plugins?.length&&<Card icon="▦" title="Plugins" sub="Zugriff auf Menüpunkte aus Plugins">
+          <table className="person-file-table plain"><tbody>{person.private.plugins.map(p=><tr key={p.id}><th scope="row">{p.label}</th><td><span className={"person-file-pill "+knowledgeClass(p.level)}>{knowledgeAccessLabel(p.level)}</span></td></tr>)}</tbody></table>
+        </Card>}
         <Card icon="◇" title="Sichtbarkeit persönlicher Daten" sub="Bestehende Datenschutzregeln">
           <table className="person-file-table plain"><tbody>
             <tr><th scope="row">Name, Funktion, Mission</th><td>Gemeinsame Teams und Administratoren</td></tr>

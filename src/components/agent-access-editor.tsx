@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import type { PortalTeam } from "@/lib/team-access-policy";
 import { knowledgeLevels, type KnowledgeAccess } from "@/lib/knowledge-access-policy";
+import { pluginLevels, type PluginLevel } from "@/lib/plugins";
 import { UserAvatar } from "@/components/user-avatar";
 import { RoleBadge, UserDialog, UmIcon } from "@/components/user-dialog";
 const levelLabels: Record<KnowledgeAccess, [string,string]> = {
@@ -12,7 +13,14 @@ const levelLabels: Record<KnowledgeAccess, [string,string]> = {
   editor: ["Redakteur","Zusätzlich Wissen hinzufügen und aktualisieren."],
   manager: ["Wissensmanager","Zusätzlich archivieren, wiederherstellen und Versionshistorie einsehen."],
 };
-type Access = { scope: string; teams: PortalTeam[]; teamIds: string[]; knowledgeAccess: KnowledgeAccess; teamChatEnabled: boolean };
+// Die Stufen gibt der Kern vor; ein Plugin erklärt sie nur mit eigenen Worten.
+const pluginLevelLabels: Record<PluginLevel, [string,string]> = {
+  none: ["Kein Zugriff","Der Menüpunkt bleibt ausgeblendet."],
+  reader: ["Lesen","Inhalte ansehen."],
+  editor: ["Bearbeiten","Zusätzlich anlegen und ändern."],
+  manager: ["Verwalten","Zusätzlich endgültig löschen."],
+};
+type Access = { plugins?: { id: string; label: string; levels: Partial<Record<PluginLevel, string>> }[]; pluginAccess?: Record<string, PluginLevel>; scope: string; teams: PortalTeam[]; teamIds: string[]; knowledgeAccess: KnowledgeAccess; teamChatEnabled: boolean };
 type Target = { id: string; name: string; email: string; image?: string | null; role?: string | null };
 
 /** Teamfreigaben und Company-Brain-Zugriff eines Benutzers als Drawer der Benutzerverwaltung. */
@@ -21,6 +29,7 @@ export function AgentAccessEditor({ user, onClose, onSaved }: { user: Target; on
   const [selectedTeams,setSelectedTeams] = useState<string[]>([]);
   const [knowledgeAccess,setKnowledgeAccess] = useState<KnowledgeAccess>("none");
   const [teamChatEnabled,setTeamChatEnabled] = useState(false);
+  const [pluginAccess,setPluginAccess] = useState<Record<string, PluginLevel>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const url = "/api/users/" + encodeURIComponent(user.id) + "/agent-access";
@@ -37,6 +46,7 @@ export function AgentAccessEditor({ user, onClose, onSaved }: { user: Target; on
           setSelectedTeams(data.teamIds ?? []);
           setKnowledgeAccess(data.knowledgeAccess ?? 'none');
           setTeamChatEnabled(data.teamChatEnabled === true);
+          setPluginAccess(Object.fromEntries((data.plugins ?? []).map((p: { id: string }) => [p.id, data.pluginAccess?.[p.id] ?? "none"])));
         }
       } catch (cause) { if (!cancelled) setError(cause instanceof Error ? cause.message : "Laden fehlgeschlagen."); }
     })();
@@ -48,14 +58,14 @@ export function AgentAccessEditor({ user, onClose, onSaved }: { user: Target; on
     setBusy(true); setError("");
     try {
       const response = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope: access.scope, teamIds: selectedTeams, knowledgeAccess, teamChatEnabled }) });
+        body: JSON.stringify({ scope: access.scope, teamIds: selectedTeams, knowledgeAccess, teamChatEnabled, ...(access.plugins?.length ? { pluginAccess } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Speichern fehlgeschlagen.");
       onSaved("Berechtigungen für " + user.name + " gespeichert.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Speichern fehlgeschlagen."); setBusy(false); }
   }
 
-  return <UserDialog drawer busy={busy} title="Berechtigungen" description="Zugriff auf Teams und gemeinsames Wissen steuern."
+  return <UserDialog drawer busy={busy} title="Berechtigungen" description="Zugriff auf Teams, gemeinsames Wissen und Plugins steuern."
     onClose={onClose} onSubmit={() => void save()}
     footer={<><button type="button" className="um-button" disabled={busy} onClick={onClose}>Abbrechen</button>
       <button type="submit" className="um-button um-primary" disabled={busy || !access}>{busy ? "Speichert …" : "Berechtigungen speichern"}</button></>}>
@@ -87,6 +97,16 @@ export function AgentAccessEditor({ user, onClose, onSaved }: { user: Target; on
           </label>)}
         </div>
       </fieldset>
+      {access.plugins?.map(plugin=><fieldset key={plugin.id} className="um-fieldset" disabled={busy}>
+        <legend className="um-section-head"><h3>{plugin.label}</h3><span>Plugin</span></legend>
+        <p className="um-section-note">Zugriff auf den Menüpunkt {plugin.label}. KI-Mitarbeiter bleiben davon unberührt: Was sie nutzen, steht in ihrer Personalakte.</p>
+        <div className="um-choice-list">
+          {pluginLevels.map(level=><label key={level} className="um-choice">
+            <input type="radio" name={"plugin-access-"+plugin.id} checked={(pluginAccess[plugin.id]??"none")===level} onChange={()=>setPluginAccess(old=>({...old,[plugin.id]:level}))}/>
+            <span><span className="um-choice-title">{pluginLevelLabels[level][0]}</span><small>{plugin.levels[level]??pluginLevelLabels[level][1]}</small></span>
+          </label>)}
+        </div>
+      </fieldset>)}
       <div className="um-note"><UmIcon name="info" /><span>Aufgaben richten sich nach Teamfreigaben. Bereits delegierte Serien bleiben unabhängig vom Login aktiv; bei Austritt oder Teamwechsel unter Aufgaben prüfen und bei Bedarf übernehmen oder pausieren.</span></div>
     </>}
   </UserDialog>;

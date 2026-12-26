@@ -1,5 +1,7 @@
 import { dashboardDirectory } from "@/lib/dashboard-data";
 import { dashboardKnowledgeAccess } from "@/lib/knowledge-access";
+import { dashboardPlugins } from "@/lib/plugin-access";
+import { pluginHref } from "@/lib/plugin-access-policy";
 import { getAuth } from "@/lib/auth";
 import { isPortalConfigured } from "@/lib/setup-config";
 import { headers } from "next/headers";
@@ -29,8 +31,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const directory = isAdmin ? null : await dashboardDirectory(session.user.id, session.user.role);
   const showTeams = isAdmin || !!directory?.teams?.length;
   const showTasks = isAdmin || directory?.taskAccessVersion === 1;
+  // Hauptmenüpunkte installierter Plugins (Plugin-Vertrag 7), nur mit Recht dieses Benutzers.
+  const plugins = await dashboardPlugins(session.user.id, session.user.role);
   // Unter 700px wandern diese Punkte ins „…“-Menü (globals.css); Übersicht übernimmt dort das Logo.
-  const moreItems: NavItem[] = isAdmin ? [{ href: "/dashboard/activity", label: "Aktivität" }] : [];
+  const moreItems: NavItem[] = [...plugins.map(p => ({ href: pluginHref(p.id), label: p.label })), ...(isAdmin ? [{ href: "/dashboard/activity", label: "Aktivität" }] : [])];
   return <CurrentUserAvatarProvider key={session.user.id} user={{id:session.user.id,name:session.user.name,image:session.user.image??null}}><SystemHaltProvider><div className="site">
     <header className="topbar">
       <Link href="/dashboard" className="brand" title="Übersicht"><BrandMark size={32} /><span className="brand-name">AI-XForce <small>Portal</small></span></Link>
@@ -40,6 +44,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {showTasks && <Link href="/dashboard/tasks">Aufgaben</Link>}
         {showTeams && <Link href="/dashboard/teams">Teams</Link>}
         {knowledgeAccess !== "none" && <Link href="/dashboard/knowledge">Wissen</Link>}
+        {plugins.map(p => <Link key={p.id} href={p.href} className="nav-secondary">{p.label}</Link>)}
         {isAdmin && <Link href="/dashboard/activity" className="nav-secondary">Aktivität</Link>}
         <NavMoreMenu items={moreItems} />
       </nav>

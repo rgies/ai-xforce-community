@@ -1,3 +1,4 @@
+import { dashboardPlugins } from "@/lib/plugin-access";
 import { getAuth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -20,9 +21,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if ((await searchParams).view !== "overview" && isPhone(requestHeaders.get("user-agent"), requestHeaders.get("sec-ch-ua-mobile"))) {
     const admin = isAdministrator(role);
     // Dieselben Bedingungen wie die Menüpunkte im Layout; beide Abfragen sind je Seitenaufruf zwischengespeichert.
-    const [knowledge, directory] = await Promise.all([dashboardKnowledgeAccess(id, role), admin ? null : dashboardDirectory(id, role)]);
+    const [knowledge, directory, plugins] = await Promise.all([dashboardKnowledgeAccess(id, role), admin ? null : dashboardDirectory(id, role), dashboardPlugins(id, role)]);
     return <MobileHome name={name} speech={speechReady() ? "online" : "device"} access={{ admin, system: isSystemAdministrator(role), knowledge: knowledge !== "none",
-      tasks: admin || directory?.taskAccessVersion === 1, teams: admin || !!directory?.teams?.length }} />;
+      tasks: admin || directory?.taskAccessVersion === 1, teams: admin || !!directory?.teams?.length, plugins: plugins.map(p => ({ href: p.href, label: p.label })) }} />;
   }
   return <MissionControl userId={id} name={name} role={role} />;
 }

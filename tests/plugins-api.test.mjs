@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 6: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6) direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 7: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ function run(name, input, nodes) {
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", triggersTableId: "TR1", pluginApi: 6, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", triggersTableId: "TR1", pluginApi: 7, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
 const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
 const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
   parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
@@ -43,7 +43,7 @@ function plan(b, { sha = hash(b), action = "install", row = null, columns = [], 
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
   run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 6", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 7", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -51,7 +51,7 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 6);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 7);
   assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
@@ -344,4 +344,24 @@ test("Auslöser überstehen Entfernen und Neuinstallation ohne purge; purge lös
   assert.ok(ops.every((o) => o.phase === 3 && JSON.stringify(o.body.data) === '{"workflowId":"NEW"}'), "nur der Workflow ändert sich, Pause bleibt");
   assert.deepEqual(again(null), [], "erste Installation oder nach purge: nichts übernehmen");
   registry.pop();
+});
+
+test("Plugin-Vertrag 7: Hauptmenüpunkt mit Unterseiten geprüft, in der Plugins-Zeile gemerkt und mit der Liste gemeldet", () => {
+  const menu = (over = {}) => ({ label: "Demo", pages: [{ key: "liste", label: "Liste" }, { key: "pflege", label: "Pflege", level: "editor" }], levels: { reader: "Liste ansehen." }, ...over });
+  const err = (m, over = {}) => plan(bundle({ pluginApi: 7, menu: m, ...over })).body?.error ?? "";
+  const out = plan(bundle({ pluginApi: 7, menu: menu() }));
+  assert.equal(out.route, "apply");
+  assert.deepEqual(out.plan.bundle.menu.pages, [{ key: "liste", label: "Liste", level: "reader" }, { key: "pflege", label: "Pflege", level: "editor" }]);
+  const state = JSON.parse(phaseB(out).find((o) => o.ref === "row").body.data[0].state);
+  assert.deepEqual(state.menu, { label: "Demo", pages: out.plan.bundle.menu.pages, levels: { reader: "Liste ansehen." } });
+  assert.equal(JSON.parse(phaseB(plan(bundle())).find((o) => o.ref === "row").body.data[0].state).menu, null, "ohne Menü wie bisher");
+  assert.match(err(menu(), { pluginApi: 6 }), /erst ab Plugin-Vertrag 7/);
+  assert.match(err(menu(), { api: undefined }), /braucht die Plugin-Seite/);
+  for (const bad of [null, menu({ label: "" }), menu({ label: "x".repeat(21) }), menu({ pages: [] }), menu({ pages: Array.from({ length: 7 }, (_, i) => ({ key: "p" + i, label: "P" })) }),
+    menu({ pages: [{ key: "../x", label: "X" }] }), menu({ pages: [{ key: "a", label: "A" }, { key: "a", label: "B" }] }), menu({ pages: [{ key: "a", label: "A", level: "none" }] }), menu({ levels: { admin: "x" } })])
+    assert.match(err(bad), /Menüpunkt/, JSON.stringify(bad));
+  const list = (st, status = "ready") => run("Plan Request", [], { Configuration: [cfg], "POST Plugins": [{ body: { action: "list" } }], "Read Plugins": [{ id: 1, pluginId: "demo", name: "Demo", version: "1.0.0", status, state: JSON.stringify(st) }] })[0].body.plugins;
+  assert.equal(list({ api: "API", menu: state.menu })[0].menu.label, "Demo");
+  assert.equal(list({ api: "API" })[0].menu, null);
+  assert.deepEqual(list({ api: null, menu: state.menu }, "removed"), [], "entfernte Plugins haben keinen Menüpunkt");
 });
