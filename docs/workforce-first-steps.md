@@ -30,7 +30,7 @@ Word- und Excel-Dateien erstellt ein KI-Mitarbeiter mit dem Tool `Office_File_Cr
 
 Menschen schreiben sich im normalen Chat: im Empfänger-Menü unter *Menschen*, per @Name oder per Klick auf einen Menschen in der Team-Grafik der Übersicht. Mit @Name eines KI-Mitarbeiters arbeitet die KI im selben Gespräch mit.
 
-Auf dem Smartphone startet das Portal mit einer eigenen Startseite für Sprache und Text; die Übersicht liegt dort im Menü. Das Mikrofon braucht HTTPS und deine Erlaubnis im Browser, vorgelesen wird nur, wenn du an der Antwort auf „Vorlesen“ tippst, auf dem iPhone auch im Stummmodus.
+Auf dem Smartphone startet das Portal mit einer eigenen Startseite für Sprache und Text; die Übersicht liegt dort im Menü. Das Mikrofon braucht HTTPS und deine Erlaubnis im Browser, vorgelesen wird nur, wenn du an der Antwort auf „Vorlesen“ tippst. Eine natürliche KI-Stimme richtet die Administration ein (siehe [Installation](customer-installation.md#optional-ki-stimme-zum-vorlesen)); ohne sie spricht die Stimme des Geräts, die im Stummmodus des iPhones schweigt.
 
 ## 4. KI-Mitarbeiter und Teams
 

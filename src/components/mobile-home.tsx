@@ -11,7 +11,7 @@ import { useVoiceRecorder, type VoiceProblem } from "@/components/use-voice-reco
 import { INBOX_EVENT, type Approval, type InboxMessage } from "@/lib/approval-policy";
 import { dayOverview, HOME_DESTINATIONS, homeCommand, namedAgent, outcomeTone, settledRequest, speakable, type DayOverview, type Settled } from "@/lib/mobile-home-policy";
 import { mountNeuralCore, type CoreState as Tone, type NeuralCore } from "@/lib/neural-core";
-import { speak, speechSupported, stopSpeech } from "@/lib/speech";
+import { speak, speechSupported, stopSpeech, type SpeechVoice } from "@/lib/speech";
 import type { Task, TaskList } from "@/lib/task-contract";
 import { VOICE_PREFIX } from "@/lib/voice-policy";
 import "./mobile-home.css";
@@ -66,13 +66,13 @@ function Orb({ tone, core }: { tone: Tone; core: RefObject<NeuralCore | null> })
   return <div className="mh-orb" data-tone={tone} aria-hidden="true"><canvas ref={canvas} /></div>;
 }
 
-export function MobileHome({ name, access }: { name: string; access: HomeAccess }) {
+export function MobileHome({ name, access, speech }: { name: string; access: HomeAccess; speech: SpeechVoice }) {
   const router = useRouter();
   const firstName = name.trim().split(/\s+/)[0] || "";
   const [view, setView] = useState<View>("ready"), [question, setQuestion] = useState(""), [draft, setDraft] = useState(""), [error, setError] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null), [overview, setOverview] = useState<DayOverview | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null), [approvals, setApprovals] = useState<Approval[]>([]);
-  const [canSpeak, setCanSpeak] = useState(false), [speaking, setSpeaking] = useState(false), [soundNote, setSoundNote] = useState("");
+  const [canSpeak, setCanSpeak] = useState(false), [speaking, setSpeaking] = useState<false | "wait" | "on">(false), [soundNote, setSoundNote] = useState("");
   const [phoneHint, setPhoneHint] = useState(false), [checking, setChecking] = useState(false);
   const directory = useRef<Promise<Directory> | null>(null), partner = useRef<Agent | null>(null);
   const conversation = useRef<string | null>(null), pending = useRef<string | null>(null), pendingText = useRef("");
@@ -87,9 +87,9 @@ export function MobileHome({ name, access }: { name: string; access: HomeAccess 
 
   useEffect(() => {
     void loadDirectory().catch(() => { /* Beim Senden wird erneut gelesen und dann gemeldet. */ });
-    setCanSpeak(speechSupported()); setPhoneHint(/iPhone/.test(navigator.userAgent));
+    setCanSpeak(speech === "online" || speechSupported()); setPhoneHint(/iPhone/.test(navigator.userAgent));
     return () => { turn.current++; stopSpeech(); };
-  }, [loadDirectory]);
+  }, [loadDirectory, speech]);
   // Die Bildschirmtastatur verkleinert nur den sichtbaren Ausschnitt: Höhe mitführen, damit Eingabe und „Senden“ sichtbar bleiben.
   useEffect(() => {
     const viewport = window.visualViewport, root = document.documentElement;
@@ -102,12 +102,12 @@ export function MobileHome({ name, access }: { name: string; access: HomeAccess 
   const silence = useCallback(() => { stopSpeech(); setSpeaking(false); }, []);
   // Vorlesen nur auf Wunsch: ausschließlich über „Vorlesen“ an der Antwort. Beim Ergebnis einer Freigabe reicht der Satz ohne die Verweise dahinter.
   const say = useCallback((text: string) => {
-    setSoundNote("");
-    speak(speakable(text), {
-      start: () => setSpeaking(true), end: () => setSpeaking(false),
-      fail: reason => { setSpeaking(false); setSoundNote(reason === "voice" ? "Auf diesem Gerät gibt es keine deutsche Stimme. Die Antwort steht als Text da." : "Der Browser hat den Ton blockiert. Tippe noch einmal auf „Vorlesen“."); },
+    setSoundNote(""); if (speech === "online") setSpeaking("wait");
+    speak(speakable(text), speech, {
+      start: () => setSpeaking("on"), end: () => setSpeaking(false),
+      fail: reason => { setSpeaking(false); setSoundNote(reason === "service" ? "Vorlesen ist gerade nicht möglich. Die Antwort steht als Text da." : reason === "voice" ? "Auf diesem Gerät gibt es keine deutsche Stimme. Die Antwort steht als Text da." : "Der Browser hat den Ton blockiert. Tippe noch einmal auf „Vorlesen“."); },
     });
-  }, []);
+  }, [speech]);
   const show = useCallback((agentName: string, text: string) => {
     setAnswer({ agentName, text }); setView("answer"); cardRef.current?.scrollTo({ top: 0 });
   }, []);
@@ -250,7 +250,7 @@ export function MobileHome({ name, access }: { name: string; access: HomeAccess 
     if (recording) voice.stop(); else if (speaking) silence(); else if (!busy) void record();
   }
 
-  const open = approvals.some(a => a.status === "pending"), outcome = answer ? outcomeTone(answer.text) : null;
+  const open = approvals.some(a => a.status === "pending"), outcome = answer ? outcomeTone(answer.text) : null, spoken = speaking === "wait" ? "Stimme wird vorbereitet" : "Spricht";
   const text: { title: string; sub: string; status: string; tone: Tone } =
     recording ? { title: "Ich höre dir zu.", sub: "Sprich einfach in deinem Tempo.", status: "Aufnahme läuft", tone: "listen" }
       : phase === "starting" ? { title: "Mikrofon wird geöffnet.", sub: "Erlaube den Zugriff, wenn dein Browser fragt.", status: "Einen Moment", tone: "idle" }
@@ -259,9 +259,9 @@ export function MobileHome({ name, access }: { name: string; access: HomeAccess 
             : view === "text" ? { title: "Wie kann ich helfen?", sub: "Du kannst deinen Auftrag auch tippen.", status: "Texteingabe", tone: "idle" }
               : view === "loading" ? { title: "Einen Moment.", sub: "Ich sehe in deinen Aufgaben nach.", status: "Überblick wird geladen", tone: "route" }
                 : view === "thinking" ? { title: "Einen Moment.", sub: "Der passende KI-Mitarbeiter arbeitet daran.", status: "Anfrage wird verarbeitet", tone: "route" }
-                  : view === "overview" ? { title: "Hier ist dein Überblick.", sub: "Du kannst direkt nachfragen.", status: speaking ? "Spricht" : "Überblick bereit", tone: speaking ? "speak" : "idle" }
+                  : view === "overview" ? { title: "Hier ist dein Überblick.", sub: "Du kannst direkt nachfragen.", status: speaking ? spoken : "Überblick bereit", tone: speaking === "on" ? "speak" : speaking ? "route" : "idle" }
                     : view === "answer" ? open ? { title: "Deine Entscheidung.", sub: "Prüfe die Angaben vor der Ausführung.", status: "Bestätigung erforderlich", tone: "confirm" }
-                      : { title: outcome === "success" ? "Erledigt." : outcome === "error" ? "Das hat nicht geklappt." : "Hier ist die Antwort.", sub: "Du kannst direkt nachfragen.", status: speaking ? "Spricht" : outcome === "success" ? "Ausführung bestätigt" : outcome === "error" ? "Nicht ausgeführt" : "Antwort bereit", tone: outcome ?? (speaking ? "speak" : "idle") }
+                      : { title: outcome === "success" ? "Erledigt." : outcome === "error" ? "Das hat nicht geklappt." : "Hier ist die Antwort.", sub: "Du kannst direkt nachfragen.", status: speaking ? spoken : outcome === "success" ? "Ausführung bestätigt" : outcome === "error" ? "Nicht ausgeführt" : "Antwort bereit", tone: outcome ?? (speaking === "on" ? "speak" : speaking ? "route" : "idle") }
                       : view === "unclear" ? { title: "Ausgang noch unklar.", sub: "Der KI-Mitarbeiter hat vielleicht schon gehandelt.", status: "Keine Bestätigung erhalten", tone: "error" }
                         : view === "micBlocked" ? { title: "Mikrofon nicht verfügbar.", sub: "Du kannst sofort per Text weitermachen.", status: "Mikrofon aus", tone: "error" }
                           : view === "misheard" ? { title: "Das hat nicht geklappt.", sub: "Versuche es erneut oder nutze Text.", status: "Aufnahme nicht verarbeitet", tone: "error" }
@@ -279,7 +279,7 @@ export function MobileHome({ name, access }: { name: string; access: HomeAccess 
     <div className="mh-stage" data-compact={result || idle && view === "text"}>
       <div className="mh-head"><span className="mh-eyebrow">Smart Assistant</span><h1>{text.title}</h1><p>{text.sub}</p></div>
       <Orb tone={text.tone} core={core} />
-      <p className="mh-status" data-tone={text.tone} data-working={working}><i aria-hidden="true" /><span role="status">{text.status}</span>{recording && <span aria-hidden="true">· {voice.time}</span>}{working && <span className="mh-dots" aria-hidden="true"><b /><b /><b /></span>}</p>
+      <p className="mh-status" data-tone={text.tone} data-working={working || speaking === "wait"}><i aria-hidden="true" /><span role="status">{text.status}</span>{recording && <span aria-hidden="true">· {voice.time}</span>}{(working || speaking === "wait") && <span className="mh-dots" aria-hidden="true"><b /><b /><b /></span>}</p>
 
       <div className="mh-cards" ref={cardRef}>
         {idle && view === "ready" && <button type="button" className="mh-suggestion" onClick={() => void ask("Was steht heute an?")}><span>„Was steht heute an?“</span><span aria-hidden="true">→</span></button>}
@@ -320,7 +320,7 @@ export function MobileHome({ name, access }: { name: string; access: HomeAccess 
         <button type="button" className="mh-mic" aria-label={mainLabel} title={mainLabel} disabled={!recording && !speaking && (busy || !voice.supported)} onClick={main}>{recording || speaking ? <StopIcon /> : <MicIcon />}</button>
         <span className="mh-dock-space" aria-hidden="true" />
       </div>
-      <p className="mh-dock-label" role={soundNote ? "status" : undefined}>{soundNote || (speaking && phoneHint ? "Kein Ton? Lautstärke am iPhone prüfen." : mainLabel)}</p>
+      <p className="mh-dock-label" role={soundNote ? "status" : undefined}>{soundNote || (speaking && speech === "online" ? "KI-Stimme von OpenAI" : speaking && phoneHint ? "Kein Ton? Stummmodus am iPhone prüfen." : mainLabel)}</p>
     </footer>
   </section>;
 }
