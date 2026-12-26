@@ -5,7 +5,7 @@ import {parseInstalledPlugins,parsePluginCatalog,parsePluginRequest} from "@/lib
 import {callPluginFacade,PluginFacadeError,readInstalledPluginCount} from "@/lib/plugins-facade";
 import {checkPortalLimit} from "@/lib/portal-limits";
 import {clearPluginAccess,directoryScope} from "@/lib/agent-access";
-import {rememberPlugins} from "@/lib/plugin-access";
+import {rememberPluginIcons,rememberPlugins} from "@/lib/plugin-access";
 import {readWorkforceConfig} from "@/lib/workforce-config";
 
 export const runtime="nodejs";
@@ -20,6 +20,7 @@ async function overview(){
   const plugins=parseInstalledPlugins(installed.value);if(!plugins)throw new PluginFacadeError(502,"Ungültige Antwort der Workforce.");
   rememberPlugins(plugins);
   const parsed=catalog.status==="fulfilled"?parsePluginCatalog(catalog.value):null;
+  if(parsed)rememberPluginIcons(parsed);
   const catalogError=catalog.status==="rejected"?(catalog.reason instanceof PluginFacadeError?catalog.reason.message:"Plugin-Katalog nicht erreichbar."):parsed?null:"Ungültige Antwort des Katalogs.";
   return {version:1,installed:plugins,catalog:parsed??[],catalogError};
 }

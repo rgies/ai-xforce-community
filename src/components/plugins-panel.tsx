@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import {useRouter} from "next/navigation";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ConfirmDialog} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
@@ -35,6 +36,7 @@ function Access({plugin}:{plugin:CatalogPlugin}){
 
 /** Einstellungen → Plugins: installierte Plugins und der geprüfte Katalog. Installation läuft in n8n (`plugins-api`). */
 export function PluginsPanel(){
+  const router=useRouter();
   const [data,setData]=useState<Overview|null>(null);
   const [tab,setTab]=useState<"installed"|"catalog">("installed");
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState("");
@@ -64,6 +66,8 @@ export function PluginsPanel(){
       const body=await res.json();
       if(!res.ok){setDetails(Array.isArray(body.details)?body.details:[]);throw Error(body.error||"Nicht bestätigt.");}
       setData(body);setMessage(p.plugin.name+DONE[p.kind]);
+      // Das Hauptmenü baut der Server: Ein neuer oder entfernter Menüpunkt soll ohne Neuladen stimmen.
+      router.refresh();
       if(p.kind==="install")setTab("installed");
     }catch(e){setError(e instanceof Error?e.message:"Nicht bestätigt.");}
     finally{setBusy("");setPurge(false);}

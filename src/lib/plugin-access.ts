@@ -11,13 +11,20 @@ import { readWorkforceConfig } from "@/lib/workforce-config";
  * Fällt n8n aus, gilt die letzte Liste weiter; Rechte werden dagegen bei jedem Aufruf frisch gelesen.
  */
 const FRESH_MS = 60_000, RETRY_MS = 15_000;
-type Shared = { known: { url: string; plugins: InstalledPlugin[]; next: number } | null; loading: { url: string; run: Promise<InstalledPlugin[]> } | null };
+type Shared = { known: { url: string; plugins: InstalledPlugin[]; next: number } | null; loading: { url: string; run: Promise<InstalledPlugin[]> } | null; icons?: Record<string, string> };
 // Next.js lädt dieses Modul für Seiten und API-Routen getrennt; nur so sieht das Menü eine Installation oder Entfernung sofort.
 const shared: Shared = (globalThis as { xforcePluginMenu?: Shared }).xforcePluginMenu ??= { known: null, loading: null };
 
 export function rememberPlugins(plugins: InstalledPlugin[]) {
   const url = readWorkforceConfig()?.directoryUrl;
   if (url) shared.known = { url, plugins, next: Date.now() + FRESH_MS };
+}
+/** Symbole aus dem geprüften Katalog für die Einrichtungsseite; gemerkt beim Öffnen der Pluginliste, damit die Seite nicht auf den Katalog wartet. */
+export function rememberPluginIcons(catalog: readonly { id: string; icon: string | null }[]) {
+  shared.icons = Object.fromEntries(catalog.flatMap(p => p.icon ? [[p.id, p.icon]] : []));
+}
+export function pluginIcon(id: string): string | null {
+  return shared.icons && Object.hasOwn(shared.icons, id) ? shared.icons[id] : null;
 }
 function load(url: string): Promise<InstalledPlugin[]> {
   if (shared.loading?.url === url) return shared.loading.run;

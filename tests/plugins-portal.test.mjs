@@ -122,6 +122,28 @@ test("Hauptmenü aus Plugins: strenges Menü, Liste mit Suche und Sprung, Verlau
  assert.equal(page({title:"X",sections:[{type:"timeline",id:"v",title:"V",entries:[{id:"a",title:"A"},{id:"a",title:"B"}]}]}),null);
 `));
 
+test("Gestaltungsfelder: freiwillig, unbekannte Werte ändern nur das Aussehen, Portal-Links nur aus fester Liste",()=>run(`
+  import * as m from ${lib};import assert from "node:assert/strict";
+  const page=extra=>({title:"T",sections:[],...extra}),one=(s,extra)=>m.parsePluginPage(page({sections:[{id:"a",title:"A",...s}],...extra}))?.sections[0];
+  // Eine Seite ohne die neuen Felder bleibt genau wie bisher.
+  assert.deepEqual(Object.keys(m.parsePluginPage(page())).sort(),["counts","sections","status","title"]);
+  const p=m.parsePluginPage(page({eyebrow:"X",subtitle:"S",avatar:"Erika Muster",links:[{label:"Anleitung",url:"https://example.org"}],steps:{labels:["A","B"],current:1},metrics:[{label:"Offen",value:3,tone:"warn",open:{page:"questions"}},{label:"",value:"1"},{label:"Kaputt"}]}));
+  assert.deepEqual(p.metrics,[{label:"Offen",value:"3",tone:"warn",open:{page:"questions"}}]);assert.deepEqual(p.steps,{labels:["A","B"],current:1});assert.equal(p.links[0].label,"Anleitung");
+  const odd=m.parsePluginPage(page({subtitle:5,steps:{labels:["A"],current:0},metrics:"x",links:[{label:"L",url:"http://unsicher"}]}));
+  assert.ok(odd);for(const k of ["subtitle","steps","metrics","links"])assert.equal(k in odd,false,k);
+  assert.equal(m.parsePluginPage(page({steps:{labels:["A","B"],current:2}})).steps,undefined);
+  const text=one({type:"text",body:"B",icon:"bot",eyebrow:"Schritt 1",hint:"H",portal:{label:"Zu den Teams",to:"teams"}});
+  assert.deepEqual([text.icon,text.eyebrow,text.hint,text.portal],["bot","Schritt 1","H",{label:"Zu den Teams",to:"teams"}]);
+  for(const to of ["https://example.org","/dashboard/users","constructor","__proto__",7])assert.equal(one({type:"text",body:"B",portal:{label:"L",to}}).portal,undefined,String(to));
+  assert.equal(one({type:"text",body:"B",icon:"<svg>"}).icon,undefined);
+  const rows=one({type:"rows",statusLabel:"Stufe",columns:[{key:"n",label:"N"},{key:"q",label:"Q",as:"chip",tone:"warn"},{key:"w",label:"W",as:"html"}],rows:[{id:"1",cells:{n:"A"},avatar:"Beispiel GmbH",progress:{value:3,max:7},hints:{n:{text:"08.01.",icon:"calendar",tone:"warn"},fremd:{text:"x"}}},{id:"2",cells:{},progress:{value:9,max:7},hints:{n:{text:""}}}]});
+  assert.deepEqual(rows.columns,[{key:"n",label:"N"},{key:"q",label:"Q",as:"chip",tone:"warn"},{key:"w",label:"W"}]);assert.equal(rows.statusLabel,"Stufe");
+  assert.deepEqual([rows.rows[0].progress,rows.rows[0].hints,rows.rows[0].avatar],[{value:3,max:7},{n:{text:"08.01.",tone:"warn",icon:"calendar"}},"Beispiel GmbH"]);
+  assert.deepEqual([rows.rows[1].progress,rows.rows[1].hints],[undefined,undefined]);
+  const form=one({type:"form",highlight:true,primary:true,collapsed:true,submit:{label:"OK",action:"go"},fields:[{name:"a",label:"A",type:"text",half:true},{name:"b",label:"B",type:"text"}]});
+  assert.deepEqual([form.highlight,form.primary,form.fields[0].half,"half" in form.fields[1]],[true,true,true,false]);
+`));
+
 test("Plugin-Rechte: Standard kein Zugriff, Menü nur mit erlaubter Seite, Eingabe nur für installierte Plugins",async()=>{
   const root=new URL("../",import.meta.url).pathname;
   const out=await build({entryPoints:[root+"src/lib/plugin-access-policy.ts"],bundle:true,format:"esm",platform:"neutral",write:false,absWorkingDir:root,tsconfig:root+"tsconfig.json"});
@@ -148,4 +170,9 @@ test("Hauptmenü-Seiten: Recht serverseitig vor jedem Aufruf, Person und Stufe n
   assert.match(page,/if \(!plugin \|\| rest\.length/);assert.match(page,/notFound\(\)/);
   assert.match(plugins,/req\.action==="remove"&&req\.purge/);
   assert.match(read("src/app/dashboard/layout.tsx"),/plugins\.map\(p => <Link key=\{p\.id\} href=\{p\.href\} className="nav-secondary">/);
+});
+
+test("Nach Installieren oder Entfernen baut das Portal das Hauptmenü ohne Neuladen neu auf",()=>{
+  const panel=readFileSync(new URL("../src/components/plugins-panel.tsx",import.meta.url),"utf8");
+  assert.match(panel,/setData\(body\);setMessage\([^\n]+\n[^\n]*\n\s*router\.refresh\(\);/);
 });
