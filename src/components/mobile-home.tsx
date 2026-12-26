@@ -320,7 +320,7 @@ export function MobileHome({ name, access }: { name: string; access: HomeAccess 
         <button type="button" className="mh-mic" aria-label={mainLabel} title={mainLabel} disabled={!recording && !speaking && (busy || !voice.supported)} onClick={main}>{recording || speaking ? <StopIcon /> : <MicIcon />}</button>
         <span className="mh-dock-space" aria-hidden="true" />
       </div>
-      <p className="mh-dock-label" role={soundNote ? "status" : undefined}>{soundNote || (speaking && phoneHint ? "Kein Ton? Stummmodus am iPhone prüfen." : mainLabel)}</p>
+      <p className="mh-dock-label" role={soundNote ? "status" : undefined}>{soundNote || (speaking && phoneHint ? "Kein Ton? Lautstärke am iPhone prüfen." : mainLabel)}</p>
     </footer>
   </section>;
 }
