@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 7: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7) direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 8: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7, Model Text und managed ab 8) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ function run(name, input, nodes) {
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", triggersTableId: "TR1", pluginApi: 7, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", triggersTableId: "TR1", pluginApi: 8, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
 const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
 const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
   parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
@@ -43,7 +43,7 @@ function plan(b, { sha = hash(b), action = "install", row = null, columns = [], 
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
   run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 7", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 8", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -51,7 +51,7 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 7);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 8);
   assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
@@ -364,4 +364,42 @@ test("Plugin-Vertrag 7: Hauptmenüpunkt mit Unterseiten geprüft, in der Plugins
   assert.equal(list({ api: "API", menu: state.menu })[0].menu.label, "Demo");
   assert.equal(list({ api: "API" })[0].menu, null);
   assert.deepEqual(list({ api: null, menu: state.menu }, "removed"), [], "entfernte Plugins haben keinen Menüpunkt");
+});
+
+test("Plugin-Vertrag 8: Model Text öffentlich, selbst angelegte Workflows und Zugänge (managed) räumt der Kern mit auf", () => {
+  registry.push({ id: 11, key: "WORKFLOW:Model Text", refId: "MX1" });
+  const boxes = { key: "Links", columns: [{ name: "memberId", type: "number" }, { name: "workflowId", type: "string" }, { name: "credentialId", type: "string" }] };
+  const managed = { table: "Links", workflow: "workflowId", credential: "credentialId" };
+  const b = (over = {}) => bundle({ pluginApi: 8, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Model Text"], tables: [boxes], managed, ...over });
+  const p = plan(b());
+  assert.equal(p.route, "apply", JSON.stringify(p.body));
+  assert.match(plan(b({ pluginApi: 7, managed: undefined })).body.error, /öffentlicher Kernbaustein.*Model Text/, "Model Text erst ab 8");
+  assert.match(plan(b({ pluginApi: 7, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth"] })).body.error, /erst ab Plugin-Vertrag 8/);
+  for (const m of [{ table: "Fremd", workflow: "workflowId" }, { table: "Links" }, { table: "Links", workflow: "memberId" }, { table: "Links", credential: "gibtsnicht" }, "Links", null]) assert.match(plan(b({ managed: m })).body.error, /managed/, JSON.stringify(m));
+  const state = JSON.parse(phaseB(p).find((o) => o.ref === "row").body.data[0].state);
+  assert.deepEqual(state.managed, managed);
+
+  const rows = { statusCode: 200, body: { data: [{ id: 1, workflowId: "RD1", credentialId: "CR1" }, { id: 2, workflowId: "", credentialId: "CR2" }, { id: 3, workflowId: "G1", credentialId: "../x" }] } };
+  const remove = (purge, got = rows, st = state) => {
+    const nodes = { Configuration: [cfg], "Plan Request": [{ pluginId: "demo", purge, state: st }], "Read Registry": registry, "Get Managed": [got], "Get Agent Tools R": [agentTools], "Get Agent Skills R": [agentSkills] };
+    const first = run("Ops Remove 1", [], nodes);
+    return { first, second: run("Ops Remove 2", [], { ...nodes, "Ops Remove 1": first, "Run Remove 1": first.map(() => ({ statusCode: 200 })) }) };
+  };
+  const urls = (ops, ref) => ops.filter((o) => o.ref === ref).map((o) => o.url.split("/api/v1")[1]);
+  const keep = remove(false);
+  assert.deepEqual(urls(keep.first, "deactivate"), ["/workflows/W1/deactivate", "/workflows/W2/deactivate", "/workflows/RD1/deactivate"], "Kern-IDs (G1) und Leeres nie");
+  assert.deepEqual(urls(keep.second, "workflow"), ["/workflows/W1", "/workflows/W2", "/workflows/RD1"]);
+  assert.deepEqual(urls(keep.second, "credential"), [], "ohne purge bleiben die Zugänge");
+  const left = JSON.parse(keep.second.find((o) => o.ref === "row").body.data.state);
+  assert.deepEqual(left.managed, managed, "spätere Löschung der Reste kennt die Zugänge noch");
+  assert.deepEqual(urls(remove(true, rows, left).second, "credential"), ["/credentials/K1", "/credentials/CR1", "/credentials/CR2"]);
+  assert.equal(remove(true, { statusCode: 500 }).first[0].abort, true, "Liste nicht lesbar: nichts halb entfernen");
+  assert.equal(remove(true, { statusCode: 404 }).first[0].ref, "agentTools", "Tabelle gelöscht: Entfernen bleibt möglich");
+  // Die Liste liest der Kern aus der Tabelle des Plugins, vor jedem Löschen.
+  const url = new Function("$", "return " + node("Get Managed").parameters.url.slice(3, -2));
+  const at = (st) => url((n) => ({ first: () => ({ json: n === "Configuration" ? cfg : { state: st } }) }));
+  assert.equal(at(state), "http://n8n/api/v1/data-tables/T1/rows?limit=250");
+  assert.equal(at({ tables: {} }), "http://n8n/api/v1/workflows/AT1", "ohne managed harmlos");
+  assert.equal(wf.connections["Get Managed"].main[0][0].node, "Ops Remove 1");
+  registry.pop();
 });
