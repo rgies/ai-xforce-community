@@ -126,4 +126,7 @@ test("Seite: Server wählt nach Gerät, Übersicht bleibt erreichbar, Menü deck
   // Vorlesen nur auf Wunsch: jeder Aufruf hängt an einem Tipp, die Stimmen sind vorher geladen.
   assert.equal((ui.match(/\bsay\(/g) ?? []).length, 2); assert.equal((ui.match(/onClick=\{\(\) => say\(/g) ?? []).length, 2);
   assert.match(speech, /speechSupported\(\) \{[^}]*getVoices\(\)/); assert.match(speech, /localGermanVoice/);
+  // Stummmodus am iPhone: vor der Ausgabe umstellen, bei jedem Ende und beim Anhalten zurück (sonst bleibt das Mikrofon gesperrt).
+  assert.match(speech, /likeMedia\(true\);\s+run\.parts\.forEach\(u => s\.speak\(u\)\)/); assert.equal((speech.match(/likeMedia\(false\)/g) ?? []).length, 2);
+  assert.match(ui, /silence\(\); setSoundNote\(""\); setError\(""\);[\s\S]{0,600}await voice\.start\(\)/);
 });

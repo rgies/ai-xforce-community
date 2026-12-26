@@ -19,7 +19,7 @@ Die Sprechblase mit roter Zahl oben rechts, links neben dem Zahnrad, erscheint n
 ## Startseite auf dem Smartphone
 Auf dem Smartphone startet das Portal mit Mikrofon oder Text; die Übersicht steht dort im Menü.
 - „Was steht heute an?“ und „Öffne die Aufgaben“ wirken sofort, alles andere beantwortet der passende KI-Mitarbeiter im Chat. *Neues Gespräch* wählt neu aus.
-- *Vorlesen* an der Antwort liest sie vor (iPhone: Stummmodus aus).
+- *Vorlesen* an der Antwort liest sie vor, auch im Stummmodus.
 
 ## Übersicht
 Sie zeigt dein AI-Team, letzte Gespräche (ein Klick öffnet das Gespräch direkt im Chat), Kennzahlen und den Systemzustand.
