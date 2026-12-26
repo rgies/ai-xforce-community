@@ -1195,7 +1195,7 @@
             "lastRunAt": "={{ $json.row.lastRunAt }}",
             "completedAt": "={{ $json.row.completedAt }}",
             "scheduleRule": "={{ $json.row.scheduleRule ?? '' }}",
-            "nextRunAt": "={{ $json.row.nextRunAt ?? null }}",
+            "nextRunAt": "={{ $json.row.triggerType === 'recurring' ? null : ($json.row.nextRunAt ?? null) }}",
             "reviewerId": "={{ $json.row.reviewerId ?? '' }}",
             "reviewNote": "={{ $json.row.reviewNote ?? '' }}",
             "ownerName": "={{ $json.row.ownerName ?? '' }}",
@@ -2742,6 +2742,21 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Schedule Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        -420
+      ],
+      "parameters": {
+        "content": "## Termin einer Serie\n*Claim Task* leert `nextRunAt` bei `recurring`, solange der Lauf dauert. Beim Abschluss wird der nächste Termin ab jetzt berechnet. So verschiebt ein manueller Start (z. B. zum Testen) den nächsten regulären Termin nicht. Fällt der Termin in den laufenden Lauf oder eine offene Abnahme, wird er nicht nachgeholt. Seit 26.12.2026.",
+        "height": 200,
+        "width": 420,
+        "color": 4
+      }
     },
     {
       "name": "Review Note",
