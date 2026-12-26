@@ -204,3 +204,19 @@ test("Portal: Anhängen und Lesen folgen denselben Regeln wie die Tasks API; ohn
  const left=m.unreadFiles(files).map(f=>f.name);assert.deepEqual(files.filter(f=>!left.includes(f.name)).map(f=>f.name),launch.files.map(f=>f.name));
  const list=x=>m.parseTaskList({version:1,tasks:[],nextCursor:null,automationAvailable:true,taskAccessVersion:1,taskWorkspaceVersion:2,taskWorkspaceMinor:1,...x},true).agentFilesAvailable;assert.equal(list({}),false);assert.equal(list({taskAgentFilesAvailable:true}),true);
 });
+test("Manueller Start einer Serie überspringt den nächsten regulären Termin nicht",()=>{
+ const day=864e5,at=n=>new Date(Math.floor(Date.now()/1000)*1000+n*day).toISOString(),schedule=(first,frequency="weekly",paused=false)=>({firstAt:first,frequency,timeZone:"UTC",paused});
+ // Der Lauf arbeitet mit der Zeile, die „Claim Task“ schreibt; deshalb gehört sein Ausdruck zur Prüfung.
+ const expression=api.nodes.find(x=>x.name==="Claim Task").parameters.columns.value.nextRunAt.replace(/^=\{\{|\}\}$/g,""),claim=row=>({...row,nextRunAt:new Function("$json","return "+expression)({row})});
+ const go=(r,action="start",reply="fertig")=>{const b={...body(ME,action,{id:7,revision:r.revision,runId:RUN}),...(action==="scheduledStart"?{taskAccess:{version:1,source:"scheduler",teamIds:[]}}:{})},p=call([r],b),row=claim(store(p));
+  return {...row,...outcome(run("Prepare Launch",row,{"Validate Assignment":p,Configuration:conf(b)})[0],{version:2,agentId:"agent-pia",teamId:"global",mode:"operational",reply,agentName:"Pia"})};};
+ const series=x=>create({...PIA,completionMode:"auto",triggerType:"recurring",schedule:schedule(at(2)),...x}),r=series();
+ assert.equal(r.nextRunAt,at(2));const tested=go(r);assert.equal(tested.status,"open");assert.equal(tested.nextRunAt,r.nextRunAt);assert.equal(JSON.parse(tested.runHistory).length,1);
+ // Planmäßiger Lauf: Der fällige Termin ist verbraucht, es folgt der nächste.
+ const due={...series({schedule:schedule(at(-7))}),nextRunAt:new Date(Date.now()-6e4).toISOString()},ran=go(due,"scheduledStart");assert.equal(ran.status,"open");assert.ok(Date.parse(ran.nextRunAt)>Date.now());assert.equal(ran.nextRunAt,at(7));
+ // Mit Abnahme zählt der Zeitpunkt der Abnahme; während sie offen ist, gibt es keinen Termin.
+ const waiting=go(series({completionMode:"review"}));assert.equal(waiting.status,"review");assert.equal(waiting.nextRunAt,null);
+ assert.equal(store(call([waiting],body(ME,"complete",{id:7,revision:waiting.revision}))).nextRunAt,at(2));
+ assert.equal(go(series({schedule:schedule(at(2),"weekly",true)})).nextRunAt,null,"pausiert bleibt ohne Termin");
+ const once=go(series({triggerType:"once",schedule:schedule(at(2),"once")}));assert.equal(once.status,"done");assert.equal(once.nextRunAt,null);
+});

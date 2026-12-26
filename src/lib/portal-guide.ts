@@ -67,7 +67,7 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - *Start*: *Von Hand*, *Von Hand, dauerhaft*, *Einmalig zum Termin* oder *Wiederkehrend*; bei Menschen *Termin*.
 - *Autonomie*: *Wie in der Personalakte* oder eine Stufe nur für diese Aufgabe.
 - *Abnahme*: Standard ist *Keine* (erledigt nach erfolgreichem Lauf). *Ich*, *KI-Prüfung* (nur Text), *Anderer KI-Mitarbeiter* (liest Dokumente) oder *Andere Person* lohnt sich, wenn Qualität zählt; Serien warten darauf. Aufgaben mit Prüfer reichst du mit *Zur Abnahme …* ein.
-- Zeitgesteuerte KI-Aufträge laufen von selbst, *Jetzt starten* zieht sie vor. Der Schalter oben rechts pausiert sie.
+- Zeitgesteuerte KI-Aufträge laufen von selbst, *Jetzt starten* läuft zusätzlich, der nächste Termin einer Serie bleibt. Der Schalter oben rechts pausiert sie.
 - Orange Kante: Du bist dran. Ergebnisse nimmst du dort ab oder wählst *Zurückgeben …* mit Grund, den der nächste Lauf kennt; die Aufgabe steht dann im *To-do*. Freiwillig bewertest du sie (*Gut*, *Brauchbar*, *Unbrauchbar*); dein Satz dazu geht ins Learning Brain. Erledigte Aufgaben stehen unter *Filter → Archiv*.
 - Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Wer übernimmt*, *Fälligkeit*, *Tags*, *Sortierung*).
 
