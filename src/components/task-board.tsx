@@ -1,15 +1,15 @@
 "use client";
 import {useState,type FormEvent,type HTMLAttributes} from "react";
-import {BOARD_COLUMNS,boardTasks,canDrag,moveTo,type BoardColumn,type TaskMove} from "@/lib/task-board";
+import {BOARD_COLUMNS,DONE_VISIBLE,boardTasks,canDrag,moveTo,type BoardColumn,type TaskMove} from "@/lib/task-board";
 import {canArchiveTask,type Task} from "@/lib/task-contract";
 import type {TaskSprint} from "@/lib/sprint-policy";
 import {FocusCard} from "./task-focus-card";
 import type {HandoverContext} from "./task-handover";
 import {MoveMenu} from "./task-human";
-type Props={tasks:Task[];sprints:Record<number,TaskSprint|null>;series:boolean;busy:boolean;/** Der Schritt ist sichtbar, aber noch nicht bestätigt: Nur diese Karte wartet. */saving:(t:Task)=>boolean;assigneeName:(t:Task)=>string;image:(t:Task)=>string|null|undefined;startable:(t:Task)=>boolean;sprintHref:(t:Task)=>string|null;onOpen:(t:Task)=>void;onArchive:(t:Task)=>void;onStart:(t:Task)=>void;onMove:(t:Task,op:TaskMove["op"])=>void;onQuickAdd:(title:string)=>Promise<boolean>;handover:HandoverContext;/** Laufende Aufgaben bewegen sich nur, wenn kein Dialog davor steht. */animate:boolean};
+type Props={tasks:Task[];sprints:Record<number,TaskSprint|null>;series:boolean;busy:boolean;/** Der Schritt ist sichtbar, aber noch nicht bestätigt: Nur diese Karte wartet. */saving:(t:Task)=>boolean;assigneeName:(t:Task)=>string;image:(t:Task)=>string|null|undefined;startable:(t:Task)=>boolean;sprintHref:(t:Task)=>string|null;onOpen:(t:Task)=>void;onArchive:(t:Task)=>void;onShowArchive:()=>void;onStart:(t:Task)=>void;onMove:(t:Task,op:TaskMove["op"])=>void;onQuickAdd:(title:string)=>Promise<boolean>;handover:HandoverContext;/** Laufende Aufgaben bewegen sich nur, wenn kein Dialog davor steht. */animate:boolean};
 /** Fünf Spalten als Sicht auf den Auftragsstand. Jedes Ziehen ist eine fachliche Aktion; laufende KI-Aufträge bewegt nur ihr Lauf. */
 export function TaskBoard(p:Props){
- const [drag,setDrag]=useState<Task|null>(null),[over,setOver]=useState<BoardColumn|null>(null),[picked,setPicked]=useState<BoardColumn|"">(""),[title,setTitle]=useState("");
+ const [drag,setDrag]=useState<Task|null>(null),[over,setOver]=useState<BoardColumn|null>(null),[picked,setPicked]=useState<BoardColumn|"">(""),[title,setTitle]=useState(""),[allDone,setAllDone]=useState(false);
  const groups=boardTasks(p.tasks,p.sprints,p.series);
  // Handy: ohne eigene Wahl die erste Spalte, in der etwas steht.
  const shown=picked||BOARD_COLUMNS.find(([id])=>groups[id].length)?.[0]||"todo";
@@ -23,8 +23,9 @@ export function TaskBoard(p:Props){
    onDragOver={e=>{if(target){e.preventDefault();setOver(id);}}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOver(null);}} onDrop={e=>{e.preventDefault();drop(id);}}>
    <header><h3>{label}</h3><span>{groups[id].length}</span></header>
    {id==="todo"&&<form className="task-quick" onSubmit={e=>void add(e)}><input aria-label="Neue Aufgabe für mich" placeholder="＋ Aufgabe für mich" maxLength={150} value={title} disabled={p.busy&&!title} onChange={e=>setTitle(e.target.value)}/>{title.trim()&&<button type="submit" className="task-primary" disabled={p.busy}>Anlegen</button>}</form>}
-   <div className="task-column-cards">{groups[id].map(t=><BoardCard key={t.id} task={t} p={p} dragging={drag?.id===t.id} onDrag={setDrag} onEnd={()=>{setDrag(null);setOver(null);}}/>)}</div>
+   <div className="task-column-cards">{(id==="done"&&!allDone?groups[id].slice(0,DONE_VISIBLE):groups[id]).map(t=><BoardCard key={t.id} task={t} p={p} dragging={drag?.id===t.id} onDrag={setDrag} onEnd={()=>{setDrag(null);setOver(null);}}/>)}</div>
    {!groups[id].length&&id!=="todo"&&<p className="task-column-empty">{drag&&target?"Hier ablegen":id==="done"?"Noch nichts erledigt":"Nichts offen"}</p>}
+   {id==="done"&&<div className="task-column-more">{groups.done.length>DONE_VISIBLE&&<button type="button" aria-expanded={allDone} onClick={()=>setAllDone(v=>!v)}>{allDone?"Weniger anzeigen":groups.done.length-DONE_VISIBLE+" weitere anzeigen"}</button>}<button type="button" onClick={p.onShowArchive}>Archiv ansehen →</button></div>}
   </section>;})}</div>
  </div>;
 }

@@ -56,6 +56,8 @@ export function movedTask(t:Task,op:TaskMove["op"],extra:Record<string,unknown>=
   block:op==="block"?{reason:text(extra.reason),resolver:text(extra.resolver),at:now,by:"",from:t.status==="inProgress"?"inProgress":"open",mine:false}:null,
   returned:op==="reject"||op==="resolve"&&text(extra.text)&&(t.assigneeType==="agent"||t.assigneeType==="team")?{reason:text(op==="reject"?extra.reason:extra.text),by:"",at:now}:["finish","submit","accept","run"].includes(op)?null:w.returned}};
 }
+/** So viele erledigte Karten stehen offen, der Rest auf Wunsch. */
+export const DONE_VISIBLE=10;
 /** Steht der Auftrag gerade auf dem Board? */
 export const onBoard=(t:Task,series:boolean)=>boardColumn(t)!==null&&(series||!isRestingSeries(t));
 export const moveTo=(t:Task,to:BoardColumn)=>taskMoves(t).find(m=>m.to===to&&!m.menuOnly)??null;
