@@ -36,7 +36,7 @@ test("In Prüfsitzungen ist nur Lesen erlaubt, Chat und Aufträge bleiben unver�
 });
 
 test("Portal und Tasks API kennen die KI-Prüfung als Prüfer ohne KI-Mitarbeiter",async()=>{
- assert.match(node(tasks,"Prepare Action").parameters.jsCode,/taskAccessVersion:1,systemReviewAvailable:true/);
+ assert.match(node(tasks,"Apply Review").parameters.jsCode,/reviewRatingAvailable:true,systemReviewAvailable:true/);
  assert.match(node(tasks,"Validate Assignment").parameters.jsCode,/reviewerAllowed=r\.reviewerId==='system'\|\|!!r\.reviewerId&&runtimeId\(r\.reviewerId\)&&ids\.has/);
  const load=async f=>{const out=await build({entryPoints:[f],bundle:true,write:false,platform:"node",format:"esm",alias:{"@":"./src"}});return import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].contents).toString("base64"));};
  const c=await load("src/lib/task-contract.ts"),{mayAssignTask:may}=await load("src/lib/task-access-policy.ts"),t={assigneeType:"agent",assigneeId:"runtime-1",teamContextId:"",completionMode:"agent",reviewerId:c.SYSTEM_REVIEWER};
