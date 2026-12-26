@@ -108,7 +108,8 @@ export function mayAssignTask(actor: TaskAccessActor, task: TaskAssignment,
     if (!allowedAgents.has(task.assigneeId)) return false;
     if (task.teamContextId && (!team || !team.agentIds.includes(task.assigneeId))) return false;
   }
-  if (task.completionMode === "agent") {
+  // "system" (SYSTEM_REVIEWER) ist die interne KI-Prüfung und gehört zu keinem Team.
+  if (task.completionMode === "agent" && task.reviewerId !== "system") {
     if (!task.reviewerId || !allowedAgents.has(task.reviewerId)) return false;
     if (task.assigneeType !== "team" ? task.reviewerId === task.assigneeId : team?.agentIds.includes(task.reviewerId)) return false;
   }

@@ -3,6 +3,8 @@ export type TaskStatus=typeof TASK_STATUSES[number];
 export type TaskTrigger="manual"|"manualRepeat"|"once"|"recurring";
 /** `human` = Abnahme durch eine benannte andere Person (`reviewerId` ist dann eine Personen-Kennung). */
 export type TaskCompletion="review"|"auto"|"agent"|"human";
+/** `reviewerId` der internen KI-Prüfung bei `completionMode: "agent"`: ein Modellaufruf ohne KI-Mitarbeiter. */
+export const SYSTEM_REVIEWER="system";
 export type TaskSchedule={firstAt:string;frequency:"once"|"daily"|"weekly"|"monthly"|"monthlyWeekday";timeZone:string;paused:boolean;interval?:number;weekdays?:number[]};
 export type TaskRating=""|"good"|"ok"|"bad";
 export type TaskReview={rating:TaskRating;note:string};
@@ -33,7 +35,7 @@ export type TaskPerson={id:string;name:string;image:string|null;self:boolean};
 export const TASK_CHECKLIST_MAX=60;
 export type TaskDraft={title:string;description:string;expectedOutcome:string;tags:string[];assigneeType:TaskAssigneeType;assigneeId:string;teamContextId:string;priority:"normal"|"high";dueAt:string|null;triggerType:TaskTrigger;schedule:TaskSchedule|null;completionMode:TaskCompletion;reviewerId:string;autonomy:number|null;checklist?:TaskCheckItem[];backlog?:boolean};
 export type Task=TaskDraft&{id:number;revision:number;status:TaskStatus;nextRunAt:string|null;reviewNote:string;runHistory:TaskRunReceipt[];result:string;executionId:string;runId:string;createdAt:string;updatedAt:string;lastRunAt:string|null;completedAt:string|null;ownerName:string;mine:boolean;canManage:boolean;canDelete:boolean;assigned:boolean;canWork:boolean;/** Ich bin der benannte Prüfer. */reviewing:boolean;/** Ich darf das vorliegende Ergebnis abnehmen oder zurückgeben. */canReview:boolean;work:TaskWork|null};
-export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;workspaceAvailable:boolean;/** Kalender, benannte Prüfer und Löser, Dateien, blockierte KI-Aufträge. */workspaceExtras:boolean;/** Checkliste für jede Zuständigkeit; der Wechsel zwischen Mensch und KI behält Checkliste, Verlauf und Dateien. */checklistAvailable:boolean;/** KI-Mitarbeiter lesen Dateien der Aufgabe; eine blockierte KI-Aufgabe kann ein Mensch direkt übernehmen. */agentFilesAvailable:boolean};
+export type TaskList={tasks:Task[];nextCursor:number|null;automationAvailable:boolean;manualRepeatAvailable:boolean;extendedScheduleAvailable:boolean;permanentDeleteAvailable:boolean;workflowTasksAvailable:boolean;reviewRatingAvailable:boolean;taskAccessVersion?:1;/** Interne KI-Prüfung wählbar; KI-Mitarbeiter prüfen mit eigenem Modell. */systemReviewAvailable:boolean;workspaceAvailable:boolean;/** Kalender, benannte Prüfer und Löser, Dateien, blockierte KI-Aufträge. */workspaceExtras:boolean;/** Checkliste für jede Zuständigkeit; der Wechsel zwischen Mensch und KI behält Checkliste, Verlauf und Dateien. */checklistAvailable:boolean;/** KI-Mitarbeiter lesen Dateien der Aufgabe; eine blockierte KI-Aufgabe kann ein Mensch direkt übernehmen. */agentFilesAvailable:boolean};
 export const CALENDAR_KINDS=["next","once","forecast","due","paused","run"] as const;
 export type CalendarKind=typeof CALENDAR_KINDS[number];
 export type CalendarEvent={id:number;kind:CalendarKind;at:string};
@@ -165,7 +167,7 @@ export function parseTaskList(value:unknown,requireAccess=false):TaskList{
  const workspace=scoped&&o.taskWorkspaceVersion===2;
  // Nach einem Rollback der Workforce liefert die ältere API Aufgaben für Menschen ohne Arbeitsstand: auslassen statt die Übersicht zu verlieren.
  const tasks=(workspace?o.tasks:o.tasks.filter(v=>record(v).assigneeType!=="human")).map(v=>parseTaskRow(v,true,scoped));if(new Set(tasks.map(t=>t.id)).size!==tasks.length)throw Error("Doppelte Aufgaben-ID.");
- return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1,checklistAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskChecklistAvailable===true,agentFilesAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskAgentFilesAvailable===true};
+ return {tasks,nextCursor:o.nextCursor,automationAvailable:o.automationAvailable===true,manualRepeatAvailable:o.automationAvailable===true&&o.manualRepeatAvailable===true,extendedScheduleAvailable:o.automationAvailable===true&&o.extendedScheduleAvailable===true,permanentDeleteAvailable:o.permanentDeleteAvailable===true,workflowTasksAvailable:scoped&&o.workflowTasksAvailable===true,reviewRatingAvailable:o.automationAvailable===true&&o.reviewRatingAvailable===true,...(scoped?{taskAccessVersion:1 as const}:{}),systemReviewAvailable:scoped&&o.automationAvailable===true&&o.systemReviewAvailable===true,workspaceAvailable:workspace,workspaceExtras:workspace&&o.taskWorkspaceMinor===1,checklistAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskChecklistAvailable===true,agentFilesAvailable:workspace&&o.taskWorkspaceMinor===1&&o.taskAgentFilesAvailable===true};
 }
 /** Kalenderzeitraum: höchstens 93 Tage (plus eine Stunde für die Zeitumstellung). */
 export function parseCalendarRange(value:unknown):{from:string;to:string;history:boolean}{
@@ -185,7 +187,7 @@ export function parseTaskWorkflowDirectory(value:unknown):TaskWorkflow[]{
 export function assignmentAvailable(t:Pick<TaskDraft,"assigneeType"|"assigneeId"|"teamContextId">&Partial<Pick<TaskDraft,"completionMode"|"reviewerId">>,agents:readonly TaskAgent[],teams:readonly TaskTeam[],workflows:readonly TaskWorkflow[]=[],people:readonly Pick<TaskPerson,"id">[]=[]):boolean{
  if(t.assigneeType==="human")return people.some(p=>p.id===t.assigneeId)&&(!t.teamContextId||teams.some(x=>x.id===t.teamContextId));
  const ids=new Set(agents.map(a=>a.id));
- if(t.completionMode==="agent"&&(!t.reviewerId||!ids.has(t.reviewerId)||(t.assigneeType!=="team"?t.reviewerId===t.assigneeId:teams.find(a=>a.id===t.assigneeId)?.agentIds.includes(t.reviewerId))))return false;
+ if(t.completionMode==="agent"&&t.reviewerId!==SYSTEM_REVIEWER&&(!t.reviewerId||!ids.has(t.reviewerId)||(t.assigneeType!=="team"?t.reviewerId===t.assigneeId:teams.find(a=>a.id===t.assigneeId)?.agentIds.includes(t.reviewerId))))return false;
  if(t.assigneeType==="workflow")return !t.teamContextId&&workflows.some(w=>w.id===t.assigneeId);
  if(t.assigneeType==="team"){const team=teams.find(a=>a.id===t.assigneeId);return !!team&&team.agentIds.filter(id=>ids.has(id)).length>=2&&!t.teamContextId;}
  return ids.has(t.assigneeId)&&(!t.teamContextId||teams.some(team=>team.id===t.teamContextId&&team.agentIds.includes(t.assigneeId)));
