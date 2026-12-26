@@ -9,6 +9,7 @@ import { getAuth } from "@/lib/auth";
 import { validExecutionTeamId } from "@/lib/team-contract";
 import { getDirectoryAccess } from "@/lib/agent-access";
 import { canUseAgent, isAdministrator } from "@/lib/agent-access-policy";
+import { chatTaskTeams } from "@/lib/task-access-policy";
 import { validChatUuid, chatError } from "@/lib/chat-auth";
 import {
   beginUserMessage, completeUserMessage, markMessageUncertain, adoptSmartChatAttachment, attachSmartImageResult,
@@ -120,7 +121,9 @@ export async function POST(request: NextRequest) {
         }else{
           if (!canUseAgent(grants, agentId)) return NextResponse.json({error:"Dieser Agent ist für dich nicht freigegeben."},{ status: 403 });
           if(teamId!=="global"&&!access.teams.some(t=>t.id===teamId&&t.agentIds.includes(agentId)))return NextResponse.json({error:"Agent oder Team nicht freigegeben."},{ status: 403 });
-          if(directory.taskAccessVersion===1)userContext.taskTeamIds=userContext.role==="admin"?[]:access.teams.map(t=>t.id);
+          // Aufgabenwerkzeuge des KI-Mitarbeiters nur im Rahmen der Aufgabenberechtigung; ohne Angabe lehnt n8n sie ab.
+          const taskTeams=directory.taskAccessVersion===1?userContext.role==="admin"?[]:chatTaskTeams(access.taskLevel,access.teams.map(t=>t.id),teamId):undefined;
+          if(taskTeams)userContext.taskTeamIds=taskTeams;
         }
       }
     } catch {

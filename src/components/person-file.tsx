@@ -5,6 +5,7 @@ import {UserAvatar} from "@/components/user-avatar";
 import {AgentAvatar} from "@/components/dashboard-live-network";
 import {MemoryPanel} from "@/components/memory-panel";
 import {knowledgeAccessLabel,type PortalPersonRole,type PersonFile as PersonFileData} from "@/lib/team-people-policy";
+import {taskLevelLabels} from "@/lib/task-access-policy";
 import type {DashboardAgent} from "@/lib/dashboard-portrait-policy";
 import "./personnel-preview.css";
 import "./personnel-dna.css";
@@ -18,6 +19,7 @@ const ROLE:Record<PortalPersonRole,{label:string;text:string}>={
   user:{label:"Benutzer",text:"Arbeitet in den freigegebenen Teams mit KI-Mitarbeitern und Menschen zusammen."},
 };
 const KNOWLEDGE=[["reader","Lesen"],["editor","Bearbeiten"],["manager","Verwalten"],["none","Kein Zugriff"]] as const;
+const TASK_PILL={none:"none",personal:"reader",team:"manager"} as const;
 const knowledgeClass=(access:string)=>KNOWLEDGE.some(([k])=>k===access)?access:"none";
 
 /** Führendes Emoji eines Teamnamens als Symbol, sonst der Anfangsbuchstabe. */
@@ -157,6 +159,9 @@ export function PersonFile({personId,admin,agents,titleId,onClose,onOpenAgent}:{
             <tbody>{person.teams.map(t=>{const b=teamBadge(t.name);return <tr key={t.id}><th scope="row">{b.emoji&&<span aria-hidden="true">{b.icon} </span>}{b.label}</th><td><span className="person-file-pill reader">Erlaubt</span></td><td><span className={"person-file-pill "+knowledgeClass(person.private!.knowledgeAccess)}>{KNOWLEDGE.find(([k])=>k===knowledgeClass(person.private!.knowledgeAccess))?.[1]}</span></td></tr>;})}</tbody></table></div>:<p className="muted">Keinem Team zugeordnet, daher keine teambezogenen Rechte.</p>}
           <small className="muted">Team-Chat ergibt sich aus der Teammitgliedschaft. {person.role==="user"?"Das Recht am Teamwissen gilt für alle Teams und wird in der Benutzerverwaltung gepflegt.":"Als "+role.label+" verwaltet "+my("du","die Person")+" das Teamwissen immer, unabhängig von der Einstellung in der Benutzerverwaltung."}</small>
           <div className="person-file-legend"><small className="muted">Stufen für Teamwissen</small><div>{KNOWLEDGE.map(([k,l])=><span key={k} className={"person-file-pill "+k}>{l}</span>)}</div></div>
+        </Card>
+        <Card icon="☑" title="Aufgaben" sub="Zugriff auf den Bereich Aufgaben">
+          <table className="person-file-table plain"><tbody><tr><th scope="row">Aufgaben</th><td><span className={"person-file-pill "+TASK_PILL[person.private.taskAccess]}>{taskLevelLabels[person.private.taskAccess]}</span></td></tr></tbody></table>
         </Card>
         {!!person.private.plugins?.length&&<Card icon="▦" title="Plugins" sub="Zugriff auf Menüpunkte aus Plugins">
           <table className="person-file-table plain"><tbody>{person.private.plugins.map(p=><tr key={p.id}><th scope="row">{p.label}</th><td><span className={"person-file-pill "+knowledgeClass(p.level)}>{knowledgeAccessLabel(p.level)}</span></td></tr>)}</tbody></table>

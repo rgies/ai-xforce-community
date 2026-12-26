@@ -37,6 +37,7 @@ export async function POST(request:NextRequest){
   const caller=await taskCaller(session.user,config),{directory,scoped,access,actor}=caller;
   const userContext={...caller.userContext,...(["create","edit","start"].includes(action)?{personalContext:toPersonalContext(await readPersonalProfile(userId,session.user.name))}:{})};
   if(!scoped&&!admin)return reply({error:"Aufgabenberechtigungen werden von dieser Workforce noch nicht unterstützt."},409);
+  if(action==="start"&&caller.level!=="team")return reply({error:"Aufträge an KI-Mitarbeiter und KI-Teams sind für dich nicht freigegeben."},403);
   if(action==="workflowDirectory"&&!scoped)return reply({error:"Workflow-Aufgaben werden von dieser Workforce noch nicht unterstützt."},409);
   const payload:Record<string,unknown>={action,userContext,...caller.base};
   let directoryPeople:TaskPerson[]|null=null;

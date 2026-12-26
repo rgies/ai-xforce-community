@@ -11,7 +11,7 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const unavailable = () => reply({ available: false, error: "Team-Sprints sind in dieser Installation nicht verfügbar." }, 404);
+const unavailable = () => reply({ available: false, error: "Team-Sprints sind hier nicht verfügbar oder für dich nicht freigegeben." }, 404);
 
 type SessionUser = NonNullable<Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>>>["user"];
 async function context(request: NextRequest): Promise<(SprintContext & { user: SessionUser }) | NextResponse> {

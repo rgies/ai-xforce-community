@@ -3,6 +3,7 @@ import { portalDataPool } from "@/lib/chat-store";
 import { parseKnowledgeAccess, type KnowledgeAccess } from "@/lib/knowledge-access-policy";
 import { parsePluginAccess } from "@/lib/plugin-access-policy";
 import type { PluginLevel } from "@/lib/plugins";
+import { parseTaskLevel, type TaskLevel } from "@/lib/task-access-policy";
 import { isAdministrator } from "@/lib/agent-access-policy";
 import { DEFAULT_TEAM_ID, effectiveAgentIds, type PortalTeam } from "@/lib/team-access-policy";
 import { readWorkforceConfig } from "@/lib/workforce-config";
@@ -35,6 +36,7 @@ export async function ensureAgentAccessSchema() {
       ALTER TABLE ai_portal.agent_access ADD COLUMN IF NOT EXISTS knowledge_access TEXT NOT NULL DEFAULT 'none' CHECK (knowledge_access IN ('none','reader','editor','manager'));
       ALTER TABLE ai_portal.agent_access ADD COLUMN IF NOT EXISTS team_chat_enabled BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE ai_portal.agent_access ADD COLUMN IF NOT EXISTS plugin_access JSONB NOT NULL DEFAULT '{}'::JSONB;
+      ALTER TABLE ai_portal.agent_access ADD COLUMN IF NOT EXISTS task_access TEXT NOT NULL DEFAULT 'team' CHECK (task_access IN ('none','personal','team'));
       UPDATE ai_portal.agent_access SET agent_ids = '{}' WHERE cardinality(agent_ids) > 0;
       `).then(() => undefined).catch(error => { ready = null; throw error; });
   }
@@ -51,29 +53,29 @@ export async function getAgentAccess(userId: string, role: string | null | undef
   return effectiveAgentIds(await readWorkforceTeams(config),user.teamIds);
 }
 
-export async function getUserAgentAccess(userId: string, scope: string): Promise<{ role: string | null; teamIds: string[]; knowledgeAccess: KnowledgeAccess; teamChatEnabled: boolean; pluginAccess: Record<string, PluginLevel> } | null> {
+export async function getUserAgentAccess(userId: string, scope: string): Promise<{ role: string | null; teamIds: string[]; knowledgeAccess: KnowledgeAccess; teamChatEnabled: boolean; pluginAccess: Record<string, PluginLevel>; taskAccess: TaskLevel } | null> {
   await ensureAgentAccessSchema();
   const result = await portalDataPool().query(`
-    SELECT u.role, COALESCE(a.team_ids, ARRAY[]::TEXT[]) AS team_ids, COALESCE(a.knowledge_access, 'none') AS knowledge_access, COALESCE(a.team_chat_enabled, FALSE) AS team_chat_enabled, COALESCE(a.plugin_access, '{}'::JSONB) AS plugin_access
+    SELECT u.role, COALESCE(a.team_ids, ARRAY[]::TEXT[]) AS team_ids, COALESCE(a.knowledge_access, 'none') AS knowledge_access, COALESCE(a.team_chat_enabled, FALSE) AS team_chat_enabled, COALESCE(a.plugin_access, '{}'::JSONB) AS plugin_access, COALESCE(a.task_access, 'team') AS task_access
     FROM ai_portal."user" u
     LEFT JOIN ai_portal.agent_access a ON a.user_id = u.id AND a.directory_scope = $2
     WHERE u.id = $1`, [userId, scope]);
   const row = result.rows[0];
-  return row ? { role: row.role, teamIds: row.team_ids, knowledgeAccess: parseKnowledgeAccess(row.knowledge_access) ?? 'none', teamChatEnabled: row.team_chat_enabled === true, pluginAccess: parsePluginAccess(row.plugin_access) } : null;
+  return row ? { role: row.role, teamIds: row.team_ids, knowledgeAccess: parseKnowledgeAccess(row.knowledge_access) ?? 'none', teamChatEnabled: row.team_chat_enabled === true, pluginAccess: parsePluginAccess(row.plugin_access), taskAccess: parseTaskLevel(row.task_access) ?? 'none' } : null;
 }
 
 /** Check the authoritative directory before storing grants. Removed UUIDs are never reused. */
-export async function setUserAgentAccess(userId: string, scope: string, teamIds: string[], knowledgeAccess?: KnowledgeAccess, teamChatEnabled?: boolean, pluginAccess?: Record<string, PluginLevel>): Promise<boolean> {
+export async function setUserAgentAccess(userId: string, scope: string, teamIds: string[], knowledgeAccess?: KnowledgeAccess, teamChatEnabled?: boolean, pluginAccess?: Record<string, PluginLevel>, taskAccess?: TaskLevel): Promise<boolean> {
   const teams=await readWorkforceTeams(teamConfigForScope(scope));
   if(teamIds.some(id=>!teams.some(t=>t.id===id)))return false;
   await ensureAgentAccessSchema();
   const result = await portalDataPool().query(`
-    INSERT INTO ai_portal.agent_access (user_id, directory_scope, team_ids, knowledge_access, team_chat_enabled, plugin_access)
-    SELECT id, $2, $3::TEXT[], COALESCE($4::TEXT, 'none'), COALESCE($5::BOOLEAN, FALSE), COALESCE($6::JSONB, '{}'::JSONB) FROM ai_portal."user"
+    INSERT INTO ai_portal.agent_access (user_id, directory_scope, team_ids, knowledge_access, team_chat_enabled, plugin_access, task_access)
+    SELECT id, $2, $3::TEXT[], COALESCE($4::TEXT, 'none'), COALESCE($5::BOOLEAN, FALSE), COALESCE($6::JSONB, '{}'::JSONB), COALESCE($7::TEXT, 'team') FROM ai_portal."user"
     WHERE id = $1 AND NOT ('admin' = ANY(string_to_array(COALESCE(role, 'user'), ',')))
     ON CONFLICT (user_id, directory_scope)
-    DO UPDATE SET team_ids = EXCLUDED.team_ids, agent_ids = '{}', knowledge_access = COALESCE($4::TEXT, ai_portal.agent_access.knowledge_access), team_chat_enabled = COALESCE($5::BOOLEAN, ai_portal.agent_access.team_chat_enabled), plugin_access = ai_portal.agent_access.plugin_access || COALESCE($6::JSONB, '{}'::JSONB)
-    RETURNING user_id`, [userId, scope, teamIds, knowledgeAccess ?? null, teamChatEnabled ?? null, pluginAccess ? JSON.stringify(pluginAccess) : null]);
+    DO UPDATE SET team_ids = EXCLUDED.team_ids, agent_ids = '{}', knowledge_access = COALESCE($4::TEXT, ai_portal.agent_access.knowledge_access), team_chat_enabled = COALESCE($5::BOOLEAN, ai_portal.agent_access.team_chat_enabled), plugin_access = ai_portal.agent_access.plugin_access || COALESCE($6::JSONB, '{}'::JSONB), task_access = COALESCE($7::TEXT, ai_portal.agent_access.task_access)
+    RETURNING user_id`, [userId, scope, teamIds, knowledgeAccess ?? null, teamChatEnabled ?? null, pluginAccess ? JSON.stringify(pluginAccess) : null, taskAccess ?? null]);
   return (result.rowCount ?? 0) > 0;
 }
 
@@ -104,6 +106,13 @@ export async function listTeamPeople(scope: string, includeUnassigned = false): 
   return result.rows.map(r => ({ id: String(r.id), name: String(r.name ?? ""), image: typeof r.image === "string" ? r.image : null, role: portalPersonRole(r.role), teamIds: (r.team_ids as string[]) ?? [] }));
 }
 
+/** Benutzer ohne Zugriff auf Aufgaben: Ihnen lässt sich keine Aufgabe geben, sie könnten sie nicht sehen. */
+export async function usersWithoutTasks(scope: string): Promise<Set<string>> {
+  await ensureAgentAccessSchema();
+  const result = await portalDataPool().query(`SELECT user_id FROM ai_portal.agent_access WHERE directory_scope = $1 AND task_access = 'none'`, [scope]);
+  return new Set(result.rows.map(r => String(r.user_id)));
+}
+
 /** Team-Editor: Menschen in genau einem Team ergänzen oder entfernen, in einer Transaktion; übrige Freigaben bleiben. */
 export async function setTeamPeople(scope: string, teamId: string, add: readonly string[], remove: readonly string[]): Promise<boolean> {
   await ensureAgentAccessSchema();
@@ -130,7 +139,7 @@ export async function getDirectoryAccess(userId:string,role:string|null|undefine
   const user=admin?null:await getUserAgentAccess(userId,scope);
   const teams=await listPortalTeams(scope,userId,admin,liveIds,user?.teamIds??[]);
   // Team als Empfänger im Chat: Teammitgliedschaft genügt (Entscheidung D2, 2026-12-13), kein eigener Schalter mehr.
-  return {teams,grants:admin?null:effectiveAgentIds(teams,teams.map(t=>t.id)),teamChatEnabled:admin||teams.length>0};
+  return {teams,grants:admin?null:effectiveAgentIds(teams,teams.map(t=>t.id)),teamChatEnabled:admin||teams.length>0,taskLevel:(admin?"team":user?.taskAccess??"none") as TaskLevel};
 }
 export async function createPortalTeam(scope: string, name: string, agentIds: string[], mission?: string): Promise<string|null> {
   const id=randomUUID();

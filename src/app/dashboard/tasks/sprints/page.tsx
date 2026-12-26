@@ -7,7 +7,7 @@ export const dynamic="force-dynamic";
 // Team-Sprints erscheinen nur, wenn die Workforce die Order-API anbietet; Rechte prüft die Fassade.
 export default async function SprintsPage({searchParams}:{searchParams:Promise<{filter?:string|string[]}>}){
  const session=await getAuth().api.getSession({headers:await headers()});
- if(!session||!(await sprintsAvailable()))notFound();
+ if(!session||!(await sprintsAvailable(session.user)))notFound();
  const filter=(await searchParams).filter;
  return <SprintList initialFilter={typeof filter==="string"?filter:undefined}/>;
 }

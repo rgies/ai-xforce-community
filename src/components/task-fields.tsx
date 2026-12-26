@@ -40,7 +40,7 @@ export function AssigneePanel(p:PanelProps){
   <div className="tw-scroll">{groups.map(g=><div key={g.label} role="group" aria-label={g.label}><small>{g.label}</small>{g.options.map(o=><button type="button" className="tw-who" key={o.type+o.id} disabled={!!o.disabled} title={o.disabled} aria-pressed={to?to.type===o.type&&to.id===o.id:o.current} onClick={()=>pick(o)}><Person name={o.name} image={o.image} symbol={o.type==="human"?undefined:o.type==="team"?"✦":o.type==="workflow"?"⚙":""}/><span><b>{o.name}</b><small>{o.detail}</small></span></button>)}</div>)}{!groups.length&&<p className="task-muted">Niemand gefunden.</p>}
    {ctx.workflowsAvailable&&ctx.workflowError&&<p className="task-muted" role="alert">{ctx.workflowError} <button type="button" className="tw-link" onClick={ctx.onWorkflows}>Erneut prüfen</button></p>}</div>
   {task&&next&&<><After task={task} next={next} p={p} title={"Danach zuständig: "+to!.name}/><Confirm close={close} onApply={()=>p.onChange({fields:assignmentFields(next)},"Zuständigkeit",{final:true})}/></>}
-  {!task&&<p className="tw-hint">Zuweisen startet nichts. Teams legen vor der Arbeit einen Plan zur Freigabe vor, Workflows nutzen die Anweisung nur als Dokumentation.</p>}</>;
+  {!task&&all.some(g=>g.label!=="Menschen")&&<p className="tw-hint">Zuweisen startet nichts. Teams legen vor der Arbeit einen Plan zur Freigabe vor, Workflows nutzen die Anweisung nur als Dokumentation.</p>}</>;
 }
 const assignmentFields=({assigneeType,assigneeId,teamContextId,completionMode,reviewerId,triggerType,schedule,autonomy}:TaskDraft)=>({assigneeType,assigneeId,teamContextId,completionMode,reviewerId,triggerType,schedule,autonomy});
 export function ReviewPanel(p:PanelProps){

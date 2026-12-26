@@ -28,7 +28,7 @@ test("PostgreSQL: legacy grants are isolated from new Workforce teams, including
     await client.query(`INSERT INTO ${schema}.agent_access VALUES ('alice',$1,ARRAY['mia'],ARRAY['default']),('bob',$1,ARRAY['kai'],ARRAY['default'])`,[old]);
     await client.query(sql("ensureAgentAccessSchema"));await client.query(sql("ensureAgentAccessSchema"));
     const grants=async(user,scope)=>(await client.query(sql("getUserAgentAccess"),[user,scope])).rows[0]?.team_ids;
-    const set=async(user,scope,teams)=>(await client.query(sql("setUserAgentAccess"),[user,scope,teams,null,null,null])).rowCount;
+    const set=async(user,scope,teams)=>(await client.query(sql("setUserAgentAccess"),[user,scope,teams,null,null,null,null])).rowCount;
     assert.deepEqual(await grants("alice",current),[]);
     assert.deepEqual(await grants("bob",current),[]);
     assert.deepEqual(await grants("alice",old),["default"]);
@@ -37,7 +37,7 @@ test("PostgreSQL: legacy grants are isolated from new Workforce teams, including
     assert.equal(await set("alice",current,["default"]),1);
     assert.deepEqual(await grants("alice",current),["default"]);
     assert.equal((await client.query(sql("getUserAgentAccess"),["alice",current])).rows[0].knowledge_access,"none");
-    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],"editor",null,null])).rowCount,1);
+    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],"editor",null,null,null])).rowCount,1);
     assert.equal((await client.query(sql("getUserAgentAccess"),["alice",current])).rows[0].knowledge_access,"editor");
     assert.equal((await client.query(sql("getUserAgentAccess"),["bob",current])).rows[0].knowledge_access,"none");
     assert.equal((await client.query(sql("getUserAgentAccess"),["alice",old])).rows[0].knowledge_access,"none");
@@ -45,13 +45,13 @@ test("PostgreSQL: legacy grants are isolated from new Workforce teams, including
     assert.equal(await chatEnabled("alice",old),false);
     assert.equal(await chatEnabled("alice",current),false);
     assert.equal(await chatEnabled("bob",current),false);
-    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],null,true,null])).rowCount,1);
+    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],null,true,null,null])).rowCount,1);
     assert.equal(await chatEnabled("alice",current),true);
     assert.equal(await chatEnabled("alice",old),false);
     assert.equal(await chatEnabled("bob",current),false);
     assert.equal(await set("alice",current,["default"]),1);
     assert.equal(await chatEnabled("alice",current),true);
-    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],null,false,null])).rowCount,1);
+    assert.equal((await client.query(sql("setUserAgentAccess"),["alice",current,["default"],null,false,null,null])).rowCount,1);
     assert.equal(await chatEnabled("alice",current),false);
     assert.deepEqual(await grants("alice",current),["default"]);
     assert.deepEqual(await grants("bob",current),[]);
@@ -60,7 +60,7 @@ test("PostgreSQL: legacy grants are isolated from new Workforce teams, including
     assert.equal((await client.query(sql("getUserAgentAccess"),["alice",current])).rows[0].knowledge_access,"editor");
     // Plugin-Rechte: Standard leer, je Plugin zusammengeführt, unverändert ohne Angabe, beim Löschen der Plugin-Daten entfernt.
     const plugins=async(user,scope=current)=>(await client.query(sql("getUserAgentAccess"),[user,scope])).rows[0].plugin_access;
-    const grant=(user,value)=>client.query(sql("setUserAgentAccess"),[user,current,[],null,null,value&&JSON.stringify(value)]);
+    const grant=(user,value)=>client.query(sql("setUserAgentAccess"),[user,current,[],null,null,value&&JSON.stringify(value),null]);
     assert.deepEqual(await plugins("alice"),{});
     await grant("alice",{crm:"editor"});await grant("alice",{demo:"reader"});await grant("alice",null);
     assert.deepEqual(await plugins("alice"),{crm:"editor",demo:"reader"});
@@ -68,6 +68,15 @@ test("PostgreSQL: legacy grants are isolated from new Workforce teams, including
     assert.equal((await grant("admin",{crm:"reader"})).rowCount,0);
     await client.query(sql("clearPluginAccess"),[current,"crm"]);
     assert.deepEqual(await plugins("alice"),{demo:"reader"});
+    // Aufgaben: bestehende und neue Freigaben behalten den bisherigen Umfang; gesetzt bleibt gesetzt, ungültige Stufen lehnt die Datenbank ab.
+    const tasks=async(user,scope=current)=>(await client.query(sql("getUserAgentAccess"),[user,scope])).rows[0].task_access;
+    const level=(user,value)=>client.query(sql("setUserAgentAccess"),[user,current,[],null,null,null,value]);
+    assert.deepEqual([await tasks("alice"),await tasks("alice",old),await tasks("bob")],["team","team","team"]);
+    await level("alice","none");await level("bob","personal");await level("alice",null);
+    assert.deepEqual([await tasks("alice"),await tasks("bob"),await tasks("alice",old)],["none","personal","team"]);
+    assert.deepEqual((await client.query(sql("usersWithoutTasks"),[current])).rows,[{user_id:"alice"}]);
+    assert.equal((await level("admin","none")).rowCount,0);
+    await client.query("SAVEPOINT invalid");await assert.rejects(level("bob","all"));await client.query("ROLLBACK TO invalid");
     assert.equal((await client.query("SELECT to_regclass($1) AS table_name",[schema+".teams"])).rows[0].table_name,null);
   }finally{await client.query("ROLLBACK");await client.end();}
 });
