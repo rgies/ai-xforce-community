@@ -3,10 +3,11 @@ import {useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type 
 import {AUTONOMY_LEVELS} from "@/lib/autonomy";
 import {assignNew,filterOptions,handoverDraft,handoverOptions,type HandoverOption,type HandoverTarget} from "@/lib/task-handover";
 import {applyChange,assignmentEffects,patchSchedule,scheduleProblem,scheduleText,toggleWeekday,triggerSchedule,type TaskChange} from "@/lib/task-edit";
-import {localScheduleInput,localScheduleToIso,scheduleWeekday,type Task,type TaskAgent,type TaskDraft,type TaskPerson,type TaskSchedule,type TaskTeam,type TaskTrigger,type TaskWorkflow} from "@/lib/task-contract";
+import {isRuntimeAgentId} from "@/lib/personnel-management";
+import {SYSTEM_REVIEWER,localScheduleInput,localScheduleToIso,scheduleWeekday,type Task,type TaskAgent,type TaskDraft,type TaskPerson,type TaskSchedule,type TaskTeam,type TaskTrigger,type TaskWorkflow} from "@/lib/task-contract";
 import {Person} from "./task-human";
 /** Verzeichnis und Fähigkeiten der verbundenen Workforce; was sie nicht kann, bietet das Fenster nicht an. */
-export type TaskContext={agents:TaskAgent[];teams:TaskTeam[];workflows:TaskWorkflow[];people:TaskPerson[];knownTags:string[];workflowError:string;onWorkflows:()=>void;/** Verzeichnis geladen. */directory:boolean;workflowsAvailable:boolean;automation:boolean;manualRepeat:boolean;extended:boolean;extras:boolean;checklists:boolean;/** KI-Mitarbeiter lesen Dateien der Aufgabe, blockierte KI-Aufgaben lassen sich direkt übernehmen. */agentFiles:boolean;ratings:boolean;deletion:boolean;access:boolean};
+export type TaskContext={agents:TaskAgent[];teams:TaskTeam[];workflows:TaskWorkflow[];people:TaskPerson[];knownTags:string[];workflowError:string;onWorkflows:()=>void;/** Verzeichnis geladen. */directory:boolean;workflowsAvailable:boolean;automation:boolean;manualRepeat:boolean;extended:boolean;extras:boolean;checklists:boolean;/** KI-Mitarbeiter lesen Dateien der Aufgabe, blockierte KI-Aufgaben lassen sich direkt übernehmen. */agentFiles:boolean;/** Interne KI-Prüfung wählbar; KI-Mitarbeiter prüfen mit eigenem Modell. */systemReview:boolean;ratings:boolean;deletion:boolean;access:boolean};
 export type PanelProps={task:Task|null;draft:TaskDraft;ctx:TaskContext;/** Klartextname zu einer Zuordnung. */nameOf:(d:Pick<TaskDraft,"assigneeType"|"assigneeId">)=>string;reviewText:(d:TaskDraft)=>string;onChange:(c:TaskChange,label:string,opts?:{/** Folgen gehen über das Feld hinaus; dafür gibt es keine Rücknahme. */final?:boolean})=>void;onDraft:(d:TaskDraft)=>void;close:()=>void};
 const GAP=6;
 /** Wert als Knopf mit Auswahl daneben; auf dem Handy als Blatt von unten. Esc und Klick daneben schließen nur die Auswahl. */
@@ -43,20 +44,23 @@ export function AssigneePanel(p:PanelProps){
 }
 const assignmentFields=({assigneeType,assigneeId,teamContextId,completionMode,reviewerId,triggerType,schedule,autonomy}:TaskDraft)=>({assigneeType,assigneeId,teamContextId,completionMode,reviewerId,triggerType,schedule,autonomy});
 export function ReviewPanel(p:PanelProps){
- const {task,draft:d,ctx,close}=p,human=d.assigneeType==="human",[mode,setMode]=useState(d.completionMode),[who,setWho]=useState(d.reviewerId),[outcome,setOutcome]=useState("");
- const people=ctx.people.filter(x=>human?x.id!==d.assigneeId:!x.self||x.id===d.reviewerId),team=d.assigneeType==="team"?ctx.teams.find(t=>t.id===d.assigneeId):undefined,agents=ctx.agents.filter(a=>a.id!==d.assigneeId&&!team?.agentIds.includes(a.id)),needs=mode==="agent"&&!d.expectedOutcome.trim();
- const boss=task&&!task.mine?"Auftraggeber ("+(task.ownerName||"nicht angegeben")+")":"Ich",take=(completionMode:TaskDraft["completionMode"])=>{p.onChange({fields:{completionMode,reviewerId:""}},"Abnahme");close();},named=mode==="agent"||mode==="human",rows=mode==="agent"?agents:people;
- const change=(m:"agent"|"human")=>{setMode(m);setWho(m===d.completionMode?d.reviewerId:"");};
+ const {task,draft:d,ctx,close}=p,human=d.assigneeType==="human",[mode,setMode]=useState<TaskDraft["completionMode"]|"system">(d.completionMode==="agent"&&d.reviewerId===SYSTEM_REVIEWER?"system":d.completionMode),[who,setWho]=useState(d.reviewerId),[outcome,setOutcome]=useState("");
+ const people=ctx.people.filter(x=>human?x.id!==d.assigneeId:!x.self||x.id===d.reviewerId),team=d.assigneeType==="team"?ctx.teams.find(t=>t.id===d.assigneeId):undefined,agents=ctx.agents.filter(a=>a.id!==d.assigneeId&&!team?.agentIds.includes(a.id)&&(!ctx.systemReview||isRuntimeAgentId(a.id))),needs=(mode==="agent"||mode==="system")&&!d.expectedOutcome.trim();
+ const boss=task&&!task.mine?"Auftraggeber ("+(task.ownerName||"nicht angegeben")+")":"Ich",take=(completionMode:TaskDraft["completionMode"],reviewerId="")=>{p.onChange({fields:{completionMode,reviewerId}},"Abnahme");close();},named=mode==="agent"||mode==="human",rows=mode==="agent"?agents:people;
+ const change=(m:"agent"|"human")=>{setMode(m);setWho(m===d.completionMode&&d.reviewerId!==SYSTEM_REVIEWER?d.reviewerId:"");};
+ // Ohne erwartetes Ergebnis fehlt der Maßstab; dann erst danach fragen.
+ const system=()=>{if(d.expectedOutcome.trim())take("agent",SYSTEM_REVIEWER);else{setMode("system");setWho(SYSTEM_REVIEWER);}};
  return <><div role="group" aria-label="Abnahme durch">
    <Option on={mode==="auto"} label="Keine" sub={human?"Die zuständige Person erledigt selbst":"Erledigt, sobald der Lauf erfolgreich war"} onPick={()=>take("auto")}/>
    {!human&&<Option on={mode==="review"} label={boss} sub={task&&!task.mine?"Nimmt das Ergebnis ab":"Du nimmst das Ergebnis ab"} onPick={()=>take("review")}/>}
-   {!human&&<Option on={mode==="agent"} label="Anderer KI-Mitarbeiter" sub="Prüft gegen erwartetes Ergebnis und Checkliste" onPick={()=>change("agent")}/>}
+   {!human&&(ctx.systemReview||mode==="system")&&<Option on={mode==="system"} label="KI-Prüfung" sub="Schnell und günstig: vergleicht den Ergebnistext mit erwartetem Ergebnis und Checkliste" onPick={system}/>}
+   {!human&&<Option on={mode==="agent"} label="Anderer KI-Mitarbeiter" sub={ctx.systemReview?"Gründlich: prüft mit eigenem Modell und liest verlinkte Dokumente":"Prüft gegen erwartetes Ergebnis und Checkliste"} onPick={()=>change("agent")}/>}
    {(ctx.extras&&d.assigneeType!=="workflow"&&people.length>0||d.completionMode==="human")&&<Option on={mode==="human"} label="Andere Person" sub={human?"Nimmt ab oder gibt mit Grund zurück":"Bekommt eine Nachricht und nimmt ab"} onPick={()=>change("human")}/>}</div>
-  {named&&<><label>{mode==="agent"?"Welcher KI-Mitarbeiter?":"Welche Person?"}<select value={who} onChange={e=>setWho(e.target.value)}><option value="">Bitte wählen</option>{who&&!rows.some(x=>x.id===who)&&<option value={who}>{mode==="human"&&task?.work?.reviewerName||"Nicht verfügbar"}</option>}{rows.map(x=><option key={x.id} value={x.id}>{x.name}{"self" in x&&x.self?" (ich)":""}</option>)}</select></label>
+  {(named||mode==="system"&&needs)&&<>{named&&<label>{mode==="agent"?"Welcher KI-Mitarbeiter?":"Welche Person?"}<select value={who} onChange={e=>setWho(e.target.value)}><option value="">Bitte wählen</option>{who&&!rows.some(x=>x.id===who)&&<option value={who}>{mode==="human"&&task?.work?.reviewerName||"Nicht verfügbar"}</option>}{rows.map(x=><option key={x.id} value={x.id}>{x.name}{"self" in x&&x.self?" (ich)":""}</option>)}</select></label>}
    {needs&&<label>Erwartetes Ergebnis (Pflicht)<textarea rows={3} maxLength={2000} value={outcome} onChange={e=>setOutcome(e.target.value)} placeholder="Woran erkennst du, dass es fertig ist?"/></label>}
-   <p className="tw-hint">{mode==="agent"?"Prüft ohne Werkzeuge. Ist die KI unsicher oder lehnt ab, kommt das Ergebnis zur persönlichen Abnahme.":human?"Die zuständige Person reicht ihr Ergebnis ein. Der Prüfer sieht dafür diese Aufgabe.":"Der Prüfer sieht dafür Aufgabe und Ergebnis. Der Auftraggeber kann weiterhin selbst abnehmen."}</p>
-   <Confirm close={close} disabled={!who||needs&&!outcome.trim()} onApply={()=>p.onChange({fields:{completionMode:mode,reviewerId:who,...(needs?{expectedOutcome:outcome.trim()}:{})}},"Abnahme")}/></>}
-  {!human&&!named&&<p className="tw-hint">Lohnt sich, wenn Qualität zählt. Wiederkehrende Aufträge laufen mit Abnahme erst danach weiter.</p>}</>;
+   <p className="tw-hint">{mode==="agent"||mode==="system"?(mode==="system"||!ctx.systemReview?"Prüft ohne Werkzeuge.":"Prüft nur lesend, mehrere Modellaufrufe.")+" Ist die KI unsicher oder lehnt ab, kommt das Ergebnis zur persönlichen Abnahme.":human?"Die zuständige Person reicht ihr Ergebnis ein. Der Prüfer sieht dafür diese Aufgabe.":"Der Prüfer sieht dafür Aufgabe und Ergebnis. Der Auftraggeber kann weiterhin selbst abnehmen."}</p>
+   <Confirm close={close} disabled={!who||needs&&!outcome.trim()} onApply={()=>p.onChange({fields:{completionMode:mode==="system"?"agent":mode,reviewerId:who,...(needs?{expectedOutcome:outcome.trim()}:{})}},"Abnahme")}/></>}
+  {!human&&!named&&!(mode==="system"&&needs)&&<p className="tw-hint">Lohnt sich, wenn Qualität zählt. Wiederkehrende Aufträge laufen mit Abnahme erst danach weiter.</p>}</>;
 }
 export function StartPanel(p:PanelProps){
  const {draft:d,ctx,close}=p,human=d.assigneeType==="human",[trigger,setTrigger]=useState<TaskTrigger>(d.triggerType),[s,setS]=useState<TaskSchedule|null>(d.schedule);
