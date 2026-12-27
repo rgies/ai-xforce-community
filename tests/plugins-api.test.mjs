@@ -161,6 +161,16 @@ test("Werkzeuge: Name mit Plugin-ID, reservierte Parameter, Wirkung, kein Weg am
   assert.match(err(legacyTool("Demo_Read", { mcpContextHeader: "x" })), /Autonomy Gate/);
 });
 
+test("Vorige Version: neuere Tabellen und Zugänge bleiben vermerkt, das nächste Update legt nichts doppelt an", () => {
+  const ref = (version) => ({ version, pluginApi: 2, bundleUrl: "https://x/" + version, sha256: "c".repeat(64) });
+  const state = { tables: { Links: "T9", Neu: "T10" }, credentials: { Key: "K9", Zweit: "K10" }, workflows: { Main: "W1", API: "W2" }, tools: ["Demo_Read"], current: ref("1.1.0"), previous: ref("1.0.0") };
+  const cols = ["Links", "Neu"].map((key) => ({ op: { key, id: state.tables[key] }, res: { statusCode: 200, body: [{ name: "memberId" }, { name: "name" }] } }));
+  const back = plan(bundle(), { action: "rollback", row: { id: 1, version: "1.1.0", status: "ready", state }, columns: cols });
+  assert.deepEqual([back.plan.ids.TABLE, back.plan.ids.CREDENTIAL, back.ops.map((o) => o.ref)], [state.tables, state.credentials, ["noop"]]);
+  const b = bundle(), again = plan(bundle({ tables: [...b.tables, { key: "Neu", columns: [{ name: "name", type: "string" }] }], credentials: [...b.credentials, { ...b.credentials[0], key: "Zweit" }] }), { action: "update", row: { id: 1, version: "1.0.0", status: "ready", state: { ...state, tables: back.plan.ids.TABLE, credentials: back.plan.ids.CREDENTIAL } }, columns: cols });
+  assert.deepEqual(again.ops.map((o) => o.ref), ["noop"], JSON.stringify(again.body));
+});
+
 test("Update: Spalten ergänzen, gelöschte Tabelle neu anlegen, entfallende Werkzeuge nur mit neuer Hauptversion", () => {
   const state = { tables: { Links: "T9" }, credentials: { Key: "K9" }, workflows: { Main: "W1", API: "W2" }, tools: ["Demo_Read"], current: { version: "0.9.0", pluginApi: 2, bundleUrl: "https://x/y", sha256: "c".repeat(64) } };
   const row = { id: 1, version: "0.9.0", status: "ready", state };
