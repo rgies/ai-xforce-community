@@ -91,7 +91,7 @@ Portal: `src/app/api/workforce/sprints/route.ts` (Fassade), `src/lib/sprint-gate
 | Aufruf | Felder |
 | --- | --- |
 | `createV3`, `editV3` | im `task` zusätzlich `checklist` (≤60 Punkte `{id?, text ≤500, done}`), `backlog: true` nur beim Anlegen und ohne Termin; `completionMode` ist immer `auto`, `manualRepeat` gibt es nicht |
-| `list` | `view`: `active`, `archive`, `recent` (erledigt in den letzten 7 Tagen); `own: true` nur eigene Aufgaben |
+| `list` | `view`: `active`, `archive`, `recent` (erledigt in den letzten 7 Tagen); `own: true` nur eigene Aufgaben; bei KI-Mitarbeitern im benannten Team auch die aus anderen Teams und ohne Team |
 | `calendar` | nur `portal`: `from`, `to` (höchstens 93 Tage), `cursor?`, `history?`. Antwort `tasks` (kompakt, nur Aufträge mit Termin), `events` `{id, kind, at}` und `nextCursor`; `kind`: `next` (nächster Start), `once`, `forecast` (Prognose), `due` (Fälligkeit), `paused` (kein verbindlicher Start), `run` (bestätigter Lauf, nur mit `history`) |
 | `work` | `id`, `revision`, `op`: `start`, `return`, `block` (`reason`, `resolver?`), `resolve` (`text?`), `finish` (`all?` = alle verpassten Termine), `shelve`, `promote`, `reopen`, `check` (`item`, `done`), `comment` (`text` ≤2000, höchstens 100), `seen`. `comment`, `check` und `seen` gelten auch bei veralteter `revision` |
 | `work` mit `workspaceMinor: 1` | `submit` (`text` ≤4000 = Ergebnis, `all?`), `accept` (`text?`), `reject` (`reason` ≤1000), `block` mit `resolverId` (Name als `resolverName` vom Portalserver), `attach` (`file {id, name, mimeType, size}`, höchstens 20), `detach` (`item`). An KI-Aufträgen nur `block` (aus `open`), `resolve`, `reject` (aus `review`) und `check` (Auftraggeber oder Prüfer; aus `open`, `waiting`, `blocked`, `review`) |

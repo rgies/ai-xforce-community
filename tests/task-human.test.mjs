@@ -149,3 +149,30 @@ test("Board am Handy eine Spalte, jeder Schritt auch ohne Ziehen",()=>{
  const board=read("components/task-board.tsx");
  assert.match(board,/aria-label="Spalte"/);assert.match(board,/MoveMenu/);
 });
+
+test("KI-Mitarbeiter im Team-Chat: eigene Aufgaben sind immer auffindbar, alles andere bleibt auf das Team begrenzt",()=>{
+ const TEAM="6c3796f3-b483-4d04-b834-162144dde437",scope={agentScope:{callerWorkflowId:"runtime-1",teamId:"default"}},agent=(who,action,x={})=>body(who,action,{workspaceMinor:1,...scope,...x},"agent");
+ const mine={...create(ME),id:7},other={...create(ME,{teamContextId:"default"}),assigneeId:YOU,id:8},bos={...create(YOU,{assigneeId:YOU}),id:9};
+ // Mit own grenzt bereits die Abfrage auf die zuständige Person ein.
+ const ids=x=>call([mine,other,bos].filter(r=>!x.own||r.assigneeId===ME),agent(ME,"list",x)).body.tasks.map(t=>t.id);
+ assert.deepEqual(ids({own:true,view:"active"}),[7],"ohne Team zugewiesen, im Team-Chat gefunden");
+ assert.deepEqual(ids({}),[8],"ohne own nur das Team");
+ assert.equal(call([mine],agent(ME,"detail",{id:7})).body.task.id,7);
+ assert.equal(call([bos],agent(ME,"detail",{id:9})).status,404,"fremde persönliche Aufgabe bleibt verborgen");
+ assert.equal(call([mine],agent(ME,"work",{id:7,revision:mine.revision,op:"finish"})).row.status,"done");
+ // Bearbeiten lässt den Teamkontext stehen; weder rutscht eine persönliche Aufgabe ins Team noch umgekehrt.
+ const edit=(row,x)=>call([row],agent(ME,"editV3",{id:row.id,revision:row.revision,task:draft(x)}));
+ assert.equal(edit(mine,{title:"Neu"}).row.teamContextId,"");
+ bad(edit(mine,{teamContextId:TEAM}),403);
+ bad(edit({...create(ME,{teamContextId:"default"}),id:7},{teamContextId:""}),403);
+ bad(call([],agent(ME,"createV3",{task:draft({})})),403);
+ // Zugriffsschicht: Team nur beim Anlegen ergänzen, eigene Aufgaben in der Antwort zulassen, fremde nicht.
+ const access=wf("tasks-agent-access"),js=n=>access.nodes.find(x=>x.name===n).parameters.jsCode;
+ const exec=(name,input,nodes)=>new Function("$input","$",js(name))({all:()=>items(input),first:()=>items(input)[0]},k=>({first:()=>items(nodes[k])[0]}))[0].json;
+ const person={id:1,workflowId:"runtime-1",memberId:1,profile:JSON.stringify({employeeType:"AI"}),tools:JSON.stringify(["Task_Create","Task_Update"])};
+ const send=(tool,payload)=>exec("Configuration",person,{"When Executed by Another Workflow":{callerWorkflowId:"runtime-1",sourceChannel:"PortalChat",sessionId:"portal_chat_"+"a".repeat(40),teamId:"default",tool,userContext:JSON.stringify({personId:ME,displayName:"Ada",role:"admin",type:"human",channel:"PortalChat"}),capabilityPolicy:JSON.stringify({version:1,groups:{Tools:["Task_Create","Task_Update"]}}),payload:JSON.stringify(payload)}}).body.task.teamContextId;
+ assert.equal(send("Task_Create",{task:draft({})}),"default");assert.equal(send("Task_Update",{id:7,revision:1,operation:"edit",task:draft({})}),"");
+ const show=t=>exec("Format Task Result",{statusCode:200,body:{version:1,tasks:[t],nextCursor:null}},{Configuration:{body:{action:"list",agentScope:scope.agentScope,userContext:{personId:ME}}}});
+ const row={id:7,revision:1,status:"open",tags:"[]",scheduleRule:"",assigneeType:"human",assigneeId:ME,teamContextId:""};
+ assert.equal(show(row).tasks.length,1);assert.throws(()=>show({...row,assigneeId:YOU}),/außerhalb/);
+});
