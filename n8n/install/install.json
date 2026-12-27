@@ -178,6 +178,10 @@
       "key": "Model Text"
     },
     {
+      "slug": "search-index",
+      "key": "Search Index"
+    },
+    {
       "slug": "portal-transcribe-api",
       "key": "Portal Transcribe API"
     },
@@ -435,6 +439,7 @@
     "postgres.sql",
     "company-brain.sql",
     "brains.sql",
-    "usage.sql"
+    "usage.sql",
+    "search-index.sql"
   ]
 }
