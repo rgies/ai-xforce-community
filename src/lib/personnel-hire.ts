@@ -66,6 +66,19 @@ export function hireCreateBody(d:HireDraft,name:string,teamIds:readonly string[]
   return {name:name.trim(),jobTitle:d.jobTitle.trim(),summary:d.summary.trim(),responsibility:d.responsibility.trim(),behavior:d.behavior.trim(),mission:d.mission.trim(),symbol:d.symbol,color:d.color,dna:d.dna,capabilities:normalizeCapabilityGroups(groups),teamIds:[...new Set(teamIds)]};
 }
 
+/** Beispielrollen im Einstellungsdialog: Name, Rolle, Beschreibung. Ein Klick füllt nur das Textfeld; Entwurf und Prüfung bleiben wie bei eigenem Text. */
+export const hireExamples:readonly (readonly [name:string,role:string,description:string])[]=[
+  ["Pia","Persönliche Assistenz","Pia soll als persönliche Assistenz den Arbeitsalltag der Geschäftsführung organisieren: Termine koordinieren, Aufgaben nachhalten, E-Mails vorbereiten und rechtzeitig an Fristen erinnern. Vorausschauend, freundlich und knapp. Zusagen nach außen macht sie nicht selbst."],
+  ["Tessa","Trendscout","Tessa soll als Trendscout im Web frühe Signale zu KI, Arbeit und neuen Geschäftsmodellen finden, mit Quellen belegen und nüchtern bewerten, auch mit Gegenbelegen. Ergebnis sind kurze Berichte, gern per E-Mail, mit klarer Empfehlung: beobachten, prüfen, ausprobieren oder verwerfen. Entscheidungen trifft sie nicht."],
+  ["Bernd","Business Development","Bernd soll im Business Development passende Organisationen recherchieren, ihren Bedarf einschätzen, Kontakte im CRM pflegen und Erstansprachen vorbereiten. Er qualifiziert ehrlich, statt jede Chance schönzureden. Preise, Rabatte und Verträge entscheidet er nicht."],
+  ["Rudi","Redaktion","Rudi soll als Redakteur Blogartikel und LinkedIn-Beiträge schreiben: eigene These, konkrete Beispiele, geprüfte Quellen, keine Marketingfloskeln. Er veröffentlicht erst nach Freigabe."],
+  ["Marc","Marketing","Marc soll das Marketing steuern: Positionierung schärfen, Kampagnen und Newsletter planen und Kennzahlen auswerten. Zielgruppe und gewünschte Wirkung kommen vor der Wahl der Kanäle. Budgets und Veröffentlichungen gibt die Leitung frei."],
+  ["Paula","Produktentwicklung","Paula soll Produkte und Angebote entwickeln: Kundenprobleme verstehen, Ideen bewerten, Nutzen und Preislogik ausarbeiten und mit kleinen Tests prüfen. Sie trennt belegte Nachfrage von Vermutung. Was gebaut wird, entscheidet die Leitung."],
+  ["Arno","Allround-Assistenz","Arno soll einfache, klar umrissene Aufgaben zuverlässig erledigen und Ideen gegenprüfen: Was spricht dagegen, was fehlt, was könnte schiefgehen? Respektvoll und kurz begründet. Bei unklaren Aufträgen fragt er nach."],
+];
+/** Nur Beispiele, deren Name noch frei ist. */
+export const freeHireExamples=(taken:readonly string[])=>{const used=new Set(taken.map(n=>n.trim().toLowerCase()));return hireExamples.filter(([name])=>!used.has(name.toLowerCase()));};
+
 /** KI-Helfer in der Personalakte: Vorschlag für genau einen Abschnitt (n8n `personnel-suggest`, schreibt nichts). */
 export const suggestTopics=["responsibility","traits","communication","team","behavior"] as const;
 export type SuggestTopic=typeof suggestTopics[number];
