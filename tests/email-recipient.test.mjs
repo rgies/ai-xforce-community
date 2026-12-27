@@ -114,16 +114,18 @@ test("the approval recipient is gone everywhere except its removal", () => {
 });
 
 // Installer gegen eine nachgebaute n8n-API: Der frühere Freigabeempfänger bleibt interner Absender.
-async function install({ settings, allow }) {
+async function install({ settings, allow, accounts = [], triggers = [] }, patches = []) {
   const seed = JSON.parse(text("n8n/seed/data-tables.json"));
   const tables = seed.tables.map((t, i) => ({ id: "t" + i, name: t.name, key: t.key, columns: t.columns }));
   const id = (key) => tables.find((t) => t.key === key).id;
-  const rows = { [id("Email Settings")]: settings, [id("Email Allowlist")]: allow }, posts = [];
+  const rows = { [id("Email Settings")]: settings, [id("Email Allowlist")]: allow, [id("Email Accounts")]: accounts, [id("Agent Triggers")]: triggers }, posts = [];
   const server = createServer((req, res) => {
     let raw = ""; req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const send = (code, data) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
-      const path = req.url.replace("/api/v1", "").split("?")[0], m = /^\/data-tables\/([^/]+)\/(rows|columns)$/.exec(path);
+      const path = req.url.replace("/api/v1", "").split("?")[0];
+      if (req.method === "PATCH" && path === `/data-tables/${id("Email Accounts")}/rows/update`) { patches.push(JSON.parse(raw)); return send(200, {}); }
+      const m = /^\/data-tables\/([^/]+)\/(rows|columns)$/.exec(path);
       if (path === "/data-tables") return send(200, { data: tables.map(({ id, name }) => ({ id, name })) });
       if (m && m[2] === "columns") return send(200, tables.find((t) => t.id === m[1]).columns);
       if (m && req.method === "GET") return send(200, { data: rows[m[1]] ?? [] });
@@ -150,4 +152,13 @@ test("installer: the former approval recipient stays an internal sender, without
   assert.deepEqual(await install({ settings: [{ id: 1, mode: 2, approvalRecipient: "Chef@Firma.org" }], allow: [{ ...other, pattern: "chef@firma.org" }] }), []);
   assert.deepEqual(await install({ settings: [{ id: 1, mode: 4, approvalRecipient: "" }], allow: [other] }), []);
   assert.deepEqual(await install({ settings: [], allow: [] }), ["admin@example.com"], "a new installation starts with its administrator");
+});
+
+test("installer: the authserv-id moves once from the e-mail trigger to the mail account", async () => {
+  const trigger = (memberId, value, type = "email") => ({ id: memberId, memberId, type, settings: value });
+  const patches = [];
+  await install({ settings: [{ id: 1, mode: 4 }], allow: [{ id: 1, pattern: "a@b.de", kind: "internal", use: "both" }],
+    accounts: [{ id: 31, memberId: 1 }, { id: 32, memberId: 2, imapAuthservId: "own.example.com" }, { id: 33, memberId: 3 }, { id: 34, memberId: 4 }],
+    triggers: [trigger(1, '{"authservId":"MX.example.com"}'), trigger(2, '{"authservId":"mx.example.com"}'), trigger(3, "{}"), trigger(4, "{"), trigger(4, '{"authservId":"mx.example.com"}', "whatsapp"), trigger(9, '{"authservId":"mx.example.com"}')] }, patches);
+  assert.deepEqual(patches.map((p) => [p.filter.filters[0].value, p.data]), [[31, { imapAuthservId: "mx.example.com" }]], "only empty accounts are filled");
 });

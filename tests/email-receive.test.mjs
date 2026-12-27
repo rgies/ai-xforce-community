@@ -7,8 +7,8 @@ const wf = JSON.parse(text("n8n/workflows/email-receive.json"));
 const node = (name) => wf.nodes.find((n) => n.name === name);
 const seed = JSON.parse(text("n8n/seed/data-tables.json"));
 
-const account = { id: 1, memberId: 13, address: "lena@example.com" };
-const trigger = { id: 7, memberId: 13, type: "email", workflowId: "trig-13", routeKey: "lena@example.com", status: "active", resumedAt: "", settings: '{"authservId":"mx.example.com"}' };
+const account = { id: 1, memberId: 13, address: "lena@example.com", imapAuthservId: "mx.example.com" };
+const trigger = { id: 7, memberId: 13, type: "email", workflowId: "trig-13", routeKey: "lena@example.com", status: "active", resumedAt: "", settings: '{}' };
 const people = [
   { id: 1, memberId: 13, name: "Lena", workflowId: "runtime-13", email: "lena@example.com", emailAliases: "[]", profile: '{"employeeType":"AI"}', reachability: "internal" },
   { id: 2, memberId: 14, name: "Otto", workflowId: "{{WORKFLOW:Agent Master Runtime}}", email: "otto@example.com", emailAliases: '["info@example.com"]', profile: '{"employeeType":"AI"}', reachability: "internal" },
@@ -71,7 +71,7 @@ test("Email Receive: authenticity only from the configured authserv-id with DMAR
   assert.equal(verdict(mail("admin@example.com", { "authentication-results": "evil.org; dmarc=pass header.from=example.com" })), "auth_failed");
   assert.equal(verdict(mail("admin@example.com", { "authentication-results": "mx.example.com; dmarc=pass header.from=other.org" })), "auth_failed");
   assert.equal(verdict(mail("admin@example.com", { "authentication-results": "" })), "auth_failed");
-  assert.equal(verdict(mail("admin@example.com"), { trg: [{ ...trigger, settings: "{}" }] }), "auth_unconfigured");
+  assert.equal(verdict(mail("admin@example.com"), { acc: { ...account, imapAuthservId: "" }, trg: [{ ...trigger, settings: '{"authservId":"mx.example.com"}' }] }), "auth_unconfigured", "only the mail account counts");
 });
 
 test("Email Receive: pause, resume and trigger binding", () => {
@@ -131,7 +131,7 @@ test("Email Receive: registered as a community core workflow, triggers in their 
   assert.deepEqual(t.columns.map((c) => c.name), ["memberId", "type", "name", "workflowId", "routeKey", "status", "statusDetail", "resumedAt", "settings", "checkedAt"]);
   const acc = seed.tables.find((x) => x.key === "Email Accounts");
   assert.ok(!acc.columns.some((c) => c.name.startsWith("receive")));
-  assert.deepEqual(acc.retiredColumns, ["imapAuthservId", "receiveResumedAt", "receiveStatus", "receiveWorkflowId"]);
+  assert.deepEqual(acc.retiredColumns, ["receiveResumedAt", "receiveStatus", "receiveWorkflowId"]);
   assert.ok(text("n8n/install/install.json").includes('"slug": "email-receive"'));
   assert.ok(JSON.parse(text("n8n/core-manifest.json")).workflows?.includes?.("email-receive") ?? text("n8n/core-manifest.json").includes('"email-receive"'));
   assert.equal(node("Receive Mail").type, "n8n-nodes-base.executeWorkflowTrigger");

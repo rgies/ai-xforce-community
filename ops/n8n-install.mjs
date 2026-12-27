@@ -200,6 +200,7 @@ async function ensureTables(ctx) {
   await migratePersonnelProfiles(ctx);
   if (added.includes("Personnel.autonomy")) await keepExistingAutonomy(ctx);
   await keepInternalSender(ctx);
+  await moveAuthservIds(ctx);
   // Seed rows: tables with a seedKey get every missing key; others only when empty.
   for (const t of seed.tables) {
     if (!t.rows.length) continue;
@@ -251,6 +252,22 @@ async function keepInternalSender(ctx) {
   if ((await listAll(`/data-tables/${id}/rows?limit=250`)).some((r) => String(r.pattern).toLowerCase() === pattern)) return;
   await api("POST", `/data-tables/${id}/rows`, { data: [{ pattern, kind: "internal", use: "both", note: "Früherer Freigabeempfänger" }], returnType: "count" });
   log("  ~ Email Allowlist: früherer Freigabeempfänger als intern übernommen");
+}
+
+// Die authserv-id des Mailservers stand beim E-Mail-Auslöser (Agent Triggers.settings) und gehört jetzt zum
+// E-Mail-Konto. Füllt nur leere Konten und läuft vor den neuen Workflows, damit keine Mail ungeprüft bleibt.
+async function moveAuthservIds(ctx) {
+  if (dryRun) return;
+  const id = ctx.tables["Email Accounts"];
+  const accounts = await listAll(`/data-tables/${id}/rows?limit=250`);
+  for (const t of await listAll(`/data-tables/${ctx.tables["Agent Triggers"]}/rows?limit=250`)) {
+    let value = "";
+    try { value = String(JSON.parse(t.settings || "{}")?.authservId ?? "").trim().toLowerCase(); } catch { continue; }
+    const a = accounts.find((r) => r.memberId === t.memberId);
+    if (t.type !== "email" || !/^[a-z0-9.-]{1,253}$/.test(value) || !a || a.imapAuthservId) continue;
+    await api("PATCH", `/data-tables/${id}/rows/update`, { filter: { type: "and", filters: [{ columnName: "id", condition: "eq", value: a.id }] }, data: { imapAuthservId: value } });
+    log(`  ~ Email Accounts ${a.memberId}: authserv-id vom Auslöser übernommen`);
+  }
 }
 
 // Katalog-Werkzeuge (2026-12-23): Company Brain ist kein festes Runtime-Werkzeug mehr, `Reminders` heißt

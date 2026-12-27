@@ -6,13 +6,14 @@ import { build } from "esbuild";
 const text = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const lib = await import("../src/lib/agent-triggers.ts");
 
-test("trigger requests: create needs memberId, type email and authserv-id", () => {
+test("trigger requests: create needs memberId and type email, settings live in the mail account", () => {
   const { parseTriggerRequest } = lib;
-  assert.deepEqual(parseTriggerRequest({ action: "create", memberId: 7, type: "email", settings: { authservId: " MX.Example.com " } }),
-    { action: "create", memberId: 7, type: "email", settings: { authservId: "mx.example.com" } });
-  assert.equal(parseTriggerRequest({ action: "create", memberId: 7, type: "email", settings: {} }), null);
-  assert.equal(parseTriggerRequest({ action: "create", memberId: 7, type: "webhook", settings: { authservId: "mx.example.com" } }), null);
-  assert.equal(parseTriggerRequest({ action: "create", memberId: 7, type: "email", settings: { authservId: "mx.example.com", extra: 1 } }), null);
+  assert.deepEqual(parseTriggerRequest({ action: "create", memberId: 7, type: "email" }), { action: "create", memberId: 7, type: "email" });
+  assert.equal(parseTriggerRequest({ action: "create", type: "email" }), null);
+  assert.equal(parseTriggerRequest({ action: "create", memberId: 7, type: "webhook" }), null);
+  assert.equal(parseTriggerRequest({ action: "create", memberId: 7, type: "email", settings: { authservId: "mx.example.com" } }), null);
+  assert.equal(parseTriggerRequest({ action: "update", id: 3, name: "x", settings: { authservId: "mx.example.com" } }), null);
+  assert.deepEqual(parseTriggerRequest({ action: "update", id: 3, name: " Termine " }), { action: "update", id: 3, name: "Termine" });
   assert.equal(parseTriggerRequest({ action: "update", id: 3 }), null);
   assert.deepEqual(parseTriggerRequest({ action: "pause", id: 3 }), { action: "pause", id: 3 });
   assert.deepEqual(parseTriggerRequest({ action: "log", id: 3 }), { action: "log", id: 3, limit: 20 });
