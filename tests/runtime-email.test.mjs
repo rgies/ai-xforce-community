@@ -22,8 +22,8 @@ assert.equal(v[0].json.ingressId, 12); assert.equal(v[0].json.userContext, ""); 
 for (const bad of [{ ingressId: 0 }, { ingressId: "x" }, { userContext: '{"role":"admin"}' }, { teamId: "abc" }, { chatInput: "x".repeat(8001) }])
   assert.throws(() => run("Validate Request", { "Agent Request": [{ json: {} }] }, [{ json: { agentName: "Eva", sourceChannel: "Email", ingressId: 12, chatInput: "Hallo", ...bad } }]), /E-Mail/);
 assert.throws(() => run("Validate Request", { "Agent Request": [{ json: {}, binary: { attachment_0: { mimeType: "text/plain" } } }] }, [{ json: { agentName: "Eva", sourceChannel: "Email", ingressId: 1, chatInput: "Hallo" } }]), /Anhänge/);
-// existing path untouched: PortalChat without admin still rejected
-assert.throws(() => run("Validate Request", { "Agent Request": [{ json: {} }] }, [{ json: { agentName: "Eva", sourceChannel: "PortalChat", sessionId: "portal_chat_" + "a".repeat(40), chatInput: "Hi", maxInputChars: 100, userContext: JSON.stringify({ role: "user", type: "human", channel: "PortalChat", personId: "portal:" + "a".repeat(40), displayName: "X" }) } }]), /Admin/);
+// PortalChat only with a verified portal person; both roles are allowed
+assert.throws(() => run("Validate Request", { "Agent Request": [{ json: {} }] }, [{ json: { agentName: "Eva", sourceChannel: "PortalChat", sessionId: "portal_chat_" + "a".repeat(40), chatInput: "Hi", maxInputChars: 100, userContext: JSON.stringify({ role: "guest", type: "human", channel: "PortalChat", personId: "portal:" + "a".repeat(40), displayName: "X" }) } }]), /Portal-Benutzerkontext/);
 const ok = run("Validate Request", { "Agent Request": [{ json: {} }] }, [{ json: { agentName: "Eva", sourceChannel: "PortalChat", sessionId: "portal_chat_" + "a".repeat(40), chatInput: "Hi", maxInputChars: 100, userContext: JSON.stringify({ role: "admin", type: "human", channel: "PortalChat", personId: "portal:" + "a".repeat(40), displayName: "Robert" }) } }]);
 assert.equal(ok[0].json.personId, "portal:" + "a".repeat(40) + ":admin");
 

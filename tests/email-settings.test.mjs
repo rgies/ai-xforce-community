@@ -58,7 +58,7 @@ test("mode 1, unsupported modes and missing or ambiguous settings are rejected",
 });
 
 test("the existing guards stay in place", () => {
-  assert.match(validate([row], { runtimeMailContext: "{}" }).error, /Admin-Chat/);
+  assert.match(validate([row], { runtimeMailContext: "{}" }).error, /Portal-Chat/);
   assert.match(validate([row], { toEmail: "x@example.com" }).error, /nicht wählbar/);
   assert.match(validate([row], { recipientType: "" }).error, /Empfängertyp/);
   assert.match(validate([row], { attachmentIds: "a" }).error, /Dateiauswahl/);
@@ -87,7 +87,7 @@ test("runtime shows Email_Send by mode: 1 never, 2 without agent address, 3/4 an
   const decide = (rows, agentEmail, admin = true) => new Function("$", "q", "j", m[0] + "return mailIdentityConfigured;")(
     () => ({ all: () => rows.map((json) => ({ json })) }),
     { sourceChannel: "PortalChat", personId: "portal:x:admin", agentEmail },
-    { portalUser: { personId: admin ? "portal:x" : "portal:y" } });
+    { portalUser: { personId: admin ? "portal:x" : "portal:y", role: "admin" } });
   assert.equal(decide([{ mode: 1 }], "lena@example.com"), false);
   assert.equal(decide([{ mode: 2 }], ""), true);
   assert.equal(decide([{ mode: 2 }], "", false), false);

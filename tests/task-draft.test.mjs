@@ -19,10 +19,10 @@ test("Task Draft: Bereitschaft ohne Modellaufruf, sonst nur vollständig geprüf
  assert.equal(validate(body()).ok,true);
  for(const x of [{x:1},{description:"kurz"},{timeZone:"Mond/Krater"},{userContext:{personId:"x",role:"admin"}},{candidates:{...candidates,people:[]}},{revision:"kürzer"},{tags:["a".repeat(41)]}])assert.equal(validate(body(x)).status,400,JSON.stringify(x));
 });
-test("Task Draft: Das Modell sieht Kurzkennungen, Benutzer keine Runtime-Mitarbeiter, ein Limit stoppt vorher",()=>{
+test("Task Draft: Das Modell sieht Kurzkennungen, auch Benutzer sehen Runtime-Mitarbeiter ihrer Auswahl, ein Limit stoppt vorher",()=>{
  const c=context(validate(body())),p=JSON.parse(c.payload);assert.deepEqual(p.kiMitarbeiter.map(a=>[a.ref,a.name]),[["a1","Pia"],["a2","Rudi"]]);assert.deepEqual(p.menschen,[{ref:"ich",name:"Robert Test"},{ref:"p1",name:"Anna Berg"}]);
  assert.ok(!c.payload.includes("portal:")&&!c.payload.includes("runtime-1"),"keine Kennungen an das Modell");assert.deepEqual(p.kiTeams[0].mitglieder,["Pia"]);assert.equal(p.naechsteTage.split(", ").length,14);
- assert.deepEqual(JSON.parse(context(validate(body({userContext:{personId:ME,role:"user"}}))).payload).kiMitarbeiter.map(a=>a.name),["Rudi"]);
+ assert.deepEqual(JSON.parse(context(validate(body({userContext:{personId:ME,role:"user"}}))).payload).kiMitarbeiter.map(a=>a.name),["Pia","Rudi"]);
  const block={scope:"person",resetsAt:"2027-01-01T10:00:00Z"};assert.deepEqual(context(validate(body()),block),{ok:false,status:429,body:{version:1,error:"Verbrauchslimit erreicht.",block}});
 });
 test("Task Draft: Nur Vertragskonformes kommt durch; Erfundenes entfällt, nichts wird wiederholt",()=>{
