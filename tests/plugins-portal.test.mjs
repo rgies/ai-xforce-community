@@ -176,3 +176,14 @@ test("Nach Installieren oder Entfernen baut das Portal das Hauptmenü ohne Neula
   const panel=readFileSync(new URL("../src/components/plugins-panel.tsx",import.meta.url),"utf8");
   assert.match(panel,/setData\(body\);setMessage\([^\n]+\n[^\n]*\n\s*router\.refresh\(\);/);
 });
+
+test("Formular in einer Zeile: Knopf nur mit passendem Formular, je Formular eine Zeile, Aktion bleibt erlaubt",()=>run(`
+ import {parsePluginPage as page,parsePluginAction as act,rowForms} from ${lib};
+ import assert from "node:assert/strict";
+ const form=id=>({type:"form",id,title:id+" bearbeiten",collapsed:true,fields:[{name:"folder",label:"Ordner",type:"text"}],submit:{label:"Speichern",action:"edit-"+id}});
+ const row=(id,form)=>({id,cells:{n:id},form});
+ const p=page({title:"T",sections:[{type:"rows",id:"l",title:"L",columns:[{key:"n",label:"N"}],actions:[],rows:[row("1",{section:"m1",label:"Bearbeiten"}),row("2",{section:"fehlt",label:"Bearbeiten"}),row("3",{section:"m1",label:"Noch einmal"}),row("4",{section:"l",label:"Kein Formular"}),row("5",{section:"m2"})]},form("m1"),form("m2")]});
+ assert.deepEqual(p.sections[0].rows.map(r=>r.form),[{section:"m1",label:"Bearbeiten"},undefined,undefined,undefined,undefined]);
+ assert.deepEqual([...rowForms(p.sections)],["m1"]);
+ assert.deepEqual(act({action:"edit-m1",values:{folder:"INBOX"}},p),{action:"edit-m1",values:{folder:"INBOX"}});
+`));
