@@ -357,7 +357,7 @@
         10096
       ],
       "parameters": {
-        "description": "Sucht Aufgaben im Portal und zeigt Details und Stand.\n\nFragt er nach seinen eigenen Aufgaben oder seinem To-do: own=true (offene Aufgaben, die er selbst erledigt; imTodo=false heißt erst zum Termin). Ohne own auch Aufgaben von KI-Mitarbeitern (KI-Aufträge), Teams und Workflows; die sind nicht sein To-do. Gegenüber dem Benutzer heißt jeder Eintrag Aufgabe.\nNur Aufgaben des verifizierten Auftraggebers, im benannten Team nur dieses Teams; keine fremden persönlichen Aufgaben. Mit id die vollständigen Details und revision laden; ohne Filter alle eigenen Aufgaben. Bei leerer Trefferseite mit nextCursor gezielt weiterblättern.",
+        "description": "Sucht Aufgaben im Portal und zeigt Details und Stand.\n\nFragt er nach seinen eigenen Aufgaben oder seinem To-do: own=true (offene Aufgaben, die er selbst erledigt; imTodo=false heißt erst zum Termin). Ohne own auch Aufgaben von KI-Mitarbeitern (KI-Aufträge), Teams und Workflows; die sind nicht sein To-do. Gegenüber dem Benutzer heißt jeder Eintrag Aufgabe.\nNur Aufgaben des verifizierten Auftraggebers, im benannten Team nur dieses Teams (own=true immer alle seine eigenen); keine fremden persönlichen Aufgaben. Mit id die vollständigen Details und revision laden; ohne Filter alle eigenen Aufgaben. Bei leerer Trefferseite mit nextCursor gezielt weiterblättern.",
         "source": "database",
         "workflowId": {
           "__rl": true,
