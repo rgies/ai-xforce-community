@@ -285,6 +285,22 @@ test("Agile Schleife: messen, Gegenprüfung, Blindvergleich, unabhängige Endpr�
   assert.equal(a.status, "done"); assert.equal(act({ ...a.file, status: "done" }, { action: "get", orderId: ORDER }).body.order.result, "Leitfaden Version zwei");
 });
 
+test("Erkenntnisse: eine neue ersetzt überholte für alle weiteren Schritte, die Akte behält sie", () => {
+  const turn = (f, learned, x = {}) => assess(worked(f), go(["met", "partial", "met"], { learned, step: { kind: "insight", title: "Recherche", description: "d", acceptance: "a", assignee: "Alex", dependsOn: [] }, ...x }));
+  const task = f => run(step, "Prepare Agent Task", {}, { "Pick Order": { orderId: ORDER, packageId: f.packages.at(-1).id, file: f, test: false }, Configuration: cfg(), "Read Personnel": TEAM })[0].chatInput;
+  const seen = f => assess(worked(structuredClone(f)), go(["met", "partial", "met"])).payload.erkenntnisse;
+  let f = turn(agileFile(), "Zielgruppe sind Konzerne").file; f = turn(f, "Preis zählt nicht").file;
+  assert.deepEqual(seen(f), [{ runde: 1, text: "Zielgruppe sind Konzerne" }, { runde: 2, text: "Preis zählt nicht" }]);
+  const empty = turn(structuredClone(f), " ", { replaces: [1, 2] }).file; assert.equal(empty.rounds.some(r => r.replacedBy), false, "ohne neue Erkenntnis fällt nichts weg");
+  const odd = turn(structuredClone(f), "neu", { replaces: [9, "1", null] }).file; assert.equal(odd.rounds.some(r => r.replacedBy), false, "unbekannte Runden schaden nicht");
+  f = turn(f, "Zielgruppe sind Handwerker", { replaces: [1, 3] }).file;
+  assert.deepEqual(f.rounds.map(r => [r.learned, r.replacedBy ?? null]), [["Zielgruppe sind Konzerne", 3], ["Preis zählt nicht", null], ["Zielgruppe sind Handwerker", null]]);
+  assert.doesNotMatch(task(f), /Konzerne/); assert.match(task(f), /Preis zählt nicht/); assert.match(task(f), /Handwerker/);
+  assert.deepEqual(seen(f).map(x => x.runde), [2, 3]);
+  const many = { ...f, rounds: Array.from({ length: 14 }, (_, i) => ({ round: i + 1, learned: "Punkt " + (i + 1) + ".", ...(i > 1 && i < 6 ? { replacedBy: 7 } : {}) })) };
+  assert.match(task(many), /Punkt 1\./, "gültige frühe Erkenntnisse bleiben sichtbar"); assert.doesNotMatch(task(many), /Punkt 4\./);
+});
+
 /** Stand nach Fassung eins, Gegenprüfung und Fassung zwei; alle Kriterien erfüllt. */
 function revised() {
   let f = assess(worked(agileFile(), "eins"), go(["met", "partial", "met"], { step: CHALLENGE })).file;
