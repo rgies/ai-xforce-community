@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {build} from "esbuild";
 const out=await build({entryPoints:["src/lib/personnel-hire.ts"],bundle:true,write:false,platform:"node",format:"esm",alias:{"@":"./src"}});
-const {normalizeHireDraft,normalizeHireRequest,parseHireDraftResponse,hireCreateBody,normalizeSuggestRequest,parseSuggestion,applySuggestion,suggestLabels,hireExamples,freeHireExamples}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
+const {normalizeHireDraft,normalizeHireRequest,parseHireDraftResponse,hireCreateBody,normalizeSuggestRequest,parseSuggestion,applySuggestion,suggestLabels,hireExamples}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
 const mgmt=await build({entryPoints:["src/lib/personnel-management.ts"],bundle:true,write:false,platform:"node",format:"esm",alias:{"@":"./src"}});
 const {normalizeRuntimeAgentCreate,confirmedRuntimeAgent}=await import("data:text/javascript;base64,"+Buffer.from(mgmt.outputFiles[0].text).toString("base64"));
 
@@ -23,10 +23,9 @@ test("Entwurfsanfrage: Beschreibung 20–2000, Überarbeitung nur mit Wunsch und
  assert.throws(()=>normalizeHireRequest({version:1,description:"Seminar-Kundenservice mit FAQ",teamId:"",revision:"",previous:draft}));
  assert.throws(()=>normalizeHireRequest({version:1,description:"Seminar-Kundenservice mit FAQ",teamId:"",revision:"x",previous:{}}));
 });
-test("Beispielrollen nennen den Wunschnamen, sind gültige Beschreibungen und entfallen bei vergebenem Namen",()=>{
+test("Beispielrollen nennen den Wunschnamen, sind gültige Beschreibungen; ein vergebener Name entfällt nur im Entwurf",()=>{
  assert.deepEqual(hireExamples.map(([n])=>n),["Pia","Tessa","Bernd","Rudi","Marc","Paula","Arno"]);
  for(const [name,role,text] of hireExamples){assert.ok(role);assert.ok(text.startsWith(name+" soll "));assert.equal(normalizeHireRequest({version:1,description:text,teamId:""}).description,text);}
- assert.deepEqual(freeHireExamples(["pia "," Bernd","Tessa-alt"]).map(([n])=>n),["Tessa","Rudi","Marc","Paula","Arno"]);
  const nodes=JSON.parse(readFileSync("n8n/workflows/personnel-draft.json","utf8")).nodes,js=nodes.find(n=>n.name==="Validate Draft").parameters.jsCode;
  const names=(list,reserved)=>new Function("$","$json",js)(()=>({first:()=>({json:{reserved,catalog:{Tools:[],Skills:[],Stakeholder:[],Experts:[]},teamIds:[],requestedTeam:"",usedColors:[]}})}),{output:[{content:[{text:JSON.stringify({...draft,names:list,capabilities:[],teamId:""})}]}]})[0].json.body.draft.names;
  assert.deepEqual(names(["Tessa","Tim","Tilda"],["tessa-alt"]),["Tessa","Tim","Tilda"],"freier Wunschname bleibt vorn");

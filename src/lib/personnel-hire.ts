@@ -76,8 +76,6 @@ export const hireExamples:readonly (readonly [name:string,role:string,descriptio
   ["Paula","Produktentwicklung","Paula soll Produkte und Angebote entwickeln: Kundenprobleme verstehen, Ideen bewerten, Nutzen und Preislogik ausarbeiten und mit kleinen Tests prüfen. Sie trennt belegte Nachfrage von Vermutung. Was gebaut wird, entscheidet die Leitung."],
   ["Arno","Allround-Assistenz","Arno soll einfache, klar umrissene Aufgaben zuverlässig erledigen und Ideen gegenprüfen: Was spricht dagegen, was fehlt, was könnte schiefgehen? Respektvoll und kurz begründet. Bei unklaren Aufträgen fragt er nach."],
 ];
-/** Nur Beispiele, deren Name noch frei ist. */
-export const freeHireExamples=(taken:readonly string[])=>{const used=new Set(taken.map(n=>n.trim().toLowerCase()));return hireExamples.filter(([name])=>!used.has(name.toLowerCase()));};
 
 /** KI-Helfer in der Personalakte: Vorschlag für genau einen Abschnitt (n8n `personnel-suggest`, schreibt nichts). */
 export const suggestTopics=["responsibility","traits","communication","team","behavior"] as const;

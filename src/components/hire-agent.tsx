@@ -7,7 +7,7 @@ import {EmojiPicker} from "@/components/personnel-dna";
 import {ImportAgent} from "@/components/import-agent";
 import {parsePersonnel,type Personnel} from "@/lib/personnel-preview";
 import {normalizeRuntimeAgentCreate,type RuntimeAgentCreate,type CapabilityGroup} from "@/lib/personnel-management";
-import {parseHireDraftResponse,hireCreateBody,freeHireExamples,type HireDraft} from "@/lib/personnel-hire";
+import {parseHireDraftResponse,hireCreateBody,hireExamples,type HireDraft} from "@/lib/personnel-hire";
 import {dnaTraits,dnaStyles,dnaTeamRoles,dnaTraitLabels,dnaTraitAxis,dnaLevelLabels,dnaStyleLabels,type DnaTrait,type DnaStyle,type DnaTeamRole} from "@/lib/agent-dna";
 import {identityColors} from "@/lib/agent-identity";
 import "./hire-agent.css";
@@ -29,7 +29,6 @@ export function HireAgent({teams,existing,onClose,onCreated,chatHref}:{teams:Tea
   const [manual,setManual]=useState<RuntimeAgentCreate>(emptyManual),[created,setCreated]=useState<Personnel|null>(null);
   const abort=useRef<AbortController|null>(null);
   useEffect(()=>()=>abort.current?.abort(),[]);
-  const examples=freeHireExamples(existing.map(p=>p.profile.name));
   const teamNames=(ids:string[])=>ids.map(id=>teams.find(t=>t.id===id)?.name).filter(Boolean).join(" · ");
   const toggleTeam=(id:string)=>setTeamIds(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
   const teamChips=teams.map(t=><button type="button" key={t.id} aria-pressed={teamIds.includes(t.id)} className={"hire-chip"+(teamIds.includes(t.id)?" on":"")} disabled={!!busy} onClick={()=>toggleTeam(t.id)}>{t.name}</button>);
@@ -90,7 +89,7 @@ export function HireAgent({teams,existing,onClose,onCreated,chatHref}:{teams:Tea
           <p className="muted">Beschreib in ein paar Sätzen, was das neue Teammitglied für euch tun soll. Die KI entwirft daraus eine vollständige Personalakte – du prüfst und änderst alles, bevor jemand eingestellt wird.</p>
           <label>Aufgabe und Erwartung<textarea autoFocus rows={6} maxLength={2000} disabled={!!busy} value={description} placeholder="z. B. Sina soll Anfragen zu unseren Seminaren beantworten …" onChange={e=>setDescription(e.target.value)}/></label>
           <div className="hire-hint"><small className="muted">Tipp: Was soll die Person tun, für wen, was ist ihr wichtig, was darf sie nicht? Einen Wunschnamen schreibst du einfach dazu.</small><small className="muted">{description.length.toLocaleString("de-DE")} / 2.000</small></div>
-          {examples.length>0&&<div className="hire-chips" role="group" aria-label="Beispiele"><small className="muted">Beispiele:</small>{examples.map(([label,role,text])=><button type="button" key={label} className="hire-chip" disabled={!!busy} onClick={()=>setDescription(text)}>{label} · {role}</button>)}</div>}
+          <div className="hire-chips" role="group" aria-label="Beispiele"><small className="muted">Beispiele:</small>{hireExamples.map(([label,role,text])=><button type="button" key={label} className="hire-chip" disabled={!!busy} onClick={()=>setDescription(text)}>{label} · {role}</button>)}</div>
           {teams.length>0&&<div className="stack hire-teams"><span className="hire-label">Teams <small className="muted">optional, mehrere möglich</small></span><div className="hire-chips">{teamChips}</div><small className="muted">Die KI berücksichtigt, wer schon im Team ist, und grenzt die Rolle ab.</small></div>}
           <div className="hire-info"><strong>Was die KI vorschlägt</strong><small>Name · Jobtitel · Mission · Rolle und Verantwortung · Verhaltensregeln · Verhaltens-DNA · Symbol und Farbe · passende Fähigkeiten aus eurem Katalog</small></div>
           {error&&<p role="alert" className="error">{error}{unavailable&&<> <button type="button" className="link-button" onClick={()=>{setError("");setStep("manual");}}>Manuell anlegen</button></>}</p>}
