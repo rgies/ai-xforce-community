@@ -178,14 +178,24 @@ test("Nach Installieren oder Entfernen baut das Portal das Hauptmenü ohne Neula
 });
 
 test("Formular in einer Zeile: Knopf nur mit passendem Formular, je Formular eine Zeile, Aktion bleibt erlaubt",()=>run(`
- import {parsePluginPage as page,parsePluginAction as act,rowForms} from ${lib};
+ import {parsePluginPage as page,parsePluginAction as act,placedForms} from ${lib};
  import assert from "node:assert/strict";
  const form=id=>({type:"form",id,title:id+" bearbeiten",collapsed:true,fields:[{name:"folder",label:"Ordner",type:"text"}],submit:{label:"Speichern",action:"edit-"+id}});
  const row=(id,form)=>({id,cells:{n:id},form});
  const p=page({title:"T",sections:[{type:"rows",id:"l",title:"L",columns:[{key:"n",label:"N"}],actions:[],rows:[row("1",{section:"m1",label:"Bearbeiten"}),row("2",{section:"fehlt",label:"Bearbeiten"}),row("3",{section:"m1",label:"Noch einmal"}),row("4",{section:"l",label:"Kein Formular"}),row("5",{section:"m2"})]},form("m1"),form("m2")]});
  assert.deepEqual(p.sections[0].rows.map(r=>r.form),[{section:"m1",label:"Bearbeiten"},undefined,undefined,undefined,undefined]);
- assert.deepEqual([...rowForms(p.sections)],["m1"]);
+ assert.deepEqual([...placedForms(p.sections)],["m1"]);
  assert.deepEqual(act({action:"edit-m1",values:{folder:"INBOX"}},p),{action:"edit-m1",values:{folder:"INBOX"}});
+`));
+
+test("Formular in einem Textblock: Knopf nur mit passendem Formular, jedes Formular nur an einer Stelle",()=>run(`
+ import {parsePluginPage as page,placedForms} from ${lib};
+ import assert from "node:assert/strict";
+ const form=id=>({type:"form",id,title:id,collapsed:true,fields:[{name:"a",label:"A",type:"text"}],submit:{label:"Speichern",action:"save-"+id}}),text=(id,form)=>({type:"text",id,title:id,body:"B",icon:"mail",form});
+ const p=page({title:"T",sections:[text("t1",{section:"f1",label:"Einstellen"}),text("t2",{section:"fehlt",label:"X"}),text("t3",{section:"f1",label:"Doppelt"}),text("t4",{section:"f2"}),{type:"rows",id:"l",title:"L",columns:[{key:"n",label:"N"}],actions:[],rows:[{id:"1",cells:{n:"1"},form:{section:"f1",label:"Auch doppelt"}}]},form("f1"),form("f2")]});
+ assert.deepEqual(p.sections.slice(0,4).map(s=>s.form),[{section:"f1",label:"Einstellen"},undefined,undefined,undefined]);
+ assert.equal(p.sections[4].rows[0].form,undefined);assert.deepEqual([...placedForms(p.sections)],["f1"]);
+ assert.equal(JSON.stringify(page(JSON.parse(JSON.stringify(p)))),JSON.stringify(p));
 `));
 
 test("Feld zum Ankreuzen: nur angebotene Werte, Vorauswahl bereinigt, Höchstzahl und Pflicht geprüft",()=>run(`
