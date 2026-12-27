@@ -10,7 +10,7 @@ const cfg = Object.fromEntries(node("Configuration").parameters.assignments.assi
 const run = (name, input, nodes) => new Function("$input", "$", node(name).parameters.jsCode)({ first: () => input[0], all: () => input }, (n) => ({ first: () => nodes[n][0], all: () => nodes[n] }));
 const schema = { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false };
 const validate = (json, rows = [{ json: { classKey: "fast", modelId: "gpt-x" } }]) => run("Validate Request", [{ json }], { Configuration: [{ json: cfg }], "Resolve Model Classes": rows })[0].json;
-const result = (json) => run("Text Result", [{ json }], { "Validate Request": [{ json: { model: "gpt-x" } }] })[0].json;
+const result = (json, price = {}) => run("Text Result", [{ json: price }], { "OpenAI Extract": [{ json }], "Validate Request": [{ json: { model: "gpt-x" } }] })[0].json;
 
 test("Model Text ist Kern-Workflow: gleicher Besitzer, keine gespeicherten Läufe, keine Speicherung beim Anbieter, keine Werkzeuge", () => {
   assert.ok(install.workflows.some((w) => w.slug === "model-text" && w.key === "Model Text"));
@@ -31,8 +31,17 @@ test("Model Text: Systemmodell Schnell, Pflichtangaben und Grenzen", () => {
 
 test("Model Text: Daten und Verbrauch; unvollständige oder unlesbare Antwort ist ein Fehler", () => {
   const out = (text) => ({ status: "completed", output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text }] }], usage: { input_tokens: 12, output_tokens: 3 } });
-  assert.deepEqual(result(out({ ok: true })), { data: { ok: true }, provider: "openai", model: "gpt-x", usage: { inputTokens: 12, outputTokens: 3 } });
-  assert.equal(run("Text Result", [{ json: out({ ok: true }) }], { "Validate Request": [{ json: { ...validate({ operation: "extract", instructions: "a", input: "b", schema, ref: "g1" }) } }] })[0].json.ref, "g1", "Kennung kommt zurück");
+  assert.deepEqual(result(out({ ok: true })), { data: { ok: true }, provider: "openai", model: "gpt-x", usage: { inputTokens: 12, outputTokens: 3 }, costUsd: null });
+  assert.equal(run("Text Result", [{ json: {} }], { "OpenAI Extract": [{ json: out({ ok: true }) }], "Validate Request": [{ json: { ...validate({ operation: "extract", instructions: "a", input: "b", schema, ref: "g1" }) } }] })[0].json.ref, "g1", "Kennung kommt zurück");
   assert.deepEqual(result(out('{"ok":false}')).data, { ok: false }, "auch als Text");
   for (const bad of [out("kein JSON"), out([1]), { output: [] }, {}, { status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [] }]) assert.throws(() => result(bad), /Model Text/);
+});
+
+test("Model Text: Preis je Aufruf aus ModelPricing; ohne Preis null statt 0", () => {
+  const json = { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: '{"ok":true}' }] }], usage: { input_tokens: 2000, output_tokens: 100, input_tokens_details: { cached_tokens: 500 } } };
+  const price = { unit_tokens: 1000000, input_usd: 0.1, cached_usd: 0.01, output_usd: 0.5 };
+  assert.equal(result(json, price).costUsd, 0.000205); assert.equal(result(json, { ...price, cached_usd: null }).costUsd, 0.00025, "ohne Cache-Preis voller Eingabepreis");
+  for (const bad of [{}, { ...price, output_usd: null }, { ...price, unit_tokens: 0 }, { error: "Tabelle fehlt" }]) assert.equal(result(json, bad).costUsd, null);
+  const p = node("Read Price"); assert.deepEqual([p.onError, p.alwaysOutputData, p.parameters.filters.conditions[0].keyName], ["continueRegularOutput", true, "price_key"]);
+  assert.equal(node("OpenAI Extract").parameters.options.serviceTier, "default", "der Preis gilt für den Standard-Tarif");
 });

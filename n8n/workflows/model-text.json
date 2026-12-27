@@ -167,14 +167,47 @@
       }
     },
     {
+      "name": "Read Price",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
       "parameters": {
-        "jsCode": "// Einheitliche Antwort: geprüftes Datenobjekt und Verbrauch; Fehler (auch Ablehnung, abgeschnittene Antwort) gehen als n8n-Fehler an den Aufrufer.\nconst r=$input.first().json,v=$('Validate Request').first().json;\nconst texts=(Array.isArray(r.output)?r.output:[]).flatMap(o=>Array.isArray(o?.content)?o.content:[]).filter(x=>x?.type==='output_text').map(x=>x.text);\nif(r.status==='incomplete')throw Error('Model Text: Antwort unvollständig ('+String(r.incomplete_details?.reason??'unbekannt').slice(0,60)+').');\nlet data=texts.at(-1);\nif(typeof data==='string'){try{data=JSON.parse(data);}catch{data=null;}}\nif(!data||typeof data!=='object'||Array.isArray(data))throw Error('Model Text: Das Modell hat keine auswertbaren Daten geliefert.');\nconst u=r.usage??{};\nreturn [{json:{...(v.ref?{ref:v.ref}:{}),data,provider:'openai',model:v.model,usage:{inputTokens:Number(u.input_tokens??0),outputTokens:Number(u.output_tokens??0)}}}];"
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Model Pricing}}",
+          "cachedResultName": "ModelPricing"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "price_key",
+              "condition": "eq",
+              "keyValue": "={{ 'openai|standard|' + $('Validate Request').first().json.model }}"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Einheitliche Antwort: geprüftes Datenobjekt und Verbrauch; Fehler (auch Ablehnung, abgeschnittene Antwort) gehen als n8n-Fehler an den Aufrufer.\nconst r=$('OpenAI Extract').first().json,v=$('Validate Request').first().json;\nconst texts=(Array.isArray(r.output)?r.output:[]).flatMap(o=>Array.isArray(o?.content)?o.content:[]).filter(x=>x?.type==='output_text').map(x=>x.text);\nif(r.status==='incomplete')throw Error('Model Text: Antwort unvollständig ('+String(r.incomplete_details?.reason??'unbekannt').slice(0,60)+').');\nlet data=texts.at(-1);\nif(typeof data==='string'){try{data=JSON.parse(data);}catch{data=null;}}\nif(!data||typeof data!=='object'||Array.isArray(data))throw Error('Model Text: Das Modell hat keine auswertbaren Daten geliefert.');\nconst u=r.usage??{},input=Number(u.input_tokens??0),output=Number(u.output_tokens??0),cached=Math.min(input,Number(u.input_tokens_details?.cached_tokens??0));\n// Preis aus ModelPricing (Standard-Tarif); fehlt er, bleibt costUsd null, nie 0.\nconst p=$input.first()?.json??{},rate=k=>p[k]===null||p[k]===undefined||p[k]===''?NaN:Number(p[k]),known=[rate('unit_tokens'),rate('input_usd'),rate('output_usd')].every(Number.isFinite)&&rate('unit_tokens')>0;\nconst costUsd=known?Number((((input-cached)*rate('input_usd')+cached*(Number.isFinite(rate('cached_usd'))?rate('cached_usd'):rate('input_usd'))+output*rate('output_usd'))/rate('unit_tokens')).toFixed(8)):null;\nreturn [{json:{...(v.ref?{ref:v.ref}:{}),data,provider:'openai',model:v.model,usage:{inputTokens:input,outputTokens:output},costUsd}}];"
       },
       "name": "Text Result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1320,
+        1540,
         0
       ]
     },
@@ -187,7 +220,7 @@
         -760
       ],
       "parameters": {
-        "content": "## 📝 Model Text\nÖffentliche Kernschnittstelle (ab Plugin-Vertrag 8), über die Plugins aus Text strukturierte Daten gewinnen, z. B. der E-Mail-Abgleich des CRM. Plugins bekommen nie Kern-Zugänge; Schlüssel, Modell und Kosten laufen über das System.\n\n### Eingaben\n- `operation`: `extract`\n- `instructions`: Anweisung des Plugins\n- `input`: der auszuwertende Text. Inhalte von außen gehören nur hierher, nie in `instructions`\n- `schema`: JSON-Schema (Typ `object`) der Antwort\n- `ref`: optionale Kennung des Aufrufers (höchstens 100 Zeichen), kommt unverändert zurück. Bei mehreren Aufrufen nacheinander Antworten nur darüber zuordnen: Scheitert einer, fehlt seine Antwort, und die Reihenfolge stimmt nicht mehr\n\n### Logik\n**Resolve Model Classes** liest das Systemmodell *Schnell*, **Restore Input** gibt den Eingang weiter, **Validate Request** prüft Auftrag und Größen. **OpenAI Extract** ruft das Modell ohne Werkzeuge und ohne Speicherung beim Anbieter; **Text Result** gibt `{ref, data, provider, model, usage}` zurück.\n\n### Sicherheit\nAufruf nur von Workflows desselben Besitzers. Keine gespeicherten Executions. Das Modell kann nichts auslösen: Es liefert nur Daten, das Plugin prüft jeden Wert, bevor es schreibt.\n\n### Konfiguration\n`maxInstructionChars`, `maxInputChars`, `maxSchemaChars`, `maxOutputTokens` im Node **Configuration**.",
+        "content": "## 📝 Model Text\nÖffentliche Kernschnittstelle (ab Plugin-Vertrag 8), über die Plugins aus Text strukturierte Daten gewinnen, z. B. der E-Mail-Abgleich des CRM. Plugins bekommen nie Kern-Zugänge; Schlüssel, Modell und Kosten laufen über das System.\n\n### Eingaben\n- `operation`: `extract`\n- `instructions`: Anweisung des Plugins\n- `input`: der auszuwertende Text. Inhalte von außen gehören nur hierher, nie in `instructions`\n- `schema`: JSON-Schema (Typ `object`) der Antwort\n- `ref`: optionale Kennung des Aufrufers (höchstens 100 Zeichen), kommt unverändert zurück. Bei mehreren Aufrufen nacheinander Antworten nur darüber zuordnen: Scheitert einer, fehlt seine Antwort, und die Reihenfolge stimmt nicht mehr\n\n### Logik\n**Resolve Model Classes** liest das Systemmodell *Schnell*, **Restore Input** gibt den Eingang weiter, **Validate Request** prüft Auftrag und Größen. **OpenAI Extract** ruft das Modell ohne Werkzeuge und ohne Speicherung beim Anbieter; **Read Price** liest den Preis des Modells aus *ModelPricing*; **Text Result** gibt `{ref, data, provider, model, usage, costUsd}` zurück. `costUsd` ist `null`, wenn kein Preis bekannt ist.\n\n### Sicherheit\nAufruf nur von Workflows desselben Besitzers. Keine gespeicherten Executions. Das Modell kann nichts auslösen: Es liefert nur Daten, das Plugin prüft jeden Wert, bevor es schreibt.\n\n### Konfiguration\n`maxInstructionChars`, `maxInputChars`, `maxSchemaChars`, `maxOutputTokens` im Node **Configuration**.",
         "height": 520,
         "width": 900
       }
@@ -250,6 +283,17 @@
       ]
     },
     "OpenAI Extract": {
+      "main": [
+        [
+          {
+            "node": "Read Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Price": {
       "main": [
         [
           {
