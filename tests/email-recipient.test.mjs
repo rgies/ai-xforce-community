@@ -58,13 +58,15 @@ test("chat: the signed-in address travels to the mail workflow and is the recipi
   }
 });
 
-test("another recipient only from the whitelist, never without a signed-in administrator", () => {
+test("another recipient only from the whitelist, never without a signed-in person", () => {
   const user = { ...person, email: mail };
   assert.match(send(user, { To_Email: "x@evil.org" }).error, /Whitelist/);
   assert.equal(send(user, { To_Email: "Max@Partner.de" }, [{ id: 1, pattern: "*@partner.de", kind: "external", use: "recipient" }]).toEmail, "max@partner.de");
   assert.equal(send(user, { To_Email: "max@partner.de" }, [{ id: 1, pattern: "*@partner.de", kind: "external", use: "sender" }]).valid, false);
   assert.equal(send(user, { To_Email: "Robin@Example.com" }).toEmail, mail, "naming the own address needs no whitelist entry");
-  assert.equal(send({ ...user, role: "user" }).valid, false);
+  assert.equal(send({ ...user, role: "user" }, { To_Email: "" }).toEmail, mail, "normal users reach their own address too");
+  assert.match(send({ ...user, role: "user" }, { To_Email: "x@evil.org" }).error, /Whitelist/);
+  assert.equal(send({ ...user, role: "guest" }).valid, false);
   assert.throws(() => send(null), /Berechtigung oder Kontext/);
   assert.doesNotMatch(node("set-global-context", "Inject Agent Memory Context").parameters.jsCode, /portal\.email/, "the address is not part of the prompt");
 });
