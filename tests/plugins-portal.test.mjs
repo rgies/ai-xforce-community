@@ -187,3 +187,20 @@ test("Formular in einer Zeile: Knopf nur mit passendem Formular, je Formular ein
  assert.deepEqual([...rowForms(p.sections)],["m1"]);
  assert.deepEqual(act({action:"edit-m1",values:{folder:"INBOX"}},p),{action:"edit-m1",values:{folder:"INBOX"}});
 `));
+
+test("Feld zum Ankreuzen: nur angebotene Werte, Vorauswahl bereinigt, Höchstzahl und Pflicht geprüft",()=>run(`
+ import {parsePluginPage as page,parsePluginAction as act} from ${lib};
+ import assert from "node:assert/strict";
+ const make=f=>page({title:"T",sections:[{type:"form",id:"f",title:"F",fields:[{name:"folder",label:"Ordner",type:"checks",options:["INBOX","Gesendet, alt","Archiv"].map(value=>({value,label:value})),...f}],submit:{label:"OK",action:"save"}}]});
+ const send=(p,v)=>act({action:"save",values:v===undefined?{}:{folder:v}},p)?.values.folder;
+ const p=make({default:["Gesendet, alt","fremd","INBOX"],max:2});
+ assert.deepEqual([p.sections[0].fields[0].default,p.sections[0].fields[0].max],['["INBOX","Gesendet, alt"]',2]);
+ assert.equal(make({}).sections[0].fields[0].default,"[]");
+ // Der Browser liest die schon geprüfte Seite noch einmal ein: Die Vorauswahl bleibt.
+ assert.equal(JSON.stringify(page(JSON.parse(JSON.stringify(p)))),JSON.stringify(p));
+ assert.equal(send(p,'["Archiv","INBOX"]'),'["INBOX","Archiv"]');assert.equal(send(p,"[]"),"[]");
+ assert.deepEqual(act({action:"save",values:{}},p),{action:"save",values:{}});
+ for(const bad of ['["fremd"]','["INBOX","INBOX"]','["INBOX","Archiv","Gesendet, alt"]',"INBOX",'{"a":1}',"[1]"])assert.equal(send(p,bad),undefined,bad);
+ const must=make({required:true});for(const bad of ["[]",undefined])assert.equal(act({action:"save",values:bad?{folder:bad}:{}},must),null);
+ assert.equal(make({options:undefined}),null);
+`));
