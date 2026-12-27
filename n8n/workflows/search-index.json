@@ -1,0 +1,492 @@
+{
+  "name": "🔎 Search Index",
+  "description": "Öffentliche Kernschnittstelle für Plugins: speichert Texte und durchsucht sie nach Bedeutung und Wortlaut, ohne Zugang der Plugins zu Datenbank oder Modellen.",
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-maxDocumentsPerPut",
+              "name": "maxDocumentsPerPut",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "cfg-maxCharsPerPut",
+              "name": "maxCharsPerPut",
+              "value": 1000000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-maxTextChars",
+              "name": "maxTextChars",
+              "value": 100000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-maxDocuments",
+              "name": "maxDocuments",
+              "value": 50000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-maxResults",
+              "name": "maxResults",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "cfg-chunkChars",
+              "name": "chunkChars",
+              "value": 6500,
+              "type": "number"
+            },
+            {
+              "id": "cfg-denseChunkChars",
+              "name": "denseChunkChars",
+              "value": 3000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-chunkOverlap",
+              "name": "chunkOverlap",
+              "value": 500,
+              "type": "number"
+            },
+            {
+              "id": "cfg-maxHeadChars",
+              "name": "maxHeadChars",
+              "value": 1500,
+              "type": "number"
+            },
+            {
+              "id": "cfg-textsPerCall",
+              "name": "textsPerCall",
+              "value": 30,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Read Plugins",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Plugins}}",
+          "cachedResultName": "Plugins"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}",
+          "cachedResultName": "System Model Classes"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Prüft genau einen Auftrag und ermittelt das Plugin aus der Workflow-ID des Aufrufers. Strikt: unbekannte Felder sind ein Fehler,\n// damit ein Tippfehler (scope statt scopes) nie mehr löscht oder zeigt als gewollt.\nconst items=$('When Executed by Another Workflow').all(),c=$('Configuration').first().json;\nconst fail=m=>{throw Error('Search Index: '+m);};\nif(items.length!==1)fail('genau ein Auftrag pro Aufruf.');\nconst j=items[0].json,op=String(j.operation??''),FIELDS={put:['documents'],search:['scopes','queries','labels','from','to','limit','recency'],read:['scopes','ids','group','limit','maxChars'],delete:['ids','scopes','before']};\nif(!Object.hasOwn(FIELDS,op))fail('operation muss put, search, read oder delete sein.');\nconst allowed=['operation','workflowId','ref',...FIELDS[op]],extra=Object.keys(j).filter(k=>!allowed.includes(k));\nif(extra.length)fail('unbekannte Felder für '+op+': '+extra.slice(0,5).join(', ').slice(0,200)+'.');\nconst workflowId=String(j.workflowId??'').trim();\nconst own=$('Read Plugins').all().map(i=>i.json).filter(p=>{if(!workflowId||p?.status!=='ready')return false;try{return Object.values(JSON.parse(p.state||'{}')?.workflows??{}).includes(workflowId);}catch{return false;}});\nif(own.length!==1||!String(own[0].pluginId??''))fail('workflowId gehört zu keinem installierten Plugin.');\nconst ref=j.ref===undefined||j.ref===null?'':String(j.ref);if(ref.length>100)fail('ref ist länger als 100 Zeichen.');\n// PostgreSQL nimmt weder Nullzeichen noch halbe Ersatzzeichen (abgeschnittene Emojis) an.\nconst clean=v=>String(v??'').replace(/\\u0000/g,'').replace(/[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]/g,'');\nconst strings=(v,name,max,len,min=0)=>{if(v===undefined||v===null){if(min)fail(name+' fehlt.');return [];}\n  if(!Array.isArray(v)||v.some(x=>typeof x!=='string'&&typeof x!=='number'))fail(name+' muss eine Liste von Texten sein.');\n  const out=[...new Set(v.map(x=>clean(x).trim()).filter(Boolean))];\n  if(out.length<min)fail(name+' fehlt.');if(out.length>max||out.some(x=>x.length>len))fail(name+': höchstens '+max+' Werte mit je '+len+' Zeichen.');return out;};\nconst date=(v,name)=>{const d=typeof v==='string'&&/^\\d{4}-\\d{2}-\\d{2}/.test(v)?new Date(v):null;if(!d||!Number.isFinite(d.getTime()))fail(name+' ist kein ISO-Datum.');return d.toISOString();};\nconst number=(v,name,min,max,dflt)=>{if(v===undefined||v===null||v==='')return dflt;const n=Number(v);if(!Number.isFinite(n)||n<min||n>max)fail(name+' muss zwischen '+min+' und '+max+' liegen.');return n;};\nconst model=$('Resolve Model Classes').all().find(i=>i.json.classKey==='embedding')?.json.modelId||'text-embedding-3-small';\nlet args;\nif(op==='put'){\n  const docs=j.documents;if(!Array.isArray(docs)||!docs.length||docs.length>c.maxDocumentsPerPut)fail('documents: 1 bis '+c.maxDocumentsPerPut+' Dokumente.');\n  let chars=0;const seen=new Set(),known=['id','scopes','group','title','text','date','labels','meta'];\n  args={model,maxDocuments:c.maxDocuments,documents:docs.map((d,i)=>{const at='documents['+i+'].';\n    if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).some(k=>!known.includes(k)))fail('documents['+i+'] hat unbekannte Felder oder ist kein Objekt.');\n    const id=clean(d.id).trim(),group=clean(d.group).trim()||id,title=clean(d.title).replace(/\\s+/g,' ').trim(),text=clean(d.text).trim();\n    if(!id||id.length>500||group.length>500)fail(at+'id fehlt oder id/group ist länger als 500 Zeichen.');\n    if(seen.has(id))fail('doppelte id in documents.');seen.add(id);\n    if(!title&&!text)fail(at+'title und text sind leer.');if(title.length>1000||text.length>c.maxTextChars)fail(at+'title höchstens 1000, text höchstens '+c.maxTextChars+' Zeichen.');\n    const meta=d.meta??{};if(typeof meta!=='object'||Array.isArray(meta)||JSON.stringify(meta).length>8000)fail(at+'meta muss ein Objekt mit höchstens 8000 Zeichen sein.');\n    chars+=text.length;\n    return {id,scopes:strings(d.scopes,at+'scopes',20,200,1),group,title,text,date:date(d.date,at+'date'),labels:strings(d.labels,at+'labels',100,300).sort(),meta:JSON.parse(JSON.stringify(meta),(k,v)=>typeof v==='string'?clean(v):v)};})};\n  if(chars>c.maxCharsPerPut)fail('documents: zusammen höchstens '+c.maxCharsPerPut+' Zeichen Text.');\n}\nif(op==='search')args={scopes:strings(j.scopes,'scopes',1000,200,1),queries:strings(j.queries,'queries',3,2000),labels:strings(j.labels,'labels',10,300),...(j.from?{from:date(j.from,'from')}:{}),...(j.to?{to:date(j.to,'to')}:{}),\n  limit:Math.trunc(number(j.limit,'limit',0,c.maxResults,20)),recency:number(j.recency,'recency',0,0.15,0)};\nif(op==='read'){args={scopes:strings(j.scopes,'scopes',1000,200,1),ids:strings(j.ids,'ids',c.maxResults,500),group:clean(j.group).trim()||null,limit:Math.trunc(number(j.limit,'limit',1,c.maxResults,c.maxResults)),maxChars:Math.trunc(number(j.maxChars,'maxChars',1,c.maxTextChars,c.maxTextChars))};\n  if(!args.ids.length===!args.group)fail('read braucht entweder ids oder group.');}\nif(op==='delete'){args={...(j.ids!==undefined?{ids:strings(j.ids,'ids',1000,500,1)}:{}),...(j.scopes!==undefined?{scopes:strings(j.scopes,'scopes',1000,200,1)}:{}),...(j.before!==undefined?{before:date(j.before,'before')}:{})};\n  if(!Object.keys(args).length)fail('delete braucht ids, scopes oder before.');}\nreturn [{json:{pluginId:String(own[0].pluginId),operation:op,ref,model,args}}];"
+      }
+    },
+    {
+      "name": "Find Known Documents",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_index_known($1, $2, $3::jsonb) AS known;",
+        "options": {
+          "queryReplacement": "={{ [ $json.pluginId, $json.model, JSON.stringify($json.args.documents ?? []) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Plan Embeddings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Texte für die Embeddings: bei search die Fragen, bei put die Abschnitte neuer und geänderter Dokumente. Ein Element je Anfrage an den Anbieter.\nconst v=$('Validate Request').first().json,c=$('Configuration').first().json,known=new Set($input.first().json.known??[]);\nconst texts=[],chunks={};\nif(v.operation==='search')texts.push(...v.args.queries);\nif(v.operation==='put')for(const d of v.args.documents){\n  if(known.has(d.id))continue;\n  const head=[d.title,d.labels.join(', ')].filter(Boolean).join('\\n').slice(0,c.maxHeadChars),t=d.text;\n  // Schriften mit vielen Tokens je Zeichen (z. B. Chinesisch) bekommen kürzere Abschnitte, sonst lehnt das Modell sie ab.\n  const size=(t.match(/[^\\u0000-\\u04ff]/g)??[]).length>t.length*0.2?c.denseChunkChars:c.chunkChars;\n  const parts=[];\n  for(let start=0;start<t.length||!parts.length;){\n    let end=Math.min(start+size,t.length);\n    if(end<t.length){const cut=t.lastIndexOf('\\n',end);if(cut>start+size*0.65)end=cut;}\n    parts.push(t.slice(start,end).replace(/^[\\udc00-\\udfff]|[\\ud800-\\udbff]$/g,'').trim());\n    if(end>=t.length)break;\n    start=Math.max(start+1,end-c.chunkOverlap);\n  }\n  chunks[d.id]=parts.map(body=>({head,body,text:texts.push([head,body].filter(Boolean).join('\\n\\n'))-1}));\n}\nconst batches=[];for(let i=0;i<texts.length;i+=c.textsPerCall)batches.push(texts.slice(i,i+c.textsPerCall));\nreturn (batches.length?batches:[[]]).map(input=>({json:{hasTexts:input.length>0,model:v.model,input,chunks}}));"
+      }
+    },
+    {
+      "name": "Has Texts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-texts",
+              "leftValue": "={{ $json.hasTexts }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Create Embeddings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, input: $json.input, encoding_format: 'float' }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "name": "Read Price",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Model Pricing}}",
+          "cachedResultName": "ModelPricing"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "price_key",
+              "condition": "eq",
+              "keyValue": "={{ 'openai|standard|' + $('Validate Request').first().json.model }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Build Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Embeddings den Fragen bzw. Abschnitten zuordnen. Fehlt eines oder passt die Länge nicht, wird nichts gespeichert.\nconst v=$('Validate Request').first().json,done=$('Create Embeddings').isExecuted,plan=$('Plan Embeddings').all().map(i=>i.json);\nlet tokens=0;const vectors=[];\nif(done)$('Create Embeddings').all().forEach((it,i)=>{const r=it.json,data=Array.isArray(r?.data)?[...r.data].sort((a,b)=>a.index-b.index):[];\n  if(data.length!==plan[i].input.length||data.some(d=>!Array.isArray(d.embedding)||d.embedding.length!==1536||!d.embedding.every(Number.isFinite)))throw Error('Search Index: Embeddings unvollständig oder mit falscher Länge.');\n  tokens+=Number(r.usage?.total_tokens??0);for(const d of data)vectors.push(d.embedding.map(n=>Number(n.toPrecision(8))));});\nconst args={...v.args};\nif(v.operation==='search')args.vectors=vectors;\nif(v.operation==='put')args.documents=v.args.documents.map(d=>Object.hasOwn(plan[0].chunks,d.id)?{...d,chunks:plan[0].chunks[d.id].map(({head,body,text})=>({head,body,embedding:vectors[text]}))}:d);\n// Preis aus ModelPricing (Standard-Tarif); fehlt er, bleibt costUsd null, nie 0.\nconst p=done?$('Read Price').first()?.json??{}:{},rate=k=>p[k]===null||p[k]===undefined||p[k]===''?NaN:Number(p[k]);\nconst costUsd=!done?0:Number.isFinite(rate('unit_tokens'))&&rate('unit_tokens')>0&&Number.isFinite(rate('input_usd'))?Number((tokens*rate('input_usd')/rate('unit_tokens')).toFixed(10)):null;\nreturn [{json:{params:[v.pluginId,v.operation,JSON.stringify(args)],usage:{inputTokens:tokens},costUsd}}];"
+      }
+    },
+    {
+      "name": "Run Request",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_index_run($1, $2, $3::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Index Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Einheitliche Antwort: Ergebnis der Datenbank, Kennung des Aufrufers und Verbrauch.\nconst v=$('Validate Request').first().json,b=$('Build Call').first().json,r=$input.first().json.result;\nif(!r||typeof r!=='object')throw Error('Search Index: Die Datenbank hat kein Ergebnis geliefert.');\nreturn [{json:{...(v.ref?{ref:v.ref}:{}),...r,usage:b.usage,costUsd:b.costUsd}}];"
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -900
+      ],
+      "parameters": {
+        "content": "## 🔎 Search Index\nÖffentliche Kernschnittstelle (ab Plugin-Vertrag 9), über die Plugins Texte speichern und nach Bedeutung und Wortlaut durchsuchen, z. B. E-Mails. Plugins bekommen weder Zugang zu PostgreSQL noch zu Modellen.\n\n### Aufträge\n- `put`: bis zu 50 Dokumente speichern (`id`, `scopes`, `date`, `title`, `text`, optional `group`, `labels`, `meta`)\n- `search`: `scopes`, bis zu 3 `queries`, optional `labels`, `from`, `to`, `limit`, `recency`; ohne Frage die Liste nach Datum, mit `limit` 0 nur die Anzahl\n- `read`: Volltexte nach `ids` oder `group`\n- `delete`: nach `ids`, `scopes`, `before`; mit `scopes` entfällt nur dieser Bereich, das Dokument erst mit dem letzten\n\nDazu immer `workflowId` (`$workflow.id` des Aufrufers) und optional `ref`.\n\n### Logik\n**Validate Request** prüft streng und ermittelt das Plugin aus der Workflow-ID (Tabelle *Plugins*). **Find Known Documents** erkennt unveränderte Texte an der Prüfsumme. **Plan Embeddings** teilt lange Texte, **Create Embeddings** ruft das gesperrte Systemmodell *Embedding*. **Run Request** führt den Auftrag in einer Transaktion aus: alles oder nichts.\n\n### Sicherheit\n`scopes` ist beim Suchen und Lesen Pflicht und wird in der Datenbank vor Suche und Zählung angewendet. Welche Bereiche eine Person sehen darf, entscheidet das Plugin aus dem geprüften Laufkontext (`xforce`). Keine gespeicherten Executions; Aufruf nur von Workflows desselben Besitzers.\n\n### Daten\nTabellen `ai_xforce_index_documents` und `ai_xforce_index_chunks`, Funktionen in `n8n/seed/search-index.sql`. Ohne Portal nutzbar.\n\n### Konfiguration\nGrenzen und Abschnittslängen im Node **Configuration** (Zeichen, Anzahl).",
+        "height": 820,
+        "width": 900
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Plugins",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Plugins": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Find Known Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Known Documents": {
+      "main": [
+        [
+          {
+            "node": "Plan Embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Embeddings": {
+      "main": [
+        [
+          {
+            "node": "Has Texts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Texts?": {
+      "main": [
+        [
+          {
+            "node": "Create Embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Embeddings": {
+      "main": [
+        [
+          {
+            "node": "Read Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Price": {
+      "main": [
+        [
+          {
+            "node": "Build Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Call": {
+      "main": [
+        [
+          {
+            "node": "Run Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Request": {
+      "main": [
+        [
+          {
+            "node": "Index Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

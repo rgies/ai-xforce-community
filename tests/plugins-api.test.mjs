@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 8: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7, Model Text und managed ab 8) direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 9: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7, Model Text und managed ab 8, Search Index ab 9) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ function run(name, input, nodes) {
   const $ = (n) => ({ isExecuted: n in nodes, first: () => items(nodes[n])[0], all: () => items(nodes[n]) });
   return new Function("$input", "$", code(name))({ first: () => items(input)[0], all: () => items(input) }, $).map((i) => i.json);
 }
-const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", triggersTableId: "TR1", pluginApi: 8, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
+const cfg = { n8nApiBaseUrl: "http://n8n/api/v1", catalogUrl: "https://raw.example.org/catalog.json", agentToolsId: "AT1", agentSkillsId: "AS1", pluginsTableId: "PT1", triggersTableId: "TR1", pluginApi: 9, personnelUrl: "http://n8n/webhook/ai-xforce/personnel" };
 const HEADER = "={{ $json.headers?.['x-xforce-context'] ?? '' }}";
 const legacyTool = (name, over = {}) => ({ name, node: { name, type: "@n8n/n8n-nodes-langchain.toolWorkflow", typeVersion: 2.2, position: [0, 0],
   parameters: { workflowId: { __rl: true, mode: "id", value: "{{WORKFLOW:Autonomy Gate}}" }, workflowInputs: { value: { tool: name, target: "{{PLUGIN_WORKFLOW:Main}}", effect: "read", mcpContextHeader: HEADER, ...over } } } } });
@@ -43,7 +43,7 @@ function plan(b, { sha = hash(b), action = "install", row = null, columns = [], 
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
   run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 8", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 9", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -51,7 +51,7 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 8);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 9);
   assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
@@ -402,4 +402,17 @@ test("Plugin-Vertrag 8: Model Text öffentlich, selbst angelegte Workflows und Z
   assert.equal(at({ tables: {} }), "http://n8n/api/v1/workflows/AT1", "ohne managed harmlos");
   assert.equal(wf.connections["Get Managed"].main[0][0].node, "Ops Remove 1");
   registry.pop();
+});
+
+test("Plugin-Vertrag 9: Search Index öffentlich, Entfernen mit Daten leert den Suchindex des Plugins", () => {
+  registry.push({ id: 12, key: "WORKFLOW:Search Index", refId: "SX1" });
+  const b = (pluginApi) => bundle({ pluginApi, requires: ["WORKFLOW:Autonomy Gate", "CREDENTIAL:Portal Header Auth", "WORKFLOW:Search Index"] });
+  assert.equal(plan(b(9)).route, "apply"); assert.match(plan(b(8)).body.error, /öffentlicher Kernbaustein.*Search Index/, "erst ab 9");
+  const clear = node("Clear Index"), args = (purge, abort) => new Function("$", "return " + clear.parameters.options.queryReplacement.slice(3, -2))((n) => ({ first: () => ({ json: n === "Plan Request" ? { pluginId: "demo", purge } : { abort } }) }));
+  assert.deepEqual([args(true), args(false), args(true, true)], [["demo", true], ["demo", false], ["demo", false]], "nur mit purge und nur, wenn das Plugin wirklich entfernt wird");
+  assert.equal(clear.onError, "continueRegularOutput");
+  const result = (index, purge = true) => run("Remove Result", [index], { "Plan Request": [{ pluginId: "demo", purge }], "Reject Approvals": [{}], "Ops Remove 2": [{ ref: "row" }], "Run Remove 2": [{ statusCode: 200 }] })[0];
+  assert.equal(result({ cleared: 3 }).status, 200); assert.equal(result({ cleared: 0 }, false).status, 200);
+  assert.deepEqual([result({ error: "connection refused" }).status, result({ error: "connection refused" }).body.details], [207, ["Suchindex"]], "Reste nie verschweigen");
+  assert.equal(result({ message: "function public.ai_xforce_index_clear(unknown) does not exist" }).status, 200, "Kern ohne Schema");
 });
