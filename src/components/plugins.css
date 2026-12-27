@@ -159,6 +159,9 @@ li[data-icon=flag] .plugin-entry-icon{background:var(--color-autonomy-5-bg);colo
 .plugin-row-actions{text-align:right;white-space:nowrap}
 .plugins .plugin-panel .plugin-row-actions .danger{background:transparent;border-color:transparent}.plugins .plugin-panel .plugin-row-actions .danger:hover:not(:disabled){background:var(--color-danger-bg)}
 .plugin-row-actions button+button{margin-left:var(--space-1)}
+/* Formular in der Zeile: gehört sichtbar zu ihr, daher keine Trennlinie dazwischen. */
+.plugin-table tbody tr[data-open]>*{border-bottom:0}.plugin-table .plugin-row-form>td{grid-column:1/-1;padding:0 0 var(--space-3)}
+.plugin-inline-form{display:flex;flex-direction:column;gap:var(--space-3);padding:var(--space-3);background:var(--color-bg);border:1px solid var(--color-border);border-radius:var(--radius-md);text-align:left}
 /* Schmale Bildschirme: Tabellenzeilen als Karten (Beschriftung aus data-label), damit nichts die Seite verbreitert. */
 @media (max-width:700px){.plugin-table thead{display:none}.plugin-table,.plugin-table tbody,.plugin-table tr,.plugin-table th,.plugin-table td{display:block}
 .plugin-table tbody tr{padding:var(--space-2) 0;border-bottom:1px solid var(--color-border)}.plugin-table tbody tr:last-child{border-bottom:0}
@@ -167,6 +170,9 @@ li[data-icon=flag] .plugin-entry-icon{background:var(--color-autonomy-5-bg);colo
 .plugin-table td[data-label]{display:flex;justify-content:space-between;gap:var(--space-3);text-align:right}
 .plugin-table td[data-label]::before{content:attr(data-label);color:var(--color-text-muted);text-align:left;flex-shrink:0}
 .plugin-row-actions{text-align:left;padding-top:var(--space-2)}
+.plugin-table tbody tr[data-open]{border-bottom:0}.plugin-table tbody .plugin-row-form{padding-top:0}
+/* iOS vergrößert die Seite bei Feldern unter 16 px und schneidet sie dann rechts ab. */
+.plugins :is(input,select,textarea){font-size:var(--text-base)}
 .plugin-table td[data-empty]{display:none}
 .plugin-panel .plugin-table-wrap{margin:0}.plugin-panel .plugin-table :is(th,td){padding-inline:0!important}
 /* Karten: Titel, darunter Stufe links und nächster Schritt rechts. */

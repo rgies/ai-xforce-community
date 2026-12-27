@@ -95,8 +95,8 @@ export type SectionLink={label:string;url:string};
 /** Sprung zu einer Seite des Plugins oder zu einem Eintrag darin; ohne `page` auf derselben Seite. */
 export type PluginTarget={page?:string;item?:string};
 export type TimelineEntry={id:string;title:string;text?:string;date?:string;note?:string;tone?:Tone;status?:string;icon?:PluginGlyph;open?:PluginTarget;reply?:{label:string;action:string;placeholder?:string}};
-/** `avatar`: Name, aus dem das Portal Kürzel und Farbe bildet; `progress`: Balken unter dem Status; `hints`: zweite Zeile je Spalte. */
-export type PluginRow={id:string;cells:Record<string,string>;note?:string;tone?:Tone;status?:string;open?:PluginTarget;avatar?:string;progress?:{value:number;max:number};hints?:Record<string,{text:string;tone?:Tone;icon?:PluginGlyph}>};
+/** `avatar`: Name, aus dem das Portal Kürzel und Farbe bildet; `progress`: Balken unter dem Status; `hints`: zweite Zeile je Spalte; `form`: Formular dieser Seite, das ein Knopf direkt in der Zeile öffnet. */
+export type PluginRow={id:string;cells:Record<string,string>;note?:string;tone?:Tone;status?:string;open?:PluginTarget;avatar?:string;progress?:{value:number;max:number};hints?:Record<string,{text:string;tone?:Tone;icon?:PluginGlyph}>;form?:{section:string;label:string}};
 export type PluginColumn={key:string;label:string;as?:"chip"|"avatar";tone?:Tone};
 /** Seiten des Portals, auf die ein Abschnitt verweisen darf (feste Liste, nie freie Adressen). */
 export const pluginPortalLinks={users:"/dashboard/users",teams:"/dashboard/teams"} as const;
@@ -180,7 +180,8 @@ function parseSection(s:unknown):PluginSection|null{
       const p=isRecord(r.progress)?r.progress:{},progress=Number.isSafeInteger(p.value)&&Number.isSafeInteger(p.max)&&(p.max as number)>=1&&(p.max as number)<=10&&(p.value as number)>=0&&(p.value as number)<=(p.max as number)?{value:p.value as number,max:p.max as number}:undefined;
       const hintsIn=isRecord(r.hints)?r.hints:{},hints:NonNullable<PluginRow["hints"]>={};
       for(const c of columns){const h=hintsIn[c.key],t=isRecord(h)?str(h.text,120):null;if(isRecord(h)&&t)hints[c.key]={text:t,...some({tone:tone(h.tone),icon:glyph(h.icon)})};}
-      rows.push({id:r.id as string,cells,tone:tone(r.tone),status:text(r.status,60),...(note?{note}:{}),...(open?{open}:{}),...some({avatar:text(r.avatar,120),progress,hints:Object.keys(hints).length?hints:undefined})});
+      const go=isRecord(r.form)?str(r.form.label,30):null,form=isRecord(r.form)&&go&&typeof r.form.section==="string"&&KEY.test(r.form.section)?{section:r.form.section,label:go}:undefined;
+      rows.push({id:r.id as string,cells,tone:tone(r.tone),status:text(r.status,60),...(note?{note}:{}),...(open?{open}:{}),...some({avatar:text(r.avatar,120),progress,hints:Object.keys(hints).length?hints:undefined,form})});
     }
     const actions:{label:string;action:string;danger?:boolean}[]=[];
     for(const a of (s.actions as unknown[])??[]){if(!isRecord(a)||!str(a.label,30)||typeof a.action!=="string"||!ACTION.test(a.action))return null;actions.push({label:a.label as string,action:a.action,danger:a.danger===true});}
@@ -205,6 +206,9 @@ function parseSection(s:unknown):PluginSection|null{
   return typeof s.type==="string"&&/^[a-z][a-z0-9-]{0,39}$/.test(s.type)?{type:"unsupported",id:s.id,title,links}:null;
 }
 
+/** Formulare, die ein Knopf in einer Zeile öffnet; sie stehen nicht noch einmal für sich auf der Seite. */
+export const rowForms=(sections:PluginSection[])=>new Set(sections.flatMap(s=>s.type==="rows"?s.rows.flatMap(r=>r.form?[r.form.section]:[]):[]));
+
 /** Antwort von `describe` und von Aktionen (`page`). Ungültige Seiten werden nicht teilweise angezeigt. */
 export function parsePluginPage(v:unknown):PluginPage|null{
   if(!isRecord(v))return null;
@@ -212,6 +216,9 @@ export function parsePluginPage(v:unknown):PluginPage|null{
   const status=isRecord(v.status)&&str(v.status.label,60)&&tone(v.status.tone)?{label:v.status.label as string,tone:tone(v.status.tone)!}:null;
   const sections:PluginSection[]=[];
   for(const s of v.sections){const p=parseSection(s);if(!p)return null;sections.push(p);}
+  // Knopf ohne passendes Formular (oder dasselbe Formular an zwei Zeilen): weglassen, das Formular steht dann für sich.
+  const taken=new Set<string>();
+  for(const s of sections)if(s.type==="rows")for(const r of s.rows)if(r.form){if(taken.has(r.form.section)||!sections.some(x=>x.type==="form"&&x.id===r.form!.section))delete r.form;else taken.add(r.form.section);}
   // Zähler für die Reiter (z. B. offene Fragen), je Seitenschlüssel.
   const counts=Object.fromEntries(Object.entries(isRecord(v.counts)?v.counts:{}).filter((e):e is [string,number]=>PAGE_KEY.test(e[0])&&Number.isSafeInteger(e[1])&&(e[1] as number)>0).slice(0,6));
   const metrics=(Array.isArray(v.metrics)?v.metrics:[]).slice(0,4).flatMap(m=>{const l=isRecord(m)?str(m.label,30):null,x=isRecord(m)?typeof m.value==="number"?String(m.value):str(m.value,20):null;return isRecord(m)&&l&&x?[{label:l,value:x,...some({tone:tone(m.tone),open:parsePluginTarget(m.open)})}]:[];});
