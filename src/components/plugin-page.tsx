@@ -7,7 +7,7 @@ import {Glyph} from "@/components/plugin-glyph";
 import {initials} from "@/lib/avatar-policy";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {pluginHref,type PluginNavItem} from "@/lib/plugin-access-policy";
-import {checkedValues,parsePluginPage,parsePluginTarget,pluginPortalLinks,rowForms,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
+import {checkedValues,parsePluginPage,parsePluginTarget,pluginPortalLinks,placedForms,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
 import "./plugins.css";
 
 const chip=(tone:Tone|undefined)=>"plugin-chip "+(tone==="ok"?"ok":tone==="warn"?"warn":tone==="error"?"error":"neutral");
@@ -134,12 +134,15 @@ function Section({section,busy,send,href,plain,onClose,forms,inline}:{section:Pl
   if(section.type==="unsupported")return <section className="plugin-section">
     <h2>{section.title}</h2><p className="plugin-note warn">Dieser Bereich braucht eine neuere AI-XForce-Version. Bitte das Portal aktualisieren.</p><Links links={section.links}/>
   </section>;
+  const placed=section.type==="text"&&section.form?forms?.find(f=>f.id===section.form!.section):undefined;
   if(section.type==="text")return <section className={"plugin-section"+(section.icon?" plugin-step":" plugin-section-wide")}>
     {section.icon?<div className="plugin-lead"><span className="plugin-step-icon" data-icon={section.icon} aria-hidden="true"><Glyph name={section.icon} size={24}/></span><span>{section.eyebrow&&<small className="plugin-row-note">{section.eyebrow}</small>}<h2>{section.title}</h2></span></div>:<h2>{section.title}</h2>}
     {section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     {section.monospace?<pre className="plugin-pre">{section.body}</pre>:<p className="plugin-text">{section.body}</p>}
     {section.hint&&<p className="plugin-callout"><Glyph name="lock" size={17}/><span>{section.hint}</span></p>}
     {section.portal&&<Link className="plugin-go" href={pluginPortalLinks[section.portal.to]}>{section.portal.label}<Glyph name="arrow" size={17}/></Link>}
+    {placed&&(expanded?<Section section={placed} busy={busy} send={send} href={href} inline onClose={()=>setExpanded(false)}/>
+      :<button type="button" className="secondary plugin-go" disabled={busy} aria-expanded={false} onClick={()=>setExpanded(true)}>{section.form!.label}</button>)}
   </section>;
   if(section.type==="timeline")return <Timeline section={section} busy={busy} send={send} href={href} plain={plain}/>;
   if(section.type==="rows")return <Rows section={section} busy={busy} send={send} href={href} plain={plain} forms={forms}/>;
@@ -205,7 +208,7 @@ function Hero({title,page,icon,children}:{title:string;page:PluginPage|null;icon
 
 /** Einrichtungsseite eines Plugins unter Einstellungen: Inhalt und Aktionen liefert das Plugin über `describe`; das Portal kennt kein einzelnes Plugin. */
 export function PluginPageView({id,app,icon}:{id:string;app:PluginNavItem|null;icon:string|null}){
-  const {page,busy,round,send,notices,dialog}=usePluginPage("/api/workforce/plugins/"+id),inRows=rowForms(page?.sections??[]);
+  const {page,busy,round,send,notices,dialog}=usePluginPage("/api/workforce/plugins/"+id),placed=placedForms(page?.sections??[]);
   return <section className="stack plugins">
     <div className="plugin-breadcrumb"><Link href="/dashboard/plugins">Plugins</Link> / {page?.title??id}</div>
     <Hero title={page?.title??"Plugin"} page={page} icon={icon?<img className="plugin-hero-icon" src={icon} alt="" width={64} height={64}/>:<span className="plugin-hero-icon" aria-hidden="true"><Glyph name="puzzle" size={32}/></span>}>
@@ -213,7 +216,7 @@ export function PluginPageView({id,app,icon}:{id:string;app:PluginNavItem|null;i
       {page?.links?.map(l=><a key={l.url} className="plugin-hero-button" href={l.url} target="_blank" rel="noopener noreferrer"><Glyph name="book" size={17}/>{l.label}</a>)}
     </Hero>
     {notices}
-    {page&&<div className="plugin-sections">{page.sections.filter(s=>!inRows.has(s.id)).map(s=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={()=>null} forms={page.sections}/>)}</div>}
+    {page&&<div className="plugin-sections">{page.sections.filter(s=>!placed.has(s.id)).map(s=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={()=>null} forms={page.sections}/>)}</div>}
     <p className="plugin-meta">Inhalt und Aktionen dieser Seite liefert das Plugin. Eingaben gehen direkt an n8n; das Portal speichert sie nicht.</p>
     {dialog}
   </section>;
@@ -227,7 +230,7 @@ export function PluginAppView({plugin,page:key,item}:{plugin:PluginNavItem;page:
   const {page,busy,round,send,notices,dialog}=usePluginPage("/api/workforce/plugin-pages/"+plugin.id+"/"+key+(item?"?item="+item:""),t=>{const to=href(t);if(to)router.push(to);});
   // Zugeklappte Formulare öffnet ihr Knopf im Kopf; nach einer Aktion (neue Runde) sind alle wieder zu.
   const [form,setForm]=useState({id:"",round:0}),openForm=form.round===round?form.id:"";
-  const current=plugin.pages.find(p=>p.key===key),all=page?.sections??[],inRows=rowForms(all),sections=all.filter(s=>!inRows.has(s.id)),single=!item&&sections.filter(s=>s.type!=="form").length===1;
+  const current=plugin.pages.find(p=>p.key===key),all=page?.sections??[],placed=placedForms(all),sections=all.filter(s=>!placed.has(s.id)),single=!item&&sections.filter(s=>s.type!=="form").length===1;
   const folded=(s:PluginSection):s is Of<"form">=>s.type==="form"&&s.collapsed;
   const view=(s:PluginSection)=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={href} plain={single&&s.title===current?.label} forms={all} onClose={folded(s)?()=>setForm({id:"",round}):undefined}/>;
   const shown=[...sections.filter(s=>folded(s)&&s.id===openForm),...sections.filter(s=>!folded(s))];

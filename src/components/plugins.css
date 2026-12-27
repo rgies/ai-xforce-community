@@ -68,6 +68,8 @@ a.plugin-metric:hover{border-color:var(--color-accent-soft)}
 .plugin-callout{display:flex;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--color-warning-bg);color:var(--color-sprint-wait-ink);font-size:var(--text-sm)}
 .plugin-step-icon{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:var(--radius-md);background:var(--color-disg-g-bg);color:var(--color-disg-g)}.plugin-step-icon[data-icon=bot]{background:var(--color-autonomy-5-bg);color:var(--color-autonomy-5-ink)}
 .plugin-go{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;gap:var(--space-1);min-height:44px;padding:var(--space-2) var(--space-3);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);font-weight:600}.plugin-go:hover{background:var(--color-bg)}
+/* Als Knopf genauso groß wie als Link */
+.plugins button.secondary.plugin-go{font-size:var(--text-base,1rem);padding:var(--space-2) var(--space-3)}
 .plugin-detail{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-3);align-items:start}
 .plugin-detail>*{display:flex;flex-wrap:wrap;gap:var(--space-3);min-width:0}
 .plugin-detail>*>*{flex:1 1 100%;min-width:0}
