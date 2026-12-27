@@ -20,7 +20,7 @@ test("Interne KI-Prüfung bleibt ein Modellaufruf, KI-Mitarbeiter prüfen über 
 });
 
 test("Nur ein eindeutiges Urteil zählt, alles andere entscheidet der Mensch",()=>{
- const reply=output=>JSON.parse(run(portal,"Format Chat Response",[{output}],{"Validate Chat Request":[ask("runtime-19")]}).at(0).reply);
+ const reply=output=>JSON.parse(run(portal,"Format Chat Response",[{private:false}],{"Validate Chat Request":[ask("runtime-19")],"Call Agent Human Chat":[{output}],"Read Chat Privacy":[{private:false}]}).at(0).reply);
  assert.deepEqual(reply('{"decision":"approved","reason":"Belegt."}'),{decision:"approved",reason:"Belegt."});
  assert.equal(reply('```json\n{"decision":"rejected","reason":"Beispiel 3 fehlt."}\n```').reason,"Beispiel 3 fehlt.");
  assert.equal(reply('{"decision":"rejected","reason":"'+"x".repeat(3000)+'"}').reason.length,900);

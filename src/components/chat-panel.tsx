@@ -26,7 +26,7 @@ import { TEAM_RECIPIENT_ID, isTeamBusy, resolveTeamMention, GLOBAL_TEAM_ID, team
 
 type Agent = { id: string; name: string; jobTitle?: string; image?: string; scopeId?:string };
 type Person = { id: string; name: string; image: string | null; role?: string; teams?: string[] };
-type Conversation = { id: string; title: string; createdAt: string; updatedAt: string; pinnedAt?: string | null; ownerId?: string; members?: Person[]; unread?: number };
+type Conversation = { id: string; title: string; createdAt: string; updatedAt: string; pinnedAt?: string | null; ownerId?: string; members?: Person[]; unread?: number; private?: boolean };
 
 // Pinned conversations first, then by last activity, matching the server order.
 function sortConversations(list: Conversation[]) {
@@ -964,6 +964,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
             onDoubleClick={() => setRenameTarget({ id: conversation.id, value: conversation.title })}>
             {highlightTitle(conversation.title, searchTerm)}
             {!!conversation.members?.length && <small className="chat-conversation-members">mit {memberNames(conversation)}</small>}
+            {conversation.private && <small className="chat-conversation-members">Privat · nur für dich</small>}
           </button>
           {!!conversation.unread && conversation.id !== activeConversationId && <b className="chat-unread" aria-label={conversation.unread + " ungelesen"}>{conversation.unread}</b>}
           <button type="button" className="chat-conversation-more" title="Weitere Aktionen"
@@ -1077,7 +1078,7 @@ export function ChatPanel({ initialAgentId,initialTeamId,initialConversationId,i
       {syncError && activeConversationId && <p className="muted" role="status">{syncError} {<button type="button" className="secondary" disabled={sending || mutating || loadingMessages} onClick={() => retryHistoryRef.current?.()}>Erneut versuchen</button>}</p>}
       <div className="chat-dock">
       {/* Fester Hinweis (Entscheidung 2026-12-13): KI-Antworten prüfen; Inhalte gehen in Gedächtnis und Company Brain. */}
-      <p className="chat-notice">KI kann Fehler machen. Inhalte können gespeichert werden.</p>
+      <p className="chat-notice">{activeConversation?.private ? "KI kann Fehler machen. Dieses Gespräch ist privat: nur für dich, ohne Company Brain." : "KI kann Fehler machen. Inhalte können gespeichert werden."}</p>
       <div className="chat-composer" onDragOver={event=>{if(event.dataTransfer.types.includes("Files"))event.preventDefault();}} onDrop={event=>{if(event.dataTransfer.files.length){event.preventDefault();addFiles(Array.from(event.dataTransfer.files));}}}>
         {explicitTeam&&explicitTeam.teamId===null&&<p className="muted" role="status">@Team benötigt einen ausgewählten Teamkontext. Für die gesamte Workforce nutze @alle.</p>}
         {files.length>0&&<div aria-label="Ausgewählte Anhänge" style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>{files.map((file,index)=><span key={index} style={{display:"inline-flex",alignItems:"center",gap:".4rem",border:"1px solid #d6e0ea",borderRadius:8,padding:".35rem .5rem",fontSize:".8rem"}}><LocalChatImage file={file}/>📎 {file.name} <small>{chatFileSize(file.size)}</small><button className="secondary" type="button" aria-label={file.name+" entfernen"} disabled={sending} onClick={()=>setFiles(previous=>previous.filter((_,i)=>i!==index))}>×</button></span>)}</div>}

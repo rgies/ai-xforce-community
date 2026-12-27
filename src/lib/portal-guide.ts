@@ -110,6 +110,7 @@ Unter Wissen liegen Company Brain (Was wissen wir?), Innovation Brain (Was könn
 ## Menüpunkte aus Plugins
 Plugins können einen eigenen Hauptmenüpunkt haben, nach *Wissen*, auf dem Smartphone unter *Weitere Menüpunkte*. Unterseiten sind Reiter oben.
 - Fehlt der Menüpunkt oder ein Knopf, fehlt dir das Recht; Administratoren vergeben es unter *Benutzer*, *Berechtigungen*.
+- Persönliches in Plugins, etwa das eigene Postfach, richtet jeder selbst unter *Profil* ein. Nutzt ein KI-Mitarbeiter es im Chat, wird das Gespräch dauerhaft *Privat*: nur für dich, ohne Company Brain, niemand kann dazukommen. Aktionen brauchen dort deine Freigabe.
 
 ## Profil
 Im Profil stehen deine Angaben, die KI-Mitarbeiter für die Zusammenarbeit mit dir nutzen.
