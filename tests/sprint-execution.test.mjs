@@ -48,7 +48,7 @@ test("Start: geprüfte Identität ist Pflicht, gleiche Lauf-ID legt keinen zweit
   const again = build(request(startBody()), [{ id: 1, orderId: ORDER, file: first.row.file }]);
   assert.equal(again.row, undefined); assert.equal(again.body.order.orderId, ORDER);
   const user = { ...AUTH, role: "user", teamIds: ["default"] };
-  assert.equal(build(request(startBody({ authorization: user })), [], TEAM.slice(0, 2)).status, 409, "Runtime-Mitarbeiter nur für Administratoren");
+  assert.equal(build(request(startBody({ authorization: user })), [], TEAM.slice(0, 2)).status, 200, "Runtime-Mitarbeiter auch für Benutzer mit Teamfreigabe");
   assert.equal(build(request(startBody({ authorization: user }))).status, 200);
 });
 
@@ -96,7 +96,7 @@ test("KI-Mitarbeiter laufen mit der Identität des Auftraggebers, im echten Team
   assert.deepEqual(JSON.parse(a.userContext), { personId: ME, displayName: "Ada", role: "admin", type: "human", channel: "PortalChat", taskTeamIds: [] });
   assert.equal(Object.keys(run(step, "List Package Sessions", [row({ ...f, packages: [{ ...f.packages[0], awaiting: { ids: [1] } }] })], { Configuration: c })[0].sessions)[0], a.session, "Freigaben werden über dieselbe Sitzung gefunden");
   assert.match(agent(f, TEAM.slice(1)).problem, /kein KI-Mitglied/);
-  assert.match(agent({ ...f, authorization: { ...AUTH, role: "user" } }).problem, /nur für Administratoren/);
+  const user = agent({ ...f, authorization: { ...AUTH, role: "user", teamIds: ["default"] } }); assert.deepEqual([user.problem, JSON.parse(user.userContext).role, JSON.parse(user.userContext).taskTeamIds], [null, "user", ["default"]]);
   const call = step.nodes.find(n => n.name === "Call Agent").parameters.workflowInputs.value;
   assert.equal(call.sourceChannel, "PortalChat"); assert.match(call.userContext, /userContext/); assert.match(call.teamId, /teamId/);
   assert.equal(step.nodes.some(n => /LinkedIn|Landingpage/i.test(n.name)), false, "keine Wirkung nach außen am Gate vorbei");
