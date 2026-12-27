@@ -62,6 +62,8 @@ test("portal UI: Auslöser in Fähigkeiten, Erreichbarkeit im Profil, Whitelist 
   assert.match(ui, /ConfirmDialog/);
   assert.doesNotMatch(ui, /window\.confirm|alert\(/);
   assert.match(ui, /visibilitychange/);
+  assert.doesNotMatch(ui, /<dt>authserv-id<\/dt>/, "the value belongs to the mail account");
+  assert.match(ui, /t\.type === "email" && !t\.authservId && <p className="error">/, "a missing authserv-id is still reported");
   assert.match(text("src/components/mail-settings-panel.tsx"), /<EmailAllowlist\/>/);
 });
 

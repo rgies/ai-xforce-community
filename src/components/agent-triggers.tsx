@@ -116,9 +116,9 @@ export function AgentTriggers({ memberId, agentName, address, reachability, cont
       <dl className="trigger-facts">
         <div><dt>Wer darf auslösen</dt><dd>{t.type === "email" ? senderRule(reachability) + " · Erreichbarkeit " + (reachability === "public" ? "Public" : "Intern") : "Nur interne Absender der Whitelist"}</dd></div>
         {full(t) && t.type === "email" && <><div><dt>Mengenbremse</dt><dd>20 Läufe je Stunde, 5 je Absender</dd></div>
-          <div><dt>Freigaben an</dt><dd>{contactPerson ? "Bezugsperson: " + contactPerson : "Bezugsperson fehlt – Freigaben gehen an Administratoren und Systembetreuer"}</dd></div>
-          {data.canManage && <div><dt>authserv-id</dt><dd>{t.authservId || <span className="error">fehlt – Mails werden nur protokolliert</span>}<small>Gilt für das Postfach, Pflege unter <a href="/dashboard/workforce#email-mitarbeiter">System Setup › E-Mail</a>.</small></dd></div>}</>}
+          <div><dt>Freigaben an</dt><dd>{contactPerson ? "Bezugsperson: " + contactPerson : "Bezugsperson fehlt – Freigaben gehen an Administratoren und Systembetreuer"}</dd></div></>}
       </dl>
+      {full(t) && t.type === "email" && !t.authservId && <p className="error">Mails werden nur protokolliert: Im E-Mail-Konto fehlt die authserv-id. {data.canManage ? <a href="/dashboard/workforce#email-mitarbeiter">Zu System Setup › E-Mail ›</a> : "Ein Administrator trägt sie unter System Setup › E-Mail ein."}</p>}
       {editing === t.id && full(t) && <form className="trigger-edit" onSubmit={e => { e.preventDefault(); void act("update", { action: "update", id: t.id, name: form.name.trim() || "E-Mail-Eingang" }); }}>
         <label>Name<input value={form.name} maxLength={80} onChange={e => setForm({ ...form, name: e.target.value })}/></label>
         <div className="actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => setEditing(null)}>Abbrechen</button><button type="submit" disabled={!!busy}>Speichern</button></div>
