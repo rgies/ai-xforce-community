@@ -63,12 +63,21 @@ export function parseAgentMailRequest(v: unknown): { action: "list" } | AgentMai
 
 /** Modus 4: Postfach je KI-Mitarbeiter (Fassade `email-accounts-api`). Antworten tragen nie ein Passwort. */
 export type MailServer = { host: string; port: number | null; user: string; status: string };
-export type MailAccount = { memberId: number; address: string; smtp: MailServer; imap: MailServer | null; checkedAt: string | null };
+/** Empfang: `authservId` ist die Kennung des Mailservers im Kopf „Authentication-Results“ (Echtheitsprüfung eingehender Mails). */
+export type ImapServer = MailServer & { authservId: string };
+export type MailAccount = { memberId: number; address: string; smtp: MailServer; imap: ImapServer | null; checkedAt: string | null };
 export type MailboxRow = { memberId: number; name: string; email: string; account: MailAccount | null };
 export type AccountServerInput = { host: string; port: number; user: string; password?: string };
-export type AccountRequest = { action: "set"; memberId: number; smtp: AccountServerInput; imap: AccountServerInput | null } | { action: "remove"; memberId: number };
+export type AccountRequest = { action: "set"; memberId: number; smtp: AccountServerInput; imap: (AccountServerInput & { authservId: string }) | null } | { action: "remove"; memberId: number };
 
 const HOST = /^[A-Za-z0-9.-]{1,253}$/;
+/** authserv-id: leer (noch nicht eingetragen) oder Servername. */
+const authserv = (v: unknown) => { const s = typeof v === "string" ? v.trim().toLowerCase() : ""; return v === undefined || (typeof v === "string" && (!s || HOST.test(s))) ? s : null; };
+/** Vorschlag aus einem anderen Postfach beim selben IMAP-Server; der Wert gehört zum Server, nicht zur Person. */
+export function suggestAuthservId(rows: MailboxRow[], imapHost: string): string {
+  const host = imapHost.trim().toLowerCase();
+  return (host && rows.map(r => r.account?.imap).find(i => i?.authservId && i.host.toLowerCase() === host)?.authservId) || "";
+}
 function server(v: unknown): MailServer | null {
   if (!isRecord(v) || str(v.host, 253) === null || str(v.user) === null || str(v.status, 20) === null ||
       !(v.port === null || (Number.isInteger(v.port) && (v.port as number) > 0 && (v.port as number) < 65536))) return null;
@@ -79,8 +88,9 @@ export function parseMailAccounts(v: unknown): MailAccount[] | null {
   const out: MailAccount[] = [];
   for (const a of v.accounts) {
     if (!isRecord(a) || !Number.isSafeInteger(a.memberId) || str(a.address) === null) return null;
-    const smtp = server(a.smtp), imap = a.imap === null || a.imap === undefined ? null : server(a.imap);
-    if (!smtp || (a.imap && !imap)) return null;
+    const smtp = server(a.smtp), login = a.imap === null || a.imap === undefined ? null : server(a.imap);
+    if (!smtp || (a.imap && !login)) return null;
+    const imap = login && { ...login, authservId: isRecord(a.imap) ? authserv(a.imap.authservId) ?? "" : "" };
     out.push({ memberId: a.memberId as number, address: a.address as string, smtp, imap, checkedAt: typeof a.checkedAt === "string" ? a.checkedAt : null });
   }
   return out;
@@ -96,8 +106,15 @@ export function parseAccountRequest(v: unknown): AccountRequest | null {
   if (!isRecord(v) || !Number.isSafeInteger(v.memberId) || (v.memberId as number) < 1) return null;
   if (v.action === "remove") return Object.keys(v).length === 2 ? { action: "remove", memberId: v.memberId as number } : null;
   if (v.action !== "set" || Object.keys(v).some(k => !["action", "memberId", "smtp", "imap"].includes(k))) return null;
-  const smtp = serverInput(v.smtp), imap = v.imap === null || v.imap === undefined ? null : serverInput(v.imap);
-  if (!smtp || (v.imap && !imap)) return null;
+  const smtp = serverInput(v.smtp);
+  if (!smtp) return null;
+  let imap: Extract<AccountRequest, { action: "set" }>["imap"] = null;
+  if (v.imap !== null && v.imap !== undefined) {
+    if (!isRecord(v.imap)) return null;
+    const { authservId, ...login } = v.imap, input = serverInput(login), id = authserv(authservId);
+    if (!input || id === null) return null;
+    imap = { ...input, authservId: id };
+  }
   return { action: "set", memberId: v.memberId as number, smtp, imap };
 }
 /** Personalakten-Zeilen (Fassade `personnel`) auf KI-Mitarbeiter mit Name und Adresse reduzieren. */

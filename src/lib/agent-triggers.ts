@@ -3,18 +3,19 @@ const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"
 const str=(v:unknown,max:number)=>typeof v==="string"?v.slice(0,max):"";
 const date=(v:unknown)=>typeof v==="string"&&v&&Number.isFinite(Date.parse(v))?v:null;
 const ID=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>0;
-const HOST=/^[a-z0-9.-]{1,253}$/;
 
 export type TriggerStatus="active"|"paused"|"error"|"unknown";
-export type AgentTrigger={id:number;memberId:number;type:string;name:string;routeKey:string;status:TriggerStatus;statusDetail:string;resumedAt:string|null;checkedAt:string|null;authservId:string};
+export type AgentTrigger={id:number;memberId:number;type:string;name:string;routeKey:string;status:TriggerStatus;statusDetail:string;resumedAt:string|null;checkedAt:string|null;
+  /** Nur Anzeige: gepflegt wird die authserv-id im E-Mail-Konto (System Setup). */
+  authservId:string};
 /** Für Berechtigte ohne Verwaltungsrecht: nur Art, Name und Status. */
 export type TriggerSummary=Pick<AgentTrigger,"id"|"type"|"name"|"status">;
 export type TriggerType={type:string;label:string;available:boolean;requirement:string;readyMemberIds:number[];plugin?:string;routeKeyLabel?:string};
 export type IngressEntry={id:number;receivedAt:string|null;sender:string;senderClass:string;subject:string;status:string;reason:string};
 export type TriggerRequest=
-  |{action:"create";memberId:number;type:"email";settings:{authservId:string};name?:string}
+  |{action:"create";memberId:number;type:"email";name?:string}
   |{action:"create";memberId:number;type:string;routeKey:string;name?:string}
-  |{action:"update";id:number;name?:string;settings?:{authservId:string}}
+  |{action:"update";id:number;name:string}
   |{action:"pause"|"resume"|"remove";id:number}
   |{action:"log";id:number;limit:number};
 /** Verwaltung (Anlegen, Ändern, Entfernen) nur Administratoren; Betrieb (Pausieren, Fortsetzen, Eingänge) auch Systembetreuer. */
@@ -23,21 +24,16 @@ export const MANAGE_ACTIONS=["create","update","remove"] as const;
 export function parseTriggerRequest(v:unknown):TriggerRequest|null{
   if(!isRecord(v)||typeof v.action!=="string")return null;
   const name=v.name===undefined?undefined:typeof v.name==="string"&&v.name.trim()&&v.name.trim().length<=80&&!/[\u0000-\u001f\u007f]/.test(v.name)?v.name.trim():null;
-  const auth=(x:unknown)=>{if(!isRecord(x)||Object.keys(x).some(k=>k!=="authservId"))return null;const a=String(x.authservId??"").trim().toLowerCase();return HOST.test(a)?{authservId:a}:null;};
+  if(v.settings!==undefined)return null;
   if(v.action==="create"){
     // Plugin-Art (ab Plugin-Vertrag 6): Kennung beim Anbieter statt Einstellungen; ob die Art existiert, prüft die Workforce.
-    if(ID(v.memberId)&&typeof v.type==="string"&&v.type!=="email"&&/^[a-z][a-z0-9-]{1,30}$/.test(v.type)&&name!==null&&v.settings===undefined){
+    if(ID(v.memberId)&&typeof v.type==="string"&&v.type!=="email"&&/^[a-z][a-z0-9-]{1,30}$/.test(v.type)&&name!==null){
       const routeKey=String(v.routeKey??"").trim();return /^[A-Za-z0-9._:+-]{1,120}$/.test(routeKey)?{action:"create",memberId:v.memberId,type:v.type,routeKey,...(name?{name}:{})}:null;}
     if(!ID(v.memberId)||v.type!=="email"||name===null)return null;
-    const settings=auth(v.settings);if(!settings)return null;
-    return {action:"create",memberId:v.memberId,type:"email",settings,...(name?{name}:{})};
+    return {action:"create",memberId:v.memberId,type:"email",...(name?{name}:{})};
   }
   if(!ID(v.id))return null;
-  if(v.action==="update"){
-    if(name===null||(name===undefined&&v.settings===undefined))return null;
-    const settings=v.settings===undefined?undefined:auth(v.settings);if(settings===null)return null;
-    return {action:"update",id:v.id,...(name?{name}:{}),...(settings?{settings}:{})};
-  }
+  if(v.action==="update")return name?{action:"update",id:v.id,name}:null;
   if(v.action==="pause"||v.action==="resume"||v.action==="remove")return {action:v.action,id:v.id};
   if(v.action==="log"){const limit=v.limit===undefined?20:v.limit;return Number.isSafeInteger(limit)&&(limit as number)>=1&&(limit as number)<=100?{action:"log",id:v.id,limit:limit as number}:null;}
   return null;
@@ -69,7 +65,7 @@ export const summarizeTriggers=(rows:AgentTrigger[]):TriggerSummary[]=>rows.map(
 
 const REASONS:Record<string,string>={
   not_allowed:"Absender nicht erlaubt",not_public:"Absender der Whitelist · KI-Mitarbeiter ist nicht Public",auth_failed:"Echtheit nicht bestätigt (DMARC)",
-  auth_unconfigured:"Echtheit nicht prüfbar · authserv-id fehlt",auto_reply:"Automatische Mail",own_agent:"Eigener KI-Mitarbeiter · dafür gibt es Internal Talk",
+  auth_unconfigured:"Echtheit nicht prüfbar · authserv-id fehlt im E-Mail-Konto",auto_reply:"Automatische Mail",own_agent:"Eigener KI-Mitarbeiter · dafür gibt es Internal Talk",
   rate_limit:"Mengenbremse · 20 Läufe je Stunde erreicht",rate_limit_sender:"Mengenbremse · 5 Läufe je Absender erreicht",paused:"Während Pause eingegangen",
   no_sender:"Ohne Absender",no_message_id:"Ohne Nachrichten-ID",empty:"Leere Nachricht",already_received:"Schon empfangen",run_failed:"Lauf fehlgeschlagen"};
 /** Ergebnis eines Eingangsbelegs für die Anzeige. */

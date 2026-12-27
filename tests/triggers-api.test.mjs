@@ -12,7 +12,7 @@ const people = [
   { id: 3, memberId: 15, name: "Hans", workflowId: "runtime-15", profile: '{"employeeType":"Human"}' },
   { id: 4, memberId: 16, name: "Pia", workflowId: "CustomWf16", profile: '{"employeeType":"AI"}' },
 ];
-const account = { id: 1, memberId: 13, address: "Lena@Example.com", imapCredentialId: "Cred13abc", imapHost: "imap.example.com" };
+const account = { id: 1, memberId: 13, address: "Lena@Example.com", imapCredentialId: "Cred13abc", imapHost: "imap.example.com", imapAuthservId: "mx.example.com" };
 
 function plan(body, { triggers = [], accounts = [account], plugins = [] } = {}) {
   const data = {
@@ -22,21 +22,22 @@ function plan(body, { triggers = [], accounts = [account], plugins = [] } = {}) 
   const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
   return new Function("$", node(api, "Plan Request").parameters.jsCode)($)[0].json;
 }
-const create = (extra = {}) => ({ action: "create", memberId: 13, type: "email", settings: { authservId: "MX.Example.com" }, ...extra });
+const create = (extra = {}) => ({ action: "create", memberId: 13, type: "email", ...extra });
 
 test("Triggers API: create checks agent, mailbox, duplicates and authserv-id", () => {
   const ok = plan(create());
   assert.equal(ok.route, "create");
   assert.equal(ok.routeKey, "lena@example.com");
-  assert.equal(ok.settings, '{"authservId":"mx.example.com"}');
+  assert.equal(ok.settings, "{}");
   assert.equal(ok.name, "E-Mail-Eingang");
   assert.deepEqual(ok.credential, { id: "Cred13abc", name: "AI-XForce Mailbox 13 IMAP" });
   assert.equal(ok.testUrl, "http://n8n/api/v1/credentials/Cred13abc/test");
   assert.equal(ok.templateUrl, "http://n8n/api/v1/workflows/Tpl1");
   const err = (b, o) => { const r = plan(b, o); return [r.status, r.body?.error]; };
   assert.equal(err(create({ type: "whatsapp" }))[0], 400);
-  assert.equal(err(create({ settings: {} }))[0], 400);
-  assert.equal(err(create({ settings: { authservId: "mx.example.com", password: "x" } }))[0], 400);
+  assert.equal(err(create({ settings: { authservId: "mx.example.com" } }))[0], 400, "the authserv-id belongs to the mail account");
+  assert.match(err(create(), { accounts: [{ ...account, imapAuthservId: "" }] })[1], /authserv-id/);
+  assert.deepEqual(plan({ action: "types" }, { accounts: [{ ...account, imapAuthservId: null }] }).body.types[0].readyMemberIds, []);
   assert.equal(err(create({ extra: 1 }))[0], 400);
   assert.equal(err(create({ memberId: 14 }))[0], 409);
   assert.equal(err(create({ memberId: 15 }))[0], 409);
@@ -138,10 +139,10 @@ test("Triggers API: pause, resume, update, log, types and sync are planned from 
   assert.deepEqual([resume.values.status, resume.values.statusDetail], ["active", ""]);
   assert.match(resume.values.resumedAt, /T\d\d:\d\d:\d\d\.000Z$/);
   assert.equal(resume.activateUrl, "http://n8n/api/v1/workflows/Wf4abc/activate");
-  const upd = plan({ action: "update", id: 4, name: " Termine ", settings: { authservId: "MX2.example.com" } }, o);
-  assert.deepEqual([upd.values.name, upd.values.settings, upd.values.status], ["Termine", '{"authservId":"mx2.example.com"}', "active"]);
+  const upd = plan({ action: "update", id: 4, name: " Termine " }, o);
+  assert.deepEqual([upd.values.name, upd.values.settings, upd.values.status], ["Termine", t.settings, "active"]);
   assert.equal(plan({ action: "update", id: 4 }, o).status, 400);
-  assert.equal(plan({ action: "update", id: 4, settings: { authservId: "" } }, o).status, 400);
+  assert.equal(plan({ action: "update", id: 4, name: "x", settings: { authservId: "mx.example.com" } }, o).status, 400);
   assert.equal(plan({ action: "pause", id: 5 }, o).status, 404);
   assert.deepEqual(plan({ action: "log", id: 4 }, o), { route: "log", id: 4, params: [4, 20] });
   assert.equal(plan({ action: "log", id: 4, limit: 101 }, o).status, 400);
@@ -204,4 +205,12 @@ test("Triggers API: Arten aus Plugins (Plugin-Vertrag 6) – nur Zeile, Workflow
   const out = api.connections["Route Request"].main;
   assert.equal(out[sw.indexOf("createPlugin")][0].node, "Save Plugin Trigger");
   assert.equal(out[sw.indexOf("delete")][0].node, "Delete Trigger");
+});
+
+test("Triggers API: list shows the authserv-id of the mail account, not the old trigger setting", () => {
+  const row = { id: 4, memberId: 13, type: "email", name: "E-Mail-Eingang", workflowId: "Wf4abc", routeKey: "lena@example.com", status: "active", settings: '{"authservId":"old.example.com"}' };
+  const data = { "Plan Request": [{ route: "list", memberId: null }], "Read Personnel": people, "Read Accounts": [account], "Read Plugins": [], "Read Back": [row, { ...row, id: 5, memberId: 14 }] };
+  const $ = (n) => ({ first: () => ({ json: data[n][0] }), all: () => data[n].map((json) => ({ json })) });
+  const out = new Function("$", node(api, "Build Response").parameters.jsCode)($)[0].json;
+  assert.deepEqual(out.body.triggers.map((t) => t.settings), [{ authservId: "mx.example.com" }, { authservId: "" }]);
 });

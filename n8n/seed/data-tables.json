@@ -636,6 +636,10 @@
           "type": "string"
         },
         {
+          "name": "imapAuthservId",
+          "type": "string"
+        },
+        {
           "name": "smtpStatus",
           "type": "string"
         },
@@ -650,7 +654,6 @@
       ],
       "rows": [],
       "retiredColumns": [
-        "imapAuthservId",
         "receiveResumedAt",
         "receiveStatus",
         "receiveWorkflowId"

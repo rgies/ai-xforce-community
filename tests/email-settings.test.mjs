@@ -208,13 +208,23 @@ test("Email Accounts API: one native credential per agent, partial updates, no p
   assert.equal(plan({ action: "remove", memberId: 13 }, [existing], [lena], trigger).status, 409, "trigger first");
   assert.equal(plan({ action: "set", memberId: 13, smtp: { host: "h.example.com", port: 587, user: "l" }, imap: null }, [existing], [lena], trigger).status, 409, "IMAP stays while a trigger uses it");
   assert.equal(plan({ action: "set", memberId: 13, smtp: { host: "h.example.com", port: 587, user: "l" }, imap: { host: "i.example.com", port: 993, user: "l" } }, [existing], [lena], trigger).route, "write", "changing the IMAP login is fine");
+  const imapSet = (extra, acc = existing, trg = []) => plan({ action: "set", memberId: 13, smtp: { host: "h.example.com", port: 587, user: "l" }, imap: { host: "i.example.com", port: 993, user: "l", ...extra } }, [acc], [lena], trg);
+  const withAuth = imapSet({ authservId: " MX.Example.com " });
+  assert.equal(withAuth.row.imapAuthservId, "mx.example.com");
+  assert.equal(JSON.stringify(withAuth.ops).includes("mx.example.com"), false, "the authserv-id never goes into the credential");
+  assert.equal(imapSet({}, { ...existing, imapAuthservId: "mx.example.com" }).row.imapAuthservId, "mx.example.com", "missing field keeps the stored value");
+  assert.equal(imapSet({ authservId: "" }, { ...existing, imapAuthservId: "mx.example.com" }).row.imapAuthservId, "");
+  assert.equal(imapSet({ authservId: "" }, { ...existing, imapAuthservId: "mx.example.com" }, trigger).status, 409, "a trigger needs the authserv-id");
+  assert.equal(imapSet({ authservId: "mx example" }).status, 400);
+  assert.equal(upd.row.imapAuthservId, "", "removed with the IMAP login");
   const cols = Object.keys(n("Save Account").parameters.columns.value);
+  assert.ok(cols.includes("imapAuthservId"));
   assert.equal(cols.some((c) => /pass/i.test(c)), false);
   assert.equal(n("Save Account").parameters.operation, "upsert");
 });
 
 test("portal contract mode 4: mailbox list, requests without password echo, AI personnel only", async () => {
-  const { parseAgentMailRequest, parseMailAccounts, parseAccountRequest, mailboxRows } = await import("../src/lib/agent-mail.ts");
+  const { parseAgentMailRequest, parseMailAccounts, parseAccountRequest, mailboxRows, suggestAuthservId } = await import("../src/lib/agent-mail.ts");
   assert.equal(parseAgentMailRequest({ action: "set", mode: 4 })?.mode, 4);
   const acc = { memberId: 13, address: "lena@example.com", smtp: { host: "smtp.example.com", port: 587, user: "lena", status: "ok" }, imap: null, checkedAt: "2026-12-13T10:00:00.000Z" };
   assert.equal(parseMailAccounts({ version: 1, accounts: [acc] })?.[0].smtp.status, "ok");
@@ -224,6 +234,17 @@ test("portal contract mode 4: mailbox list, requests without password echo, AI p
   assert.equal(parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "bad host", port: 587, user: "u" }, imap: null }), null);
   assert.equal(parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "h", port: 587, user: "u", extra: 1 }, imap: null }), null);
   assert.equal(parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "h", port: 587, user: "u\r\nX" }, imap: null }), null);
+  const login = { host: "imap.example.com", port: 993, user: "lena" };
+  const imapReq = (imap) => parseAccountRequest({ action: "set", memberId: 13, smtp: { host: "h", port: 587, user: "u" }, imap });
+  assert.deepEqual(imapReq({ ...login, authservId: " MX.Example.com " }).imap, { ...login, authservId: "mx.example.com" });
+  assert.equal(imapReq({ ...login, authservId: "a b" }), null);
+  assert.equal(imapReq({ ...login, extra: 1 }), null);
+  const imapAcc = (imap) => parseMailAccounts({ version: 1, accounts: [{ ...acc, imap: { ...login, status: "ok", ...imap } }] });
+  assert.equal(imapAcc({})[0].imap.authservId, "", "older n8n without the field");
+  const known = mailboxRows([{ profile: JSON.stringify({ memberId: 13, profile: { name: "Lena", employeeType: "AI", email: "lena@example.com" } }) }], imapAcc({ authservId: "mx.example.com" }));
+  assert.equal(suggestAuthservId(known, " IMAP.example.com "), "mx.example.com", "same mail server, same authserv-id");
+  assert.equal(suggestAuthservId(known, "imap.other.org"), "");
+  assert.equal(suggestAuthservId(known, ""), "");
   assert.deepEqual(parseAccountRequest({ action: "remove", memberId: 13 }), { action: "remove", memberId: 13 });
   assert.equal(parseAccountRequest({ action: "remove", memberId: 13, smtp: {} }), null);
   const person = (memberId, name, type, email) => ({ profile: JSON.stringify({ memberId, profile: { name, employeeType: type, email } }) });
