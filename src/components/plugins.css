@@ -148,6 +148,10 @@ li[data-icon=flag] .plugin-entry-icon{background:var(--color-autonomy-5-bg);colo
 .plugin-fields :is(input,select){font-weight:400}
 .plugin-fields small{font-weight:400;color:var(--color-text-muted)}
 .plugin-fields textarea{font:inherit;font-weight:400;width:100%;resize:vertical;border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
+.plugin-checks{flex:1 1 100%;min-width:0;margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:var(--space-1)}.plugin-checks legend{padding:0 0 var(--space-1);font-weight:600}
+/* Lange Listen scrollen in sich, damit „Speichern“ erreichbar bleibt. */
+.plugin-checks>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:0 var(--space-3);max-height:320px;overflow:auto;padding:var(--space-1) var(--space-3);background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm)}
+.plugin-fields .plugin-checks label{flex:none;flex-direction:row;align-items:center;gap:var(--space-2);min-height:40px;font-weight:400;cursor:pointer}.plugin-checks label span{min-width:0;overflow-wrap:anywhere}.plugin-checks input{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--color-primary)}
 .plugin-fields textarea:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
 .plugin-table-wrap{overflow-x:auto;max-width:100%;min-width:0}
 .plugin-table{width:100%;border-collapse:collapse;font-size:var(--text-md)}

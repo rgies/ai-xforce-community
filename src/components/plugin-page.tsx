@@ -7,7 +7,7 @@ import {Glyph} from "@/components/plugin-glyph";
 import {initials} from "@/lib/avatar-policy";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {pluginHref,type PluginNavItem} from "@/lib/plugin-access-policy";
-import {parsePluginPage,parsePluginTarget,pluginPortalLinks,rowForms,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
+import {checkedValues,parsePluginPage,parsePluginTarget,pluginPortalLinks,rowForms,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
 import "./plugins.css";
 
 const chip=(tone:Tone|undefined)=>"plugin-chip "+(tone==="ok"?"ok":tone==="warn"?"warn":tone==="error"?"error":"neutral");
@@ -16,6 +16,12 @@ function Field({field,value,onChange,rows=6}:{field:FormField;value:string;onCha
   const half=field.half?"half":undefined;
   const [fileName,setFileName]=useState("");const [fileError,setFileError]=useState("");
   if(field.type==="select")return <label className={half}>{field.label}<select value={value} required={field.required} onChange={e=>onChange(e.target.value)}><option value="">Bitte wählen</option>{field.options?.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>{field.help&&<small>{field.help}</small>}</label>;
+  if(field.type==="checks"){
+    const chosen=checkedValues(value)??[],full=field.max!==undefined&&chosen.length>=field.max;
+    return <fieldset className="plugin-checks"><legend>{field.label}</legend><div>{field.options?.map((o,i)=>{const on=chosen.includes(o.value);
+      return <label key={o.value}><input type="checkbox" checked={on} disabled={!on&&full} required={field.required&&!chosen.length&&!i} onChange={()=>onChange(JSON.stringify(on?chosen.filter(x=>x!==o.value):[...chosen,o.value]))}/><span>{o.label}</span></label>;})}</div>
+      {field.help&&<small>{field.help}</small>}</fieldset>;
+  }
   if(field.type==="file")return <label className={half}>{field.label}<input type="file" accept={field.accept} required={field.required} onChange={async e=>{
       const f=e.target.files?.[0];setFileError("");setFileName("");onChange("");if(!f)return;
       if(f.size>(field.maxBytes??16384)){setFileError("Datei zu groß.");return;}

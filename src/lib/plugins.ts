@@ -89,8 +89,9 @@ export type Tone="ok"|"warn"|"error"|"neutral";
 export const pluginGlyphs=["users","bot","phone","mail","calendar","note","question","flag"] as const;
 export type PluginGlyph=typeof pluginGlyphs[number];
 export type StatusItem={label:string;value:string;tone?:Tone;copy?:boolean;icon?:PluginGlyph};
-export type FieldType="text"|"email"|"select"|"file"|"secret"|"textarea"|"date";
-export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number;default?:string;half?:boolean};
+/** `checks`: mehrere Optionen ankreuzen; der Wert ist eine JSON-Liste der gewählten Werte, `max` begrenzt die Anzahl. */
+export type FieldType="text"|"email"|"select"|"file"|"secret"|"textarea"|"date"|"checks";
+export type FormField={name:string;label:string;type:FieldType;placeholder?:string;help?:string;required?:boolean;options?:{value:string;label:string}[];accept?:string;maxBytes?:number;default?:string;half?:boolean;max?:number};
 export type SectionLink={label:string;url:string};
 /** Sprung zu einer Seite des Plugins oder zu einem Eintrag darin; ohne `page` auf derselben Seite. */
 export type PluginTarget={page?:string;item?:string};
@@ -116,7 +117,11 @@ export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sectio
 
 const KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
 // Höchstlänge je Feldwert: mehrzeilige Felder für längere Texte (z. B. Regeln, Vorlagen), sonst eine Zeile.
-const maxValue=(f:FormField)=>f.type==="file"?(f.maxBytes??16384):f.type==="textarea"?4000:1000;
+/** Liste eines Felds `checks`; null, wenn es keine Liste von Texten ist. */
+export function checkedValues(v:string|undefined):string[]|null{try{const l=JSON.parse(v||"[]");return Array.isArray(l)&&l.every(x=>typeof x==="string")?l:null;}catch{return null;}}
+/** Nur angebotene Werte, jeder einmal, in der Reihenfolge der Optionen. */
+const checked=(v:unknown,options:{value:string}[])=>Array.isArray(v)?options.map(o=>o.value).filter(o=>v.includes(o)):[];
+const maxValue=(f:FormField)=>f.type==="file"?(f.maxBytes??16384):f.type==="checks"?100000:f.type==="textarea"?4000:1000;
 const tone=(v:unknown):Tone|undefined=>["ok","warn","error","neutral"].includes(v as string)?v as Tone:undefined;
 const text=(v:unknown,max:number)=>v===undefined?undefined:str(v,max)??undefined;
 const glyph=(v:unknown):PluginGlyph|undefined=>pluginGlyphs.includes(v as PluginGlyph)?v as PluginGlyph:undefined;
@@ -154,15 +159,15 @@ function parseSection(s:unknown):PluginSection|null{
     for(const f of s.fields){
       if(!isRecord(f)||typeof f.name!=="string"||!KEY.test(f.name))return null;
       // Unbekannter Feldtyp: optional → auslassen; Pflichtfeld → Formular als „neueres Portal nötig“ anzeigen.
-      if(!["text","email","select","file","secret","textarea","date"].includes(f.type as string)){if(f.required===true)return {type:"unsupported",id:s.id,title,links};continue;}
+      if(!["text","email","select","file","secret","textarea","date","checks"].includes(f.type as string)){if(f.required===true)return {type:"unsupported",id:s.id,title,links};continue;}
       const label=str(f.label,80);if(!label)return null;
       let options:FormField["options"];
-      if(f.type==="select"){if(!Array.isArray(f.options)||f.options.length>200)return null;options=[];for(const o of f.options){if(!isRecord(o)||!str(o.value,200)||!str(o.label,120))return null;options.push({value:o.value as string,label:o.label as string});}}
+      if(f.type==="select"||f.type==="checks"){if(!Array.isArray(f.options)||f.options.length>200)return null;options=[];for(const o of f.options){if(!isRecord(o)||!str(o.value,200)||!str(o.label,120))return null;options.push({value:o.value as string,label:o.label as string});}}
       const maxBytes=f.type==="file"?(Number.isSafeInteger(f.maxBytes)&&(f.maxBytes as number)>0&&(f.maxBytes as number)<=65536?f.maxBytes as number:16384):undefined;
-      const def=f.type==="file"||f.type==="secret"?undefined:text(f.default,f.type==="textarea"?4000:1000);
+      const def=f.type==="file"||f.type==="secret"?undefined:f.type==="checks"?JSON.stringify(checked(typeof f.default==="string"?checkedValues(f.default):f.default,options!)):text(f.default,f.type==="textarea"?4000:1000);
       if(def!==undefined&&f.type==="select"&&!options?.some(o=>o.value===def))return null;
       if(def&&f.type==="date"&&!day(def))return null;
-      fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes,default:def,...some({half:f.half===true})});
+      fields.push({name:f.name,label,type:f.type as FieldType,placeholder:text(f.placeholder,120),help:text(f.help,400),required:f.required===true,options,accept:f.type==="file"?text(f.accept,60)??".json":undefined,maxBytes,default:def,...some({half:f.half===true,max:f.type==="checks"&&Number.isSafeInteger(f.max)&&(f.max as number)>0?f.max as number:undefined})});
     }
     const sl=str(s.submit.label,40),sa=typeof s.submit.action==="string"&&ACTION.test(s.submit.action)?s.submit.action:null;
     if(!sl||!sa||new Set(fields.map(f=>f.name)).size!==fields.length)return null;
@@ -244,6 +249,7 @@ export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string
       if(typeof x!=="string"||x.length>maxValue(f))return null;
       if(f.type==="select"&&!f.options?.some(o=>o.value===x))return null;
       if(f.type==="date"&&!day(x))return null;
+      if(f.type==="checks"){const l=checkedValues(x),ok=checked(l,f.options??[]);if(!l||ok.length!==l.length||(f.required&&!ok.length)||ok.length>(f.max??Infinity))return null;values[f.name]=JSON.stringify(ok);continue;}
       values[f.name]=x;
     }
     return {action:v.action,values};
