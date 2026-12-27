@@ -6,7 +6,7 @@ const ID=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>0;
 
 export type TriggerStatus="active"|"paused"|"error"|"unknown";
 export type AgentTrigger={id:number;memberId:number;type:string;name:string;routeKey:string;status:TriggerStatus;statusDetail:string;resumedAt:string|null;checkedAt:string|null;
-  /** Nur Anzeige: gepflegt wird die authserv-id im E-Mail-Konto (System Setup). */
+  /** Nur für den Hinweis, wenn sie fehlt: gepflegt wird die authserv-id im E-Mail-Konto (System Setup). */
   authservId:string};
 /** Für Berechtigte ohne Verwaltungsrecht: nur Art, Name und Status. */
 export type TriggerSummary=Pick<AgentTrigger,"id"|"type"|"name"|"status">;
