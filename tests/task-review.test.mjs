@@ -15,7 +15,7 @@ test("Interne KI-Prüfung bleibt ein Modellaufruf, KI-Mitarbeiter prüfen über 
  const s=ask("system","user");assert.equal(goes(s),true);assert.equal(s.agentName,"KI-Prüfung");assert.equal(s.chatInput,evidence);
  const t=ask("runtime-19");assert.equal(goes(t),false);assert.match(t.chatInput,/Nur lesen/);assert.ok(t.chatInput.includes(evidence));assert.equal(t.dataInput,"Ergebnisprüfung: Leitfaden kurz");
  assert.equal(run(runtime,"Validate Request",[{...t,maxInputChars:300000}],{"Agent Request":[{}]})[0].agentName,"Kim","die Runtime nimmt den Prüfauftrag an");
- assert.throws(()=>ask("agent-alt"),/Runtime/);assert.throws(()=>ask("runtime-19","user"),/Admin-Kontext/);
+ assert.throws(()=>ask("agent-alt"),/Runtime/);assert.equal(ask("runtime-19","user").role,"user","Prüfauftrag eines Benutzers");
  const c=portal.connections["Review Request?"].main;assert.equal(c[0][0].node,"Task Result Review");assert.equal(c[1][0].node,"Team Route?");
 });
 
