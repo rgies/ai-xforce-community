@@ -44,7 +44,7 @@ export async function POST(request: NextRequest, context: Context) {
       const { self, people } = await directDirectory(session.user);
       const viewer = { id: userId, admin: self?.admin ?? false, teamIds: self?.teamIds ?? [] };
       if (!fresh.every(u => canSendDirect(viewer, people.get(u) ?? null, false))) return json({ error: "Mindestens einen dieser Menschen kannst du nicht ins Gespräch holen." }, 403);
-      await addConversationMembers(id, userId, fresh);
+      if (!await addConversationMembers(id, userId, fresh)) return json({ error: "Dieses Gespräch ist privat, weil es persönliche Inhalte enthält. Bitte starte für andere Menschen einen neuen Chat." }, 409);
     }
     if (present.size + fresh.length < 2) return json({ error: "Wähle einen Menschen als Empfänger oder einen KI-Mitarbeiter." }, 409);
     const senderName = session.user.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Benutzer";

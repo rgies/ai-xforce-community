@@ -69,6 +69,11 @@ export const dashboardPlugins = cache(async (userId: string, role: string | null
   } catch { return []; }
 });
 
+/** Plugins mit einem Reiter im Profil; ein Fehler blendet nur die Reiter aus. */
+export async function profilePlugins(): Promise<{ id: string; label: string }[]> {
+  try { return (await installedPlugins()).flatMap(p => p.profile ? [{ id: p.pluginId, label: p.profile.label }] : []); } catch { return []; }
+}
+
 /** Darf dieser Benutzer diese Seite öffnen? Null, wenn nicht oder unbekannt; beides ist nach außen nicht unterscheidbar. */
 export async function pluginPageAccess(userId: string, role: string | null | undefined, pluginId: string, pageKey: string): Promise<{ page: PluginMenuPage; level: PluginLevel } | null> {
   const page = (await installedPlugins()).find(p => p.pluginId === pluginId)?.menu?.pages.find(p => p.key === pageKey);

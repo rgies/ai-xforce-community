@@ -1,7 +1,7 @@
 /** Vertrag mit der n8n-Fassade `plugins-api` und den Plugin-Webhooks `plugin/<id>` (nur Systemadministratoren).
  *  Das Portal speichert nichts davon; es zeigt nur, was n8n und das Plugin liefern. Unbekannte Felder werden verworfen. */
 export type PluginTier="official"|"community";
-export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];skills:string[];hasPage:boolean;menu:PluginMenu|null;previousVersion:string|null};
+export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];skills:string[];hasPage:boolean;menu:PluginMenu|null;profile:{label:string}|null;previousVersion:string|null};
 export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;leftoverVersion:string|null;icon:string|null;tools:string[];skills:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
 export type PluginRequest={action:"install"|"update"|"repair"|"rollback";pluginId:string}|{action:"remove";pluginId:string;purge:boolean};
 
@@ -44,6 +44,11 @@ export function parsePluginMenu(v:unknown):PluginMenu|null{
   return {label:name,pages,levels};
 }
 
+/** Reiter im Profil (Plugin-Vertrag 10): jeder Benutzer sieht dort nur seine eigene Seite. */
+export function parsePluginProfile(v:unknown):{label:string}|null{
+  const label=isRecord(v)?str(v.label,30)?.trim():null;return label?{label}:null;
+}
+
 export function parseInstalledPlugins(v:unknown):InstalledPlugin[]|null{
   // Ungültige oder überzählige Einträge werden ausgelassen, nicht die ganze Liste (ältere Portale bleiben mit neueren Kernen nutzbar).
   if(!isRecord(v)||v.version!==1||!Array.isArray(v.plugins))return null;
@@ -53,7 +58,7 @@ export function parseInstalledPlugins(v:unknown):InstalledPlugin[]|null{
     const name=str(p.name,80),version=typeof p.version==="string"&&VERSION.test(p.version)?p.version:null,tools=strs(p.tools,50,128),skills=strs(p.skills??[],50,128),installedAt=date(p.installedAt);
     if(!name||!version||!tools||!tools.every(t=>TOOL.test(t))||!skills||!skills.every(t=>TOOL.test(t))||installedAt===undefined)continue;
     const previousVersion=typeof p.previousVersion==="string"&&VERSION.test(p.previousVersion)?p.previousVersion:null;
-    out.push({pluginId:p.pluginId,name,version,status:str(p.status,30)||"ready",installedAt,installedBy:str(p.installedBy,120)??"",tools,skills,hasPage:isRecord(p.api),menu:isRecord(p.api)?parsePluginMenu(p.menu):null,previousVersion});
+    out.push({pluginId:p.pluginId,name,version,status:str(p.status,30)||"ready",installedAt,installedBy:str(p.installedBy,120)??"",tools,skills,hasPage:isRecord(p.api),menu:isRecord(p.api)?parsePluginMenu(p.menu):null,profile:isRecord(p.api)?parsePluginProfile(p.profile):null,previousVersion});
   }
   return out;
 }

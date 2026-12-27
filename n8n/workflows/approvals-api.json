@@ -109,7 +109,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id,CASE WHEN status='pending' AND expires_at<=now() THEN 'expired' ELSE status END AS status,tool,effect,args,agent_name,level,task_id,initiator,approver_person_id,decided_by,decision_note,result,created_at,decided_at,executed_at,expires_at,display,followup,context->>'sessionId' AS origin_session,context->>'callerWorkflowId' AS origin_agent,context->>'teamId' AS origin_team,context->>'sourceChannel' AS origin_channel\nFROM public.ai_xforce_approvals\nWHERE ($2::boolean OR approver_person_id=$1 OR initiator->>'personId'=$1) AND ($3::bigint=0 OR id=$3::bigint) AND (status='pending' OR created_at>now()-make_interval(days=>$5::int) OR $3::bigint<>0)\nORDER BY (status='pending' AND expires_at>now()) DESC, id DESC LIMIT $4::int;",
+        "query": "SELECT id,CASE WHEN status='pending' AND expires_at<=now() THEN 'expired' ELSE status END AS status,tool,effect,args,agent_name,level,task_id,initiator,approver_person_id,decided_by,decision_note,result,created_at,decided_at,executed_at,expires_at,display,followup,context->>'sessionId' AS origin_session,context->>'callerWorkflowId' AS origin_agent,context->>'teamId' AS origin_team,context->>'sourceChannel' AS origin_channel\nFROM public.ai_xforce_approvals\nWHERE (($2::boolean AND NOT public.ai_xforce_session_private(context->>'sessionId')) OR approver_person_id=$1 OR initiator->>'personId'=$1) AND ($3::bigint=0 OR id=$3::bigint) AND (status='pending' OR created_at>now()-make_interval(days=>$5::int) OR $3::bigint<>0)\nORDER BY (status='pending' AND expires_at>now()) DESC, id DESC LIMIT $4::int;",
         "options": {
           "queryReplacement": "={{ [ $json.personId, $json.privileged, $json.id, $json.single ? 1 : $json.limit, $json.historyDays ] }}"
         }
@@ -177,7 +177,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE public.ai_xforce_approvals SET status=$2,decided_by=$3::jsonb,decision_note=$4,decided_at=now()\nWHERE id=$1::bigint AND status='pending' AND expires_at>now() AND ($5::boolean OR approver_person_id=$6) RETURNING id,status;",
+        "query": "UPDATE public.ai_xforce_approvals SET status=$2,decided_by=$3::jsonb,decision_note=$4,decided_at=now()\nWHERE id=$1::bigint AND status='pending' AND expires_at>now() AND (($5::boolean AND NOT public.ai_xforce_session_private(context->>'sessionId')) OR approver_person_id=$6) RETURNING id,status;",
         "options": {
           "queryReplacement": "={{ $json.params }}"
         }

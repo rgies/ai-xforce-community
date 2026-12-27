@@ -12,7 +12,7 @@ import { canUseAgent, isAdministrator } from "@/lib/agent-access-policy";
 import { chatTaskTeams } from "@/lib/task-access-policy";
 import { validChatUuid, chatError } from "@/lib/chat-auth";
 import {
-  beginUserMessage, completeUserMessage, markMessageUncertain, adoptSmartChatAttachment, attachSmartImageResult,
+  PRIVATE_REPLY_WITHHELD, beginUserMessage, completeUserMessage, markMessageUncertain, adoptSmartChatAttachment, attachSmartImageResult,
   conversationAccess, humanContextSinceAgent, conversationContextSince,
 } from "@/lib/chat-store";
 import { sharedConversationMessage, sharedConversationContext } from "@/lib/shared-chat-policy";
@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
     try { access = await conversationAccess(userId, conversationId); }
     catch { return chatError(); }
     const shared = !!access?.memberIds.length;
+    if (access && access.ownerId === userId && !shared) userContext.directChat = true;
     // Agentenwechsel: Verlauf seit der letzten Antwort dieses KI-Mitarbeiters (bei @Team: die letzten Nachrichten).
     let switchContext: { name: string; text: string }[] = [];
     try { if (access) switchContext = await conversationContextSince(conversationId, requestId, isRoute ? null : agentId); }
@@ -176,10 +177,11 @@ export async function POST(request: NextRequest) {
       const result = await createWorkforceGateway(config).sendMessage({
         ...(isRoute ? { route: { teamId } } : { agentId, teamId }), message: agentMessage, sharedContext, sessionId, userContext, attachments, stableFileRequests,
       });
-      const replyId=await completeUserMessage({
+      const {replyId,withheld}=await completeUserMessage({
         conversationId, requestId, agentId: result.agentId,
-        agentName: result.agentName, reply: result.reply, teamId, ...(result.routing ? { routing: result.routing } : {}),
+        agentName: result.agentName, reply: result.reply, teamId, ...(result.routing ? { routing: result.routing } : {}), ...(result.private ? { private: true } : {}),
       });
+      if(withheld)return NextResponse.json({...result,reply:PRIVATE_REPLY_WITHHELD},{headers:{"Cache-Control":"no-store"}});
       // Gemeinsames Gespräch: die KI-Antwort ist für die anderen Menschen neu (Web Push).
       if (access) pushInboxSoon([access.ownerId, ...access.memberIds].filter(u => u !== userId));
       // Bound the entire optional post-processing phase; never repeat the completed agent action.

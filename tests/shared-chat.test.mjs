@@ -51,5 +51,5 @@ test("Shared conversations: members stored in the portal, people messages withou
 
 test("Chat always shows the AI and storage notice above the composer",()=>{
  const ui=read("src/components/chat-panel.tsx");
- assert.match(ui,/<div className="chat-dock">\n.*\n      <p className="chat-notice">KI kann Fehler machen\. Inhalte können gespeichert werden\.<\/p>\n      <div className="chat-composer"/);
+ assert.match(ui,/<div className="chat-dock">\n.*\n      <p className="chat-notice">\{activeConversation\?\.private \? "[^"]*nur für dich, ohne Company Brain\." : "KI kann Fehler machen\. Inhalte können gespeichert werden\."\}<\/p>\n      <div className="chat-composer"/);
 });

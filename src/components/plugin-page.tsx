@@ -222,6 +222,16 @@ export function PluginPageView({id,app,icon}:{id:string;app:PluginNavItem|null;i
   </section>;
 }
 
+/** Reiter eines Plugins im Profil: nur die eigene Seite dieses Benutzers, Titel und Reiter liefert das Profil. */
+export function PluginProfileView({id}:{id:string}){
+  const {page,busy,round,send,notices,dialog}=usePluginPage("/api/workforce/plugin-profile/"+id),placed=placedForms(page?.sections??[]);
+  return <div className="stack plugins">
+    {notices}
+    {page&&<div className="plugin-sections">{page.sections.filter(s=>!placed.has(s.id)).map(s=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={()=>null} forms={page.sections}/>)}</div>}
+    {dialog}
+  </div>;
+}
+
 /** Hauptmenü-Seite eines Plugins mit Unterseiten als Reiter; mit `item` die Detailansicht eines Eintrags, Kennzahlen stehen dann rechts. */
 export function PluginAppView({plugin,page:key,item}:{plugin:PluginNavItem;page:string;item?:string}){
   const router=useRouter();

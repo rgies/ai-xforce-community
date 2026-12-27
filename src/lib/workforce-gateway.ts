@@ -69,6 +69,8 @@ export type WorkforceChatResult = {
   reply: string;
   teamId?: string;
   routing?: TeamRouting;
+  /** Das Gespräch enthält Persönliches und bleibt bei dieser einen Person. */
+  private?: boolean;
 };
 
 export type WorkforceUserContext = {
@@ -81,6 +83,8 @@ export type WorkforceUserContext = {
   email?: string;
   personalContext?: import("./personal-context").PersonalContext;
   taskTeamIds?: string[];
+  /** Genau ein Mensch im Gespräch. Nur dann liefern Plugins Persönliches; fehlt bei Aufgaben und gemeinsamen Gesprächen. */
+  directChat?: true;
 };
 
 export interface WorkforceGateway {
@@ -270,7 +274,7 @@ export function createWorkforceGateway(config: WorkforceConfig): WorkforceGatewa
           !result.reply.trim()) throw new Error("Ungültige Chat-Antwort.");
       return {
         version: 2, mode: result.mode, agentId: answeredBy, agentName: result.agentName, reply: result.reply, teamId,
-        ...(routing ? { routing } : {}),
+        ...(routing ? { routing } : {}), ...(result.private === true ? { private: true } : {}),
       };
     },
   };

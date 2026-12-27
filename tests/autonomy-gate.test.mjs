@@ -70,7 +70,7 @@ test("approver: initiating person, else contact person, else nobody (admins and 
 });
 
 test("an allowed call passes the arguments, the context token and the checked context (xforce v1) to the tool", () => {
-  const xforce = { version: 1, memberId: 7, agentName: "Alex", callerWorkflowId: "runtime-1", sourceChannel: "", external: false, taskId: null, userContext: null };
+  const xforce = { version: 1, memberId: 7, agentName: "Alex", callerWorkflowId: "runtime-1", sourceChannel: "", external: false, taskId: null, userContext: null, personalChat: false };
   assert.deepEqual(decide({ effect: "read", people: [person({ memberId: 7 })] }), { route: "allow", target: "wfTarget1", payload: { title: "x", mcpContextHeader: "t", xforce } });
   const email = ctx({ sourceChannel: "Email", sessionId: "Alex_dialog_email_anna@kunde.de" });
   assert.equal(decide({ effect: "read", context: email, senderClass: "allowlist" }).payload.xforce.external, true, "not internal = external");
@@ -205,7 +205,7 @@ test("approvals API: strict requests, decisions only by approver, admin or opera
     assert.equal(validate({ action: "decide", id: 3, decision: "approve", actor, ...bad }).status, 400, JSON.stringify(bad).slice(0, 40));
   // SQL: nur offene, nicht abgelaufene Freigaben; Berechtigung in derselben Anweisung
   const sql = api.nodes.find((n) => n.name === "Record Decision").parameters.query;
-  assert.match(sql, /status='pending' AND expires_at>now\(\) AND \(\$5::boolean OR approver_person_id=\$6\)/);
+  assert.match(sql, /status='pending' AND expires_at>now\(\) AND \(\(\$5::boolean AND NOT public\.ai_xforce_session_private\(context->>'sessionId'\)\) OR approver_person_id=\$6\)/);
   const claim = gate.nodes.find((n) => n.name === "Claim Approval").parameters.query;
   assert.match(claim, /SET status='executing' WHERE id=\$1::bigint AND status='approved'/);
 });

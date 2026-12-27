@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 9: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7, Model Text und managed ab 8, Search Index ab 9) direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 10: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7, Model Text und managed ab 8, Search Index ab 9, Reiter im Profil ab 10) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,7 +43,7 @@ function plan(b, { sha = hash(b), action = "install", row = null, columns = [], 
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
   run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 9", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 10", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -51,7 +51,7 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 9);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 10);
   assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
@@ -425,4 +425,12 @@ test("Plugin-Vertrag 9: Search Index öffentlich, Entfernen mit Daten leert den 
   assert.equal(result({ cleared: 3 }).status, 200); assert.equal(result({ cleared: 0 }, false).status, 200);
   assert.deepEqual([result({ error: "connection refused" }).status, result({ error: "connection refused" }).body.details], [207, ["Suchindex"]], "Reste nie verschweigen");
   assert.equal(result({ message: "function public.ai_xforce_index_clear(unknown) does not exist" }).status, 200, "Kern ohne Schema");
+});
+
+test("Plugin-Vertrag 10: Reiter im Profil nur ab 10, mit Plugin-Seite und kurzem Namen", () => {
+  const p = (over) => plan(bundle({ pluginApi: 10, profile: { label: " Mein Postfach " }, ...over })), err = (over) => p(over).body?.error ?? "";
+  assert.deepEqual(p({}).plan.bundle.profile, { label: "Mein Postfach" });
+  assert.match(err({ pluginApi: 9 }), /ab Plugin-Vertrag 10/);
+  for (const profile of [null, {}, { label: "" }, { label: "x".repeat(31) }]) assert.match(err({ profile }), /Reiter im Profil/, JSON.stringify(profile));
+  assert.match(err({ api: undefined }), /Reiter im Profil/);
 });

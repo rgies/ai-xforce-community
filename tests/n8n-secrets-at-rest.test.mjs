@@ -14,14 +14,14 @@ test("Portal facades (webhook with header token) never store successful runs: th
 test("Agent Log - Write leaves every channel except the restricted portal dialog to Nightly Learn (team and portal chats included)",()=>{
  const {w}=workflows.find(({f})=>f==="agent-log-write.json");
  const q=w.nodes.find(n=>n.name==="Insert Agent Log").parameters.query;
- assert.match(q,/\$10, \(\$3 = 'PortalChatRestricted'\),/);
+ assert.match(q,/\(private OR \$3::text = 'PortalChatRestricted'\),/);
  assert.doesNotMatch(q,/\$10 <> 'global'/);
 });
 
 test("Agent Log - Write stores origin from one rule; Tasks API sessions count as automation",()=>{
  const {w}=workflows.find(({f})=>f==="agent-log-write.json");
  const q=w.nodes.find(n=>n.name==="Insert Agent Log").parameters.query;
- assert.match(q,/CASE WHEN \$11 IN \('human','automation'\) THEN \$11 ELSE agent_log_origin\(\$3, \$4\) END/);
+ assert.match(q,/CASE WHEN \$11::text IN \('human','automation'\) THEN \$11::text ELSE agent_log_origin\(\$3::text, \$4::text\) END/);
  const m=w.nodes.find(n=>n.name==="Create or Migrate Agent Log Table").parameters.query;
  assert.match(m,/CREATE OR REPLACE FUNCTION agent_log_origin/);
  assert.match(m,/portal_chat_0\{7\}\[01\]\[a-f0-9\]\{32\}\$/);

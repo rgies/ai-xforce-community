@@ -139,6 +139,35 @@ DO $m$ BEGIN
 END $m$;
 CREATE INDEX IF NOT EXISTS idx_agent_logs_origin_timestamp ON agent_logs (origin, timestamp);
 
+-- Private Chats (Entscheidung 27.12.2026): Fließt Persönliches in eine Antwort ein, markiert das Autonomy Gate das Gespräch (ai_xforce_private_sessions).
+-- Ab dann stehen Frage und Antwort nur noch in agent_logs_private; agent_logs behält die Zeile ohne Text. So ist jeder Leser von agent_logs
+-- (Company Brain, Learning Brain, Gedächtnis, Historie, Auswertungen) von selbst außen vor. Nur Smart Chat Memory liest die Texte, für dasselbe Gespräch.
+CREATE TABLE IF NOT EXISTS public.ai_xforce_private_sessions (
+ session_hash text PRIMARY KEY CHECK (session_hash ~ '^[a-f0-9]{40}$'),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.agent_logs_private (
+ log_id integer PRIMARY KEY REFERENCES agent_logs(id) ON DELETE CASCADE,
+ user_input text, agent_output text
+);
+-- Alle KI-Mitarbeiter eines Gesprächs und ihre Delegationen teilen dieselbe Kennung (40 Zeichen).
+CREATE OR REPLACE FUNCTION public.ai_xforce_session_hash(p_session text) RETURNS text LANGUAGE sql IMMUTABLE AS $fn$
+ SELECT (regexp_match(coalesce(p_session,''),'(?:portal_chat_|portal_human_|team_delegate_)([a-f0-9]{40})'))[1]
+$fn$;
+CREATE OR REPLACE FUNCTION public.ai_xforce_session_private(p_session text) RETURNS boolean LANGUAGE sql STABLE AS $fn$
+ SELECT EXISTS (SELECT 1 FROM public.ai_xforce_private_sessions s WHERE s.session_hash = public.ai_xforce_session_hash(p_session))
+$fn$;
+-- Rohspeicher des Laufs (agent_chat_memory, je Execution, von keinem anderen Lauf gelesen) nach einem privaten Lauf entfernen.
+CREATE OR REPLACE FUNCTION public.ai_xforce_private_memory_drop(p_workflow text, p_execution text) RETURNS integer LANGUAGE plpgsql AS $fn$
+DECLARE n integer := 0;
+BEGIN
+ IF coalesce(p_workflow,'') <> '' AND coalesce(p_execution,'') <> '' AND to_regclass('public.agent_chat_memory') IS NOT NULL THEN
+  EXECUTE 'DELETE FROM public.agent_chat_memory WHERE session_id = $1' USING 'smart:v1:' || p_workflow || ':' || p_execution;
+  GET DIAGNOSTICS n = ROW_COUNT;
+ END IF;
+ RETURN n;
+END $fn$;
+
 -- agent_chat_memory is created by the Postgres Chat Memory node.
 
 

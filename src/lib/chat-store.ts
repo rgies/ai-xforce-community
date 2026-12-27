@@ -15,6 +15,8 @@ export type ChatConversation = {
   ownerId?: string;
   members?: { id: string; name: string; image: string | null }[];
   unread?: number;
+  /** Enthält Persönliches (z. B. aus dem eigenen Postfach): Niemand kann dazugeholt werden. */
+  private?: boolean;
 };
 
 export type ChatMessage = {
@@ -113,6 +115,8 @@ async function initializeSchema() {
       // Team als Empfänger: Auswahl (Team, Mitarbeiter, Grund, Alternativen) an der KI-Antwort.
       await client.query("ALTER TABLE ai_portal.messages ADD COLUMN IF NOT EXISTS routing JSONB");
       await client.query("ALTER TABLE ai_portal.conversations ADD COLUMN IF NOT EXISTS owner_read_at TIMESTAMPTZ");
+      // Private Gespräche: n8n meldet, dass Persönliches eingeflossen ist. Bleibt für immer gesetzt.
+      await client.query("ALTER TABLE ai_portal.conversations ADD COLUMN IF NOT EXISTS private BOOLEAN NOT NULL DEFAULT FALSE");
       await client.query(`
         CREATE TABLE IF NOT EXISTS ai_portal.conversation_members (
           conversation_id UUID NOT NULL REFERENCES ai_portal.conversations(id) ON DELETE CASCADE,
@@ -242,7 +246,7 @@ export async function listConversations(userId: string): Promise<ChatConversatio
       CASE WHEN char_length(conversations.title) BETWEEN 40 AND 80 THEN (
         SELECT m.content FROM ai_portal.messages m WHERE m.conversation_id = conversations.id AND m.role = 'user'
         ORDER BY m.created_at ASC, m.id ASC LIMIT 1) END AS "legacyTitleSource",
-      conversations.user_id AS "ownerId",
+      conversations.private, conversations.user_id AS "ownerId",
       (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name, 'image', u.image) ORDER BY u.name)
          FROM ai_portal."user" u WHERE u.id <> $1 AND (u.id = conversations.user_id OR u.id IN (
            SELECT x.user_id FROM ai_portal.conversation_members x WHERE x.conversation_id = conversations.id))) AS members,
@@ -254,9 +258,9 @@ export async function listConversations(userId: string): Promise<ChatConversatio
     LEFT JOIN ai_portal.conversation_members me ON me.conversation_id = conversations.id AND me.user_id = $1
     WHERE conversations.user_id = $1 OR me.user_id IS NOT NULL
     ORDER BY (CASE WHEN conversations.user_id = $1 THEN conversations.pinned_at ELSE me.pinned_at END IS NULL), conversations.updated_at DESC, conversations.id DESC`, [userId]);
-  return result.rows.map(({ shared, ownerId, members, unread, ...row }) => shared
+  return result.rows.map(({ shared, ownerId, members, unread, private: secret, ...row }) => shared
     ? { ...restoreConversationTitle(row), ownerId, members: members ?? [], unread }
-    : restoreConversationTitle(row));
+    : { ...restoreConversationTitle(row), ...(secret ? { private: true } : {}) });
 }
 
 export async function createConversation(userId: string): Promise<ChatConversation> {
@@ -350,15 +354,21 @@ export async function conversationAccess(userId: string, conversationId: string)
   return result.rows[0] ?? null;
 }
 
-/** Menschen ins Gespräch holen (Besitzer bleibt Besitzer); bereits enthaltene werden übersprungen. */
-export async function addConversationMembers(conversationId: string, actorId: string, userIds: readonly string[]): Promise<void> {
-  if (!userIds.length) return;
+/**
+ * Menschen ins Gespräch holen (Besitzer bleibt Besitzer); bereits enthaltene werden übersprungen.
+ * False bei einem privaten Gespräch. Die Zeilensperre verhindert, dass eine gleichzeitig eintreffende private Antwort durchrutscht.
+ */
+export async function addConversationMembers(conversationId: string, actorId: string, userIds: readonly string[]): Promise<boolean> {
+  if (!userIds.length) return true;
   await ensureChatSchema();
-  await portalDataPool().query(`
+  const result = await portalDataPool().query(`
+    WITH chat AS (SELECT id, user_id, private FROM ai_portal.conversations WHERE id = $1 FOR UPDATE), added AS (
     INSERT INTO ai_portal.conversation_members (conversation_id, user_id, added_by)
-    SELECT $1, u.id, $2 FROM ai_portal."user" u JOIN ai_portal.conversations c ON c.id = $1
-    WHERE u.id = ANY($3::TEXT[]) AND u.id <> c.user_id AND u.banned IS NOT TRUE
-    ON CONFLICT DO NOTHING`, [conversationId, actorId, userIds]);
+    SELECT $1, u.id, $2 FROM ai_portal."user" u CROSS JOIN chat c
+    WHERE u.id = ANY($3::TEXT[]) AND u.id <> c.user_id AND u.banned IS NOT TRUE AND NOT c.private
+    ON CONFLICT DO NOTHING)
+    SELECT private FROM chat`, [conversationId, actorId, userIds]);
+  return result.rows[0]?.private === false;
 }
 
 /** Mitglied verlässt ein gemeinsames Gespräch (der Besitzer löscht stattdessen). */
@@ -487,23 +497,33 @@ export async function beginUserMessage(input: {
   }
 }
 
+export const PRIVATE_REPLY_WITHHELD = "Diese Antwort enthielt persönliche Inhalte und wird hier nicht angezeigt, weil inzwischen jemand anderes im Gespräch ist. Bitte frage in einem neuen Chat noch einmal.";
+
 /** Atomically saves the assistant response and finishes the matching user message. */
 export async function completeUserMessage(input: {
   conversationId: string; requestId: string;
   agentId: string; agentName: string; reply: string; teamId?:string;
   /** Team als Empfänger: Nachricht bleibt an das Team adressiert, die Antwort trägt die Auswahl. */
   routing?: import("./team-route-policy").TeamRouting;
+  /** n8n: Das Gespräch enthält Persönliches. Ist inzwischen jemand dazugekommen, wird die Antwort nicht gespeichert, sondern ein Hinweis. */
+  private?: boolean;
 }) {
   await ensureChatSchema();
   const client = await portalDataPool().connect();
   try {
     await client.query("BEGIN");
     const replyId = randomUUID();
+    let reply = input.reply;
+    if (input.private) {
+      await client.query("SELECT id FROM ai_portal.conversations WHERE id = $1 FOR UPDATE", [input.conversationId]);
+      const alone = await client.query("UPDATE ai_portal.conversations c SET private = TRUE WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM ai_portal.conversation_members x WHERE x.conversation_id = c.id) RETURNING c.id", [input.conversationId]);
+      if (!alone.rowCount) reply = PRIVATE_REPLY_WITHHELD;
+    }
     await client.query(`
       INSERT INTO ai_portal.messages
         (id, conversation_id, role, agent_id, agent_name, content, status, team_id, routing)
       VALUES ($1, $2, 'agent', $3, $4, $5, 'completed', $6, $7)`,
-      [replyId, input.conversationId, input.agentId, input.agentName, input.reply,input.teamId??"global",input.routing?JSON.stringify(input.routing):null]);
+      [replyId, input.conversationId, input.agentId, input.agentName, reply,input.teamId??"global",input.routing?JSON.stringify(input.routing):null]);
     await client.query(`
       UPDATE ai_portal.messages
       SET status = 'completed', agent_name = CASE WHEN $4 THEN agent_name ELSE $3 END
@@ -513,7 +533,7 @@ export async function completeUserMessage(input: {
       UPDATE ai_portal.conversations SET updated_at = NOW() WHERE id = $1`,
       [input.conversationId]);
     await client.query("COMMIT");
-    return replyId;
+    return { replyId, withheld: reply !== input.reply };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
