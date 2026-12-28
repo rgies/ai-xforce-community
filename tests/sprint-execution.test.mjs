@@ -404,3 +404,89 @@ test("Wiederkehrender agiler Auftrag: Freigabe gilt weiter, Kriterien beginnen o
   const list = run(api, "Build List", [row({ ...f, criteria: K("met", "open", "waived") })], { Configuration: request({ action: "list", viewer: { personId: ME, role: "admin", teamIds: [] } }) })[0].body.rows[0]; assert.deepEqual([list.approach, list.progress], ["agile", { done: 2, total: 3 }]);
   const re = saved(act(assess(worked(f), go(["met", "open", "open"])).file, { action: "package", orderId: ORDER, actor, packageId: "P1", op: "restart" })); assert.equal(re.results[0].step, null); assert.equal(re.criteria[0].state, "open"); assert.deepEqual(g.results, [{ id: "E1", title: "Leitfaden", step: null }]);
 });
+
+// ---------- Gegenprüfung des Plans ----------
+const CLASSES = m => [{ classKey: "reasoning", modelId: "gpt-6.2-sol" }, ...(m ? [{ classKey: "challenge", modelId: m }] : [])];
+const readChallenge = (raw, model) => run(step, "Read Challenge", raw, { "Resolve Model Classes": CLASSES(model) })[0];
+const checkPlan = (file, answer) => {
+  const o = { orderId: ORDER, file, test: false }, c = cfg();
+  const prep = run(step, "Prepare Plan", {}, { "Pick Order": o, Configuration: c, "Read Plan Personnel": TEAM, "Read Plan Team": { id: 1, name: "Team", mission: "M" } })[0];
+  return { prep, ...run(step, "Apply Plan", {}, { "Pick Order": o, Configuration: c, "Prepare Plan": prep, "Read Challenge": readChallenge({ ...USED, output: [REASONING, { content: [{ text: answer }] }] }), "Price Plan": PRICES })[0] };
+};
+const fresh = x => JSON.parse(build(request(startBody(x))).row.file);
+const NEEDED = { ...PLAN, planCheck: { needed: true, reason: "Zwei Pakete müssen zusammenpassen." } };
+
+test("Gegenprüfung: Einstellung am Auftrag, Automatisch folgt der Auftragsleitung", () => {
+  assert.match(request(startBody({ planCheck: "immer" })).error, /Gegenprüfung/);
+  assert.equal(fresh().planCheck.mode, "auto"); assert.equal(fresh({ planCheck: "off" }).planCheck.mode, "off");
+  const no = plan(fresh(), { ...PLAN, planCheck: { needed: false, reason: "Überschaubar." } }).file;
+  assert.equal(no.pending.type, "plan"); assert.deepEqual(no.planCheck, { mode: "auto", reason: "Überschaubar." });
+  assert.equal(plan(fresh(), PLAN).file.pending.type, "plan", "ohne Angabe der Leitung wird nicht geprüft");
+  assert.equal(plan(fresh({ planCheck: "off" }), NEEDED).file.pending.type, "plan");
+  for (const f of [plan(fresh(), NEEDED).file, plan(fresh({ planCheck: "on" }), PLAN).file]) {
+    assert.equal(f.pending, null); assert.equal(f.planning.check, true);
+    assert.equal(pick([row(f)])[0].action, "plan");
+  }
+});
+
+test("Gegenprüfung: Mängel gehen einmal zurück, offene Punkte an den Auftraggeber, danach Freigabe", () => {
+  const first = plan(fresh(), NEEDED).file, runs = first.usage.runs;
+  const c = checkPlan(structuredClone(first), { fix: ["P1 und P2 bauen dasselbe Formular."], ask: ["Wann ist der Termin?"] });
+  assert.equal(c.prep.route, "check");
+  const seen = JSON.parse(c.prep.payload);
+  assert.equal(seen.plan.packages.length, 2); assert.ok(seen.briefing.startsWith("Januar"));
+  assert.equal(c.prep.payload.includes("Ablauf steht fest."), false, "Begründung der Leitung bleibt verborgen");
+  assert.equal(c.file.pending, null); assert.equal(c.file.planning.check, undefined); assert.equal(c.file.usage.runs, runs + 1);
+  assert.ok(Math.abs(c.file.usage.costUsd - 2 * CALL) < 1e-9);
+  const again = plan(structuredClone(c.file), { ...NEEDED, goal: "Ziel 2" });
+  assert.deepEqual(JSON.parse(again.prep.payload).aenderungswuensche, ["P1 und P2 bauen dasselbe Formular."]);
+  assert.equal(again.file.pending.type, "plan", "keine zweite Prüfung"); assert.equal(again.file.goal, "Ziel 2");
+  assert.deepEqual(again.file.planCheck.open, ["Wann ist der Termin?"]); assert.equal(again.file.planCheck.reason, "Zwei Pakete müssen zusammenpassen.");
+  const clean = checkPlan(structuredClone(first), { fix: [], ask: [] }).file;
+  assert.equal(clean.pending.type, "plan"); assert.match(clean.pending.text, /^Plan prüfen: 2 Arbeitspakete/); assert.equal(clean.planCheck.done, true);
+  const broken = checkPlan(structuredClone(first), "kein JSON").file;
+  assert.equal(broken.pending.type, "plan", "ein Ausfall der Prüfung hält den Plan nicht auf"); assert.equal(broken.planCheck.failed, true);
+});
+
+test("Gegenprüfung: aus der Planfreigabe anfordern, neue Vorgehensweise entscheidet neu, Freigabe merkt sich die Prüfung", () => {
+  const file = plan(fresh(), PLAN).file, reply = x => ({ action: "reply", orderId: ORDER, actor, ...x });
+  assert.match(request(reply({ decision: "approve", planCheck: true })).error, /Gegenprüfung/);
+  assert.match(request(reply({ decision: "revise", planCheck: true, text: "kürzer" })).error, /Gegenprüfung/);
+  const asked = saved(act(structuredClone(file), reply({ decision: "revise", planCheck: true })));
+  assert.equal(asked.pending, null); assert.equal(asked.planning.check, true); assert.equal(asked.packages.length, 2);
+  const done = checkPlan(asked, { fix: [], ask: ["Ein Angebot oder zwei?"] }).file;
+  assert.equal(done.pending.type, "plan");
+  const revised = saved(act(structuredClone(done), reply({ decision: "revise", text: "Zwei Angebote." })));
+  assert.equal(revised.planCheck.done, true); assert.deepEqual(revised.planCheck.open, []); assert.equal(revised.planning.check, undefined);
+  assert.equal(saved(act(structuredClone(done), reply({ decision: "revise", approach: "agile" }))).planCheck.done, undefined);
+  const ok = saved(act(done, reply({ decision: "approve" }))), plain = saved(act(file, reply({ decision: "approve" })));
+  assert.equal(ok.approvedPlan.checked, true); assert.equal(plain.approvedPlan.checked, false);
+  const next = (f, planCheck) => JSON.parse(build(request(startBody({ runId: "22345678-1234-4123-8123-123456789abc", planCheck })), [row(f)]).row.file).planning;
+  assert.equal(next(ok, "on"), null); assert.equal(next(plain, "auto"), null); assert.equal(next(plain, "on").open, true, "An verlangt einen geprüften Plan");
+});
+
+test("Gegenprüfung: Verdrahtung, Verbrauch und Weg vom Auftrag zum Sprint", () => {
+  const rules = step.nodes.find(n => n.name === "Route Planning").parameters.rules.values.map(r => r.outputKey), to = step.connections["Route Planning"].main.map(x => x[0].node);
+  assert.deepEqual(rules, ["plan", "assess", "final", "compare", "check"]);
+  assert.deepEqual(to, ["Create Plan", "Assess Progress", "Final Check", "Compare Versions", "Route Challenge Model", "Apply Plan"]);
+  const calls = step.connections["Route Challenge Model"].main.map(x => x[0].node);
+  assert.deepEqual(calls, ["Challenge Plan Anthropic", "Challenge Plan Gemini", "Challenge Plan"]);
+  for (const n of calls) assert.equal(step.connections[n].main[0][0].node, "Read Challenge");
+  assert.equal(step.connections["Read Challenge"].main[0][0].node, "Price Plan");
+  const booked = run(step, "Collect Review Usage", {}, { "Pick Order": { file: { authorization: AUTH } }, "Read Challenge": USED });
+  assert.equal(JSON.parse(booked[0].call).agentName, "Team-Sprint Gegenprüfung");
+  assert.match(tasks.nodes.find(n => n.name === "Prepare Launch").parameters.jsCode, /planCheck:readWork\(r\)\.planCheck/);
+});
+
+test("Gegenprüfung: Antworten von OpenAI, Claude und Gemini kommen in einer Form an, Ausfälle bleiben erkennbar", () => {
+  const body = '{"fix":[],"ask":["Wann?"]}', textOf = r => r.output[0].content[0].text;
+  const claude = readChallenge({ model: "claude-sonnet-5-6", content: [{ type: "thinking", thinking: "x" }, { type: "text", text: "```json\n" + body + "\n```" }], usage: { input_tokens: 900, cache_read_input_tokens: 100, output_tokens: 50, service_tier: "standard" } }, "claude-sonnet-5-6");
+  assert.equal(textOf(claude), body); assert.equal(claude.model, "claude-sonnet-5-6"); assert.equal(claude.usage.input_tokens, 1000); assert.equal(claude.usage.input_tokens_details.cached_tokens, 100); assert.equal(claude.service_tier, "standard");
+  const gemini = readChallenge({ modelVersion: "models/gemini-3.8-flash", candidates: [{ content: { parts: [{ text: "Gedanke", thought: true }, { text: body }] } }], usageMetadata: { promptTokenCount: 800, candidatesTokenCount: 40, thoughtsTokenCount: 60 } }, "gemini-3.8-flash");
+  assert.equal(textOf(gemini), body); assert.equal(gemini.model, "gemini-3.8-flash"); assert.deepEqual(gemini.usage, { input_tokens: 800, output_tokens: 100 });
+  const open = readChallenge({ ...USED, output: [REASONING, { content: [{ text: { fix: [], ask: ["Wann?"] } }] }] });
+  assert.equal(textOf(open), body); assert.equal(open.chosen, "gpt-6.2-sol", "ohne Klasse gilt das Ersatzmodell");
+  const first = plan(fresh(), NEEDED).file, o = { orderId: ORDER, file: first, test: false };
+  const down = run(step, "Apply Plan", {}, { "Pick Order": o, Configuration: cfg(), "Prepare Plan": { route: "check", names: ["Alex"] }, "Read Challenge": readChallenge({ error: "401" }, "claude-sonnet-5-6"), "Price Plan": PRICES })[0].file;
+  assert.equal(down.planCheck.failed, true); assert.equal(down.planCheck.model, "claude-sonnet-5-6"); assert.equal(down.pending.type, "plan"); assert.equal(down.usage.costUnknownRuns, 1);
+});

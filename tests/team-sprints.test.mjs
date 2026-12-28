@@ -39,6 +39,7 @@ test("facade input validation: strict fields, limits and decisions; never identi
   assert.equal(p({...start,limits:{}},now).limits.maxCostUsd,null,"cost budget follows the plan");
   const reply=x=>p({action:"reply",orderId:O,...x},now);
   assert.equal(reply({decision:"revise",approach:"plan"}).approach,"plan");assert.equal(typeof reply({decision:"revise"}),"string");assert.equal(typeof reply({decision:"approve",approach:"plan"}),"string");assert.equal(typeof reply({decision:"revise",approach:"x"}),"string");
+  assert.deepEqual(reply({decision:"revise",planCheck:true}),{action:"reply",orderId:O,decision:"revise",text:"",planCheck:true});assert.equal(orderPayload(reply({decision:"revise",planCheck:true}),viewer).planCheck,true);for(const x of [{decision:"approve",planCheck:true},{decision:"revise",planCheck:false,text:"a"},{decision:"revise",planCheck:true,text:"a"},{decision:"revise",planCheck:true,approach:"plan"}])assert.equal(typeof reply(x),"string");
   assert.equal(decisionFits("stalled","answer"),true);assert.equal(decisionFits("stalled","accept"),false);for(const k of ["stalled","limit","question"])assert.equal(decisionFits(k,"accept",true),true);assert.equal(decisionFits("plan","accept",true),false);
 `));
 
@@ -78,7 +79,7 @@ test("teaser priority, counts, filters and cost marking", () => run(`
 `));
 
 test("board column mapping, dependents and projection without internal IDs", () => run(`
-  import {projectSprintOrder,boardColumns,packageColumn,dependentPackages,parseSprintRows,evaluationText,bestAvailable,taskSprintLabel} from ${JSON.stringify(policy)};
+  import {projectSprintOrder,boardColumns,packageColumn,dependentPackages,parseSprintRows,evaluationText,bestAvailable,planCheckText,taskSprintLabel} from ${JSON.stringify(policy)};
   import assert from "node:assert/strict";
   const viewer={personId:"portal:me",role:"member",teamIds:[]};
   const P=(id,x)=>({id,title:id,description:"d",acceptance:"a",type:"work",assignee:"Rudi",dependsOn:[],status:"open",attempts:0,hints:[],feedback:[],history:[],result:null,...x});
@@ -111,6 +112,8 @@ test("board column mapping, dependents and projection without internal IDs", () 
   assert.match(evaluationText(g),/unabhängige Stelle/);assert.match(evaluationText(agile({phase:"compare"})),/blind/);assert.deepEqual(g.results,[{id:"E1",title:"Leitfaden",step:"P1",waived:false},{id:"E2",title:"Mail",step:null,waived:false}]);assert.deepEqual([g.packages[0].kind,g.packages[0].target],["result","E1"]);assert.equal(agile({results:undefined,best:"P1"}).results[0].step,"P1","older agile sprints");assert.match(evaluationText(agile({phase:undefined})),/nächsten Schritt/);assert.equal(evaluationText(o),null);assert.equal(o.approach,null,"older sprints have no approach");
   const stalled={type:"question",kind:"stalled",packageId:null,text:"?",at:"x"};assert.equal(bestAvailable(agile({pending:stalled})),true);assert.equal(bestAvailable(agile({pending:stalled,results:[]})),false);assert.equal(bestAvailable(g),false);
   assert.equal(taskSprintLabel({status:"running",approach:"agile",done:1,total:3}),"1 von 3 Kriterien erfüllt");
+  assert.equal(o.planCheck,null,"older workforce: no plan check");
+  const c=x=>agile({planCheck:{mode:"auto",reason:"Komplex.",...x}}).planCheck;assert.match(planCheckText(c({})),/Nicht durchgeführt\. Begründung: Komplex/);assert.match(planCheckText(c({done:true,fixed:["a"],open:[]})),/gegengeprüft\.$/);assert.match(planCheckText(c({done:true,failed:true})),/ungeprüft/);assert.deepEqual(c({done:true,open:["q",7]}).open,["q"]);
   assert.equal(rows.length,1);assert.equal(rows[0].approach,"plan");assert.equal(rows[0].status,"running");assert.equal(rows[0].pending.kind,"stuck");assert.equal(rows[0].limits.maxRuns,40);
 `));
 

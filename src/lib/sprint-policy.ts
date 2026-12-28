@@ -15,6 +15,10 @@ export type SprintApproach = "agile" | "plan" | "single";
 export const SPRINT_APPROACHES: readonly SprintApproach[] = ["agile", "plan", "single"];
 /** Agil: Liefergegenstand des Auftrags; `step` ist der Schritt mit der gültigen Fassung. */
 export type SprintResult = { id: string; title: string; step: string | null; waived: boolean };
+/** Gegenprüfung des Plans, bevor er zur Freigabe vorliegt; bei `auto` entscheidet die Auftragsleitung je Plan. */
+export type PlanCheckMode = "auto" | "on" | "off";
+/** `fixed` ging zur Überarbeitung an die Auftragsleitung, `open` kann nur der Auftraggeber klären. */
+export type SprintPlanCheck = { mode: PlanCheckMode; running: boolean; done: boolean; failed: boolean; model: string; reason: string; fixed: string[]; open: string[] };
 export type StepKind = "result" | "insight" | "challenge";
 export type CriterionState = "open" | "partial" | "met" | "waived";
 export type SprintCriterion = { id: string; text: string; state: CriterionState; evidence: string };
@@ -43,6 +47,8 @@ export type SprintOrder = {
   usage: { runs: number; costUsd: number; costUnknownRuns: number };
   /** Die Auftragsleitung erstellt oder überarbeitet gerade den Plan. */
   planning: boolean;
+  /** Null, solange die Workforce die Gegenprüfung des Plans nicht kennt. */
+  planCheck: SprintPlanCheck | null;
   /** Null bei Sprints aus der Zeit vor der Wahl der Vorgehensweise. */
   approach: SprintApproach | null; approachReason: string; criteria: SprintCriterion[]; rounds: SprintRound[];
   /** Agil: Ergebnisse des Auftrags; `checking` = welche unabhängige Prüfung gerade aussteht. */
@@ -99,7 +105,7 @@ export type SprintRequest =
   | { action: "stop" | "resume" | "cancel"; orderId: string; text: string }
   | { action: "budget"; orderId: string; addRuns: number; addCostUsd: number }
   | { action: "package"; orderId: string; packageId: string; op: "hint" | "restart" | "reassign" | "drop"; text: string; assignee?: string }
-  | { action: "reply"; orderId: string; decision: "approve" | "revise" | "answer" | "accept"; text: string; approach?: SprintApproach };
+  | { action: "reply"; orderId: string; decision: "approve" | "revise" | "answer" | "accept"; text: string; approach?: SprintApproach; planCheck?: true };
 
 const text = (v: unknown, max: number, required: boolean): string | null => {
   if (v === undefined || v === null) return required ? null : "";
@@ -119,7 +125,7 @@ const centAmount = (v: unknown) => typeof v === "number" && Number.isFinite(v) &
 export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequest | string {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "Ungültige Anfrage.";
   const b = input as Record<string, unknown>;
-  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostUsd", "packageId", "op", "assignee", "decision", "approach"];
+  const allowed = ["action", "orderId", "title", "briefing", "teamId", "limits", "text", "addRuns", "addCostUsd", "packageId", "op", "assignee", "decision", "approach", "planCheck"];
   if (Object.keys(b).some(k => !allowed.includes(k))) return "Unbekanntes Feld in der Anfrage.";
   const L = SPRINT_LIMITS;
   if (b.action === "start") {
@@ -167,6 +173,8 @@ export function parseSprintRequest(input: unknown, now = Date.now()): SprintRequ
       if (d !== "approve" && d !== "revise" && d !== "answer" && d !== "accept") return "Ungültige Entscheidung.";
       const approach = b.approach;
       if (approach !== undefined && (d !== "revise" || !SPRINT_APPROACHES.includes(approach as SprintApproach))) return "Ungültige Vorgehensweise.";
+      if (b.planCheck !== undefined && (b.planCheck !== true || d !== "revise" || approach || note)) return "Ungültige Gegenprüfung.";
+      if (b.planCheck) return { action: "reply", orderId, decision: d, text: "", planCheck: true };
       if (((d === "revise" && !approach) || d === "answer") && !note) return d === "revise" ? "Bitte beschreiben, was geändert werden soll." : "Bitte eine Antwort eingeben.";
       return { action: "reply", orderId, decision: d, text: note, ...(approach ? { approach: approach as SprintApproach } : {}) };
     }
@@ -197,7 +205,7 @@ export function orderPayload(req: SprintRequest, viewer: SprintViewer, authoriza
   if (req.action === "start") return { action: "start", title: req.title, briefing: req.briefing, authorization, teamId: req.teamId, limits: req.limits };
   if (req.action === "budget") return { action: "budget", orderId: req.orderId, actor, addRuns: req.addRuns, addCostUsd: req.addCostUsd };
   if (req.action === "package") return { action: "package", orderId: req.orderId, actor, packageId: req.packageId, op: req.op, ...(req.text ? { text: req.text } : {}), ...(req.assignee ? { assignee: req.assignee } : {}) };
-  if (req.action === "reply") return { action: "reply", orderId: req.orderId, actor, decision: req.decision, ...(req.text ? { text: req.text } : {}), ...(req.approach ? { approach: req.approach } : {}) };
+  if (req.action === "reply") return { action: "reply", orderId: req.orderId, actor, decision: req.decision, ...(req.text ? { text: req.text } : {}), ...(req.approach ? { approach: req.approach } : {}), ...(req.planCheck ? { planCheck: true } : {}) };
   return { action: req.action, orderId: req.orderId, actor, ...(req.text ? { text: req.text } : {}) };
 }
 
@@ -297,6 +305,8 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
     const r = obj(raw);
     return { at: str(r.at, 40), round: num(r.round), met: num(r.met), total: num(r.total), learned: str(r.learned, 600), why: str(r.why, 600), next: packageId(r.next) };
   });
+  const pc = f.planCheck ? obj(f.planCheck) : null, points = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").slice(0, 3).map(x => x.slice(0, 600));
+  const planCheck: SprintPlanCheck | null = pc ? { mode: pc.mode === "on" || pc.mode === "off" ? pc.mode : "auto", running: obj(f.planning).open === true && obj(f.planning).check === true, done: pc.done === true, failed: pc.failed === true, model: str(pc.model, 128), reason: str(pc.reason, 400), fixed: points(pc.fixed), open: points(pc.open) } : null;
   const pd = f.pending ? obj(f.pending) : null;
   const pending: SprintPending | null = pd ? {
     kind: pendingKind(pd), packageId: typeof pd.packageId === "string" && PACKAGE_ID.test(pd.packageId) ? pd.packageId : null, text: str(pd.text, 4000), at: iso(pd.at),
@@ -306,7 +316,7 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
     orderId: o.orderId, title: str(f.title, 200) || o.orderId, goal: str(f.goal, 2000), briefing: str(f.briefing, 40000), status: status(o.status ?? f.status),
     testMode: f.testMode === true, owner: own, teamId: typeof f.teamId === "string" && TEAM_ID.test(f.teamId) ? f.teamId : null, createdAt: iso(f.createdAt),
     guardrails: (Array.isArray(f.guardrails) ? f.guardrails : []).filter((g): g is string => typeof g === "string").slice(0, 10).map(g => g.slice(0, 500)),
-    limits: limits(f.limits), usage: usage(f.usage), planning: obj(f.planning).open === true,
+    limits: limits(f.limits), usage: usage(f.usage), planning: obj(f.planning).open === true, planCheck,
     approach: SPRINT_APPROACHES.includes(f.approach as SprintApproach) ? f.approach as SprintApproach : null, approachReason: str(f.approachReason, 400), criteria, rounds, results, checking: f.phase === "compare" || f.phase === "final" ? f.phase : null, packages, pending, rules: entries(f.rules),
     log: (Array.isArray(f.log) ? f.log : []).slice(-200).map(e => { const x = obj(e); return { at: str(x.at, 40), actor: who(x.actor, viewer, own), action: str(x.action, 40), detail: str(x.detail, 300) }; }),
   };
@@ -318,6 +328,11 @@ export const approachText: Record<SprintApproach, string> = {
   plan: "Das Team arbeitet die freigegebenen Pakete der Reihe nach ab.",
   single: "Ein KI-Mitarbeiter erledigt den Auftrag allein, danach folgt eine unabhängige Prüfung. Schneller und günstiger.",
 };
+/** Stand der Gegenprüfung in der Planfreigabe, in einem Satz. */
+export const planCheckText = (c: SprintPlanCheck): string =>
+  c.failed ? "Die Gegenprüfung" + (c.model ? " mit " + c.model : "") + " ließ sich nicht auswerten. Der Plan ist ungeprüft."
+    : c.done ? "Der Plan wurde" + (c.model ? " von " + c.model : "") + " gegengeprüft" + (c.fixed.length || c.open.length ? "." : ", ohne wesentliche Mängel.")
+    : c.mode === "off" ? "An der Aufgabe ausgeschaltet." : "Nicht durchgeführt." + (c.reason ? " Begründung: " + c.reason : "");
 export const stepKindLabel: Record<StepKind, string> = { result: "Ergebnis", insight: "Erkenntnis", challenge: "Gegenprüfung" };
 export const criterionLabel: Record<CriterionState, string> = { open: "Offen", partial: "Teilweise", met: "Erfüllt", waived: "Entfällt" };
 export const criterionDone = (k: Pick<SprintCriterion, "state">) => k.state === "met" || k.state === "waived";

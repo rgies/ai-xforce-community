@@ -3,10 +3,12 @@
  * Fachlich führend ist n8n (Data Table „System Model Classes“); das Portal liest und ändert sie nur über die
  * Personnel-Fassade (view=system-models, publishSystemModels). Reine, testbare Regeln ohne Netz- oder Datenbankzugriff.
  */
-import { validModelId } from "@/lib/model-settings";
+import { providerForModel, validModelId, type ModelProvider } from "@/lib/model-settings";
 
 export type SystemModelKind = "chat" | "image" | "embedding" | "transcription";
-export type SystemModelClass = { classKey: string; label: string; purpose: string; kind: SystemModelKind; provider: "openai"; modelId: string; locked: boolean };
+export type SystemModelClass = { classKey: string; label: string; purpose: string; kind: SystemModelKind; provider: ModelProvider; modelId: string; locked: boolean };
+/** Klassen, deren Workflows alle Anbieter ansprechen können. Alle übrigen Kernprozesse nutzen OpenAI-Nodes. */
+export const anyProviderClass = (classKey: string) => classKey === "challenge";
 /** Ein Modell-Node außerhalb der Agenten: mit Klasse (classKey) oder fest eingetragen (classKey null, modelId falls lesbar). */
 export type SystemModelUsage = { workflowId: string; workflowName: string; nodeName: string; classKey: string | null; modelId: string | null };
 export type SystemModelPrice = { modelId: string; inputUsd: number; outputUsd: number | null };
@@ -23,9 +25,9 @@ export const validClassKey = (x: unknown): x is string => typeof x === "string" 
 
 function parseClass(x: unknown): SystemModelClass {
   if (!exact(x, ["classKey", "label", "purpose", "kind", "provider", "modelId", "locked"]) || !validClassKey(x.classKey) ||
-    !text(x.label, 60) || !x.label || !text(x.purpose, 300) || !KINDS.includes(x.kind as SystemModelKind) || x.provider !== "openai" ||
+    !text(x.label, 60) || !x.label || !text(x.purpose, 300) || !KINDS.includes(x.kind as SystemModelKind) || (x.provider !== "openai" && !(anyProviderClass(x.classKey) && x.provider === providerForModel(String(x.modelId)))) ||
     !validModelId(x.modelId) || typeof x.locked !== "boolean") throw Error("Ungültige Modellklasse.");
-  return { classKey: x.classKey, label: x.label, purpose: x.purpose, kind: x.kind as SystemModelKind, provider: "openai", modelId: x.modelId, locked: x.locked };
+  return { classKey: x.classKey, label: x.label, purpose: x.purpose, kind: x.kind as SystemModelKind, provider: x.provider as ModelProvider, modelId: x.modelId, locked: x.locked };
 }
 function parseUsage(x: unknown, keys: Set<string>): SystemModelUsage {
   if (!exact(x, ["workflowId", "workflowName", "nodeName", "classKey", "modelId"]) || !text(x.workflowId, 64) || !x.workflowId ||
@@ -70,6 +72,10 @@ export function readSystemModelsChange(x: unknown) {
   if (expected.classKey !== changes.classKey || expected.modelId === changes.modelId) throw Error("Ungültiges Systemmodell.");
   return { connectionRevision: x.connectionRevision, expected, changes };
 }
+
+/** Wählbare Modelle einer Textklasse: das aktuelle und die freigegebenen; andere Anbieter nur mit eingerichtetem Schlüssel (`ready`). */
+export const classChoices = (c: Pick<SystemModelClass, "classKey" | "modelId">, catalog: string[], ready: (p: ModelProvider) => boolean): string[] =>
+  [...new Set([c.modelId, ...catalog.filter(id => { const p = providerForModel(id); return p === "openai" || anyProviderClass(c.classKey) && ready(p); })])];
 
 /** Verwendungen je Klasse: Anzahl unterschiedlicher Workflows und Nodes. */
 export function usageCounts(usage: SystemModelUsage[], classKey: string) {

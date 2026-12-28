@@ -466,6 +466,15 @@
           "provider": "openai",
           "modelId": "gpt-transcribe",
           "locked": false
+        },
+        {
+          "classKey": "challenge",
+          "label": "Gegenprüfung",
+          "purpose": "Sucht Schwachstellen in Plänen von Team-Sprints; ein anderer Anbieter als bei Anspruchsvoll findet eher blinde Flecken",
+          "kind": "chat",
+          "provider": "openai",
+          "modelId": "gpt-6.2-sol",
+          "locked": false
         }
       ]
     },

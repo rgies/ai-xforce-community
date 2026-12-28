@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ChatMarkdown } from "./chat-markdown";
 import { useConfirmAction } from "./confirm-dialog";
 import {
-  approachLabel, approachText, bestAvailable, BOARD_COLUMNS, boardColumns, costLabel, criterionDone, criterionLabel, dependentPackages, evaluationText, isFinalSprint, packageColumn, pendingTitle, SPRINT_APPROACHES, stepKindLabel,
+  approachLabel, approachText, bestAvailable, BOARD_COLUMNS, boardColumns, costLabel, criterionDone, criterionLabel, dependentPackages, evaluationText, isFinalSprint, packageColumn, pendingTitle, planCheckText, SPRINT_APPROACHES, stepKindLabel,
   type BoardColumn, type SprintApproach, type SprintOrder, type SprintPackage, type SprintPending,
 } from "@/lib/sprint-policy";
 import { Avatars, Meter, pct, sprintApi, SprintApiError, StatusPill, useSprintSync, when, initials, type SprintDetailData } from "./sprint-ui";
@@ -88,7 +88,7 @@ export function SprintDetail({ orderId }: { orderId: string }) {
     {order.pending && !isFinalSprint(order.status) && (canAct
       ? <DecisionCard key={order.pending.kind + (order.pending.packageId ?? "") + (order.pending.at ?? "")} order={order} pending={order.pending} busy={busy} act={act} open={setSelected} askConfirm={confirmAction} cancel={cancel} />
       : <div className="sprint-readonly-note"><strong>{order.pending.packageId ? order.pending.packageId + " · " + (order.packages.find(p => p.id === order.pending?.packageId)?.title ?? "") : pendingTitle[order.pending.kind]}</strong> wartet auf Freigabe durch {order.owner?.displayName ?? "den Verantwortlichen"} (Verantwortlicher).</div>)}
-    {order.planning && !order.pending && order.status === "running" && <p className="sprint-readonly-note" role="status">Die Auftragsleitung bereitet das Vorgehen vor. Danach liegt es dir zur Freigabe vor.</p>}
+    {order.planning && !order.pending && order.status === "running" && <p className="sprint-readonly-note" role="status">{order.planCheck?.running ? "Der Plan steht. Eine Gegenprüfung sucht jetzt nach Schwachstellen, danach liegt er dir zur Freigabe vor." : "Die Auftragsleitung bereitet das Vorgehen vor. Danach liegt es dir zur Freigabe vor."}</p>}
     {evaluating && <p className="sprint-readonly-note" role="status">{evaluating}</p>}
     {order.status === "done" && <p className="success">{!agile ? "Sprint abgeschlossen: alle Arbeitspakete sind erledigt oder gestrichen." : met === order.criteria.length ? "Sprint abgeschlossen: Die unabhängige Endprüfung bestätigt alle Erfolgskriterien." : "Sprint abgeschlossen: Der erreichte Stand wurde mit offenen Kriterien übernommen."}</p>}
     {order.status === "cancelled" && <p className="sprint-muted">Sprint abgebrochen.</p>}
@@ -146,7 +146,7 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
     description: <p>Der Sprint endet mit: {order.results.filter(r => r.step).map(r => r.title).join(" · ")}.{order.results.some(r => !r.step && !r.waived) && " Es fehlt: " + order.results.filter(r => !r.step && !r.waived).map(r => r.title).join(" · ") + "."} Offene Kriterien bleiben offen: {order.criteria.filter(k => !criterionDone(k)).map(k => k.text).join(" · ") || "keine"}.</p>, onConfirm: () => reply("accept", {}, "Übernommen.") })}>Stand übernehmen</button>;
   let body: ReactNode = null, buttons: ReactNode = null;
   if (pending.kind === "plan") {
-    const agile = order.approach === "agile", single = order.approach === "single", change = approach !== order.approach;
+    const agile = order.approach === "agile", single = order.approach === "single", change = approach !== order.approach, check = order.planCheck;
     body = <>
       {order.approach && <div className="sprint-approach"><b>Vorgehensweise</b><div className="sprint-tabs" role="group" aria-label="Vorgehensweise">{SPRINT_APPROACHES.map(a => <button key={a} type="button" aria-pressed={approach === a} aria-selected={approach === a} disabled={busy} onClick={() => setApproach(a)}>{approachLabel[a]}</button>)}</div>
         <small>{approach && approachText[approach]}{!change && order.approachReason && " Begründung: " + order.approachReason}</small></div>}
@@ -154,6 +154,10 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
       {order.criteria.length > 0 && <div><b>Erfolgskriterien</b><ul className="sprint-plan">{order.criteria.map(k => <li key={k.id}>{k.text}</li>)}</ul></div>}
       {!change && <b>{agile ? "Erster Schritt" : single ? "Auftrag" : "Arbeitspakete"}</b>}
       {!change && <ol className="sprint-plan">{order.packages.map(p => <li key={p.id}><button type="button" className="link-button" onClick={() => open(p.id)}>{p.title}</button><span className="sprint-muted">{p.type === "approval" ? "Deine Freigabe" : p.assignee}{p.dependsOn.length ? " · nach " + p.dependsOn.join(", ") : ""}</span></li>)}</ol>}
+      {!change && check && <div className="sprint-approach"><b>Gegenprüfung</b><small>{planCheckText(check)}</small>
+        {check.open.length > 0 && <><small>Das kannst nur du klären:</small><ul className="sprint-plan">{check.open.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+        {check.fixed.length > 0 && <><small>Diese Mängel hat die Auftragsleitung danach überarbeitet:</small><ul className="sprint-plan">{check.fixed.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+        {(!check.done || check.failed) && !order.testMode && <button type="button" className="link-button" disabled={busy || !!text.trim()} onClick={() => reply("revise", { planCheck: true }, "Der Plan wird jetzt gegengeprüft und dir danach erneut vorgelegt.")}>Plan jetzt gegenprüfen lassen</button>}</div>}
       {textarea("Hinweis oder Änderungswunsch", change ? "Optional" : "Optional bei Freigabe, Pflicht bei „Plan ändern lassen“")}
       {!change && <small>{agile ? "Bearbeiter wechseln: Schritt öffnen." : single ? "Bearbeiter wechseln: Auftrag öffnen." : "Bearbeiter wechseln oder Pakete streichen: Paket öffnen."}</small>}
     </>;
