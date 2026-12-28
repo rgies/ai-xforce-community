@@ -132,19 +132,21 @@ test("PostgreSQL: Löschfunktion trifft genau einen KI-Mitarbeiter und verträgt
  try{
   // DDL ist transaktional: alles wird am Ende zurückgerollt.
   await client.query("BEGIN");
-  for(const t of ["agent_logs","ai_xforce_approvals","agent_memory_entries","agent_chat_memory","ai_xforce_ingress"])await client.query(`DROP TABLE IF EXISTS public.${t} CASCADE`);
+  for(const t of ["agent_logs","ai_xforce_approvals","agent_memory_entries","agent_chat_memory","ai_xforce_ingress","ai_xforce_coach_rules"])await client.query(`DROP TABLE IF EXISTS public.${t} CASCADE`);
   await client.query(node("Ensure Purge Function").parameters.query);
   const purge=async p=>(await client.query(node("Purge Agent Data").parameters.query,[JSON.stringify(p)])).rows[0].result;
   assert.deepEqual(await purge({memberId:7,workflowId:"runtime-7",name:"Lena"}),{purged:true,rows:{}});
-  await client.query(`CREATE TABLE public.agent_logs(id serial,agent_name text,workflow_id text);CREATE TABLE public.ai_xforce_approvals(id serial,agent_name text,agent_workflow_id text);
+  await client.query(`CREATE TABLE public.agent_logs(id serial,agent_name text,workflow_id text);CREATE TABLE public.ai_xforce_approvals(id serial,agent_name text,agent_workflow_id text,tool text,args jsonb);CREATE TABLE public.ai_xforce_coach_rules(id serial,member_id bigint);
    CREATE TABLE public.agent_memory_entries(id serial,metadata jsonb);CREATE TABLE public.agent_chat_memory(id serial,session_id varchar(255));CREATE TABLE public.ai_xforce_ingress(id serial,member_id int);
    INSERT INTO public.agent_logs(agent_name,workflow_id) VALUES('Lena','runtime-7'),('Lena früher','runtime-7'),('Lena','runtime-77'),('Lena','alterWorkflow'),('Ted''s Test','master'),('Andere','master');
    INSERT INTO public.ai_xforce_approvals(agent_name,agent_workflow_id) VALUES('Lena','runtime-7'),('Omar','runtime-8'),('Ted''s Test','master');
+   INSERT INTO public.ai_xforce_approvals(agent_name,agent_workflow_id,tool,args) VALUES('Agenten-Coach','coach','Agent_Rule_Adopt','{"member_id":7}'),('Agenten-Coach','coach','Agent_Rule_Adopt','{"member_id":77}');
+   INSERT INTO public.ai_xforce_coach_rules(member_id) VALUES(7),(77);
    INSERT INTO public.agent_memory_entries(metadata) VALUES('{"agent_name":"Lena"}'),('{"agent_name":"Omar"}');
    INSERT INTO public.agent_chat_memory(session_id) VALUES('prototype:7:x'),('prototype:77:x'),('prototype:10:x');
    INSERT INTO public.ai_xforce_ingress(member_id) VALUES(7),(77);`);
-  assert.deepEqual((await purge({memberId:7,workflowId:"runtime-7",name:"Lena"})).rows,{agent_logs:2,ai_xforce_approvals:1,agent_memory_entries:1,agent_chat_memory:1,ai_xforce_ingress:1});
-  assert.deepEqual((await purge({memberId:10,workflowId:"master",name:"Ted's Test"})).rows,{agent_logs:1,ai_xforce_approvals:1,agent_memory_entries:0,agent_chat_memory:1,ai_xforce_ingress:0});
+  assert.deepEqual((await purge({memberId:7,workflowId:"runtime-7",name:"Lena"})).rows,{agent_logs:2,ai_xforce_approvals:2,ai_xforce_coach_rules:1,agent_memory_entries:1,agent_chat_memory:1,ai_xforce_ingress:1});
+  assert.deepEqual((await purge({memberId:10,workflowId:"master",name:"Ted's Test"})).rows,{agent_logs:1,ai_xforce_approvals:1,ai_xforce_coach_rules:0,agent_memory_entries:0,agent_chat_memory:1,ai_xforce_ingress:0});
   assert.deepEqual((await client.query("SELECT agent_name,workflow_id FROM public.agent_logs ORDER BY id")).rows.map(r=>r.agent_name+"@"+r.workflow_id),["Lena@runtime-77","Lena@alterWorkflow","Andere@master"]);
   for(const bad of [{memberId:7,workflowId:"",name:"Lena"},{memberId:7,workflowId:"runtime-7"},{workflowId:"runtime-7",name:"Lena"}]){await client.query("SAVEPOINT s");await assert.rejects(purge(bad),/Ungültiger Löschauftrag/);await client.query("ROLLBACK TO s");}
  }finally{await client.query("ROLLBACK");await client.end();}
