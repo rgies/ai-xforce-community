@@ -99,7 +99,8 @@
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": true
+    "availableInMCP": true,
+    "saveDataSuccessExecution": "none"
   },
   "nodeGroups": [],
   "active": false
