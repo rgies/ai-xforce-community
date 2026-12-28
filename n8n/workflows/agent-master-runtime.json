@@ -1189,7 +1189,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Fehlerausgang des AI Agent: Nur das erreichte Iterationslimit wird zu einer verständlichen Agentenantwort. Alle anderen Fehler bleiben Fehler.\nconst e=$input.first()?.json??{};\nconst message=String(e.error?.message??e.error??e.message??'');\nif(!/max(imum)? iterations/i.test(message))throw Error(message||'Agentenlauf fehlgeschlagen.');\nconst limit=$('Resolve Agent Identity').first().json.maxIterations;\nreturn [{json:{output:'Ich habe die Höchstzahl von '+limit+' Arbeitsschritten für diesen Auftrag erreicht und ihn nicht abgeschlossen. Einzelne Schritte können bereits ausgeführt sein. Bitte teile den Auftrag in kleinere Schritte auf oder lass das Limit unter Einstellungen → Limits erhöhen.',iterationLimitReached:true}}];",
+        "jsCode": "// Fehlerausgang des AI Agent: Nur das erreichte Iterationslimit wird zu einer verständlichen Agentenantwort. Alle anderen Fehler bleiben Fehler.\nconst e=$input.first()?.json??{};\nconst message=String(e.error?.message??e.error??e.message??'');\nif(!/max(imum)? iterations/i.test(message))throw Error(message||'Agentenlauf fehlgeschlagen.');\nconst limit=$('Resolve Agent Identity').first().json.maxIterations;\nreturn [{json:{output:'Ich habe die Höchstzahl von '+limit+' Arbeitsschritten für diesen Auftrag erreicht und ihn nicht abgeschlossen. Einzelne Schritte können bereits ausgeführt sein. Bitte teile den Auftrag in kleinere Schritte auf oder grenze ihn genauer ein.',iterationLimitReached:true}}];",
         "mode": "runOnceForAllItems"
       },
       "name": "Explain Agent Limit",
