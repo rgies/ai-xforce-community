@@ -16,7 +16,7 @@ import {taskPeople} from "@/lib/task-people";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-const actions=["list","detail","create","edit","complete","cancel","reopen","delete","start","teamStatus","workflowDirectory","people","work","calendar"];
+const actions=["list","detail","create","edit","complete","cancel","reopen","delete","start","teamStatus","workflowDirectory","people","work","rate","calendar"];
 const CALENDAR_PAGES=5;
 export async function POST(request:NextRequest){
  const blocked=await guardWorkforceRequest(request,{write:true});if(blocked)return blocked;
@@ -68,6 +68,11 @@ export async function POST(request:NextRequest){
     if(task.completionMode==="human"){if(!scoped)return reply({error:"Die Abnahme durch eine andere Person wird von dieser Workforce noch nicht unterstützt."},409);const person=(await people()).find(p=>p.id===task.reviewerId);if(!person&&action==="create")return reply({error:"Diese Person ist als Prüfer nicht verfügbar oder nicht in einem deiner Teams."},403);if(person)payload.reviewerName=person.name;}
     if(body.scheduleVersion===3||task.assigneeType==="human"||task.schedule?.frequency==="monthlyWeekday"||task.schedule?.interval!==undefined||task.schedule?.weekdays!==undefined)payload.action=action==="create"?"createV3":"editV3";else if(task.triggerType!=="manual"||task.completionMode!=="review")payload.action=action==="create"?"createV2":"editV2";}catch{return reply({error:"Aufgabenfelder oder Zuordnung ungültig."},400);}}
   if(action==="complete"&&body.review!==undefined){try{const review=parseTaskReview(body.review);if(review)payload.review=review;}catch{return reply({error:"Ungültige Bewertung."},400);}}
+  if(action==="rate"){
+    if(!scoped)return reply({error:"Nachträgliche Bewertungen werden von dieser Workforce noch nicht unterstützt."},409);
+    if(typeof body.runId!=="string"||!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.runId))return reply({error:"Ungültiger Lauf."},400);
+    try{const review=parseTaskReview(body.review);if(!review)return reply({error:"Bitte eine Stufe wählen oder einen Satz schreiben."},400);payload.review=review;payload.runId=body.runId;}catch{return reply({error:"Ungültige Bewertung."},400);}
+  }
   if(action==="start")payload.runId=randomUUID();
   // Übersicht: alle aktiven Aufträge und was in den letzten 7 Tagen erledigt wurde; das Archiv lädt erst auf Wunsch.
   const recent=action==="list"&&body.view==="board"&&scoped&&!payload.cursor?postTaskRequest(config,{...payload,view:"recent"}).catch(()=>null):null;
