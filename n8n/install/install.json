@@ -378,6 +378,10 @@
       "key": "Agent - Coach"
     },
     {
+      "slug": "improvement-api",
+      "key": "Improvement API"
+    },
+    {
       "slug": "agent-rule-adopt",
       "key": "Agent Rule - Adopt"
     },
@@ -448,6 +452,7 @@
     "company-brain.sql",
     "brains.sql",
     "usage.sql",
+    "improvement.sql",
     "search-index.sql"
   ]
 }

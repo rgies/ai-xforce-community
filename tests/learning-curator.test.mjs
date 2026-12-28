@@ -40,16 +40,12 @@ test("Scout reads only what humans wrote and keeps its state in the schema seed"
  for(const s of ["learning_brain_scout_state","learning_brain_scout_processed","FUNCTION learning_brain_scout_commit"])assert.ok(seed.includes(s),s);
 });
 
-test("Task acceptance rating feeds the Learning Brain without blocking the acceptance",()=>{
+test("Task ratings stay with the run and never reach the Learning Brain",()=>{
  const tasks=wf("tasks-api.json");
  assert.deepEqual(tasks.connections["Prepare Action"].main[0].map(c=>c.node),["Apply Review"]);
  assert.deepEqual(tasks.connections["Apply Review"].main[0].map(c=>c.node),["Route Task Action"]);
- const code=node(tasks,"Apply Review").parameters.jsCode;
- assert.match(code,/client_key:'task:'\+r\.id\+':'\+runId/);
- assert.match(code,/source:'tasks\.task: '\+r\.id/,"one task is one independent source for the curator");
- assert.match(code,/reviewRatingAvailable:true/);
- const capture=node(tasks,"Capture Task Observation");
- assert.equal(capture.onError,"continueRegularOutput");
- assert.equal(capture.parameters.workflowId.value,"{{WORKFLOW:Learning Brain Access}}");
- assert.match(node(curator,"Read Curation Input").parameters.query,/r\.client_key LIKE 'task:%'/);
+ assert.deepEqual(tasks.connections["Update Task"].main[0].map(c=>c.node),["Format Updated"]);
+ assert.match(node(tasks,"Apply Review").parameters.jsCode,/reviewRatingAvailable:true/);
+ assert.ok(!JSON.stringify(tasks).includes("Learning Brain Access"));
+ assert.ok(!node(curator,"Read Curation Input").parameters.query.includes("task:%"));
 });

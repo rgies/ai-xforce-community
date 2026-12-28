@@ -2,7 +2,7 @@
   "name": "🎯 Agent - Coach",
   "nodes": [
     {
-      "name": "Weekly Coaching",
+      "name": "Daily Check",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.3,
       "position": [
@@ -13,16 +13,24 @@
         "rule": {
           "interval": [
             {
-              "field": "weeks",
-              "weeksInterval": 1,
-              "triggerAtDay": [
-                0
-              ],
-              "triggerAtHour": 18,
+              "field": "days",
+              "triggerAtHour": 5,
               "triggerAtMinute": 20
             }
           ]
         }
+      }
+    },
+    {
+      "name": "Manual Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
       }
     },
     {
@@ -35,43 +43,63 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Zentrale Einstellungen (Entscheidung 2026-12-28). Vorschlag ab minSignals kritischen Rückmeldungen aus minSources unabhängigen Quellen im Fenster lookbackDays, mindestens eine davon von einem Menschen.\n// Wirkung: evaluateRuns bewertete Läufe nach der Übernahme gegen bis zu baselineRuns davor (mindestens minBaselineRuns), spätestens nach evaluateDays; effectMargin auf der Skala 0 bis 1.\nreturn [{json:{promptKey:'coach.rule.v1',lookbackDays:60,minSignals:3,minSources:2,maxSignals:12,maxRules:5,maxCasesPerRun:20,evaluateRuns:5,evaluateDays:30,baselineRuns:10,minBaselineRuns:3,effectMargin:0.1,approvalTtlDays:7,agentName:'Agenten-Coach',adoptWorkflowId:'{{WORKFLOW:Agent Rule - Adopt}}'}}];"
+        "jsCode": "// Zentrale Einstellungen. Schalter, Takt und Obergrenze stehen in ai_xforce_improve_settings (Portal: System Setup › Selbstverbesserung).\n// Schwellen: ab wann ein Anlass als Muster gilt. Darunter wird nur gemessen, nicht gemeldet.\nreturn [{json:{promptKey:'coach.review.v1',trigger:$('Manual Request').isExecuted?'manual':'schedule',windowDays:30,\n maxCases:12,maxRunsPerCase:5,maxSignalsPerCase:8,maxOutputTokens:1500,charsPerToken:2.5,\n minToolErrors:3,minToolErrorRate:0.2,minRepeatRuns:2,minIdleRuns:3,idleChars:20,minBaseRuns:5,highBaseTokens:30000,minCacheRuns:5,minCacheRate:0.3,largeChars:60000,minLargeRuns:2,minUnreadable:2,minOverruled:2,minConfirms:5,minConfirmRate:0.2,minNewRuns:3}}];"
       }
     },
     {
-      "name": "Resolve Model Classes",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1.1,
+      "name": "Ensure Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         480,
         0
       ],
       "parameters": {
-        "dataTableId": {
-          "__rl": true,
-          "cachedResultName": "System Model Classes",
-          "mode": "id",
-          "value": "{{TABLE:System Model Classes}}"
-        },
-        "operation": "get",
-        "resource": "row",
-        "returnAll": true
+        "operation": "executeQuery",
+        "query": "-- Selbstverbesserung (Agent - Coach, Usage - Collect, Improvement API). Führend in n8n; das Portal zeigt nur an (Standalone-Prinzip). Nicht zerstörend, wiederholbar.\n-- Nach der Installation ausgeschaltet: Dann wird nichts gemessen, kein Modell aufgerufen und nichts gemeldet.\nCREATE TABLE IF NOT EXISTS public.ai_xforce_improve_settings (id int PRIMARY KEY CHECK (id = 1), enabled boolean NOT NULL DEFAULT false, interval_key text NOT NULL DEFAULT 'weekly' CHECK (interval_key IN ('daily','several','weekly','biweekly','monthly')), monthly_cap_usd numeric(8,2) NOT NULL DEFAULT 0.50 CHECK (monthly_cap_usd >= 0 AND monthly_cap_usd <= 1000), enabled_at timestamptz, digest_at timestamptz, digest_count int NOT NULL DEFAULT 0, digest_seen_at timestamptz, revision int NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(), updated_by jsonb);\nINSERT INTO public.ai_xforce_improve_settings (id) VALUES (1) ON CONFLICT DO NOTHING;\n-- Kennzahlen je Lauf, ohne Inhalte: keine Texte, keine Werkzeugeingaben, keine Fehlermeldungen.\nCREATE TABLE IF NOT EXISTS public.ai_xforce_improve_metrics (execution_id text PRIMARY KEY, workflow_id text NOT NULL, agent_name text NOT NULL, channel text NOT NULL DEFAULT '', private boolean NOT NULL DEFAULT false, at timestamptz NOT NULL, model text, prompt_version text, runtime_version text, steps int NOT NULL DEFAULT 0, limit_reached boolean NOT NULL DEFAULT false, failed boolean NOT NULL DEFAULT false, first_input bigint, input_tokens bigint NOT NULL DEFAULT 0, cached_tokens bigint, output_tokens bigint NOT NULL DEFAULT 0, cost_usd numeric(12,6), output_chars int NOT NULL DEFAULT 0, claim boolean NOT NULL DEFAULT false, tools jsonb NOT NULL DEFAULT '[]');\nCREATE INDEX IF NOT EXISTS idx_ai_xforce_improve_metrics_at ON public.ai_xforce_improve_metrics (at);\nCREATE TABLE IF NOT EXISTS public.ai_xforce_improve_runs (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, trigger text NOT NULL CHECK (trigger IN ('schedule','manual')), status text NOT NULL DEFAULT 'running' CHECK (status IN ('running','done','failed')), started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, checked jsonb NOT NULL DEFAULT '[]', findings int NOT NULL DEFAULT 0, calls int NOT NULL DEFAULT 0, cost_usd numeric(12,6) NOT NULL DEFAULT 0, note text NOT NULL DEFAULT '');\nCREATE UNIQUE INDEX IF NOT EXISTS ai_xforce_improve_runs_open_idx ON public.ai_xforce_improve_runs ((status)) WHERE status = 'running';\n-- Eine Zeile je Hinweis. member_id NULL = betrifft das System. source 'measure' schließt sich selbst, sobald der Anlass wegfällt.\nCREATE TABLE IF NOT EXISTS public.ai_xforce_improve_findings (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, key text NOT NULL UNIQUE CHECK (length(key) <= 200), lever text NOT NULL CHECK (lever IN ('check','unfinished','claimed','equipment','cost','rounds','tools')), source text NOT NULL CHECK (source IN ('measure','model')), member_id bigint, agent_name text, title text NOT NULL CHECK (length(title) <= 160), text text NOT NULL CHECK (length(text) <= 800), suggestion text NOT NULL DEFAULT '' CHECK (length(suggestion) <= 500), evidence text NOT NULL DEFAULT '' CHECK (length(evidence) <= 500), tool text, tool_group text, signal_keys text[] NOT NULL DEFAULT '{}', status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','done','rejected','resolved')), opened_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(), closed_at timestamptz, closed_by text, run_id bigint);\nCREATE INDEX IF NOT EXISTS idx_ai_xforce_improve_findings_member ON public.ai_xforce_improve_findings (member_id, status);\n-- Schreibt Kennzahlen nur bei eingeschalteter Selbstverbesserung und nur für Läufe ab dem Einschalten.\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_record(p jsonb) RETURNS int LANGUAGE plpgsql AS $fn$\nDECLARE s record; n int := 0;\nBEGIN\n SELECT enabled, enabled_at INTO s FROM public.ai_xforce_improve_settings WHERE id = 1;\n IF NOT COALESCE(s.enabled, false) THEN RETURN 0; END IF;\n INSERT INTO public.ai_xforce_improve_metrics(execution_id,workflow_id,agent_name,channel,private,at,model,prompt_version,runtime_version,steps,limit_reached,failed,first_input,input_tokens,cached_tokens,output_tokens,cost_usd,output_chars,claim,tools)\n SELECT x.execution_id,x.workflow_id,x.agent_name,COALESCE(x.channel,''),COALESCE(x.private,false),x.at,x.model,x.prompt_version,x.runtime_version,COALESCE(x.steps,0),COALESCE(x.limit_reached,false),COALESCE(x.failed,false),x.first_input,COALESCE(x.input_tokens,0),x.cached_tokens,COALESCE(x.output_tokens,0),x.cost_usd,COALESCE(x.output_chars,0),COALESCE(x.claim,false),COALESCE(x.tools,'[]')\n FROM jsonb_to_recordset(p) AS x(execution_id text,workflow_id text,agent_name text,channel text,private boolean,at timestamptz,model text,prompt_version text,runtime_version text,steps int,limit_reached boolean,failed boolean,first_input bigint,input_tokens bigint,cached_tokens bigint,output_tokens bigint,cost_usd numeric,output_chars int,claim boolean,tools jsonb)\n WHERE x.workflow_id IS NOT NULL AND x.at >= s.enabled_at ON CONFLICT (execution_id) DO NOTHING;\n GET DIAGNOSTICS n = ROW_COUNT;\n RETURN n;\nEND $fn$;\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_days(p_key text) RETURNS int LANGUAGE sql IMMUTABLE AS $fn$ SELECT CASE p_key WHEN 'daily' THEN 1 WHEN 'several' THEN 3 WHEN 'weekly' THEN 7 WHEN 'biweekly' THEN 14 ELSE 30 END $fn$;\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_spent() RETURNS numeric LANGUAGE sql STABLE AS $fn$ SELECT COALESCE(sum(cost_usd),0) FROM public.ai_xforce_improve_runs WHERE started_at >= date_trunc('month', now()) $fn$;\n-- Beginnt höchstens einen Lauf zugleich. NULL = ausgeschaltet, noch nicht fällig oder es läuft schon einer.\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_claim(p_trigger text) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE s record; rid bigint; last timestamptz;\nBEGIN\n SELECT * INTO s FROM public.ai_xforce_improve_settings WHERE id = 1 FOR UPDATE;\n IF NOT COALESCE(s.enabled, false) THEN RETURN NULL; END IF;\n UPDATE public.ai_xforce_improve_runs SET status='failed',finished_at=now(),note='Lauf abgebrochen.' WHERE status='running' AND started_at < now() - interval '15 minutes';\n IF EXISTS (SELECT 1 FROM public.ai_xforce_improve_runs WHERE status='running') THEN RETURN NULL; END IF;\n -- Ein Fehlschlag zählt nicht als Prüfung, sonst fiele ein ganzer Takt aus.\n SELECT max(started_at) INTO last FROM public.ai_xforce_improve_runs WHERE status='done';\n IF p_trigger = 'schedule' AND now() < GREATEST(last, s.enabled_at) + make_interval(days => public.ai_xforce_improve_days(s.interval_key)) - interval '12 hours' THEN RETURN NULL; END IF;\n DELETE FROM public.ai_xforce_improve_metrics WHERE at < now() - interval '90 days';\n INSERT INTO public.ai_xforce_improve_runs(trigger) VALUES (p_trigger) RETURNING id INTO rid;\n RETURN jsonb_build_object('runId',rid,'capUsd',s.monthly_cap_usd,'spentUsd',public.ai_xforce_improve_spent(),'enabledAt',s.enabled_at,\n  'checked',(SELECT COALESCE(jsonb_object_agg(q.wf,q.at),'{}'::jsonb) FROM (SELECT c->>'workflowId' AS wf,max(r.started_at) AS at FROM public.ai_xforce_improve_runs r CROSS JOIN LATERAL jsonb_array_elements(r.checked) c WHERE r.status='done' AND c->>'workflowId' IS NOT NULL GROUP BY 1) q));\nEND $fn$;\n-- Speichert Hinweise. p_keep: diesmal nicht prüfbare Schlüssel, die offen bleiben. Abgelehnte bleiben abgelehnt; erledigte öffnen sich wieder, wenn derselbe Anlass danach erneut auftritt (das prüft der Coach vorher).\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_save(p_run bigint, p jsonb, p_measure boolean, p_keep jsonb DEFAULT '[]') RETURNS int LANGUAGE plpgsql AS $fn$\nDECLARE n int := 0;\nBEGIN\n WITH x AS (SELECT * FROM jsonb_to_recordset(p) AS x(key text,lever text,member_id bigint,agent_name text,title text,text text,suggestion text,evidence text,tool text,tool_group text,signal_keys jsonb)),\n up AS (INSERT INTO public.ai_xforce_improve_findings AS f(key,lever,source,member_id,agent_name,title,text,suggestion,evidence,tool,tool_group,signal_keys,run_id)\n  SELECT x.key,x.lever,CASE WHEN p_measure THEN 'measure' ELSE 'model' END,x.member_id,x.agent_name,x.title,x.text,COALESCE(x.suggestion,''),COALESCE(x.evidence,''),x.tool,x.tool_group,ARRAY(SELECT jsonb_array_elements_text(COALESCE(x.signal_keys,'[]'))),p_run FROM x\n  ON CONFLICT (key) DO UPDATE SET title=EXCLUDED.title,text=EXCLUDED.text,suggestion=EXCLUDED.suggestion,evidence=EXCLUDED.evidence,signal_keys=EXCLUDED.signal_keys,last_seen_at=now(),run_id=EXCLUDED.run_id,opened_at=CASE WHEN f.status='open' THEN f.opened_at ELSE now() END,status='open',closed_at=NULL,closed_by=NULL WHERE f.status<>'rejected' RETURNING f.opened_at)\n SELECT count(*) INTO n FROM up WHERE opened_at >= now();\n IF p_measure THEN UPDATE public.ai_xforce_improve_findings SET status='resolved',closed_at=now(),closed_by='System' WHERE source='measure' AND status='open' AND key NOT IN (SELECT e->>'key' FROM jsonb_array_elements(p) e UNION ALL SELECT jsonb_array_elements_text(p_keep)); END IF;\n UPDATE public.ai_xforce_improve_runs SET findings=findings+n WHERE id=p_run;\n RETURN n;\nEND $fn$;\n-- Schließt den Lauf ab. Höchstens eine gesammelte Nachricht in sieben Tagen und nur, wenn seit der letzten etwas Neues offen ist.\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_finish(p_run bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE s record; n int;\nBEGIN\n UPDATE public.ai_xforce_improve_runs SET status='done',finished_at=now(),checked=COALESCE(p->'checked','[]'),calls=COALESCE((p->>'calls')::int,0),cost_usd=COALESCE((p->>'costUsd')::numeric,0),note=left(COALESCE(p->>'note',''),500) WHERE id=p_run AND status='running';\n IF NOT FOUND THEN RETURN jsonb_build_object('finished',false); END IF;\n SELECT * INTO s FROM public.ai_xforce_improve_settings WHERE id=1 FOR UPDATE;\n SELECT count(*) INTO n FROM public.ai_xforce_improve_findings WHERE status='open';\n IF s.enabled AND EXISTS (SELECT 1 FROM public.ai_xforce_improve_findings WHERE status='open' AND opened_at > COALESCE(s.digest_at,'epoch')) AND (s.digest_at IS NULL OR s.digest_at <= now() - interval '156 hours') THEN\n  UPDATE public.ai_xforce_improve_settings SET digest_at=now(),digest_count=n,digest_seen_at=NULL WHERE id=1;\n END IF;\n RETURN (SELECT jsonb_build_object('finished',true,'findings',findings,'costUsd',cost_usd) FROM public.ai_xforce_improve_runs WHERE id=p_run);\nEND $fn$;\n-- Änderungen aus Portal oder n8n: save (Schalter, Takt, Obergrenze), decide (erledigt/abgelehnt), seen (Nachricht gelesen).\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_change(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE n int;\nBEGIN\n IF p->>'action' = 'save' THEN\n  UPDATE public.ai_xforce_improve_settings SET enabled_at=CASE WHEN (p->>'enabled')::boolean AND NOT enabled THEN now() ELSE enabled_at END,enabled=(p->>'enabled')::boolean,interval_key=p->>'interval',monthly_cap_usd=(p->>'monthlyCapUsd')::numeric,revision=revision+1,updated_at=now(),updated_by=p->'actor' WHERE id=1 AND revision=(p->>'expectedRevision')::int;\n ELSIF p->>'action' = 'decide' THEN\n  UPDATE public.ai_xforce_improve_findings SET status=p->>'decision',closed_at=now(),closed_by=left(p->'actor'->>'name',120) WHERE id=(p->>'id')::bigint AND status='open' AND p->>'decision' IN ('done','rejected');\n ELSE\n  UPDATE public.ai_xforce_improve_settings SET digest_seen_at=now() WHERE id=1;\n END IF;\n GET DIAGNOSTICS n = ROW_COUNT;\n RETURN jsonb_build_object('status',CASE WHEN n=1 THEN 200 ELSE 409 END);\nEND $fn$;\nCREATE OR REPLACE FUNCTION public.ai_xforce_improve_state(p_member bigint) RETURNS jsonb LANGUAGE sql STABLE AS $fn$\n SELECT jsonb_build_object('enabled',s.enabled,'interval',s.interval_key,'monthlyCapUsd',s.monthly_cap_usd,'revision',s.revision,'enabledAt',s.enabled_at,\n  'findings',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',f.id,'lever',f.lever,'memberId',f.member_id,'agentName',f.agent_name,'title',f.title,'text',f.text,'suggestion',f.suggestion,'evidence',f.evidence,'tool',f.tool,'toolGroup',f.tool_group,'status',f.status,'openedAt',f.opened_at,'closedAt',f.closed_at,'closedBy',f.closed_by) ORDER BY (f.status='open') DESC,COALESCE(f.closed_at,f.opened_at) DESC,f.id DESC),'[]'::jsonb) FROM (SELECT * FROM public.ai_xforce_improve_findings WHERE p_member IS NULL OR member_id=p_member ORDER BY (status='open') DESC,COALESCE(closed_at,opened_at) DESC LIMIT 100) f),\n  'lastChecked',CASE WHEN p_member IS NULL THEN (SELECT max(started_at) FROM public.ai_xforce_improve_runs WHERE status='done') ELSE (SELECT max(r.started_at) FROM public.ai_xforce_improve_runs r WHERE r.status='done' AND r.checked @> jsonb_build_array(jsonb_build_object('memberId',p_member))) END)\n || CASE WHEN p_member IS NOT NULL THEN '{}'::jsonb ELSE jsonb_build_object('spentUsd',public.ai_xforce_improve_spent(),'running',EXISTS (SELECT 1 FROM public.ai_xforce_improve_runs WHERE status='running' AND started_at >= now() - interval '15 minutes'),\n  'nextAt',CASE WHEN s.enabled THEN GREATEST((SELECT max(started_at) FROM public.ai_xforce_improve_runs WHERE status='done'),s.enabled_at) + make_interval(days => public.ai_xforce_improve_days(s.interval_key)) END,\n  'measuredRuns',(SELECT count(*) FROM public.ai_xforce_improve_metrics WHERE at >= now() - interval '7 days'),\n  'digest',CASE WHEN s.enabled AND s.digest_at IS NOT NULL AND s.digest_seen_at IS NULL AND EXISTS (SELECT 1 FROM public.ai_xforce_improve_findings WHERE status='open') THEN jsonb_build_object('at',s.digest_at,'count',(SELECT count(*) FROM public.ai_xforce_improve_findings WHERE status='open')) END,\n  'runs',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r.id,'trigger',r.trigger,'status',r.status,'startedAt',r.started_at,'checked',(SELECT COALESCE(jsonb_agg(c->>'name'),'[]'::jsonb) FROM jsonb_array_elements(r.checked) c),'findings',r.findings,'calls',r.calls,'costUsd',r.cost_usd,'note',r.note) ORDER BY r.id DESC),'[]'::jsonb) FROM (SELECT * FROM public.ai_xforce_improve_runs ORDER BY id DESC LIMIT 20) r)) END\n FROM public.ai_xforce_improve_settings s WHERE s.id=1\n$fn$;\n",
+        "options": {}
       },
-      "onError": "continueRegularOutput",
-      "alwaysOutputData": true,
-      "executeOnce": true
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
     },
     {
-      "name": "Restore Input",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "Claim Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         720,
         0
       ],
       "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_improve_claim($1) AS run;",
+        "options": {
+          "queryReplacement": "={{ [ $('Configuration').first().json.trigger ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Start Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Gibt die Eingabe aus Configuration unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('Configuration').all().map(it => ({ json: it.json, pairedItem: { item: 0 } }));"
+        "jsCode": "// NULL heißt: ausgeschaltet, noch nicht fällig oder es läuft schon eine Prüfung. Dann endet der Workflow hier.\nconst run=$input.first()?.json?.run;if(!run)return [];\nreturn [{json:{...$('Configuration').first().json,...run}}];"
       }
     },
     {
@@ -79,7 +107,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        960,
+        1200,
         0
       ],
       "parameters": {
@@ -97,53 +125,151 @@
             {
               "keyName": "promptKey",
               "condition": "eq",
-              "keyValue": "={{ $json.promptKey }}"
+              "keyValue": "={{ $('Configuration').first().json.promptKey }}"
             }
           ]
         },
         "returnAll": true
       },
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "executeOnce": true
     },
     {
-      "name": "Validate Coach Prompt",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1200,
-        0
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const cfg=$('Configuration').first().json,rows=$input.all();\nif(rows.length!==1||rows[0].json.promptKey!==cfg.promptKey||!rows[0].json.content||!rows[0].json.version)throw Error('Coach-Prompt fehlt oder ist nicht eindeutig');\nconst c={...cfg,promptVersion:String(rows[0].json.version),coachWorkflowId:$workflow.id};\nreturn [{json:{...c,prompt:rows[0].json.content,cfgJson:JSON.stringify(c)}}];"
-      }
-    },
-    {
-      "name": "Ensure Coach Schema",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
+      "name": "Read Master Prompt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
       "position": [
         1440,
         0
       ],
       "parameters": {
-        "operation": "executeQuery",
-        "query": "-- Agenten-Coach: eine Zeile je Vorschlag, Hinweis oder ergebnislosem Versuch. Nicht zerstörend, wiederholbar.\nCREATE TABLE IF NOT EXISTS public.ai_xforce_coach_rules (\n id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n member_id bigint NOT NULL,\n agent_name text NOT NULL,\n kind text NOT NULL CHECK (kind IN ('rule','hint')),\n status text NOT NULL CHECK (status IN ('proposed','active','noted','rejected','withdrawn','none')),\n rule text NOT NULL DEFAULT '' CHECK (length(rule)<=300),\n reason text NOT NULL DEFAULT '' CHECK (length(reason)<=600),\n evidence text NOT NULL DEFAULT '',\n examples text NOT NULL DEFAULT '',\n signal_keys text[] NOT NULL DEFAULT '{}',\n baseline jsonb,\n effect jsonb,\n approval_id bigint,\n withdraw_approval_id bigint,\n decision_note text,\n before_behavior text,\n after_behavior text,\n adopted_at timestamptz,\n closed_at timestamptz,\n prompt_version text NOT NULL DEFAULT '',\n created_at timestamptz NOT NULL DEFAULT now(),\n updated_at timestamptz NOT NULL DEFAULT now(),\n CHECK (status='none' OR length(btrim(rule))>0)\n);\nCREATE INDEX IF NOT EXISTS ai_xforce_coach_rules_member_idx ON public.ai_xforce_coach_rules(member_id,status);\nCREATE UNIQUE INDEX IF NOT EXISTS ai_xforce_coach_rules_open_idx ON public.ai_xforce_coach_rules(member_id) WHERE status='proposed';\n-- Legt die Freigabe für Übernahme (adopt) oder Rücknahme (withdraw) an, höchstens eine offene je Regel. Ohne Freigeber sehen sie Administratoren und Systembetreuer.\nCREATE OR REPLACE FUNCTION public.ai_xforce_coach_request(p_id bigint,p_action text,p_cfg jsonb) RETURNS bigint LANGUAGE plpgsql AS $fn$\nDECLARE r public.ai_xforce_coach_rules%ROWTYPE; aid bigint; args jsonb; act text; fields jsonb; ctx jsonb;\nBEGIN\n SELECT * INTO r FROM public.ai_xforce_coach_rules WHERE id=p_id FOR UPDATE;\n IF NOT FOUND OR NOT ((p_action='adopt' AND r.status='proposed') OR (p_action='withdraw' AND r.status='active' AND r.kind='rule')) THEN RETURN NULL; END IF;\n IF EXISTS (SELECT 1 FROM public.ai_xforce_approvals a WHERE a.id=CASE WHEN p_action='adopt' THEN r.approval_id ELSE r.withdraw_approval_id END AND (a.status IN ('approved','executing') OR (a.status='pending' AND a.expires_at>now()))) THEN RETURN NULL; END IF;\n args:=jsonb_build_object('rule_id',r.id,'action',p_action,'member_id',r.member_id,'agent',r.agent_name,'text',r.rule,'reason',r.reason,'evidence',r.evidence,'examples',r.examples,\n  'effect',CASE WHEN p_action='withdraw' THEN format('Vorher %s Prozent aus %s bewerteten Läufen, nachher %s Prozent aus %s. Bei so wenigen Läufen ist das ein Hinweis, kein Beweis.',round((r.effect->>'before')::numeric*100),r.effect->>'beforeRuns',round((r.effect->>'after')::numeric*100),r.effect->>'afterRuns') ELSE '' END);\n act:=CASE WHEN p_action='withdraw' THEN 'eine Verhaltensregel wieder aus der Personalakte entfernen' WHEN r.kind='hint' THEN 'dir einen Hinweis geben (Freigeben = zur Kenntnis genommen)' ELSE 'eine Verhaltensregel in die Personalakte übernehmen' END;\n fields:=jsonb_build_array(\n  jsonb_build_object('label','KI-Mitarbeiter','path','agent'),\n  jsonb_build_object('label',CASE WHEN r.kind='hint' THEN 'Hinweis' ELSE 'Verhaltensregel' END,'path','text'),\n  jsonb_build_object('label','Wirkung','path','effect'),\n  jsonb_build_object('label','Begründung','path','reason'),\n  jsonb_build_object('label','Grundlage','path','evidence'),\n  jsonb_build_object('label','Rückmeldungen','path','examples'));\n ctx:=jsonb_build_object('version',1,'agentName',p_cfg->>'agentName','callerWorkflowId',p_cfg->>'coachWorkflowId','sourceChannel','AgentCoach');\n INSERT INTO public.ai_xforce_approvals(tool,target,effect,args,args_hash,agent_name,agent_workflow_id,level,context,expires_at,display)\n VALUES('Agent_Rule_Adopt',p_cfg->>'adoptWorkflowId','internal',args,encode(sha256(convert_to(args::text,'UTF8')),'hex'),p_cfg->>'agentName',p_cfg->>'coachWorkflowId',3,\n  ctx||jsonb_build_object('xforce',ctx||jsonb_build_object('approved',true)),now()+make_interval(days=>(p_cfg->>'approvalTtlDays')::int),\n  jsonb_build_object('version',1,'action',act,'fields',fields)) RETURNING id INTO aid;\n IF p_action='adopt' THEN UPDATE public.ai_xforce_coach_rules SET approval_id=aid,updated_at=now() WHERE id=r.id;\n ELSE UPDATE public.ai_xforce_coach_rules SET withdraw_approval_id=aid,updated_at=now() WHERE id=r.id; END IF;\n RETURN aid;\nEND; $fn$;\n-- Speichert das geprüfte Ergebnis eines Modellaufrufs. Jede Rückmeldung zählt nur für einen Vorschlag; Schwellen prüft „Validate Rule“.\nCREATE OR REPLACE FUNCTION public.ai_xforce_coach_save(p jsonb,p_cfg jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE mid bigint:=(p->>'member_id')::bigint; keys text[]; nid bigint; k text:=p->>'kind';\nBEGIN\n keys:=ARRAY(SELECT DISTINCT jsonb_array_elements_text(p->'signal_keys'));\n PERFORM pg_advisory_xact_lock(hashtext('ai_xforce_coach'),mid::int);\n IF EXISTS (SELECT 1 FROM public.ai_xforce_coach_rules WHERE member_id=mid AND (status='proposed' OR (status<>'none' AND signal_keys && keys))) THEN RETURN jsonb_build_object('stored',false,'member_id',mid); END IF;\n DELETE FROM public.ai_xforce_coach_rules WHERE member_id=mid AND status='none';\n IF k='none' THEN\n  INSERT INTO public.ai_xforce_coach_rules(member_id,agent_name,kind,status,signal_keys,prompt_version) VALUES(mid,p->>'agent_name','hint','none',keys,p_cfg->>'promptVersion');\n  RETURN jsonb_build_object('stored',true,'member_id',mid,'kind','none');\n END IF;\n IF k='rule' AND (SELECT count(*) FROM public.ai_xforce_coach_rules WHERE member_id=mid AND status='active')>=(p_cfg->>'maxRules')::int THEN RAISE EXCEPTION 'Höchstzahl der Coach-Regeln erreicht'; END IF;\n INSERT INTO public.ai_xforce_coach_rules(member_id,agent_name,kind,status,rule,reason,evidence,examples,signal_keys,baseline,prompt_version)\n VALUES(mid,p->>'agent_name',k,'proposed',p->>'text',p->>'reason',p->>'evidence',p->>'examples',keys,p->'baseline',p_cfg->>'promptVersion') RETURNING id INTO nid;\n RETURN jsonb_build_object('stored',true,'member_id',mid,'kind',k,'rule_id',nid,'approval_id',public.ai_xforce_coach_request(nid,'adopt',p_cfg));\nEND; $fn$;\n-- Pflege vor neuen Vorschlägen: von Hand Entferntes schließen, Wirkung eintragen, Abgelaufenes erneut vorlegen, Rücknahmen vorschlagen.\nCREATE OR REPLACE FUNCTION public.ai_xforce_coach_maintain(p jsonb,p_cfg jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE e jsonb; r record; n int:=0;\nBEGIN\n UPDATE public.ai_xforce_coach_rules SET status='withdrawn',closed_at=now(),updated_at=now(),decision_note='Nicht mehr in der Personalakte' WHERE status IN ('active','proposed') AND id=ANY(ARRAY(SELECT jsonb_array_elements_text(p->'gone')::bigint));\n FOR e IN SELECT * FROM jsonb_array_elements(p->'effects') LOOP\n  UPDATE public.ai_xforce_coach_rules SET effect=e->'effect',updated_at=now() WHERE id=(e->>'id')::bigint AND status='active' AND effect IS NULL;\n END LOOP;\n FOR r IN SELECT id,CASE WHEN status='proposed' THEN 'adopt' ELSE 'withdraw' END AS action FROM public.ai_xforce_coach_rules\n  WHERE status='proposed' OR (status='active' AND effect->>'verdict'='worse' AND effect->>'kept' IS NULL) ORDER BY id LOOP\n  IF public.ai_xforce_coach_request(r.id,r.action,p_cfg) IS NOT NULL THEN n:=n+1; END IF;\n END LOOP;\n RETURN jsonb_build_object('requested',n);\nEND; $fn$;\n-- Entscheidungen aus der Nachrichtenzentrale übernehmen. Übernahme und Rücknahme selbst schreibt Agent Rule - Adopt.\nUPDATE public.ai_xforce_coach_rules c SET status='rejected',decision_note=a.decision_note,closed_at=coalesce(a.decided_at,now()),updated_at=now()\nFROM public.ai_xforce_approvals a WHERE a.id=c.approval_id AND c.status='proposed' AND a.status IN ('rejected','changes_requested');\nUPDATE public.ai_xforce_coach_rules c SET effect=c.effect||'{\"kept\":true}'::jsonb,updated_at=now()\nFROM public.ai_xforce_approvals a WHERE a.id=c.withdraw_approval_id AND c.status='active' AND c.effect->>'kept' IS NULL AND a.status IN ('rejected','changes_requested');\nSELECT true AS synced;",
-        "options": {}
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}",
+          "cachedResultName": "Prompts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "master"
+            }
+          ]
+        },
+        "returnAll": true
       },
-      "credentials": {
-        "postgres": {
-          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
-          "name": "Postgres account"
-        }
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}",
+          "cachedResultName": "System Model Classes"
+        },
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Prepare Price Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{models:[$('Resolve Model Classes').all().find(i=>i.json.classKey==='fast')?.json.modelId||'gpt-6-luna']}}];"
       }
+    },
+    {
+      "name": "Resolve Prices",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Model Pricing Resolve}}",
+          "mode": "list",
+          "cachedResultName": "💲 Model Pricing - Resolve"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Read Catalog",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2400,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Capability Catalog Get}}",
+          "mode": "list",
+          "cachedResultName": "Capability Catalog - Get"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
     },
     {
       "name": "Read Personnel",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1680,
+        2640,
         0
       ],
       "parameters": {
@@ -164,7 +290,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1920,
+        2880,
         0
       ],
       "parameters": {
@@ -185,7 +311,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2160,
+        3120,
         0
       ],
       "parameters": {
@@ -202,18 +328,18 @@
       "executeOnce": true
     },
     {
-      "name": "Read Coach State",
+      "name": "Read Improve State",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        2400,
+        3360,
         0
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'memberId',c.member_id,'kind',c.kind,'status',c.status,'rule',c.rule,'note',coalesce(c.decision_note,''),'keys',to_jsonb(c.signal_keys),'baseline',c.baseline,'effect',c.effect,'adoptedAt',c.adopted_at) ORDER BY c.id) FROM public.ai_xforce_coach_rules c),'[]') AS rules,\n coalesce((SELECT jsonb_agg(x) FROM (\n  SELECT 'approval:'||a.id AS key,a.agent_workflow_id AS \"workflowId\",a.agent_name AS name,a.tool,left(a.decision_note,400) AS note,a.decided_at AS at,\n   CASE WHEN a.task_id IS NOT NULL THEN 'task:'||a.task_id ELSE 'session:'||md5(coalesce(nullif(a.context->>'sessionId',''),a.id::text)) END AS source\n  FROM public.ai_xforce_approvals a\n  WHERE a.status IN ('rejected','changes_requested') AND a.decided_at>=now()-make_interval(days=>$1::int) AND coalesce(btrim(a.decision_note),'')<>''\n   AND a.tool NOT IN ('Agent_Rule_Adopt','Learning_Insight_Adopt') AND NOT public.ai_xforce_session_private(a.context->>'sessionId')\n  ORDER BY a.id DESC LIMIT 500) x),'[]') AS rejections;",
+        "query": "SELECT coalesce((SELECT jsonb_agg(to_jsonb(m)) FROM (SELECT * FROM public.ai_xforce_improve_metrics WHERE at >= now()-make_interval(days=>$1::int) ORDER BY at DESC LIMIT 5000) m),'[]') AS metrics,\n coalesce((SELECT jsonb_agg(jsonb_build_object('key',f.key,'status',f.status,'source',f.source,'lever',f.lever,'memberId',f.member_id,'title',f.title,'closedAt',f.closed_at,'signalKeys',to_jsonb(f.signal_keys)) ORDER BY f.id) FROM public.ai_xforce_improve_findings f),'[]') AS findings,\n -- Kurze Zustimmung statt eines neuen Auftrags: Zeichen für eine überflüssige Rückfrage. Nur gezählt, private Gespräche ausgenommen.\n coalesce((SELECT jsonb_agg(c) FROM (SELECT l.workflow_id AS \"workflowId\",count(*) AS runs,count(*) FILTER (WHERE l.user_input ~* '^\\s*(ja|jo|jep|ok|okay|passt|genau|gern|gerne|bitte|mach das|los)\\M[ ,.!a-zäöüß]{0,30}$') AS confirms FROM agent_logs l WHERE l.source_channel='PortalChat' AND l.origin='human' AND l.timestamp >= ((now()-make_interval(days=>$1::int)) AT TIME ZONE 'UTC') AND NOT public.ai_xforce_session_private(l.session_id) GROUP BY 1) c),'[]') AS confirms,\n coalesce((SELECT jsonb_agg(x) FROM (\n  SELECT 'approval:'||a.id AS key,a.agent_workflow_id AS \"workflowId\",a.agent_name AS name,a.tool,left(a.decision_note,400) AS note,a.decided_at AS at\n  FROM public.ai_xforce_approvals a\n  WHERE a.status IN ('rejected','changes_requested') AND a.decided_at >= now()-make_interval(days=>$1::int) AND coalesce(btrim(a.decision_note),'')<>''\n   AND a.tool NOT IN ('Agent_Rule_Adopt','Learning_Insight_Adopt') AND NOT public.ai_xforce_session_private(a.context->>'sessionId')\n  ORDER BY a.id DESC LIMIT 500) x),'[]') AS rejections;",
         "options": {
-          "queryReplacement": "={{ [ $('Validate Coach Prompt').first().json.lookbackDays ] }}"
+          "queryReplacement": "={{ [ $('Start Run').first().json.windowDays ] }}"
         }
       },
       "credentials": {
@@ -225,31 +351,31 @@
       "executeOnce": true
     },
     {
-      "name": "Build Cases",
+      "name": "Build Findings",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2640,
+        3600,
         0
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Sammelt Rückmeldungen je KI-Mitarbeiter, misst übernommene Regeln und prüft die Schwellen. Kein Modellaufruf.\n// Menschlich: Bewertung, Rückgabe, abgelehnte Freigabe mit Grund. KI: nicht bestandene Prüfung im Team-Sprint. Gewicht allein haben nur menschliche.\nconst c=$('Validate Coach Prompt').first().json,now=Date.now(),since=now-c.lookbackDays*864e5;\nconst rows=n=>$(n).all().map(i=>i.json).filter(r=>r.id!==undefined),parse=(s,d)=>{try{return (typeof s==='string'?JSON.parse(s):s)??d;}catch{return d;}};\nconst state=$('Read Coach State').first().json,rules=parse(state.rules,[]),rejections=parse(state.rejections,[]);\nconst secret=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,}/gi;\nconst clean=(s,max)=>String(s??'').replace(secret,'[entfernt]').replace(/\\s+/g,' ').trim().slice(0,max);\nconst agents=rows('Read Personnel').filter(r=>r.workflowId&&parse(r.profile,{}).employeeType==='AI').map(r=>({row:r,signals:[],runs:[]}));\nconst byWf=new Map(agents.map(a=>[a.row.workflowId,a])),byName=new Map(agents.map(a=>[a.row.name,a]));\nfor(const t of rows('Read Tasks')){\n if(t.assigneeType!=='agent')continue;\n const list=parse(t.runHistory,[]);\n for(const h of Array.isArray(list)?list:[]){\n  const a=byWf.get(h?.agentId||t.assigneeId),at=Date.parse(h?.finishedAt);if(!a||!h.runId||!(at>=since))continue;\n  const back=/^Zurückgegeben: ?/.test(h.reviewNote??''),note=clean(h.ratingNote,300),base={key:'task:'+t.id+':'+h.runId,source:'task:'+t.id,at,human:true,title:clean(t.title,150)};\n  // „Abgelehnt:“ ohne Bewertung heißt: Ein Mensch hat trotz der KI-Prüfung abgenommen. Das zählt nicht.\n  const score=h.rating?{good:1,ok:.5,bad:0}[h.rating]:back?0:/^Freigegeben: /.test(h.reviewNote??'')?1:null;\n  if(score!==null&&score!==undefined)a.runs.push({at,score});\n  // Ohne Satz bleibt die Ursache offen: Die Stufe zählt dann für die Wirkung, aber nicht als Beleg für einen Vorschlag.\n  if(note&&['bad','ok'].includes(h.rating))a.signals.push({...base,art:'Bewertung '+(h.rating==='bad'?'unbrauchbar':'brauchbar'),text:note});\n  else if(!h.rating&&back)a.signals.push({...base,art:'Zurückgegeben',text:clean(h.reviewNote.replace(/^Zurückgegeben: ?/,''),500)});\n }\n}\nfor(const o of rows('Read Orders')){const f=parse(o.file,{});\n for(const p of Array.isArray(f.packages)?f.packages:[])for(const h of Array.isArray(p.history)?p.history:[]){\n  const a=byName.get(h.agent),at=Date.parse(h.at);if(!a||h.verdict!=='fail'||h.error||!h.reason||!(at>=since))continue;\n  a.signals.push({key:'sprint:'+o.orderId+':'+p.id+':'+h.attempt,source:'sprint:'+o.orderId,at,human:false,title:clean(p.title,150),art:'Prüfung im Team-Sprint nicht bestanden',text:clean(h.reason,500)});\n }}\nfor(const r of rejections){const a=byWf.get(r.workflowId),at=Date.parse(r.at);if(!a||!(at>=since)||!/^runtime-\\d+$/.test(r.workflowId)&&a.row.name!==r.name)continue;\n a.signals.push({key:r.key,source:r.source,at,human:true,title:clean(r.tool,100).replace(/_/g,' '),art:'Freigabe abgelehnt',text:clean(r.note,400)});}\nconst mean=l=>l.reduce((n,x)=>n+x.score,0)/l.length,lineOf=s=>'- '+s,has=(row,text)=>String(row.behavior??'').split(/\\r?\\n/).some(l=>l.trim()===lineOf(text));\nconst members=new Map(agents.map(a=>[Number(a.row.memberId),a])),gone=[],effects=[],cases=[];\nfor(const r of rules){const a=members.get(Number(r.memberId));\n if(['proposed','active'].includes(r.status)&&!a||r.status==='active'&&!has(a.row,r.rule)){gone.push(r.id);r.status='withdrawn';continue;}\n if(r.status!=='active'||r.effect)continue;\n const from=Date.parse(r.adoptedAt),after=a.runs.filter(x=>x.at>from).sort((x,y)=>x.at-y.at).slice(0,c.evaluateRuns),b=r.baseline;\n if(after.length<c.evaluateRuns&&now-from<c.evaluateDays*864e5)continue;\n const enough=after.length>=c.evaluateRuns&&b?.runs>=c.minBaselineRuns,post=after.length?mean(after):null,diff=enough?post-b.score:0;\n r.effect={verdict:!enough?'unclear':diff<=-c.effectMargin?'worse':diff>=c.effectMargin?'better':'same',before:b?.score??null,beforeRuns:b?.runs??0,after:post,afterRuns:after.length,at:new Date(now).toISOString()};\n effects.push({id:r.id,effect:r.effect});\n}\nfor(const a of agents){\n const id=Number(a.row.memberId),own=rules.filter(r=>Number(r.memberId)===id),active=own.filter(r=>r.status==='active');\n // Eine Änderung zur Zeit: Sonst wäre nicht erkennbar, welche Regel gewirkt hat.\n if(own.some(r=>r.status==='proposed')||active.some(r=>!r.effect||r.effect.verdict==='worse'&&!r.effect.kept))continue;\n const used=new Set(own.filter(r=>r.status!=='none').flatMap(r=>r.keys)),tried=new Set(own.filter(r=>r.status==='none').flatMap(r=>r.keys));\n const s=a.signals.filter(x=>!used.has(x.key)).sort((x,y)=>y.at-x.at).slice(0,c.maxSignals);\n if(s.length<c.minSignals||new Set(s.map(x=>x.source)).size<c.minSources||!s.some(x=>x.human)||s.every(x=>tried.has(x.key)))continue;\n const base=a.runs.sort((x,y)=>y.at-x.at).slice(0,c.baselineRuns),p=parse(a.row.profile,{});\n cases.push({member_id:id,agent_name:a.row.name,mustHint:active.length>=c.maxRules,baseline:base.length?{runs:base.length,score:Math.round(mean(base)*1000)/1000}:null,\n  signals:s.map((x,i)=>({id:'R'+(i+1),key:x.key,source:x.source,human:x.human,art:x.art,text:x.text})),\n  user:JSON.stringify({ki_mitarbeiter:{name:a.row.name,jobtitel:p.jobTitle??'',rolle:clean(a.row.responsibility,2500),verhaltensregeln:String(a.row.behavior??'').replace(secret,'[entfernt]').slice(0,6000)},abgelehnte_vorschlaege:own.filter(r=>['rejected','withdrawn'].includes(r.status)).slice(-5).map(r=>({text:r.rule,grund:clean(r.note,300)})),rueckmeldungen:s.map((x,i)=>({id:'R'+(i+1),art:x.art,auftrag:x.title,text:x.text}))})});\n}\nreturn [{json:{maintenance:{gone,effects},cases:cases.slice(0,c.maxCasesPerRun)}}];"
+        "jsCode": "// Wertet Kennzahlen, Aufträge, Team-Sprints und Ausstattung aus. Kein Modellaufruf. Gemeldet wird nur ein Muster, nie ein Einzelfall ohne Schwelle.\nconst c=$('Start Run').first().json,DAY=864e5,since=Date.now()-c.windowDays*DAY;\nconst rows=n=>$(n).all().map(i=>i.json).filter(r=>r.id!==undefined),parse=(s,d)=>{try{return (typeof s==='string'?JSON.parse(s):s)??d;}catch{return d;}};\nconst state=$('Read Improve State').first().json,metrics=parse(state.metrics,[]),known=parse(state.findings,[]),confirms=parse(state.confirms,[]),rejections=parse(state.rejections,[]);\nconst agents=rows('Read Personnel').filter(r=>r.workflowId&&parse(r.profile,{}).employeeType==='AI').map(row=>({row,id:Number(row.memberId),name:String(row.name),wf:String(row.workflowId),signals:[]}));\nconst byWf=new Map(agents.map(a=>[a.wf,a])),byName=new Map(agents.map(a=>[a.name,a]));\n// Erledigt heißt: ab dann neu zählen. Was danach nicht mehr vorkommt, bleibt geschlossen.\nconst doneAt=k=>{const f=known.find(x=>x.key===k&&x.status==='done');return f?Date.parse(f.closedAt)||0:0;};\nconst after=(k,list)=>{const t=Math.max(since,doneAt(k));return list.filter(m=>Date.parse(m.at)>=t);};\nconst out=[],add=(key,lever,title,text,suggestion,evidence,x={})=>out.push({key:key.slice(0,200),lever,member_id:x.agent?.id??null,agent_name:x.agent?.name??null,title:title.slice(0,160),text:text.slice(0,800),suggestion:suggestion.slice(0,500),evidence:evidence.slice(0,500),tool:x.tool??null,tool_group:x.group??null});\nconst sum=(l,f)=>l.reduce((n,x)=>n+(Number(f(x))||0),0),median=l=>{const s=[...l].sort((a,b)=>a-b);return s.length?s[Math.floor((s.length-1)/2)]:0;};\nconst num=v=>Math.round(v).toLocaleString('de-DE'),usd=v=>'$'+v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:v<.1?3:2}),pct=v=>Math.round(v*100)+' %',list=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' und '+l[l.length-1],label=t=>String(t).replace(/_/g,' '),cnt=(n,one,many)=>num(n)+' '+(n===1?one:many);\nconst runs=metrics.filter(m=>byWf.has(m.workflow_id));\n\n// 1. Prüfgrundlage\nconst secret=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,}/gi;\nconst clean=(s,max)=>String(s??'').replace(secret,'[entfernt]').replace(/\\s+/g,' ').trim().slice(0,max);\nconst unreadable=[],overruled=[];\nfor(const o of rows('Read Orders'))for(const p of parse(o.file,{}).packages??[])for(const h of Array.isArray(p.history)?p.history:[]){\n const at=Date.parse(h.at),a=byName.get(h.agent);if(!(at>=since)||h.verdict!=='fail'||h.error||!h.reason)continue;\n // Eine unlesbare Prüfung ist ein Fehler des Prüfers, keine Kritik am KI-Mitarbeiter.\n if(/^Prüfung nicht auswertbar/.test(h.reason)){unreadable.push({at:h.at});continue;}\n if(a)a.signals.push({key:'sprint:'+o.orderId+':'+p.id+':'+h.attempt,source:'sprint:'+o.orderId+':'+p.id,at,human:false,art:'Prüfung im Team-Sprint nicht bestanden',titel:clean(p.title,150),text:clean(h.reason,500)});\n}\nfor(const t of rows('Read Tasks')){\n if(t.assigneeType!=='agent')continue;\n const l=parse(t.runHistory,[]);\n for(const h of Array.isArray(l)?l:[]){\n  const a=byWf.get(h?.agentId||t.assigneeId),at=Date.parse(h?.finishedAt);if(!a||!h.runId||!(at>=since))continue;\n  const note=String(h.reviewNote??''),base={key:'task:'+t.id+':'+h.runId,source:'task:'+t.id,at,human:true,titel:clean(t.title,150)};\n  // „Abgelehnt:“ ohne Rückgabe heißt: Ein Mensch hat trotz ablehnender KI-Prüfung abgenommen.\n  if(/^Abgelehnt: /.test(note))overruled.push({at:h.finishedAt});\n  if(['bad','ok'].includes(h.rating)&&clean(h.ratingNote,300))a.signals.push({...base,art:'Bewertung '+(h.rating==='bad'?'unbrauchbar':'brauchbar'),text:clean(h.ratingNote,300)});\n  else if(/^Zurückgegeben: ?/.test(note))a.signals.push({...base,art:'Zurückgegeben',text:clean(note.replace(/^Zurückgegeben: ?/,''),500)});\n }\n}\nfor(const r of rejections){const a=byWf.get(r.workflowId),at=Date.parse(r.at);if(a&&at>=since)a.signals.push({key:r.key,source:r.key,at,human:true,art:'Freigabe abgelehnt',titel:label(clean(r.tool,100)),text:clean(r.note,400)});}\nlet l=after('check:unreadable',unreadable);\nif(l.length>=c.minUnreadable)add('check:unreadable','check','Prüfungen im Team-Sprint sind nicht auswertbar',l.length+' Prüfungen lieferten kein lesbares Urteil. Das Paket galt dann als nicht bestanden und wurde wiederholt, obwohl am Ergebnis nichts falsch sein muss.','Prüfmodell unter System Setup › KI-Modelle prüfen.',l.length+' unlesbare Prüfungen in '+c.windowDays+' Tagen');\nl=after('check:overruled',overruled);\nif(l.length>=c.minOverruled)add('check:overruled','check','Die KI-Prüfung lehnt ab, was Menschen annehmen',l.length+'-mal hat ein Mensch ein Ergebnis abgenommen, das die KI-Prüfung abgelehnt hatte. Der Maßstab der Prüfung passt dann nicht zu euren Erwartungen.','Checklisten und Kriterien der betroffenen Aufgaben genauer fassen.',l.length+' übergangene Prüfungen in '+c.windowDays+' Tagen');\n\n// 2. und 5. je KI-Mitarbeiter: Schrittlimit, wiederholte Aufrufe, Grundlast\nfor(const a of agents){\n const own=runs.filter(m=>m.workflow_id===a.wf);\n l=after('limit:'+a.id,own);const hit=l.filter(m=>m.limit_reached);\n if(hit.length)add('limit:'+a.id,'unfinished',a.name+' erreicht das Schrittlimit',hit.length+' von '+cnt(l.length,'Lauf','Läufen')+(hit.length===1?' brach':' brachen')+' am Schrittlimit ab. Der Auftrag blieb unfertig, die Kosten von '+usd(sum(hit,m=>m.cost_usd))+' fielen trotzdem an.','Auftrag aufteilen oder genauer eingrenzen und Abfragen bündeln lassen. Ein höheres Limit hilft erst, wenn die Arbeit nicht kürzer geht.',cnt(hit.length,'Lauf','Läufe')+' am Limit, sonst im Mittel '+cnt(median(l.filter(m=>!m.limit_reached).map(m=>m.steps)),'Schritt','Schritte'),{agent:a});\n l=after('repeat:'+a.id,own);const rep=l.filter(m=>(m.tools??[]).some(t=>t.repeated>0));\n if(rep.length>=c.minRepeatRuns){const names=[...new Set(rep.flatMap(m=>m.tools.filter(t=>t.repeated>0).map(t=>label(t.tool))))].slice(0,4);add('repeat:'+a.id,'cost',a.name+' fragt dasselbe mehrfach ab',rep.length+' Läufe enthielten'+' denselben Werkzeugaufruf mit denselben Angaben mehr als einmal, vor allem '+list(names)+'.','In den Verhaltensregeln festhalten, dass vorhandene Ergebnisse weiterverwendet werden.',sum(rep,m=>sum(m.tools,t=>t.repeated))+' doppelte Aufrufe in '+rep.length+' Läufen',{agent:a});}\n l=after('base:'+a.id,own).filter(m=>m.first_input>0);const base=median(l.map(m=>m.first_input));\n if(l.length>=c.minBaseRuns&&base>=c.highBaseTokens)add('base:'+a.id,'cost',a.name+' startet mit hoher Grundlast','Schon vor der eigentlichen Arbeit liest '+a.name+' im Mittel '+num(base)+' Tokens: Prompt, Personalakte und alle Werkzeugbeschreibungen. Das fällt bei jedem Lauf an.','Selten genutzte Werkzeuge, Skills und Experten in der Personalakte abwählen.',l.length+' Läufe, im Mittel '+num(base)+' Tokens beim ersten Schritt',{agent:a});\n const q=confirms.find(x=>x.workflowId===a.wf),f=known.find(x=>x.key==='confirm:'+a.id);\n if(q&&q.confirms>=c.minConfirms&&q.confirms/q.runs>=c.minConfirmRate&&!(f?.status==='done'&&Date.now()-Date.parse(f.closedAt)<c.windowDays*DAY))add('confirm:'+a.id,'rounds',a.name+' fragt oft nach, obwohl der Auftrag klar ist',q.confirms+' von '+q.runs+' Nachrichten im Chat waren nur ein kurzes „Ja“ oder „Ok“. Jede Rückfrage kostet dich eine Runde und einen Lauf.','In den Verhaltensregeln festhalten, wann ohne Rückfrage gearbeitet werden soll.',pct(q.confirms/q.runs)+' kurze Zustimmungen',{agent:a});\n}\n\n// 5. Kosten im ganzen System\nl=after('idle',runs).filter(m=>!m.failed&&!m.limit_reached&&!(m.tools??[]).length&&m.output_chars<=c.idleChars);\nif(l.length>=c.minIdleRuns)add('idle','cost','Läufe ohne Wirkung',l.length+' Läufe haben kein Werkzeug benutzt und fast nichts geantwortet, kosteten zusammen aber '+usd(sum(l,m=>m.cost_usd))+'.','Prüfen, was diese Läufe auslöst. Oft genügt eine Bedingung vor dem Start.',l.length+' Läufe, vor allem '+list([...new Set(l.map(m=>m.agent_name))].slice(0,4)));\nl=after('cache',runs).filter(m=>m.steps>=3&&m.cached_tokens!==null&&m.input_tokens>0);const hitRate=sum(l,m=>m.cached_tokens)/Math.max(1,sum(l,m=>m.input_tokens));\nif(l.length>=c.minCacheRuns&&hitRate<c.minCacheRate)add('cache','cost','Der Zwischenspeicher des Modells greift selten','Nur '+pct(hitRate)+' der Eingaben kamen aus dem günstigeren Zwischenspeicher. Bei Läufen mit mehreren Schritten wiederholt sich fast alles, hier wäre deutlich mehr zu erwarten.','Den Anfang von Prompt und Werkzeugliste je Lauf unverändert lassen.',l.length+' Läufe mit bestätigter Messung');\n\n// 7. Werkzeuge\nconst tools=new Map();for(const m of runs)for(const t of m.tools??[]){const k=t.tool;(tools.get(k)??tools.set(k,[]).get(k)).push({...t,at:m.at,wf:m.workflow_id,name:m.agent_name});}\nfor(const [t,all] of tools){\n for(const [kind,title,text,help] of [['invalid','wird oft falsch aufgerufen','Die KI-Mitarbeiter übergeben Angaben, die das Werkzeug ablehnt. Meist ist seine Beschreibung unklar.','Beschreibung und Pflichtangaben des Werkzeugs in „Agent - Tools“ klarer formulieren.'],['failed','schlägt oft fehl','Das Werkzeug meldet einen Fehler, obwohl der Aufruf in Ordnung war.','Zugang und Ziel des Werkzeugs in n8n prüfen.']]){\n  const key='tool-'+kind+':'+t,u=after(key,all),calls=sum(u,x=>x.calls),bad=sum(u,x=>x[kind]);\n  if(bad>=c.minToolErrors&&bad/calls>=c.minToolErrorRate)add(key,'tools','„'+label(t)+'“ '+title,bad+' von '+calls+' Aufrufen gingen schief. '+text,help,pct(bad/calls)+' Fehler, betroffen: '+list([...new Set(u.filter(x=>x[kind]>0).map(x=>x.name))].slice(0,5)));\n }\n const key='large:'+t,u=after(key,all).filter(x=>x.maxChars>=c.largeChars);\n if(u.length>=c.minLargeRuns)add(key,'cost','„'+label(t)+'“ liefert sehr lange Antworten','In '+u.length+' Läufen kamen bis zu '+num(Math.max(...u.map(x=>x.maxChars)))+' Zeichen auf einmal zurück. Sie werden bei jedem weiteren Schritt erneut mitgelesen und bezahlt.','Antwort des Werkzeugs begrenzen oder gezielter suchen lassen.',u.length+' Läufe ab '+num(c.largeChars)+' Zeichen');\n}\n\n// 4. Ausstattung: nur mit vollständigem Katalog, sonst wäre alles „nicht vorhanden“\nconst cat=$('Read Catalog').first()?.json?.groups,groups=['Tools','Skills','Stakeholder','Experts'],catalog=cat&&groups.every(g=>Array.isArray(cat[g]))&&cat.Tools.length?cat:null;\nconst fixed=new Set(['Agent_History_Search','Internal_Message_Send','Email_Send','Capability_Status']),groupOf=n=>catalog?groups.find(g=>cat[g].includes(n)):null;\n// Zeilen mit Verneinung beschreiben gerade, was nicht genutzt wird.\nconst positive=text=>String(text??'').split(/\\r?\\n/).filter(z=>!/\\b(?:nicht|kein\\w*|nie|niemals|statt|ohne)\\b/i.test(z));\n// Namen wie Task_Create, auch solche, die der Katalog nicht kennt.\nconst named=text=>[...new Set(positive(text).flatMap(z=>z.match(/\\b[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)+\\b/g)??[]))];\n// Katalognamen unabhängig von der Schreibweise: „skill_core_email“, „Core Email“ und Core_Email meinen dasselbe. Einteilige Namen wären zu mehrdeutig.\nconst flat=text=>'_'+String(text).toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_')+'_',asked=text=>{const z=positive(text).map(flat);return [...cat.Tools,...cat.Skills].filter(n=>n.includes('_')&&z.some(x=>x.includes('_'+n.toLowerCase()+'_')));};\nif(catalog){\n const master=$('Read Master Prompt').all().map(i=>i.json).find(r=>r.promptKey==='master')?.content??'',names=named(master),masterSkills=asked(master).filter(n=>cat.Skills.includes(n));\n const gone=names.filter(n=>!groupOf(n)&&!fixed.has(n)).sort();\n if(gone.length)add('prompt-unknown:'+gone.join(','),'equipment','Der Systemprompt nennt Werkzeuge, die es nicht gibt','Genannt werden '+list(gone.slice(0,8).map(label))+'. Jeder KI-Mitarbeiter liest diese Regeln bei jedem Lauf mit, ohne sie nutzen zu können.','Die Stellen unter Prompts prüfen und entfernen.',cnt(gone.length,'unbekannter Name','unbekannte Namen'));\n for(const a of agents){\n  const has=new Set(groups.flatMap((g,i)=>parse(a.row[['tools','skills','stakeholders','experts'][i]],[]))),text=a.row.responsibility+'\\n'+a.row.behavior,own=named(text),mineAll=asked(text);\n  for(const n of new Set([...mineAll,...masterSkills])){\n   if(has.has(n)||fixed.has(n))continue;const mine=mineAll.includes(n);\n   add('missing:'+a.id+':'+n,'equipment',a.name+' fehlt '+(groupOf(n)==='Skills'?'der Skill':'das Werkzeug')+' „'+label(n)+'“',(mine?'Die Personalakte':'Der Systemprompt')+' verlangt „'+label(n)+'“, freigegeben ist es für '+a.name+' aber nicht.','Freigeben oder die Stelle im Text entfernen.',mine?'Rolle oder Verhaltensregeln':'Systemprompt',{agent:a,tool:n,group:groupOf(n)});\n  }\n  const lost=own.filter(n=>!groupOf(n)&&!fixed.has(n)).sort();\n  if(lost.length)add('unknown:'+a.id+':'+lost.join(','),'equipment','Die Personalakte von '+a.name+' nennt etwas, das es nicht gibt','Genannt werden '+list(lost.slice(0,6).map(label))+'.','Text in der Personalakte anpassen.',cnt(lost.length,'unbekannter Name','unbekannte Namen'),{agent:a});\n }\n}\n\n// Wen das Modell lesen soll: Auffällige zuerst, dann wer am längsten nicht dran war. Wer nichts Neues gemacht hat, wird übersprungen.\nconst used=new Set(known.filter(f=>f.source==='model').flatMap(f=>f.signalKeys??[])),external=/^(?:Email|WhatsApp|[a-z][a-z0-9-]{1,30})$/,cases=[];\nfor(const a of agents){\n const last=Date.parse(c.checked?.[a.wf]??'')||0,own=runs.filter(m=>m.workflow_id===a.wf&&!m.private&&!external.test(m.channel)&&Date.parse(m.at)>last).sort((x,y)=>Date.parse(y.at)-Date.parse(x.at));\n const signals=a.signals.filter(s=>!used.has(s.key)&&s.at>last).sort((x,y)=>y.at-x.at).slice(0,c.maxSignalsPerCase),mid=median(own.map(m=>Number(m.cost_usd)||0));\n const flagged=own.map(m=>({id:m.execution_id,m,why:[m.limit_reached&&'Schrittlimit erreicht',m.claim&&'nennt eine Handlung, aber kein Werkzeug war erfolgreich',mid>0&&own.length>=5&&Number(m.cost_usd)>=3*mid&&'deutlich teurer als üblich',(m.tools??[]).some(t=>t.invalid+t.failed>=2)&&'mehrere Werkzeugfehler'].filter(Boolean)}));\n const odd=flagged.filter(x=>x.why.length),score=signals.length*2+signals.filter(s=>s.human).length+odd.length*2;\n if(!score&&own.length<c.minNewRuns)continue;\n const pick=[...odd,...flagged.filter(x=>!x.why.length)].slice(0,Math.min(c.maxRunsPerCase,odd.length+2));\n if(!pick.length&&!signals.length)continue;\n cases.push({workflowId:a.wf,memberId:a.id,name:a.name,score,last,signals,runs:pick.map(x=>({id:x.id,auffaellig:x.why,schritte:x.m.steps,werkzeuge:(x.m.tools??[]).map(t=>label(t.tool)+' × '+t.calls+(t.invalid+t.failed+t.blocked?' ('+(t.invalid+t.failed+t.blocked)+' fehlgeschlagen)':''))}))});\n}\ncases.sort((x,y)=>y.score-x.score||x.last-y.last);\n// Ohne Katalog ist die Ausstattung diesmal nicht prüfbar: Offenes bleibt offen, statt als behoben zu gelten.\nconst keep=catalog?[]:known.filter(f=>f.status==='open'&&/^(?:prompt-unknown|missing|unknown):/.test(f.key)).map(f=>f.key);\nreturn [{json:{findings:out,keep,cases:cases.slice(0,c.maxCases),executionIds:cases.slice(0,c.maxCases).flatMap(k=>k.runs.map(r=>r.id)),agents:agents.length,measured:runs.length}}];"
       }
     },
     {
-      "name": "Apply Maintenance",
+      "name": "Save Measured",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        2880,
+        3840,
         0
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT public.ai_xforce_coach_maintain($1::jsonb,$2::jsonb) AS result;",
+        "query": "SELECT public.ai_xforce_improve_save($1::bigint,$2::jsonb,true,$3::jsonb) AS added;",
         "options": {
-          "queryReplacement": "={{ [ JSON.stringify($json.maintenance), $('Validate Coach Prompt').first().json.cfgJson ] }}"
+          "queryReplacement": "={{ [ $('Start Run').first().json.runId, JSON.stringify($json.findings), JSON.stringify($json.keep) ] }}"
         }
       },
       "credentials": {
@@ -260,36 +386,119 @@
       }
     },
     {
-      "name": "Split Cases",
+      "name": "Read Excerpts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4080,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Nur gekürzte Auszüge der ausgewählten Läufe; private Gespräche und externe Kanäle sind doppelt ausgeschlossen.\nSELECT coalesce((SELECT jsonb_agg(jsonb_build_object('id',l.workflow_execution_id,'input',left(l.user_input,800),'output',CASE WHEN length(l.agent_output)>1000 THEN left(l.agent_output,700)||' […] '||right(l.agent_output,250) ELSE l.agent_output END)) FROM agent_logs l WHERE l.workflow_execution_id IN (SELECT jsonb_array_elements_text($1::jsonb)) AND l.source_channel !~ '^(Email|WhatsApp|[a-z][a-z0-9-]{1,30})$' AND NOT public.ai_xforce_session_private(l.session_id)),'[]') AS excerpts;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($('Build Findings').first().json.executionIds) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Build Cases",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3120,
+        4320,
         0
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Ohne Fälle endet der Lauf hier, ohne Modellaufruf.\nreturn $('Build Cases').first().json.cases.map(json=>({json}));"
+        "jsCode": "// Stellt je KI-Mitarbeiter die Anfrage zusammen und prüft vor jedem Aufruf die Monatsobergrenze mit den höchstmöglichen Kosten.\nconst c=$('Start Run').first().json,b=$('Build Findings').first().json,row=$('Get Coach Prompt').all().map(i=>i.json).filter(r=>r.promptKey===c.promptKey);\nconst parse=(s,d)=>{try{return (typeof s==='string'?JSON.parse(s):s)??d;}catch{return d;}},texts=new Map(parse($input.first()?.json?.excerpts,[]).map(x=>[x.id,x]));\nconst secret=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,}/gi,clean=(s,max)=>String(s??'').replace(secret,'[entfernt]').trim().slice(0,max);\nconst people=new Map($('Read Personnel').all().map(i=>[String(i.json.workflowId),i.json])),known=parse($('Read Improve State').first().json.findings,[]);\nconst cat=$('Read Catalog').first()?.json?.groups??{},model=$('Resolve Model Classes').all().find(i=>i.json.classKey==='fast')?.json.modelId||'gpt-6-luna';\nconst prices=$('Resolve Prices').first()?.json??{},rate=prices.modelPricing?.[prices.modelResolution?.[model.toLowerCase()]??model.toLowerCase()]?.short;\nlet left=Number(c.capUsd)-Number(c.spentUsd),note='';const cases=[];\nif(row.length!==1||!row[0].content)note='Prompt des Coachs fehlt; es wurde nur gemessen.';\nelse if(b.cases.length&&!(rate&&Number.isFinite(rate.input)&&Number.isFinite(rate.output)))note='Preis von '+model+' ist unbekannt; es wurde nur gemessen.';\nelse for(const k of b.cases){\n const p=people.get(k.workflowId)??{},runs=k.runs.filter(r=>texts.has(r.id)).map((r,i)=>({ref:'L'+(i+1),key:'run:'+r.id,auffaellig:r.auffaellig,schritte:r.schritte,werkzeuge:r.werkzeuge,auftrag:clean(texts.get(r.id).input,700),ergebnis:clean(texts.get(r.id).output,1000)}));\n const signals=k.signals.map((s,i)=>({ref:'R'+(i+1),key:s.key,source:s.source,human:s.human,art:s.art,auftrag:s.titel,text:s.text}));\n if(!runs.length&&!signals.length)continue;\n const has=['tools','skills','experts'].flatMap(x=>parse(p[x],[])),missing=[...(cat.Tools??[]),...(cat.Skills??[])].filter(t=>!has.includes(t));\n const strip=({key,source,human,...x})=>x;\n const user=JSON.stringify({ki_mitarbeiter:{name:k.name,rolle:clean(p.responsibility,1500),verhaltensregeln:clean(p.behavior,3000)},freigegeben:has,nicht_freigegeben:missing.slice(0,80),abgelehnte_hinweise:known.filter(f=>f.status==='rejected'&&f.memberId===k.memberId).slice(-5).map(f=>f.title),laeufe:runs.map(strip),rueckmeldungen:signals.map(strip)});\n const worst=((user.length+row[0].content.length)/c.charsPerToken*rate.input+c.maxOutputTokens*rate.output)/1e6;\n if(worst>left){note='Obergrenze des Monats erreicht: '+cases.length+' von '+b.cases.length+' KI-Mitarbeitern gelesen, gemessen wird weiter.';break;}\n left-=worst;cases.push({workflowId:k.workflowId,memberId:k.memberId,name:k.name,runs,signals,missing,user,worst});\n}\nreturn [{json:{cases,note,model,rate:rate?{input:rate.input,output:rate.output}:null,prompt:row[0]?.content??'',hasCases:cases.length>0}}];"
       }
     },
     {
-      "name": "Formulate Rule",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 2.1,
+      "name": "Has Cases?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
       "position": [
-        3360,
+        4560,
         0
       ],
       "parameters": {
-        "builtInTools": {},
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-cases",
+              "leftValue": "={{ $json.hasCases }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Split Cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $('Build Cases').first().json.cases.map(json=>({json}));"
+      }
+    },
+    {
+      "name": "Review Work",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        5040,
+        -120
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
         "modelId": {
           "__rl": true,
           "mode": "id",
-          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
+          "value": "={{ $('Build Cases').first().json.model }}"
         },
-        "operation": "response",
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "type": "text",
+              "content": "={{ $('Build Cases').first().json.prompt }}"
+            },
+            {
+              "role": "user",
+              "type": "text",
+              "content": "={{ $json.user }}"
+            }
+          ]
+        },
+        "builtInTools": {},
         "options": {
-          "maxTokens": 2000,
+          "maxTokens": "={{ $('Start Run').first().json.maxOutputTokens }}",
           "reasoning": {
             "reasoningOptions": {
               "effort": "low",
@@ -304,21 +513,7 @@
             }
           }
         },
-        "resource": "text",
-        "responses": {
-          "values": [
-            {
-              "content": "={{ $('Validate Coach Prompt').first().json.prompt }}",
-              "role": "system",
-              "type": "text"
-            },
-            {
-              "content": "={{ $json.user }}",
-              "role": "user",
-              "type": "text"
-            }
-          ]
-        }
+        "simplify": false
       },
       "credentials": {
         "openAiApi": {
@@ -329,31 +524,31 @@
       "onError": "continueRegularOutput"
     },
     {
-      "name": "Validate Rule",
+      "name": "Validate Review",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3600,
-        0
+        5280,
+        -120
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Prüft die Antwort je KI-Mitarbeiter: nur bekannte Rückmeldungen, Schwellen erneut, begrenzter Text. Verbotene Themen werden nie Regel, sondern Hinweis.\nconst c=$('Validate Coach Prompt').first().json,cases=$('Split Cases').all().map(x=>x.json);\nconst bad=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|https?:\\/\\/|-----BEGIN|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]/i;\nconst reserved=/autonomie|freigabe|genehmigung|berechtigung|zugriffsrecht|whitelist|erreichbarkeit|zugangsdaten|passw[oö]rt|system-?prompt|arbeitsschritte|schrittlimit|verbrauchslimit|coach/i;\nconst out=[],failed=[];\n$input.all().forEach((it,i)=>{const k=cases[i];try{\n const j=it.json;if(j.error)throw Error('Modellaufruf fehlgeschlagen');\n let raw=j.output_text??j.output?.flatMap?.(m=>m.content??[]).find?.(x=>x.type==='output_text')?.text??j.text??j.output;\n if(typeof raw==='string')raw=JSON.parse(raw.trim().replace(/^\\x60\\x60\\x60(?:json)?\\s*/i,'').replace(/\\s*\\x60\\x60\\x60$/,'').trim());\n if(!raw||typeof raw!=='object'||!['rule','hint','none'].includes(raw.kind))throw Error('Ungültige Antwort');\n const base={member_id:k.member_id,agent_name:k.agent_name},ids=new Set(Array.isArray(raw.signals)?raw.signals:[]),s=k.signals.filter(x=>ids.has(x.id));\n if([...ids].some(x=>!k.signals.some(y=>y.id===x)))throw Error('Unbekannte Rückmeldung');\n if(raw.kind==='none'||s.length<c.minSignals||new Set(s.map(x=>x.source)).size<c.minSources||!s.some(x=>x.human)){out.push({...base,kind:'none',signal_keys:k.signals.map(x=>x.key)});return;}\n const text=(v,max)=>{const t=typeof v==='string'?v.trim().replace(/^[-•*]\\s*/,''):'';if(!t||t.length>max||/[\\u0000-\\u001f\\u007f<>]/.test(t)||bad.test(t))throw Error('Unzulässiger Text');return t;};\n const rule=text(raw.text,300),reason=text(raw.reason,600),human=s.filter(x=>x.human).length,n=new Set(s.map(x=>x.source)).size;\n out.push({...base,kind:raw.kind==='hint'||k.mustHint||reserved.test(rule)?'hint':'rule',text:rule,reason:k.mustHint?(reason+' Es gibt bereits '+c.maxRules+' Coach-Regeln; bitte die Verhaltensregeln zusammenfassen.').slice(0,600):reason,\n  evidence:s.length+' Rückmeldungen aus '+n+' unabhängigen Quellen, davon '+human+' von Menschen',examples:s.slice(0,3).map(x=>x.art+': „'+x.text.slice(0,200)+'“').join(' · '),signal_keys:s.map(x=>x.key),baseline:k.baseline});\n}catch(e){failed.push(k?.agent_name+': '+e.message);}});\n// Ein einzelner Ausfall wartet auf die nächste Woche; scheitert alles, soll es als Fehler sichtbar sein.\nif(failed.length&&!out.length)throw Error('Kein Vorschlag auswertbar. '+failed.join('; ').slice(0,500));\nreturn out.map(json=>({json}));"
+        "jsCode": "// Prüft die Antworten: nur bekannte Belege, begrenzter Text, nie ein höheres Limit oder mehr Rechte als Vorschlag. Kosten aus der gemeldeten Nutzung.\nconst plan=$('Build Cases').first().json,cases=$('Split Cases').all().map(x=>x.json),known=(s=>typeof s==='string'?JSON.parse(s):s)($('Read Improve State').first().json.findings)??[],cat=$('Read Catalog').first()?.json?.groups??{};\nconst bad=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|https?:\\/\\/|-----BEGIN|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]/i;\nconst forbidden=/(?:limit|autonomie\\w*)[^.]{0,60}(?:erhöh|anheb|hochsetz|höher|heraufsetz)|(?:erhöh|anheb|höhere)[^.]{0,60}(?:limit|autonomie)|ohne freigabe/i,LEVERS=['check','unfinished','claimed','equipment','cost','rounds'];\nconst findings=[],checked=[],failed=[];let costUsd=0,calls=0;\n$input.all().forEach((it,i)=>{const k=cases[i],j=it.json;if(!k)return;\n try{\n  if(j.error)throw Error('Modellaufruf fehlgeschlagen');\n  calls++;const u=j.usage??{},inT=u.input_tokens,outT=u.output_tokens;\n  costUsd+=Number.isFinite(inT)&&Number.isFinite(outT)?(inT*plan.rate.input+outT*plan.rate.output)/1e6:k.worst;\n  let raw=j.output_text??j.output?.flatMap?.(m=>m.content??[]).find?.(x=>x.type==='output_text')?.text??j.text;\n  if(typeof raw==='string')raw=JSON.parse(raw.trim().replace(/^\\x60\\x60\\x60(?:json)?\\s*/i,'').replace(/\\s*\\x60\\x60\\x60$/,'').trim());\n  if(!raw||!Array.isArray(raw.findings))throw Error('Ungültige Antwort');\n  checked.push({workflowId:k.workflowId,memberId:k.memberId,name:k.name});\n  const all=[...k.runs.map(r=>({...r,source:r.key})),...k.signals];\n  for(const f of raw.findings.slice(0,2)){\n   const text=(v,max)=>{const t=typeof v==='string'?v.trim():'';return !t||t.length>max||/[\\u0000-\\u001f\\u007f<>]/.test(t)||bad.test(t)?null:t;};\n   const title=text(f?.title,120),body=text(f?.text,600),help=text(f?.suggestion,400),refs=all.filter(x=>Array.isArray(f?.evidence)&&f.evidence.includes(x.ref));\n   if(!title||!body||!help||!LEVERS.includes(f.lever)||forbidden.test(help))continue;\n   // Ein Einzelfall ist noch kein Muster; nur eine unbelegte Behauptung oder ein fehlendes Werkzeug steht für sich.\n   if(new Set(refs.map(x=>x.source)).size<(['claimed','equipment'].includes(f.lever)?1:2))continue;\n   const L=refs.filter(x=>x.ref[0]==='L').length,R=refs.length-L;\n   const tool=typeof f.tool==='string'&&k.missing.includes(f.tool)?f.tool:null,group=tool?(cat.Skills?.includes(tool)?'Skills':'Tools'):null;\n   const stem='model:'+k.memberId+':'+f.lever+(tool?':'+tool:''),same=known.filter(x=>x.key===stem||x.key.startsWith(stem+'#'));\n   if(tool&&same.some(x=>x.status==='rejected'))continue;\n   if(findings.some(x=>x.key===stem||x.key.startsWith(stem+'#')))continue;\n   findings.push({key:same.find(x=>x.status==='open')?.key??(same.length?stem+'#'+(same.length+1):stem),lever:f.lever,member_id:k.memberId,agent_name:k.name,title,text:body,suggestion:help,\n    evidence:[L&&L+(L===1?' gelesener Lauf':' gelesene Läufe'),R&&R+(R===1?' Rückmeldung':' Rückmeldungen')+(refs.some(x=>x.human)?', davon '+refs.filter(x=>x.human).length+' von Menschen':' aus Prüfungen')].filter(Boolean).join(' · '),tool,tool_group:group,signal_keys:refs.map(x=>x.key)});\n  }\n }catch(e){failed.push(k.name+': '+e.message);}\n});\nreturn [{json:{findings,checked,calls,costUsd,note:[plan.note,failed.length?'Nicht lesbar: '+failed.map(x=>x.split(':')[0]).join(', '):''].filter(Boolean).join(' ')}}];"
       }
     },
     {
-      "name": "Save Proposal",
+      "name": "Save Review",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        3840,
-        0
+        5520,
+        -120
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT public.ai_xforce_coach_save($1::jsonb,$2::jsonb) AS result;",
+        "query": "SELECT public.ai_xforce_improve_save($1::bigint,$2::jsonb,false) AS added;",
         "options": {
-          "queryReplacement": "={{ [ JSON.stringify($json), $('Validate Coach Prompt').first().json.cfgJson ] }}"
+          "queryReplacement": "={{ [ $('Start Run').first().json.runId, JSON.stringify($json.findings) ] }}"
         }
       },
       "credentials": {
@@ -364,16 +559,25 @@
       }
     },
     {
-      "name": "Return Coach Status",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "Finish Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
-        4080,
+        5760,
         0
       ],
       "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const r=$input.all().map(x=>typeof x.json.result==='string'?JSON.parse(x.json.result):x.json.result);\nreturn [{json:{cases:r.length,proposed:r.filter(x=>x?.approval_id).map(x=>x.approval_id)}}];"
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_improve_finish($1::bigint,$2::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ $('Start Run').first().json.runId, JSON.stringify($('Validate Review').isExecuted ? $('Validate Review').first().json : { checked: [], calls: 0, costUsd: 0, note: $('Build Cases').first().json.note || 'Nichts Neues zu lesen, nur gemessen.' }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
       }
     },
     {
@@ -382,12 +586,12 @@
       "typeVersion": 1,
       "position": [
         0,
-        -420
+        -620
       ],
       "parameters": {
-        "content": "## Agenten-Coach\n**Funktion:** Macht sonntags 18:20 aus Rückmeldungen zu echten Aufträgen höchstens einen Vorschlag je KI-Mitarbeiter: eine neue individuelle Verhaltensregel oder einen Hinweis. Ein Mensch entscheidet in der Nachrichtenzentrale; erst „Freigeben“ lässt *Agent Rule - Adopt* die Personalakte ändern.\n\n1. *Ensure Coach Schema*: Tabelle `ai_xforce_coach_rules`, Funktionen, übernimmt Entscheidungen.\n2. *Build Cases* (ohne LLM): Bewertungen, Rückgaben, abgelehnte Freigaben mit Grund, nicht bestandene Sprint-Prüfungen. Private Gespräche bleiben außen vor. Schwelle: 3 kritische mit Begründung aus 2 Quellen in 60 Tagen, mindestens eine von einem Menschen. Jede zählt nur einmal; Bewertungen ohne Satz zählen nur für die Wirkung.\n3. *Apply Maintenance*: misst übernommene Regeln (5 bewertete Läufe danach gegen davor) und schlägt bei Verschlechterung die Rücknahme vor; legt Abgelaufenes erneut vor.\n4. *Formulate Rule* (Klasse fast, ≈ 0,1 Cent je Fall) formuliert nur; *Validate Rule* prüft Schwellen und Text erneut.\n\n**Grenzen:** eine Änderung zur Zeit, höchstens 5 Coach-Regeln je KI-Mitarbeiter. Werkzeuge, Autonomie, Limits, Skills und Rolle ändert der Coach nie, dafür gibt es Hinweise. Einstellungen in *Configuration*, Prompt `coach.rule.v1`.",
-        "width": 1180,
-        "height": 380,
+        "content": "## Agenten-Coach\n**Funktion:** Erkennt, wo KI-Mitarbeiter und System besser werden können, und schreibt Hinweise. Er ändert selbst nichts. Schalter, Takt und Obergrenze stehen in `ai_xforce_improve_settings` (Portal: *System Setup › Selbstverbesserung*); nach der Installation ist alles aus.\n\n1. *Claim Run* beginnt nur, wenn eingeschaltet, fällig und kein anderer Lauf offen ist. Der Zeitplan fragt täglich um 05:20 nach, „Jetzt prüfen“ ruft über *Manual Request* auf.\n2. *Build Findings* (ohne Modell): Prüfgrundlage, Schrittlimit, Ausstattung, Kosten und Umwege, kurze Zustimmungen im Chat, Werkzeugfehler. Grundlage sind Kennzahlen aus `Usage - Collect`, Aufträge, Team-Sprints, Personalakten und Systemprompt. Fällt der Anlass weg, schließt sich der Hinweis selbst.\n3. *Build Cases* wählt, wen das Modell liest: Auffällige zuerst, dann wer am längsten nicht dran war. Vor jedem Aufruf wird die Monatsobergrenze mit den höchstmöglichen Kosten geprüft; ist sie erreicht, wird weiter gemessen.\n4. *Review Work* (Klasse fast, geschätzt 0,1 bis 0,3 Cent je KI-Mitarbeiter) liest auffällige Läufe, wenige Stichproben und Rückmeldungen. *Validate Review* prüft Belege und Text und rechnet die Kosten ab.\n5. *Finish Run* schreibt das Protokoll und meldet höchstens einmal in sieben Tagen gesammelt.\n\n**Grenzen:** Private Gespräche, E-Mail, WhatsApp und Plugin-Kanäle liest das Modell nie. Hinweise auf höhere Limits, mehr Autonomie oder weniger Freigaben werden verworfen.\n**Ohne Portal:** `ai_xforce_improve_settings` und `ai_xforce_improve_findings` direkt bearbeiten.",
+        "width": 1100,
+        "height": 520,
         "color": 4
       }
     },
@@ -396,19 +600,19 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        440,
-        180
+        1640,
+        200
       ],
       "parameters": {
-        "content": "### Systemmodelle\nDer Modell-Node nutzt die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
-        "width": 560,
+        "content": "### Systemmodelle\n*Review Work* nutzt die Klasse `fast` aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf). Ohne Tabelle gilt das im Code genannte Ersatzmodell.",
+        "width": 420,
         "height": 180,
         "color": 7
       }
     }
   ],
   "connections": {
-    "Weekly Coaching": {
+    "Daily Check": {
       "main": [
         [
           {
@@ -423,25 +627,36 @@
       "main": [
         [
           {
-            "node": "Resolve Model Classes",
+            "node": "Ensure Schema",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Resolve Model Classes": {
+    "Ensure Schema": {
       "main": [
         [
           {
-            "node": "Restore Input",
+            "node": "Claim Run",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Restore Input": {
+    "Claim Run": {
+      "main": [
+        [
+          {
+            "node": "Start Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Run": {
       "main": [
         [
           {
@@ -456,25 +671,58 @@
       "main": [
         [
           {
-            "node": "Validate Coach Prompt",
+            "node": "Read Master Prompt",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Validate Coach Prompt": {
+    "Read Master Prompt": {
       "main": [
         [
           {
-            "node": "Ensure Coach Schema",
+            "node": "Resolve Model Classes",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Ensure Coach Schema": {
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Prepare Price Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Price Request": {
+      "main": [
+        [
+          {
+            "node": "Resolve Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Prices": {
+      "main": [
+        [
+          {
+            "node": "Read Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Catalog": {
       "main": [
         [
           {
@@ -511,14 +759,47 @@
       "main": [
         [
           {
-            "node": "Read Coach State",
+            "node": "Read Improve State",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read Coach State": {
+    "Read Improve State": {
+      "main": [
+        [
+          {
+            "node": "Build Findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Findings": {
+      "main": [
+        [
+          {
+            "node": "Save Measured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Measured": {
+      "main": [
+        [
+          {
+            "node": "Read Excerpts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Excerpts": {
       "main": [
         [
           {
@@ -533,18 +814,36 @@
       "main": [
         [
           {
-            "node": "Apply Maintenance",
+            "node": "Has Cases?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Apply Maintenance": {
+    "Manual Request": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Cases?": {
       "main": [
         [
           {
             "node": "Split Cases",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish Run",
             "type": "main",
             "index": 0
           }
@@ -555,40 +854,40 @@
       "main": [
         [
           {
-            "node": "Formulate Rule",
+            "node": "Review Work",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Formulate Rule": {
+    "Review Work": {
       "main": [
         [
           {
-            "node": "Validate Rule",
+            "node": "Validate Review",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Validate Rule": {
+    "Validate Review": {
       "main": [
         [
           {
-            "node": "Save Proposal",
+            "node": "Save Review",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Save Proposal": {
+    "Save Review": {
       "main": [
         [
           {
-            "node": "Return Coach Status",
+            "node": "Finish Run",
             "type": "main",
             "index": 0
           }
@@ -603,47 +902,60 @@
     "saveExecutionProgress": false,
     "saveDataErrorExecution": "all",
     "saveDataSuccessExecution": "none",
-    "executionTimeout": 600
+    "executionTimeout": 600,
+    "callerPolicy": "workflowsFromSameOwner"
   },
-  "description": "Macht wöchentlich aus Rückmeldungen zu Aufträgen je KI-Mitarbeiter höchstens einen Vorschlag für eine Verhaltensregel; übernommen wird nur, was ein Mensch freigibt.",
+  "description": "Prüft im eingestellten Takt KI-Mitarbeiter und System und schreibt Hinweise zur Verbesserung; ausgeschaltet tut er nichts, ändern kann er nichts.",
   "nodeGroups": [
     {
-      "id": "1308008f-579a-5f23-8a43-1ada96bbb738",
+      "id": "d1d7d5cd-083b-548a-9eba-2092d47513b5",
       "name": "Setup",
       "nodeNames": [
         "Configuration",
-        "Resolve Model Classes",
-        "Restore Input",
-        "Get Coach Prompt",
-        "Validate Coach Prompt",
-        "Ensure Coach Schema"
+        "Ensure Schema",
+        "Claim Run",
+        "Start Run"
       ],
-      "description": "Lädt Einstellungen, Modellklasse und Prompt, bereitet die Datenbank vor."
+      "description": "Bereitet die Datenbank vor und beginnt höchstens einen fälligen Lauf."
     },
     {
-      "id": "70303c96-a240-5e8b-9247-1f2de82e48a5",
-      "name": "Signals",
+      "id": "d3917dc6-7593-547e-811f-26c39f4d2883",
+      "name": "Read",
       "nodeNames": [
+        "Get Coach Prompt",
+        "Read Master Prompt",
+        "Resolve Model Classes",
+        "Prepare Price Request",
+        "Resolve Prices",
+        "Read Catalog",
         "Read Personnel",
         "Read Tasks",
         "Read Orders",
-        "Read Coach State",
-        "Build Cases",
-        "Apply Maintenance"
+        "Read Improve State"
       ],
-      "description": "Sammelt Rückmeldungen und prüft die Wirkung ohne Sprachmodell."
+      "description": "Liest Prompt, Preise, Katalog, Personalakten, Aufträge und Kennzahlen ohne Sprachmodell."
     },
     {
-      "id": "74226abc-8961-5976-90df-3e0ed401eac3",
-      "name": "Proposal",
+      "id": "7bdab6be-bdcb-51fc-83e4-346f46722e28",
+      "name": "Measure",
+      "nodeNames": [
+        "Build Findings",
+        "Save Measured",
+        "Read Excerpts",
+        "Build Cases"
+      ],
+      "description": "Bildet Hinweise aus Kennzahlen und prüft das Budget für die Durchsicht."
+    },
+    {
+      "id": "bc1c6475-2cd2-5a8e-9ef4-2171fef77016",
+      "name": "Review",
       "nodeNames": [
         "Split Cases",
-        "Formulate Rule",
-        "Validate Rule",
-        "Save Proposal",
-        "Return Coach Status"
+        "Review Work",
+        "Validate Review",
+        "Save Review"
       ],
-      "description": "Formuliert, prüft und legt zur Freigabe vor."
+      "description": "Liest auffällige Läufe mit kleinem Modell und prüft die Antworten."
     }
   ],
   "active": false

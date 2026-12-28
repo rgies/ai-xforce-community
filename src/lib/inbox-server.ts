@@ -11,6 +11,8 @@ import { postOrderRequest } from "@/lib/sprint-gateway";
 import { canReadSprint, parseSprintRows, pendingTitle, waitsOnViewer } from "@/lib/sprint-policy";
 import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 import { callUsage, UsageError } from "@/lib/usage-server";
+import { callImprovement, ImprovementError } from "@/lib/improvement-server";
+import { improvementNotice, parseImproveState } from "@/lib/improvement-policy";
 import { installationNotice, parseUsageMe } from "@/lib/usage-policy";
 import { postTaskRequest, TaskGatewayError } from "@/lib/task-gateway";
 import { parseTaskList, type Task } from "@/lib/task-contract";
@@ -45,7 +47,7 @@ async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partia
   const direct = await unreadSharedConversations(user.id).then(sharedInboxMessages).catch(() => null);
   const ctx = approvalContext(user);
   if (!ctx) return { messages: sortInbox(direct ?? []), partial: direct === null };
-  const [approvals, sprints, tasks, reminders, usage] = await Promise.allSettled([
+  const [approvals, sprints, tasks, reminders, usage, improvement] = await Promise.allSettled([
     postApprovalRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(async v => {
       const list = parseApprovalList(v);
       await deliverApprovalOutcomes(user, ctx.config, list).catch(() => { /* Zustellung ist optional; nächster Abruf versucht es erneut. */ });
@@ -66,11 +68,14 @@ async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partia
     // Oberlimit der Installation ab 80 %, nur für Administratoren; ohne Verbrauchsmessung liefert die Quelle nichts.
     isSystemAdministrator(user.role) ? callUsage({ action: "me", personId: ctx.viewer.personId }, 8000).then(v => installationNotice(parseUsageMe(v)) as InboxMessage[])
       .catch(error => { if (error instanceof UsageError && error.unavailable) return [] as InboxMessage[]; throw error; }) : Promise.resolve([] as InboxMessage[]),
+    // Gesammelte Hinweise des Agenten-Coachs, höchstens einmal in sieben Tagen; nur Administratoren, denn der Link führt ins System Setup.
+    isSystemAdministrator(user.role) ? callImprovement({ action: "read" }, 8000).then(v => improvementNotice(parseImproveState(v)) as InboxMessage[])
+      .catch(error => { if (error instanceof ImprovementError && error.unavailable) return [] as InboxMessage[]; throw error; }) : Promise.resolve([] as InboxMessage[]),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T[]>) => r.status === "fulfilled" ? r.value : [];
   return {
-    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : []), ...ok(reminders), ...ok(usage)]),
-    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete) || reminders.status === "rejected" || usage.status === "rejected",
+    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : []), ...ok(reminders), ...ok(usage), ...ok(improvement)]),
+    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete) || reminders.status === "rejected" || usage.status === "rejected" || improvement.status === "rejected",
   };
 }
 

@@ -13,6 +13,7 @@ import {avatarDataUrl} from "@/lib/avatar-image";
 import {validPersonnelAvatar} from "@/lib/avatar-policy";
 import {parseAvatarImages,avatarFileFromDataUrl,type AvatarStyle} from "@/lib/personnel-avatar";
 import {AvatarDialog} from "@/components/avatar-dialog";
+import {ImprovementLog} from "@/components/improvement-log";
 import {MemoryPanel,MemoryTile} from "@/components/memory-panel";
 import {DnaOverview,DnaTab,IdentityEditor,CardHead,EditLink,AiButton} from "@/components/personnel-dna";
 import {suggestLabels,suggestTextTopics,parseSuggestion,applySuggestion,type SuggestTopic,type SuggestMode} from "@/lib/personnel-hire";
@@ -355,7 +356,7 @@ export function PersonnelPreview({initialAgent,initialCreate=false,admin,onEditS
           {caps.integratedTools.length>0&&<p className="muted"><strong>Grundfähigkeiten:</strong> {basicAbilities(caps.integratedTools)}</p>}</article>}
           {p.profile.employeeType==="AI"&&p.workflowId&&!capsPending&&!capTiles&&<AgentTriggers memberId={p.memberId} agentName={p.profile.name} address={p.profile.email} reachability={p.reachability} contactPerson={p.profile.contactPerson}/>}
         </div>}
-        {tab==="Erinnerungen"&&p.workflowId&&<MemoryPanel agentId={p.workflowId} agentName={p.profile.name} admin={admin}/>}
+        {tab==="Erinnerungen"&&p.workflowId&&<><MemoryPanel agentId={p.workflowId} agentName={p.profile.name} admin={admin}/>{admin&&p.profile.employeeType==="AI"&&<ImprovementLog key={p.memberId} memberId={p.memberId} agentName={p.profile.name}/>}</>}
         {admin&&tab==="Versionen"&&<div className="stack">
           <div className="personnel-section-heading"><div><h2>Versionen</h2><p className="muted">Aktiver Stand und nachvollziehbare Änderungen.</p></div></div>
           {detailBusy&&<p role="status">Daten werden gelesen …</p>}{detailError&&<p className="error">{detailError}</p>}

@@ -119,7 +119,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Neue Protokolle der KI-Mitarbeiter, je Ausführung einmal. agent_logs.timestamp ist UTC ohne Zeitzone.\nSELECT l.workflow_execution_id AS \"executionId\", min(l.agent_name) AS \"agentName\", min(l.source_channel) AS channel,\n CASE WHEN count(DISTINCT left(l.person_id,47)) FILTER (WHERE l.person_id ~ '^portal:[0-9a-f]{40}(:admin|:user)?$') = 1 THEN min(left(l.person_id,47)) FILTER (WHERE l.person_id ~ '^portal:[0-9a-f]{40}(:admin|:user)?$') END AS \"personId\",\n to_char(max(l.timestamp),'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS at, s.model_tiers AS \"modelTiers\", s.tier_weights AS \"tierWeights\"\nFROM agent_logs l CROSS JOIN public.ai_xforce_usage_settings s\nWHERE l.timestamp >= (GREATEST(s.measuring_since, now() - make_interval(hours => $1::int)) AT TIME ZONE 'UTC')\n AND l.timestamp < ((now() - make_interval(secs => $2::int)) AT TIME ZONE 'UTC')\n AND l.workflow_execution_id ~ '^[0-9]{1,30}$'\n AND NOT EXISTS (SELECT 1 FROM public.ai_xforce_usage_runs r WHERE r.execution_id = l.workflow_execution_id)\nGROUP BY l.workflow_execution_id, s.model_tiers, s.tier_weights\nORDER BY max(l.timestamp) LIMIT $3::int;",
+        "query": "-- Neue Protokolle der KI-Mitarbeiter, je Ausführung einmal. agent_logs.timestamp ist UTC ohne Zeitzone.\nSELECT l.workflow_execution_id AS \"executionId\", min(l.agent_name) AS \"agentName\", min(l.source_channel) AS channel, min(l.workflow_id) AS \"workflowId\", bool_or(public.ai_xforce_session_private(l.session_id)) AS private,\n CASE WHEN count(DISTINCT left(l.person_id,47)) FILTER (WHERE l.person_id ~ '^portal:[0-9a-f]{40}(:admin|:user)?$') = 1 THEN min(left(l.person_id,47)) FILTER (WHERE l.person_id ~ '^portal:[0-9a-f]{40}(:admin|:user)?$') END AS \"personId\",\n to_char(max(l.timestamp),'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS at, s.model_tiers AS \"modelTiers\", s.tier_weights AS \"tierWeights\"\nFROM agent_logs l CROSS JOIN public.ai_xforce_usage_settings s\nWHERE l.timestamp >= (GREATEST(s.measuring_since, now() - make_interval(hours => $1::int)) AT TIME ZONE 'UTC')\n AND l.timestamp < ((now() - make_interval(secs => $2::int)) AT TIME ZONE 'UTC')\n AND l.workflow_execution_id ~ '^[0-9]{1,30}$'\n AND NOT EXISTS (SELECT 1 FROM public.ai_xforce_usage_runs r WHERE r.execution_id = l.workflow_execution_id)\nGROUP BY l.workflow_execution_id, s.model_tiers, s.tier_weights\nORDER BY max(l.timestamp) LIMIT $3::int;",
         "options": {
           "queryReplacement": "={{ [ $('Configuration').first().json.lookbackHours, $('Configuration').first().json.settleSeconds, $('Configuration').first().json.maxRunsPerTick ] }}"
         }
@@ -141,7 +141,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Ohne neue Läufe liefert der Vorgänger nichts und der Workflow endet hier.\nconst rows=$input.all().map(i=>i.json).filter(r=>/^\\d{1,30}$/.test(String(r.executionId??'')));\nif(!rows.length)return [];\nconst queue=rows.map(r=>({executionId:String(r.executionId),root:String(r.executionId),depth:0}));\nreturn [{json:{roots:Object.fromEntries(rows.map(r=>[String(r.executionId),r])),queue:queue.slice(1),current:queue[0],booked:[],seen:[queue[0].executionId],failed:[],visited:0,startedAt:Date.now()}}];"
+        "jsCode": "// Ohne neue Läufe liefert der Vorgänger nichts und der Workflow endet hier.\nconst rows=$input.all().map(i=>i.json).filter(r=>/^\\d{1,30}$/.test(String(r.executionId??'')));\nif(!rows.length)return [];\nconst queue=rows.map(r=>({executionId:String(r.executionId),root:String(r.executionId),depth:0}));\nreturn [{json:{roots:Object.fromEntries(rows.map(r=>[String(r.executionId),r])),queue:queue.slice(1),current:queue[0],booked:[],metrics:[],seen:[queue[0].executionId],failed:[],visited:0,startedAt:Date.now()}}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -225,7 +225,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Rechnet Tokens × Stufengewicht in Credits um. Keine Preise: Credits hängen nur von Tokens und Modellstufe ab.\nconst c=$('Configuration').first().json;\nconst s=$runIndex===0?$('Start Queue').first().json:$('More Traces?').first(0,$runIndex-1).json;\nconst t=$input.first()?.json??{},cur=s.current,root=s.roots[cur.root];\nconst num=v=>typeof v==='number'&&Number.isFinite(v)&&v>0?v:0;\nconst FINAL=['success','error','canceled','crashed'];\nconst x=t.execution;\nconst ok=x&&String(x.executionId)===cur.executionId&&FINAL.includes(x.status)&&t.taskLinks?.snapshotComplete===true;\nconst old=Date.now()-Date.parse(root.at)>c.giveUpMinutes*60000;\nconst tiers=root.modelTiers??{},weights=root.tierWeights??{};\n// Ohne Stufe zählt ein Modell als groß, damit nichts zu niedrig gerechnet wird.\nconst tierOf=m=>{const id=String(m??'').toLowerCase().replace(/^models\\//,'');const k=tiers[id]??tiers[id.replace(/-\\d{4}-\\d{2}-\\d{2}$/,'')];return ['small','medium','large'].includes(k)?k:'large';};\ns.visited++;\nif(ok){\n const calls=(t.modelUsage?.llmCalls??[]).map(k=>({model:k.model??k.rawModel,tokens:num(k.inputTokens)+num(k.outputTokens)}));\n // Web_Search-Belege stehen auch im Elternlauf; gezählt werden sie nur dort.\n if(cur.depth===0)for(const w of t.modelUsage?.webSearch??[])if(w?.usage)calls.push({model:w.model,tokens:num(w.usage.inputTokens)+num(w.usage.outputTokens)});\n const models={};let tokens=0,credits=0;\n for(const k of calls){if(!k.tokens)continue;const id=String(k.model??'unbekannt').toLowerCase().replace(/^models\\//,'').slice(0,128);const add=k.tokens*num(weights[tierOf(id)])/c.tokensPerCredit;tokens+=k.tokens;credits+=add;const m=models[id]??={tokens:0,credits:0};m.tokens+=k.tokens;m.credits=Number((m.credits+add).toFixed(4));}\n const links=t.taskLinks,open=num(links.unlinkedToolRuns)+num(links.missingChildRefs)+(t.summary?.unmeteredBillableComponents??[]).filter(u=>u.kind!=='embedding').length;\n let limited=false;\n for(const ch of links.children??[]){\n  const id=String(ch.executionId??'');if(!/^\\d{1,30}$/.test(id)||s.seen.includes(id))continue;\n  if(cur.depth>=c.maxDepth){limited=true;continue;}\n  s.seen.push(id);s.queue.unshift({executionId:id,root:cur.root,depth:cur.depth+1});\n }\n s.booked.push({execution_id:cur.executionId,root_execution_id:cur.root,person_id:root.personId??null,agent_name:root.agentName??null,channel:root.channel??null,at:root.at,tokens,credits:Number(credits.toFixed(4)),models,status:open||limited?'partial':'measured'});\n}else if(cur.depth>0||old){\n s.booked.push({execution_id:cur.executionId,root_execution_id:cur.root,person_id:root.personId??null,agent_name:root.agentName??null,channel:root.channel??null,at:root.at,tokens:0,credits:0,models:{},status:'unavailable'});\n // Ein nicht lesbarer Unterlauf fehlt in der Summe: der Hauptlauf ist dann nur teilweise gemessen.\n const main=cur.depth>0&&s.booked.find(b=>b.execution_id===cur.root);if(main)main.status='partial';\n}else s.failed.push(cur.executionId); // noch nicht lesbar: nächste Minute erneut\ns.current=null;\nconst over=s.visited>=c.maxTracesPerTick||Date.now()-s.startedAt>c.deadlineSeconds*1000;\n// Am Limit nur noch den angefangenen Lauf abschließen; offene Hauptläufe kommen in der nächsten Minute.\nconst next=over?s.queue.findIndex(q=>q.depth>0):s.queue.length?0:-1;\nif(next>=0&&s.visited<c.maxTracesPerTick*2)s.current=s.queue.splice(next,1)[0];\nelse for(const q of s.queue.filter(q=>q.depth>0)){const b=s.booked.find(x=>x.execution_id===q.root);if(b)b.status='partial';}\nreturn [{json:s}];"
+        "jsCode": "// Rechnet Tokens × Stufengewicht in Credits um. Keine Preise: Credits hängen nur von Tokens und Modellstufe ab.\nconst c=$('Configuration').first().json;\nconst s=$runIndex===0?$('Start Queue').first().json:$('More Traces?').first(0,$runIndex-1).json;\nconst t=$input.first()?.json??{},cur=s.current,root=s.roots[cur.root];\nconst num=v=>typeof v==='number'&&Number.isFinite(v)&&v>0?v:0;\nconst FINAL=['success','error','canceled','crashed'];\nconst x=t.execution;\nconst ok=x&&String(x.executionId)===cur.executionId&&FINAL.includes(x.status)&&t.taskLinks?.snapshotComplete===true;\nconst old=Date.now()-Date.parse(root.at)>c.giveUpMinutes*60000;\nconst tiers=root.modelTiers??{},weights=root.tierWeights??{};\n// Ohne Stufe zählt ein Modell als groß, damit nichts zu niedrig gerechnet wird.\nconst tierOf=m=>{const id=String(m??'').toLowerCase().replace(/^models\\//,'');const k=tiers[id]??tiers[id.replace(/-\\d{4}-\\d{2}-\\d{2}$/,'')];return ['small','medium','large'].includes(k)?k:'large';};\ns.visited++;\nif(ok){\n const calls=(t.modelUsage?.llmCalls??[]).map(k=>({model:k.model??k.rawModel,tokens:num(k.inputTokens)+num(k.outputTokens)}));\n // Web_Search-Belege stehen auch im Elternlauf; gezählt werden sie nur dort.\n if(cur.depth===0)for(const w of t.modelUsage?.webSearch??[])if(w?.usage)calls.push({model:w.model,tokens:num(w.usage.inputTokens)+num(w.usage.outputTokens)});\n const models={};let tokens=0,credits=0;\n for(const k of calls){if(!k.tokens)continue;const id=String(k.model??'unbekannt').toLowerCase().replace(/^models\\//,'').slice(0,128);const add=k.tokens*num(weights[tierOf(id)])/c.tokensPerCredit;tokens+=k.tokens;credits+=add;const m=models[id]??={tokens:0,credits:0};m.tokens+=k.tokens;m.credits=Number((m.credits+add).toFixed(4));}\n // Kennzahlen des Hauptlaufs für die Selbstverbesserung, ohne Inhalte. Ob sie gespeichert werden, entscheidet ai_xforce_improve_record (Hauptschalter).\n if(cur.depth===0&&root.workflowId&&t.agentRun){\n  const llm=t.modelUsage?.llmCalls??[],u=t.summary?.tokenUsage??{},usd=t.summary?.bestAvailableCostUsd,by={};\n  for(const k of t.toolAnalysis?.calls??[]){const m=by[k.group+'|'+k.tool]??={group:k.group,tool:k.tool,calls:0,invalid:0,failed:0,blocked:0,repeated:0,maxChars:0};m.calls++;if(['invalid','failed','blocked'].includes(k.status))m[k.status]++;if(k.repeated)m.repeated++;m.maxChars=Math.max(m.maxChars,num(k.outputChars));}\n  s.metrics.push({execution_id:cur.executionId,workflow_id:root.workflowId,agent_name:root.agentName,channel:root.channel,private:root.private===true,at:root.at,model:llm[0]?.model??null,prompt_version:t.agentLog?.promptVersion??null,runtime_version:x.workflowVersionId??null,\n   steps:llm.length,limit_reached:t.agentRun.limitReached===true,failed:x.status!=='success',first_input:num(llm[0]?.inputTokens)||null,input_tokens:num(u.inputTokens),cached_tokens:typeof u.cachedTokens==='number'?u.cachedTokens:null,output_tokens:num(u.outputTokens),cost_usd:typeof usd==='number'?usd:null,output_chars:num(t.agentRun.outputChars),claim:t.agentRun.claimWithoutTool===true,tools:Object.values(by).slice(0,60)});\n }\n const links=t.taskLinks,open=num(links.unlinkedToolRuns)+num(links.missingChildRefs)+(t.summary?.unmeteredBillableComponents??[]).filter(u=>u.kind!=='embedding').length;\n let limited=false;\n for(const ch of links.children??[]){\n  const id=String(ch.executionId??'');if(!/^\\d{1,30}$/.test(id)||s.seen.includes(id))continue;\n  if(cur.depth>=c.maxDepth){limited=true;continue;}\n  s.seen.push(id);s.queue.unshift({executionId:id,root:cur.root,depth:cur.depth+1});\n }\n s.booked.push({execution_id:cur.executionId,root_execution_id:cur.root,person_id:root.personId??null,agent_name:root.agentName??null,channel:root.channel??null,at:root.at,tokens,credits:Number(credits.toFixed(4)),models,status:open||limited?'partial':'measured'});\n}else if(cur.depth>0||old){\n s.booked.push({execution_id:cur.executionId,root_execution_id:cur.root,person_id:root.personId??null,agent_name:root.agentName??null,channel:root.channel??null,at:root.at,tokens:0,credits:0,models:{},status:'unavailable'});\n // Ein nicht lesbarer Unterlauf fehlt in der Summe: der Hauptlauf ist dann nur teilweise gemessen.\n const main=cur.depth>0&&s.booked.find(b=>b.execution_id===cur.root);if(main)main.status='partial';\n}else s.failed.push(cur.executionId); // noch nicht lesbar: nächste Minute erneut\ns.current=null;\nconst over=s.visited>=c.maxTracesPerTick||Date.now()-s.startedAt>c.deadlineSeconds*1000;\n// Am Limit nur noch den angefangenen Lauf abschließen; offene Hauptläufe kommen in der nächsten Minute.\nconst next=over?s.queue.findIndex(q=>q.depth>0):s.queue.length?0:-1;\nif(next>=0&&s.visited<c.maxTracesPerTick*2)s.current=s.queue.splice(next,1)[0];\nelse for(const q of s.queue.filter(q=>q.depth>0)){const b=s.booked.find(x=>x.execution_id===q.root);if(b)b.status='partial';}\nreturn [{json:s}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -270,7 +270,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const s=$input.first().json;\nreturn s.booked.length?[{json:{rows:JSON.stringify(s.booked)}}]:[];"
+        "jsCode": "const s=$input.first().json;\nreturn s.booked.length?[{json:{rows:JSON.stringify(s.booked),metrics:JSON.stringify(s.metrics??[])}}]:[];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -304,8 +304,31 @@
       "executeOnce": true
     },
     {
+      "name": "Record Metrics",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2220,
+        100
+      ],
       "parameters": {
-        "content": "## 🧮 Usage - Collect\n**Funktion:** Bucht jede Minute den Tokenverbrauch neuer Läufe der KI-Mitarbeiter auf die Person, die sie ausgelöst hat (Chat, Aufträge, Team-Sprints). Kein Modellaufruf, keine Preise. Gesperrt wird hier nichts; das prüfen Runtime, Aufträge und Team-Sprints mit `ai_xforce_usage_block`.\n**Credits:** Tokens (Ein- und Ausgabe) × Gewicht der Modellstufe ÷ `tokensPerCredit`. Stufen klein 1, mittel 5, groß 20; Modelle ohne Stufe zählen als groß.\n**Ablauf:** 1. Neue Einträge in `agent_logs` seit Messbeginn, älter als `settleSeconds`. 2. `Execution - Trace` je Lauf und je verknüpftem Unterlauf. 3. `ai_xforce_usage_book` bucht jede Ausführung genau einmal und öffnet die Fenster (4 Stunden, 7 Tage) mit dem ersten Verbrauch.\n**Status je Buchung:** `measured`, `partial` (ein Teil war nicht messbar, z. B. Experten über MCP oder ein nicht gespeicherter Unterlauf), `unavailable` (Ausführung nach `giveUpMinutes` nicht lesbar; zählt 0).\n**Grenzen:** Kernprozesse ohne Protokoll (z. B. nächtliches Lernen), Experten und Stakeholder über MCP, Bilder und Sprache sind nicht enthalten. Planung und Prüfung eines Team-Sprints bucht `Order - Step` selbst (`ai_xforce_usage_book_call`).\n**Tabellen:** `ai_xforce_usage_settings`, `_assignments`, `_runs`, `_windows`; angelegt von `Ensure Schema` und vom Installer.",
+        "operation": "executeQuery",
+        "query": "-- Kennzahlen für die Selbstverbesserung. Ausgeschaltet schreibt die Funktion nichts; ein Fehler hier berührt die Buchung nicht.\nSELECT public.ai_xforce_improve_record($1::jsonb) AS recorded;",
+        "options": {
+          "queryReplacement": "={{ [ $('Prepare Booking').first().json.metrics ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 🧮 Usage - Collect\n**Funktion:** Bucht jede Minute den Tokenverbrauch neuer Läufe der KI-Mitarbeiter auf die Person, die sie ausgelöst hat (Chat, Aufträge, Team-Sprints). Kein Modellaufruf, keine Preise. Gesperrt wird hier nichts; das prüfen Runtime, Aufträge und Team-Sprints mit `ai_xforce_usage_block`.\n**Credits:** Tokens (Ein- und Ausgabe) × Gewicht der Modellstufe ÷ `tokensPerCredit`. Stufen klein 1, mittel 5, groß 20; Modelle ohne Stufe zählen als groß.\n**Ablauf:** 1. Neue Einträge in `agent_logs` seit Messbeginn, älter als `settleSeconds`. 2. `Execution - Trace` je Lauf und je verknüpftem Unterlauf. 3. `ai_xforce_usage_book` bucht jede Ausführung genau einmal und öffnet die Fenster (4 Stunden, 7 Tage) mit dem ersten Verbrauch.\n**Status je Buchung:** `measured`, `partial` (ein Teil war nicht messbar, z. B. Experten über MCP oder ein nicht gespeicherter Unterlauf), `unavailable` (Ausführung nach `giveUpMinutes` nicht lesbar; zählt 0).\n**Grenzen:** Kernprozesse ohne Protokoll (z. B. nächtliches Lernen), Experten und Stakeholder über MCP, Bilder und Sprache sind nicht enthalten. Planung und Prüfung eines Team-Sprints bucht `Order - Step` selbst (`ai_xforce_usage_book_call`).\n**Tabellen:** `ai_xforce_usage_settings`, `_assignments`, `_runs`, `_windows`; angelegt von `Ensure Schema` und vom Installer.\n**Selbstverbesserung:** `Record Metrics` hält je Hauptlauf Kennzahlen ohne Inhalte fest (Schritte, Tokens, Cache, Kosten, Werkzeuge mit Fehlern, Limit). Nur bei eingeschalteter Selbstverbesserung (`ai_xforce_improve_settings.enabled`); ausgewertet von `Agent - Coach`.",
         "height": 420,
         "width": 900
       },
@@ -419,6 +442,17 @@
         [
           {
             "node": "Book Usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Usage": {
+      "main": [
+        [
+          {
+            "node": "Record Metrics",
             "type": "main",
             "index": 0
           }
