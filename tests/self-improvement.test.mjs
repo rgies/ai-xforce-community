@@ -83,13 +83,15 @@ test("Die Obergrenze wird vor jedem Modellaufruf mit den höchstmöglichen Koste
  const unknown=plan(three,{},{}).out;assert.equal(unknown.hasCases,false);assert.match(unknown.note,/Preis/);
 });
 
-const review=(findings,known=[])=>{const {nodes,out}=plan(three),answer={output:[{content:[{type:"output_text",text:typeof findings==="string"?findings:JSON.stringify({findings})}]}],usage:{input_tokens:1000,output_tokens:100}};
+const review=(findings,known=[],signals=[])=>{const {nodes,out}=plan(three);out.cases[0].signals=signals;const answer={output:[{content:[{type:"output_text",text:typeof findings==="string"?findings:JSON.stringify({findings})}]}],usage:{input_tokens:1000,output_tokens:100}};
  return run(coach,"Validate Review",[answer],{...nodes,"Read Improve State":[{findings:known}],"Build Cases":[out],"Split Cases":out.cases})[0];};
 const good={lever:"unfinished",title:"Termine fehlen",text:"Zwei Aufträge blieben ohne Termin.",suggestion:"Termine in die Checkliste aufnehmen.",evidence:["L1","L2"],tool:null};
 test("Antworten des Modells: Belege, Text und Verbote werden geprüft, Kosten abgerechnet",()=>{
  const ok=review([good]);assert.equal(ok.findings[0].key,"model:17:unfinished");assert.equal(ok.findings[0].evidence,"2 gelesene Läufe");assert.ok(Math.abs(ok.costUsd-.00032)<1e-9);assert.deepEqual(ok.checked,[{workflowId:"runtime-17",memberId:17,name:"Marc"}]);
  for(const bad of [{evidence:["L1"]},{evidence:["L9","L8"]},{lever:"tools"},{title:""},{text:"x".repeat(601)},{text:"Schreibe an ada@example.com"},{suggestion:"Das Schrittlimit erhöhen."},{suggestion:"Höhere Autonomiestufe geben und Limit anheben."},{suggestion:"Künftig ohne Freigabe senden."}])assert.equal(review([{...good,...bad}]).findings.length,0,JSON.stringify(bad));
  assert.equal(review([{...good,lever:"claimed",evidence:["L1"]}]).findings.length,1,"eine unbelegte Behauptung steht für sich");
+ const claim=human=>review([{...good,lever:"claimed",evidence:["R1","R2"]}],[],[1,2].map(n=>({ref:"R"+n,key:"s"+n,source:"s"+n,human}))).findings.length;
+ assert.equal(claim(false),0,"KI-Prüfungen allein belegen keine falsche Behauptung");assert.equal(claim(true),1);
  const need=review([{...good,lever:"equipment",evidence:["L1"],tool:"Web_Search"}]).findings[0];assert.deepEqual([need.tool,need.tool_group],["Web_Search","Tools"]);
  assert.equal(review([{...good,lever:"equipment",evidence:["L1"],tool:"Erfunden"}]).findings[0].tool,null);
  assert.equal(review([good],[{key:"model:17:unfinished",status:"rejected",source:"model",signalKeys:[]}]).findings[0].key,"model:17:unfinished#2");
