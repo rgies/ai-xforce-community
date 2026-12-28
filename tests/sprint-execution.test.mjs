@@ -537,3 +537,14 @@ test("Übergabe: keine Rückgabe an sich selbst, nach Freigabe oder nach Aktione
   assert.deepEqual(can(f => { f.packages[0].history[0].approvals = [{ aktion: "E-Mail senden", status: "freigegeben und ausgeführt" }]; }).returnable, []);
   assert.doesNotMatch(can(f => { f.packages[1].kind = "challenge"; }).chatInput, /RÜCKGABE|KORREKTUREN/);
 });
+
+test("Gekürzte Quellen sind für den Prüfer erkennbar und kein Mangel", () => {
+  const code = step.nodes.find(n => n.name === "Collect Result").parameters.jsCode;
+  const cut = new Function("t", "return " + code.match(/ausgabe:(\(s=>.*?\)\(String\(t\.outputPreview\?\?''\)\))/)[1]);
+  assert.equal(cut({ outputPreview: "kurz" }), "kurz");
+  assert.equal(cut({ outputPreview: "x".repeat(600) + "… [truncated 9 chars]" }), "x".repeat(600) + " […gekürzt]");
+  assert.equal(cut({}), "");
+  const review = step.nodes.find(n => n.name === "Review Result").parameters.responses.values[0].content;
+  assert.match(review, /Dass eine Quelle fehlt oder abbricht, ist nie ein Mangel/);
+  assert.match(step.nodes.find(n => n.name === "Prepare Plan").parameters.jsCode, /Verlange deshalb nie einen Abgleich mit einem Dokument/);
+});
