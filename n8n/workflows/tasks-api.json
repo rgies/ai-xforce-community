@@ -2653,95 +2653,8 @@
         1000
       ],
       "parameters": {
-        "jsCode": "// Bewertung bei der Abnahme: optional review {rating: good|ok|bad|'', note ≤300} bei complete eines Laufs in Abnahme oder nachträglich mit rate (runId) für jeden Laufbeleg.\n// Speichert Stufe, Satz und Abnehmenden am Laufbeleg; ein Satz wird zusätzlich Beobachtung im Learning Brain (Quelle = Auftrag).\nconst c=$('Configuration').first().json;\nconst v=$('Task API').first().json.body?.review;\nconst items=$input.all();\n// Fähigkeit melden, damit das Portal die Bewertung nur bei kompatibler Workforce zeigt.\nif(c.action==='list')return items.map(it=>it.json.route==='respond'&&it.json.body?.automationAvailable?{json:{...it.json,body:{...it.json.body,reviewRatingAvailable:true,systemReviewAvailable:true,runRatingAvailable:true}}}:it);\nconst late=c.action==='rate';\nif(v===undefined&&!late)return items;\nif(c.action!=='complete'&&!late||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['rating','note'].includes(k))||!['','good','ok','bad'].includes(v.rating??'')||typeof(v.note??'')!=='string'||(v.note??'').length>300||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(v.note??''))throw Error('Ungültige Bewertung.');\nconst note=(v.note??'').trim().replace(/\\s+/g,' '),rating=v.rating??'';\nif(!rating&&!note){if(late)throw Error('Bewertung fehlt.');return items;}\nconst secret=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,}/i;\nconst label={good:'gut',ok:'brauchbar',bad:'unbrauchbar'};\nreturn items.map(it=>{\n const j=it.json,r=j.old;\n const runId=late?c.runId:r?.runId;\n if(j.route!=='update'||!r||!late&&r.status!=='review'||!runId)return it;\n let h;try{h=JSON.parse(j.row.runHistory||'[]');}catch{h=[];}\n const e=Array.isArray(h)?h.find(x=>x&&x.runId===runId):null;\n if(!e)return it;\n // Der erste Satz zu einem Lauf wird Beobachtung; eine spätere Korrektur ändert nur den Laufbeleg.\n const first=!e.ratingNote;\n Object.assign(e,{rating,ratingNote:note,...(late?{ratedBy:c.userContext.displayName}:{reviewedBy:c.userContext.displayName})});\n const learning=note&&first&&!secret.test(note)?{client_key:'task:'+r.id+':'+runId,title:String(r.title||'Auftrag').slice(0,160),observation:note,insight:(late?'Nachträgliche Bewertung: ':'Bewertung bei der Abnahme: ')+(label[rating]||'ohne Stufe')+'. Auftrag: '+String(r.title||'').slice(0,200)+(r.expectedOutcome?' – erwartet: '+String(r.expectedOutcome).slice(0,300):''),recommendation:'',source:'tasks.task: '+r.id,category:'general',evidence_status:'observation',validation_evidence:''}:null;\n return {json:{...j,row:{...j.row,runHistory:JSON.stringify(h)},learning}};\n});\n"
+        "jsCode": "// Bewertung bei der Abnahme: optional review {rating: good|ok|bad|'', note ≤300} bei complete eines Laufs in Abnahme oder nachträglich mit rate (runId) für jeden Laufbeleg.\n// Speichert Stufe, Satz und Abnehmenden am Laufbeleg. Dort liest ihn der Agenten-Coach; ins Learning Brain geht nichts.\nconst c=$('Configuration').first().json;\nconst v=$('Task API').first().json.body?.review;\nconst items=$input.all();\n// Fähigkeit melden, damit das Portal die Bewertung nur bei kompatibler Workforce zeigt.\nif(c.action==='list')return items.map(it=>it.json.route==='respond'&&it.json.body?.automationAvailable?{json:{...it.json,body:{...it.json.body,reviewRatingAvailable:true,systemReviewAvailable:true,runRatingAvailable:true}}}:it);\nconst late=c.action==='rate';\nif(v===undefined&&!late)return items;\nif(c.action!=='complete'&&!late||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['rating','note'].includes(k))||!['','good','ok','bad'].includes(v.rating??'')||typeof(v.note??'')!=='string'||(v.note??'').length>300||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(v.note??''))throw Error('Ungültige Bewertung.');\nconst note=(v.note??'').trim().replace(/\\s+/g,' '),rating=v.rating??'';\nif(!rating&&!note){if(late)throw Error('Bewertung fehlt.');return items;}\nreturn items.map(it=>{\n const j=it.json,r=j.old;\n const runId=late?c.runId:r?.runId;\n if(j.route!=='update'||!r||!late&&r.status!=='review'||!runId)return it;\n let h;try{h=JSON.parse(j.row.runHistory||'[]');}catch{h=[];}\n const e=Array.isArray(h)?h.find(x=>x&&x.runId===runId):null;\n if(!e)return it;\n Object.assign(e,{rating,ratingNote:note,...(late?{ratedBy:c.userContext.displayName}:{reviewedBy:c.userContext.displayName})});\n return {json:{...j,row:{...j.row,runHistory:JSON.stringify(h)}}};\n});\n"
       }
-    },
-    {
-      "name": "Has Task Observation",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        2240,
-        640
-      ],
-      "parameters": {
-        "conditions": {
-          "combinator": "and",
-          "conditions": [
-            {
-              "id": "task-observation",
-              "leftValue": "={{ !!$json.id && !!$('Apply Review').first().json.learning }}",
-              "operator": {
-                "operation": "true",
-                "singleValue": true,
-                "type": "boolean"
-              },
-              "rightValue": ""
-            }
-          ],
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose",
-            "version": 2
-          }
-        },
-        "options": {}
-      }
-    },
-    {
-      "name": "Capture Task Observation",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.3,
-      "position": [
-        2464,
-        640
-      ],
-      "parameters": {
-        "mode": "once",
-        "options": {
-          "waitForSubWorkflow": true
-        },
-        "source": "database",
-        "workflowId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "{{WORKFLOW:Learning Brain Access}}"
-        },
-        "workflowInputs": {
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": false,
-          "mappingMode": "defineBelow",
-          "matchingColumns": [],
-          "schema": [
-            {
-              "canBeUsedToMatch": true,
-              "defaultMatch": false,
-              "display": true,
-              "displayName": "action",
-              "id": "action",
-              "removed": false,
-              "required": false,
-              "type": "string"
-            },
-            {
-              "canBeUsedToMatch": true,
-              "defaultMatch": false,
-              "display": true,
-              "displayName": "payload",
-              "id": "payload",
-              "removed": false,
-              "required": false,
-              "type": "object"
-            }
-          ],
-          "value": {
-            "action": "capture",
-            "payload": "={{ $('Apply Review').first().json.learning }}"
-          }
-        }
-      },
-      "onError": "continueRegularOutput"
     },
     {
       "name": "Schedule Note",
@@ -2767,7 +2680,7 @@
         820
       ],
       "parameters": {
-        "content": "## Bewertung bei der Abnahme\n`complete` nimmt optional `review` `{rating: good|ok|bad|'', note ≤300}` an (*Apply Review*). Stufe, Satz und Abnehmender stehen am Laufbeleg. Ein Satz wird zusätzlich über Learning Brain Access als Beobachtung `task:<id>:<runId>` (Quelle `tasks.task: <id>`) erfasst; ein Fehler dort blockiert die Abnahme nicht. Seit 21.12.2026.\n\n`rate` (nur Portal, `runId`, `review`) bewertet einen abgeschlossenen Lauf nachträglich, auch in Aufträgen ohne Abnahme; nur Auftraggeber und Administratoren, nicht während eines Laufs. Der Laufbeleg nennt `ratedBy` und seit 28.12.2026 `agentId` (ausführender KI-Mitarbeiter).",
+        "content": "## Bewertung bei der Abnahme\n`complete` nimmt optional `review` `{rating: good|ok|bad|'', note ≤300}` an (*Apply Review*). Stufe, Satz und Abnehmender stehen am Laufbeleg. Kritik mit Satz liest der Agenten-Coach von dort. Seit 28.12.2026 geht kein Satz mehr ins Learning Brain.\n\n`rate` (nur Portal, `runId`, `review`) bewertet einen abgeschlossenen Lauf nachträglich, auch in Aufträgen ohne Abnahme; nur Auftraggeber und Administratoren, nicht während eines Laufs. Der Laufbeleg nennt `ratedBy` und seit 28.12.2026 `agentId` (ausführender KI-Mitarbeiter).",
         "height": 200,
         "width": 460
       }
@@ -3210,11 +3123,6 @@
             "node": "Format Updated",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Has Task Observation",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -3479,17 +3387,6 @@
         [
           {
             "node": "Is Workflow Run",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Has Task Observation": {
-      "main": [
-        [
-          {
-            "node": "Capture Task Observation",
             "type": "main",
             "index": 0
           }

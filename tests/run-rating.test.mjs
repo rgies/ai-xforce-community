@@ -20,14 +20,14 @@ test("Ein Klick bewertet einen abgeschlossenen Lauf ohne Abnahme und ändert son
  assert.deepEqual(rest,same,"Status, Termin und Ergebnis bleiben");assert.equal(revision,r0+1);
  const [old,rated]=JSON.parse(runHistory);assert.deepEqual(old,JSON.parse(h0)[0]);
  assert.deepEqual([rated.rating,rated.ratingNote,rated.ratedBy,rated.reviewedBy],["ok","","Ada",undefined]);
- assert.equal(out.learning,null,"die Stufe allein ist keine Beobachtung");
 });
 
-test("Der erste Satz wird Beobachtung, eine Korrektur nicht noch einmal",()=>{
+test("Der Satz bleibt am Laufbeleg und lässt sich korrigieren, ins Learning Brain geht nichts",()=>{
  const first=rate({review:{rating:"bad",note:"Termine fehlen."}});
- assert.equal(first.learning.client_key,"task:5:"+RUN);assert.match(first.learning.insight,/^Nachträgliche Bewertung: unbrauchbar/);
+ assert.equal(JSON.parse(first.row.runHistory)[1].ratingNote,"Termine fehlen.");assert.ok(!("learning" in first));
  const again=rate({task:row({runHistory:first.row.runHistory}),review:{rating:"ok",note:"Termine fehlten teilweise."}});
- assert.equal(again.learning,null);assert.equal(JSON.parse(again.row.runHistory)[1].ratingNote,"Termine fehlten teilweise.");
+ assert.equal(JSON.parse(again.row.runHistory)[1].ratingNote,"Termine fehlten teilweise.");
+ assert.ok(!JSON.stringify(tasks).includes("Learning Brain Access"));
 });
 
 test("Bewerten dürfen nur Auftraggeber und Administratoren im Portal, nie während eines Laufs",()=>{

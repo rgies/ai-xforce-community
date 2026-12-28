@@ -69,7 +69,7 @@ Unter *Aufgaben* vergibst du Arbeit an KI-Mitarbeiter, KI-Teams, Workflows oder 
 - *Gegenprüfung* (KI-Teams): *Automatisch*, *An* oder *Aus*; sucht vorab Schwachstellen im Plan.
 - *Abnahme*: Standard ist *Keine* (erledigt nach erfolgreichem Lauf). *Ich*, *KI-Prüfung* (nur Text), *Anderer KI-Mitarbeiter* (liest Dokumente) oder *Andere Person* lohnt sich, wenn Qualität zählt; Serien warten darauf. Aufgaben mit Prüfer reichst du mit *Zur Abnahme …* ein.
 - Zeitgesteuerte KI-Aufträge laufen von selbst, *Jetzt starten* läuft zusätzlich, der nächste Termin einer Serie bleibt. Der Schalter oben rechts pausiert sie.
-- Orange Kante: Du bist dran. Ergebnisse nimmst du dort ab oder wählst *Zurückgeben …* mit Grund, den der nächste Lauf kennt; die Aufgabe steht dann im *To-do*. Freiwillig bewertest du sie (*Gut*, *Brauchbar*, *Unbrauchbar*); dein Satz dazu geht ins Learning Brain. Auch ohne Abnahme bewertbar: am letzten Ergebnis oder unter *Läufe*. Erledigte Aufgaben stehen unter *Filter → Archiv*.
+- Orange Kante: Du bist dran. Ergebnisse nimmst du dort ab oder wählst *Zurückgeben …* mit Grund, den der nächste Lauf kennt; die Aufgabe steht dann im *To-do*. Freiwillig bewertest du sie (*Gut*, *Brauchbar*, *Unbrauchbar*); dein Satz dazu hilft dem Agenten-Coach. Auch ohne Abnahme bewertbar: am letzten Ergebnis oder unter *Läufe*. Erledigte Aufgaben stehen unter *Filter → Archiv*.
 - Oben eingrenzen: Bereich, Suche, *Filter* (*Status*, *Wer übernimmt*, *Fälligkeit*, *Tags*, *Sortierung*).
 
 ### Team-Sprints
