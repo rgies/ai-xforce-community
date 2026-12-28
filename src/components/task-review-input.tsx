@@ -15,7 +15,7 @@ export function TaskReviewInput({value,onChange,disabled}:{value:TaskReview;onCh
   <label className="task-review-note"><span>Was war gut oder schlecht? <span className="task-muted">(optional, ein Satz)</span></span>
    <textarea rows={2} maxLength={300} disabled={disabled} value={value.note} placeholder="z. B. Kunde fand die grafische Aufbereitung überzeugend." onChange={e=>onChange({...value,note:e.target.value})}/>
   </label>
-  <p className="task-review-hint">Dein Satz geht als Beobachtung ins Learning Brain. Die Bewertung bleibt an der Aufgabe.</p>
+  <p className="task-review-hint">Dein Satz geht als Beobachtung ins Learning Brain. Die Bewertung bleibt an der Aufgabe; Kritik mit Satz nutzt der Agenten-Coach.</p>
  </div>;
 }
 
@@ -27,7 +27,7 @@ export function RunRating({run,disabled,onRate}:{run:TaskRunReceipt;disabled:boo
    <legend>Wie gut war dieses Ergebnis?</legend>
    <div className="task-review-options">{RATINGS.map(([key,label])=><button key={key} type="button" className="task-review-option" data-rating={key} aria-pressed={run.rating===key} onClick={()=>{if(run.rating!==key||text!==run.ratingNote)onRate(run.runId,{rating:key,note:text});}}>{label}</button>)}</div>
   </fieldset>
-  {(run.rating||run.ratingNote)&&<div className="task-run-note"><input aria-label="Was war gut oder schlecht?" maxLength={300} disabled={disabled} value={note} placeholder="Was war gut oder schlecht? (optional, ein Satz)" onChange={e=>setNote(e.target.value)}/>{text!==run.ratingNote&&(text||run.rating)&&<button type="button" className="secondary" disabled={disabled} onClick={()=>onRate(run.runId,{rating:run.rating,note:text})}>Satz speichern</button>}</div>}
+  {(run.rating||run.ratingNote)&&<div className="task-run-note"><input aria-label="Was war gut oder schlecht?" maxLength={300} disabled={disabled} value={note} placeholder={run.rating==="good"?"Was war gut? (optional, ein Satz)":"Was hat gefehlt? Aus deinem Satz lernt der KI-Mitarbeiter."} onChange={e=>setNote(e.target.value)}/>{text!==run.ratingNote&&(text||run.rating)&&<button type="button" className="secondary" disabled={disabled} onClick={()=>onRate(run.runId,{rating:run.rating,note:text})}>Satz speichern</button>}</div>}
  </div>;
 }
 

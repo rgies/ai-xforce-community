@@ -1,0 +1,650 @@
+{
+  "name": "🎯 Agent - Coach",
+  "nodes": [
+    {
+      "name": "Weekly Coaching",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 18,
+              "triggerAtMinute": 20
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Zentrale Einstellungen (Entscheidung 2026-12-28). Vorschlag ab minSignals kritischen Rückmeldungen aus minSources unabhängigen Quellen im Fenster lookbackDays, mindestens eine davon von einem Menschen.\n// Wirkung: evaluateRuns bewertete Läufe nach der Übernahme gegen bis zu baselineRuns davor (mindestens minBaselineRuns), spätestens nach evaluateDays; effectMargin auf der Skala 0 bis 1.\nreturn [{json:{promptKey:'coach.rule.v1',lookbackDays:60,minSignals:3,minSources:2,maxSignals:12,maxRules:5,maxCasesPerRun:20,evaluateRuns:5,evaluateDays:30,baselineRuns:10,minBaselineRuns:3,effectMargin:0.1,approvalTtlDays:7,agentName:'Agenten-Coach',adoptWorkflowId:'{{WORKFLOW:Agent Rule - Adopt}}'}}];"
+      }
+    },
+    {
+      "name": "Resolve Model Classes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "System Model Classes",
+          "mode": "id",
+          "value": "{{TABLE:System Model Classes}}"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Restore Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Gibt die Eingabe aus Configuration unverändert weiter; Resolve Model Classes liefert nur die Klassen.\nreturn $('Configuration').all().map(it => ({ json: it.json, pairedItem: { item: 0 } }));"
+      }
+    },
+    {
+      "name": "Get Coach Prompt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Prompts}}",
+          "cachedResultName": "Prompts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "promptKey",
+              "condition": "eq",
+              "keyValue": "={{ $json.promptKey }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Validate Coach Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg=$('Configuration').first().json,rows=$input.all();\nif(rows.length!==1||rows[0].json.promptKey!==cfg.promptKey||!rows[0].json.content||!rows[0].json.version)throw Error('Coach-Prompt fehlt oder ist nicht eindeutig');\nconst c={...cfg,promptVersion:String(rows[0].json.version),coachWorkflowId:$workflow.id};\nreturn [{json:{...c,prompt:rows[0].json.content,cfgJson:JSON.stringify(c)}}];"
+      }
+    },
+    {
+      "name": "Ensure Coach Schema",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Agenten-Coach: eine Zeile je Vorschlag, Hinweis oder ergebnislosem Versuch. Nicht zerstörend, wiederholbar.\nCREATE TABLE IF NOT EXISTS public.ai_xforce_coach_rules (\n id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n member_id bigint NOT NULL,\n agent_name text NOT NULL,\n kind text NOT NULL CHECK (kind IN ('rule','hint')),\n status text NOT NULL CHECK (status IN ('proposed','active','noted','rejected','withdrawn','none')),\n rule text NOT NULL DEFAULT '' CHECK (length(rule)<=300),\n reason text NOT NULL DEFAULT '' CHECK (length(reason)<=600),\n evidence text NOT NULL DEFAULT '',\n examples text NOT NULL DEFAULT '',\n signal_keys text[] NOT NULL DEFAULT '{}',\n baseline jsonb,\n effect jsonb,\n approval_id bigint,\n withdraw_approval_id bigint,\n decision_note text,\n before_behavior text,\n after_behavior text,\n adopted_at timestamptz,\n closed_at timestamptz,\n prompt_version text NOT NULL DEFAULT '',\n created_at timestamptz NOT NULL DEFAULT now(),\n updated_at timestamptz NOT NULL DEFAULT now(),\n CHECK (status='none' OR length(btrim(rule))>0)\n);\nCREATE INDEX IF NOT EXISTS ai_xforce_coach_rules_member_idx ON public.ai_xforce_coach_rules(member_id,status);\nCREATE UNIQUE INDEX IF NOT EXISTS ai_xforce_coach_rules_open_idx ON public.ai_xforce_coach_rules(member_id) WHERE status='proposed';\n-- Legt die Freigabe für Übernahme (adopt) oder Rücknahme (withdraw) an, höchstens eine offene je Regel. Ohne Freigeber sehen sie Administratoren und Systembetreuer.\nCREATE OR REPLACE FUNCTION public.ai_xforce_coach_request(p_id bigint,p_action text,p_cfg jsonb) RETURNS bigint LANGUAGE plpgsql AS $fn$\nDECLARE r public.ai_xforce_coach_rules%ROWTYPE; aid bigint; args jsonb; act text; fields jsonb; ctx jsonb;\nBEGIN\n SELECT * INTO r FROM public.ai_xforce_coach_rules WHERE id=p_id FOR UPDATE;\n IF NOT FOUND OR NOT ((p_action='adopt' AND r.status='proposed') OR (p_action='withdraw' AND r.status='active' AND r.kind='rule')) THEN RETURN NULL; END IF;\n IF EXISTS (SELECT 1 FROM public.ai_xforce_approvals a WHERE a.id=CASE WHEN p_action='adopt' THEN r.approval_id ELSE r.withdraw_approval_id END AND (a.status IN ('approved','executing') OR (a.status='pending' AND a.expires_at>now()))) THEN RETURN NULL; END IF;\n args:=jsonb_build_object('rule_id',r.id,'action',p_action,'member_id',r.member_id,'agent',r.agent_name,'text',r.rule,'reason',r.reason,'evidence',r.evidence,'examples',r.examples,\n  'effect',CASE WHEN p_action='withdraw' THEN format('Vorher %s Prozent aus %s bewerteten Läufen, nachher %s Prozent aus %s. Bei so wenigen Läufen ist das ein Hinweis, kein Beweis.',round((r.effect->>'before')::numeric*100),r.effect->>'beforeRuns',round((r.effect->>'after')::numeric*100),r.effect->>'afterRuns') ELSE '' END);\n act:=CASE WHEN p_action='withdraw' THEN 'eine Verhaltensregel wieder aus der Personalakte entfernen' WHEN r.kind='hint' THEN 'dir einen Hinweis geben (Freigeben = zur Kenntnis genommen)' ELSE 'eine Verhaltensregel in die Personalakte übernehmen' END;\n fields:=jsonb_build_array(\n  jsonb_build_object('label','KI-Mitarbeiter','path','agent'),\n  jsonb_build_object('label',CASE WHEN r.kind='hint' THEN 'Hinweis' ELSE 'Verhaltensregel' END,'path','text'),\n  jsonb_build_object('label','Wirkung','path','effect'),\n  jsonb_build_object('label','Begründung','path','reason'),\n  jsonb_build_object('label','Grundlage','path','evidence'),\n  jsonb_build_object('label','Rückmeldungen','path','examples'));\n ctx:=jsonb_build_object('version',1,'agentName',p_cfg->>'agentName','callerWorkflowId',p_cfg->>'coachWorkflowId','sourceChannel','AgentCoach');\n INSERT INTO public.ai_xforce_approvals(tool,target,effect,args,args_hash,agent_name,agent_workflow_id,level,context,expires_at,display)\n VALUES('Agent_Rule_Adopt',p_cfg->>'adoptWorkflowId','internal',args,encode(sha256(convert_to(args::text,'UTF8')),'hex'),p_cfg->>'agentName',p_cfg->>'coachWorkflowId',3,\n  ctx||jsonb_build_object('xforce',ctx||jsonb_build_object('approved',true)),now()+make_interval(days=>(p_cfg->>'approvalTtlDays')::int),\n  jsonb_build_object('version',1,'action',act,'fields',fields)) RETURNING id INTO aid;\n IF p_action='adopt' THEN UPDATE public.ai_xforce_coach_rules SET approval_id=aid,updated_at=now() WHERE id=r.id;\n ELSE UPDATE public.ai_xforce_coach_rules SET withdraw_approval_id=aid,updated_at=now() WHERE id=r.id; END IF;\n RETURN aid;\nEND; $fn$;\n-- Speichert das geprüfte Ergebnis eines Modellaufrufs. Jede Rückmeldung zählt nur für einen Vorschlag; Schwellen prüft „Validate Rule“.\nCREATE OR REPLACE FUNCTION public.ai_xforce_coach_save(p jsonb,p_cfg jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE mid bigint:=(p->>'member_id')::bigint; keys text[]; nid bigint; k text:=p->>'kind';\nBEGIN\n keys:=ARRAY(SELECT DISTINCT jsonb_array_elements_text(p->'signal_keys'));\n PERFORM pg_advisory_xact_lock(hashtext('ai_xforce_coach'),mid::int);\n IF EXISTS (SELECT 1 FROM public.ai_xforce_coach_rules WHERE member_id=mid AND (status='proposed' OR (status<>'none' AND signal_keys && keys))) THEN RETURN jsonb_build_object('stored',false,'member_id',mid); END IF;\n DELETE FROM public.ai_xforce_coach_rules WHERE member_id=mid AND status='none';\n IF k='none' THEN\n  INSERT INTO public.ai_xforce_coach_rules(member_id,agent_name,kind,status,signal_keys,prompt_version) VALUES(mid,p->>'agent_name','hint','none',keys,p_cfg->>'promptVersion');\n  RETURN jsonb_build_object('stored',true,'member_id',mid,'kind','none');\n END IF;\n IF k='rule' AND (SELECT count(*) FROM public.ai_xforce_coach_rules WHERE member_id=mid AND status='active')>=(p_cfg->>'maxRules')::int THEN RAISE EXCEPTION 'Höchstzahl der Coach-Regeln erreicht'; END IF;\n INSERT INTO public.ai_xforce_coach_rules(member_id,agent_name,kind,status,rule,reason,evidence,examples,signal_keys,baseline,prompt_version)\n VALUES(mid,p->>'agent_name',k,'proposed',p->>'text',p->>'reason',p->>'evidence',p->>'examples',keys,p->'baseline',p_cfg->>'promptVersion') RETURNING id INTO nid;\n RETURN jsonb_build_object('stored',true,'member_id',mid,'kind',k,'rule_id',nid,'approval_id',public.ai_xforce_coach_request(nid,'adopt',p_cfg));\nEND; $fn$;\n-- Pflege vor neuen Vorschlägen: von Hand Entferntes schließen, Wirkung eintragen, Abgelaufenes erneut vorlegen, Rücknahmen vorschlagen.\nCREATE OR REPLACE FUNCTION public.ai_xforce_coach_maintain(p jsonb,p_cfg jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$\nDECLARE e jsonb; r record; n int:=0;\nBEGIN\n UPDATE public.ai_xforce_coach_rules SET status='withdrawn',closed_at=now(),updated_at=now(),decision_note='Nicht mehr in der Personalakte' WHERE status IN ('active','proposed') AND id=ANY(ARRAY(SELECT jsonb_array_elements_text(p->'gone')::bigint));\n FOR e IN SELECT * FROM jsonb_array_elements(p->'effects') LOOP\n  UPDATE public.ai_xforce_coach_rules SET effect=e->'effect',updated_at=now() WHERE id=(e->>'id')::bigint AND status='active' AND effect IS NULL;\n END LOOP;\n FOR r IN SELECT id,CASE WHEN status='proposed' THEN 'adopt' ELSE 'withdraw' END AS action FROM public.ai_xforce_coach_rules\n  WHERE status='proposed' OR (status='active' AND effect->>'verdict'='worse' AND effect->>'kept' IS NULL) ORDER BY id LOOP\n  IF public.ai_xforce_coach_request(r.id,r.action,p_cfg) IS NOT NULL THEN n:=n+1; END IF;\n END LOOP;\n RETURN jsonb_build_object('requested',n);\nEND; $fn$;\n-- Entscheidungen aus der Nachrichtenzentrale übernehmen. Übernahme und Rücknahme selbst schreibt Agent Rule - Adopt.\nUPDATE public.ai_xforce_coach_rules c SET status='rejected',decision_note=a.decision_note,closed_at=coalesce(a.decided_at,now()),updated_at=now()\nFROM public.ai_xforce_approvals a WHERE a.id=c.approval_id AND c.status='proposed' AND a.status IN ('rejected','changes_requested');\nUPDATE public.ai_xforce_coach_rules c SET effect=c.effect||'{\"kept\":true}'::jsonb,updated_at=now()\nFROM public.ai_xforce_approvals a WHERE a.id=c.withdraw_approval_id AND c.status='active' AND c.effect->>'kept' IS NULL AND a.status IN ('rejected','changes_requested');\nSELECT true AS synced;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Read Tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Tasks}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Read Orders",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Orders}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Read Coach State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2400,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'memberId',c.member_id,'kind',c.kind,'status',c.status,'rule',c.rule,'note',coalesce(c.decision_note,''),'keys',to_jsonb(c.signal_keys),'baseline',c.baseline,'effect',c.effect,'adoptedAt',c.adopted_at) ORDER BY c.id) FROM public.ai_xforce_coach_rules c),'[]') AS rules,\n coalesce((SELECT jsonb_agg(x) FROM (\n  SELECT 'approval:'||a.id AS key,a.agent_workflow_id AS \"workflowId\",a.agent_name AS name,a.tool,left(a.decision_note,400) AS note,a.decided_at AS at,\n   CASE WHEN a.task_id IS NOT NULL THEN 'task:'||a.task_id ELSE 'session:'||md5(coalesce(nullif(a.context->>'sessionId',''),a.id::text)) END AS source\n  FROM public.ai_xforce_approvals a\n  WHERE a.status IN ('rejected','changes_requested') AND a.decided_at>=now()-make_interval(days=>$1::int) AND coalesce(btrim(a.decision_note),'')<>''\n   AND a.tool NOT IN ('Agent_Rule_Adopt','Learning_Insight_Adopt') AND NOT public.ai_xforce_session_private(a.context->>'sessionId')\n  ORDER BY a.id DESC LIMIT 500) x),'[]') AS rejections;",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Coach Prompt').first().json.lookbackDays ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Build Cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Sammelt Rückmeldungen je KI-Mitarbeiter, misst übernommene Regeln und prüft die Schwellen. Kein Modellaufruf.\n// Menschlich: Bewertung, Rückgabe, abgelehnte Freigabe mit Grund. KI: nicht bestandene Prüfung im Team-Sprint. Gewicht allein haben nur menschliche.\nconst c=$('Validate Coach Prompt').first().json,now=Date.now(),since=now-c.lookbackDays*864e5;\nconst rows=n=>$(n).all().map(i=>i.json).filter(r=>r.id!==undefined),parse=(s,d)=>{try{return (typeof s==='string'?JSON.parse(s):s)??d;}catch{return d;}};\nconst state=$('Read Coach State').first().json,rules=parse(state.rules,[]),rejections=parse(state.rejections,[]);\nconst secret=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]\\s*\\S{4,}/gi;\nconst clean=(s,max)=>String(s??'').replace(secret,'[entfernt]').replace(/\\s+/g,' ').trim().slice(0,max);\nconst agents=rows('Read Personnel').filter(r=>r.workflowId&&parse(r.profile,{}).employeeType==='AI').map(r=>({row:r,signals:[],runs:[]}));\nconst byWf=new Map(agents.map(a=>[a.row.workflowId,a])),byName=new Map(agents.map(a=>[a.row.name,a]));\nfor(const t of rows('Read Tasks')){\n if(t.assigneeType!=='agent')continue;\n const list=parse(t.runHistory,[]);\n for(const h of Array.isArray(list)?list:[]){\n  const a=byWf.get(h?.agentId||t.assigneeId),at=Date.parse(h?.finishedAt);if(!a||!h.runId||!(at>=since))continue;\n  const back=/^Zurückgegeben: ?/.test(h.reviewNote??''),note=clean(h.ratingNote,300),base={key:'task:'+t.id+':'+h.runId,source:'task:'+t.id,at,human:true,title:clean(t.title,150)};\n  // „Abgelehnt:“ ohne Bewertung heißt: Ein Mensch hat trotz der KI-Prüfung abgenommen. Das zählt nicht.\n  const score=h.rating?{good:1,ok:.5,bad:0}[h.rating]:back?0:/^Freigegeben: /.test(h.reviewNote??'')?1:null;\n  if(score!==null&&score!==undefined)a.runs.push({at,score});\n  // Ohne Satz bleibt die Ursache offen: Die Stufe zählt dann für die Wirkung, aber nicht als Beleg für einen Vorschlag.\n  if(note&&['bad','ok'].includes(h.rating))a.signals.push({...base,art:'Bewertung '+(h.rating==='bad'?'unbrauchbar':'brauchbar'),text:note});\n  else if(!h.rating&&back)a.signals.push({...base,art:'Zurückgegeben',text:clean(h.reviewNote.replace(/^Zurückgegeben: ?/,''),500)});\n }\n}\nfor(const o of rows('Read Orders')){const f=parse(o.file,{});\n for(const p of Array.isArray(f.packages)?f.packages:[])for(const h of Array.isArray(p.history)?p.history:[]){\n  const a=byName.get(h.agent),at=Date.parse(h.at);if(!a||h.verdict!=='fail'||h.error||!h.reason||!(at>=since))continue;\n  a.signals.push({key:'sprint:'+o.orderId+':'+p.id+':'+h.attempt,source:'sprint:'+o.orderId,at,human:false,title:clean(p.title,150),art:'Prüfung im Team-Sprint nicht bestanden',text:clean(h.reason,500)});\n }}\nfor(const r of rejections){const a=byWf.get(r.workflowId),at=Date.parse(r.at);if(!a||!(at>=since)||!/^runtime-\\d+$/.test(r.workflowId)&&a.row.name!==r.name)continue;\n a.signals.push({key:r.key,source:r.source,at,human:true,title:clean(r.tool,100).replace(/_/g,' '),art:'Freigabe abgelehnt',text:clean(r.note,400)});}\nconst mean=l=>l.reduce((n,x)=>n+x.score,0)/l.length,lineOf=s=>'- '+s,has=(row,text)=>String(row.behavior??'').split(/\\r?\\n/).some(l=>l.trim()===lineOf(text));\nconst members=new Map(agents.map(a=>[Number(a.row.memberId),a])),gone=[],effects=[],cases=[];\nfor(const r of rules){const a=members.get(Number(r.memberId));\n if(['proposed','active'].includes(r.status)&&!a||r.status==='active'&&!has(a.row,r.rule)){gone.push(r.id);r.status='withdrawn';continue;}\n if(r.status!=='active'||r.effect)continue;\n const from=Date.parse(r.adoptedAt),after=a.runs.filter(x=>x.at>from).sort((x,y)=>x.at-y.at).slice(0,c.evaluateRuns),b=r.baseline;\n if(after.length<c.evaluateRuns&&now-from<c.evaluateDays*864e5)continue;\n const enough=after.length>=c.evaluateRuns&&b?.runs>=c.minBaselineRuns,post=after.length?mean(after):null,diff=enough?post-b.score:0;\n r.effect={verdict:!enough?'unclear':diff<=-c.effectMargin?'worse':diff>=c.effectMargin?'better':'same',before:b?.score??null,beforeRuns:b?.runs??0,after:post,afterRuns:after.length,at:new Date(now).toISOString()};\n effects.push({id:r.id,effect:r.effect});\n}\nfor(const a of agents){\n const id=Number(a.row.memberId),own=rules.filter(r=>Number(r.memberId)===id),active=own.filter(r=>r.status==='active');\n // Eine Änderung zur Zeit: Sonst wäre nicht erkennbar, welche Regel gewirkt hat.\n if(own.some(r=>r.status==='proposed')||active.some(r=>!r.effect||r.effect.verdict==='worse'&&!r.effect.kept))continue;\n const used=new Set(own.filter(r=>r.status!=='none').flatMap(r=>r.keys)),tried=new Set(own.filter(r=>r.status==='none').flatMap(r=>r.keys));\n const s=a.signals.filter(x=>!used.has(x.key)).sort((x,y)=>y.at-x.at).slice(0,c.maxSignals);\n if(s.length<c.minSignals||new Set(s.map(x=>x.source)).size<c.minSources||!s.some(x=>x.human)||s.every(x=>tried.has(x.key)))continue;\n const base=a.runs.sort((x,y)=>y.at-x.at).slice(0,c.baselineRuns),p=parse(a.row.profile,{});\n cases.push({member_id:id,agent_name:a.row.name,mustHint:active.length>=c.maxRules,baseline:base.length?{runs:base.length,score:Math.round(mean(base)*1000)/1000}:null,\n  signals:s.map((x,i)=>({id:'R'+(i+1),key:x.key,source:x.source,human:x.human,art:x.art,text:x.text})),\n  user:JSON.stringify({ki_mitarbeiter:{name:a.row.name,jobtitel:p.jobTitle??'',rolle:clean(a.row.responsibility,2500),verhaltensregeln:String(a.row.behavior??'').replace(secret,'[entfernt]').slice(0,6000)},abgelehnte_vorschlaege:own.filter(r=>['rejected','withdrawn'].includes(r.status)).slice(-5).map(r=>({text:r.rule,grund:clean(r.note,300)})),rueckmeldungen:s.map((x,i)=>({id:'R'+(i+1),art:x.art,auftrag:x.title,text:x.text}))})});\n}\nreturn [{json:{maintenance:{gone,effects},cases:cases.slice(0,c.maxCasesPerRun)}}];"
+      }
+    },
+    {
+      "name": "Apply Maintenance",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_coach_maintain($1::jsonb,$2::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json.maintenance), $('Validate Coach Prompt').first().json.cfgJson ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Split Cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Ohne Fälle endet der Lauf hier, ohne Modellaufruf.\nreturn $('Build Cases').first().json.cases.map(json=>({json}));"
+      }
+    },
+    {
+      "name": "Formulate Rule",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        3360,
+        0
+      ],
+      "parameters": {
+        "builtInTools": {},
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Resolve Model Classes').all().find(i => i.json.classKey === 'fast')?.json.modelId || 'gpt-6-luna' }}"
+        },
+        "operation": "response",
+        "options": {
+          "maxTokens": 2000,
+          "reasoning": {
+            "reasoningOptions": {
+              "effort": "low",
+              "summary": "none"
+            }
+          },
+          "serviceTier": "default",
+          "store": false,
+          "textFormat": {
+            "textOptions": {
+              "type": "json_object"
+            }
+          }
+        },
+        "resource": "text",
+        "responses": {
+          "values": [
+            {
+              "content": "={{ $('Validate Coach Prompt').first().json.prompt }}",
+              "role": "system",
+              "type": "text"
+            },
+            {
+              "content": "={{ $json.user }}",
+              "role": "user",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "{{CREDENTIAL:OpenAI}}",
+          "name": "OpenAi account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Validate Rule",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Prüft die Antwort je KI-Mitarbeiter: nur bekannte Rückmeldungen, Schwellen erneut, begrenzter Text. Verbotene Themen werden nie Regel, sondern Hinweis.\nconst c=$('Validate Coach Prompt').first().json,cases=$('Split Cases').all().map(x=>x.json);\nconst bad=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|https?:\\/\\/|-----BEGIN|sk-[a-zA-Z0-9_-]{20,}|(?:password|passwort|api[_ -]?key|access[_ -]?token|secret)\\s*[:=]/i;\nconst reserved=/autonomie|freigabe|genehmigung|berechtigung|zugriffsrecht|whitelist|erreichbarkeit|zugangsdaten|passw[oö]rt|system-?prompt|arbeitsschritte|schrittlimit|verbrauchslimit|coach/i;\nconst out=[],failed=[];\n$input.all().forEach((it,i)=>{const k=cases[i];try{\n const j=it.json;if(j.error)throw Error('Modellaufruf fehlgeschlagen');\n let raw=j.output_text??j.output?.flatMap?.(m=>m.content??[]).find?.(x=>x.type==='output_text')?.text??j.text??j.output;\n if(typeof raw==='string')raw=JSON.parse(raw.trim().replace(/^\\x60\\x60\\x60(?:json)?\\s*/i,'').replace(/\\s*\\x60\\x60\\x60$/,'').trim());\n if(!raw||typeof raw!=='object'||!['rule','hint','none'].includes(raw.kind))throw Error('Ungültige Antwort');\n const base={member_id:k.member_id,agent_name:k.agent_name},ids=new Set(Array.isArray(raw.signals)?raw.signals:[]),s=k.signals.filter(x=>ids.has(x.id));\n if([...ids].some(x=>!k.signals.some(y=>y.id===x)))throw Error('Unbekannte Rückmeldung');\n if(raw.kind==='none'||s.length<c.minSignals||new Set(s.map(x=>x.source)).size<c.minSources||!s.some(x=>x.human)){out.push({...base,kind:'none',signal_keys:k.signals.map(x=>x.key)});return;}\n const text=(v,max)=>{const t=typeof v==='string'?v.trim().replace(/^[-•*]\\s*/,''):'';if(!t||t.length>max||/[\\u0000-\\u001f\\u007f<>]/.test(t)||bad.test(t))throw Error('Unzulässiger Text');return t;};\n const rule=text(raw.text,300),reason=text(raw.reason,600),human=s.filter(x=>x.human).length,n=new Set(s.map(x=>x.source)).size;\n out.push({...base,kind:raw.kind==='hint'||k.mustHint||reserved.test(rule)?'hint':'rule',text:rule,reason:k.mustHint?(reason+' Es gibt bereits '+c.maxRules+' Coach-Regeln; bitte die Verhaltensregeln zusammenfassen.').slice(0,600):reason,\n  evidence:s.length+' Rückmeldungen aus '+n+' unabhängigen Quellen, davon '+human+' von Menschen',examples:s.slice(0,3).map(x=>x.art+': „'+x.text.slice(0,200)+'“').join(' · '),signal_keys:s.map(x=>x.key),baseline:k.baseline});\n}catch(e){failed.push(k?.agent_name+': '+e.message);}});\n// Ein einzelner Ausfall wartet auf die nächste Woche; scheitert alles, soll es als Fehler sichtbar sein.\nif(failed.length&&!out.length)throw Error('Kein Vorschlag auswertbar. '+failed.join('; ').slice(0,500));\nreturn out.map(json=>({json}));"
+      }
+    },
+    {
+      "name": "Save Proposal",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3840,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_coach_save($1::jsonb,$2::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json), $('Validate Coach Prompt').first().json.cfgJson ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Coach Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.all().map(x=>typeof x.json.result==='string'?JSON.parse(x.json.result):x.json.result);\nreturn [{json:{cases:r.length,proposed:r.filter(x=>x?.approval_id).map(x=>x.approval_id)}}];"
+      }
+    },
+    {
+      "name": "Dokumentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -420
+      ],
+      "parameters": {
+        "content": "## Agenten-Coach\n**Funktion:** Macht sonntags 18:20 aus Rückmeldungen zu echten Aufträgen höchstens einen Vorschlag je KI-Mitarbeiter: eine neue individuelle Verhaltensregel oder einen Hinweis. Ein Mensch entscheidet in der Nachrichtenzentrale; erst „Freigeben“ lässt *Agent Rule - Adopt* die Personalakte ändern.\n\n1. *Ensure Coach Schema*: Tabelle `ai_xforce_coach_rules`, Funktionen, übernimmt Entscheidungen.\n2. *Build Cases* (ohne LLM): Bewertungen, Rückgaben, abgelehnte Freigaben mit Grund, nicht bestandene Sprint-Prüfungen. Private Gespräche bleiben außen vor. Schwelle: 3 kritische mit Begründung aus 2 Quellen in 60 Tagen, mindestens eine von einem Menschen. Jede zählt nur einmal; Bewertungen ohne Satz zählen nur für die Wirkung.\n3. *Apply Maintenance*: misst übernommene Regeln (5 bewertete Läufe danach gegen davor) und schlägt bei Verschlechterung die Rücknahme vor; legt Abgelaufenes erneut vor.\n4. *Formulate Rule* (Klasse fast, ≈ 0,1 Cent je Fall) formuliert nur; *Validate Rule* prüft Schwellen und Text erneut.\n\n**Grenzen:** eine Änderung zur Zeit, höchstens 5 Coach-Regeln je KI-Mitarbeiter. Werkzeuge, Autonomie, Limits, Skills und Rolle ändert der Coach nie, dafür gibt es Hinweise. Einstellungen in *Configuration*, Prompt `coach.rule.v1`.",
+        "width": 1180,
+        "height": 380,
+        "color": 4
+      }
+    },
+    {
+      "name": "Systemmodelle Hinweis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        440,
+        180
+      ],
+      "parameters": {
+        "content": "### Systemmodelle\nDer Modell-Node nutzt die Klasse aus der Tabelle *System Model Classes* (gelesen in *Resolve Model Classes*, ohne Modellaufruf); *Restore Input* gibt danach die Eingabe unverändert weiter. Ohne Tabelle gilt das im Ausdruck genannte Ersatzmodell.",
+        "width": 560,
+        "height": 180,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Coaching": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Resolve Model Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Model Classes": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Get Coach Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Coach Prompt": {
+      "main": [
+        [
+          {
+            "node": "Validate Coach Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Coach Prompt": {
+      "main": [
+        [
+          {
+            "node": "Ensure Coach Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Coach Schema": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Tasks": {
+      "main": [
+        [
+          {
+            "node": "Read Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Orders": {
+      "main": [
+        [
+          {
+            "node": "Read Coach State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Coach State": {
+      "main": [
+        [
+          {
+            "node": "Build Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Cases": {
+      "main": [
+        [
+          {
+            "node": "Apply Maintenance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Maintenance": {
+      "main": [
+        [
+          {
+            "node": "Split Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Cases": {
+      "main": [
+        [
+          {
+            "node": "Formulate Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formulate Rule": {
+      "main": [
+        [
+          {
+            "node": "Validate Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Rule": {
+      "main": [
+        [
+          {
+            "node": "Save Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Proposal": {
+      "main": [
+        [
+          {
+            "node": "Return Coach Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "saveExecutionProgress": false,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 600
+  },
+  "description": "Macht wöchentlich aus Rückmeldungen zu Aufträgen je KI-Mitarbeiter höchstens einen Vorschlag für eine Verhaltensregel; übernommen wird nur, was ein Mensch freigibt.",
+  "nodeGroups": [
+    {
+      "id": "1308008f-579a-5f23-8a43-1ada96bbb738",
+      "name": "Setup",
+      "nodeNames": [
+        "Configuration",
+        "Resolve Model Classes",
+        "Restore Input",
+        "Get Coach Prompt",
+        "Validate Coach Prompt",
+        "Ensure Coach Schema"
+      ],
+      "description": "Lädt Einstellungen, Modellklasse und Prompt, bereitet die Datenbank vor."
+    },
+    {
+      "id": "70303c96-a240-5e8b-9247-1f2de82e48a5",
+      "name": "Signals",
+      "nodeNames": [
+        "Read Personnel",
+        "Read Tasks",
+        "Read Orders",
+        "Read Coach State",
+        "Build Cases",
+        "Apply Maintenance"
+      ],
+      "description": "Sammelt Rückmeldungen und prüft die Wirkung ohne Sprachmodell."
+    },
+    {
+      "id": "74226abc-8961-5976-90df-3e0ed401eac3",
+      "name": "Proposal",
+      "nodeNames": [
+        "Split Cases",
+        "Formulate Rule",
+        "Validate Rule",
+        "Save Proposal",
+        "Return Coach Status"
+      ],
+      "description": "Formuliert, prüft und legt zur Freigabe vor."
+    }
+  ],
+  "active": false
+}

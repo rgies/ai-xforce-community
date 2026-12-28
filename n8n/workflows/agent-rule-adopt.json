@@ -1,0 +1,485 @@
+{
+  "name": "🎯 Agent Rule - Adopt",
+  "nodes": [
+    {
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "name": "Validate Approved Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Nur nach menschlicher Freigabe über das Autonomy Gate; der freigegebene Text ist verbindlich.\nconst j=$input.first().json;\nif(j.xforce?.approved!==true)throw Error('Nur nach Freigabe in der Nachrichtenzentrale ausführbar.');\nconst id=Number(j.rule_id),text=String(j.text??'').trim();\nif(!Number.isSafeInteger(id)||id<1||!['adopt','withdraw'].includes(j.action)||!text||text.length>300||/[\\u0000-\\u001f\\u007f]/.test(text))throw Error('Ungültige Freigabedaten.');\nreturn [{json:{id,action:j.action,text}}];"
+      }
+    },
+    {
+      "name": "Read Rule",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id::int AS id,member_id::int AS member_id,kind,status,rule FROM public.ai_xforce_coach_rules WHERE id=$1::bigint;",
+        "options": {
+          "queryReplacement": "={{ [ $json.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Check Rule",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q=$('Validate Approved Call').first().json,r=$input.first().json;\nif(!r.id)throw Error('Vorschlag nicht gefunden.');\nif(r.rule!==q.text)throw Error('Der Vorschlag weicht vom freigegebenen Text ab.');\nif(r.status!==(q.action==='adopt'?'proposed':'active'))throw Error('Der Vorschlag ist nicht mehr aktuell.');\nreturn [{json:{id:q.id,action:q.action,text:q.text,memberId:Number(r.member_id),isRule:r.kind==='rule',before:null,after:null,status:q.action==='withdraw'?'withdrawn':r.kind==='rule'?'active':'noted'}}];"
+      }
+    },
+    {
+      "name": "Is Rule?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-rule",
+              "leftValue": "={{ $json.isRule }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Prepare Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Ändert genau eine Zeile der individuellen Verhaltensregeln; alles andere bleibt Wort für Wort stehen.\nconst r=$('Check Rule').first().json,rows=$input.all().map(i=>i.json).filter(x=>x.id!==undefined&&Number(x.memberId)===r.memberId);\nif(rows.length!==1||!/^\\d{1,8}\\.\\d{1,8}$/.test(rows[0].version??''))throw Error('KI-Mitarbeiter nicht mehr vorhanden oder Personalakte ungültig.');\nconst p=rows[0],HEAD='REGELN VOM COACH',line='- '+r.text,before=String(p.behavior??''),lines=before.split('\\n'),at=lines.findIndex(l=>l.trim()===line);\nlet next=lines;\nif(r.action==='adopt'&&at<0){const h=lines.findIndex(l=>l.trim()===HEAD);\n if(h<0)next=[...before.trimEnd().split('\\n'),'',HEAD,line];\n else{let i=h+1;while(i<lines.length&&/^\\s*- /.test(lines[i]))i++;next=[...lines.slice(0,i),line,...lines.slice(i)];}}\nif(r.action==='withdraw'&&at>=0){next=lines.filter((_,i)=>i!==at);const h=next.findIndex(l=>l.trim()===HEAD);\n if(h>=0&&!/^\\s*- /.test(next[h+1]??'')){const cut=h>0&&!next[h-1].trim()?h-1:h;next=[...next.slice(0,cut),...next.slice(h+1)];}}\nconst after=next.join('\\n');\nif(!after.trim()||after.length>20000)throw Error('Verhaltensregeln wären danach leer oder zu lang.');\nconst [major,minor]=p.version.split('.').map(Number);\nreturn [{json:{changed:after!==before,rowId:p.id,memberId:r.memberId,workflowId:p.workflowId,version:p.version,nextVersion:major+'.'+(minor+1),before,after}}];"
+      }
+    },
+    {
+      "name": "Change Needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        -120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "change-needed",
+              "leftValue": "={{ $json.changed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Write Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        -240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.rowId }}"
+            },
+            {
+              "keyName": "memberId",
+              "condition": "eq",
+              "keyValue": "={{ $json.memberId }}"
+            },
+            {
+              "keyName": "workflowId",
+              "condition": "eq",
+              "keyValue": "={{ $json.workflowId }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.version }}"
+            },
+            {
+              "keyName": "behavior",
+              "condition": "eq",
+              "keyValue": "={{ $json.before }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "behavior": "={{ $json.after }}",
+            "version": "={{ $json.nextVersion }}"
+          },
+          "schema": [
+            {
+              "id": "behavior",
+              "displayName": "behavior",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Read Back Personnel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        -240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{TABLE:Personnel}}"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "name": "Verify Change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Rücklese: Erst eine bestätigte Änderung gilt als übernommen.\nconst p=$('Prepare Change').first().json,r=$('Check Rule').first().json,rows=$input.all().map(i=>i.json).filter(x=>x.id!==undefined&&Number(x.memberId)===p.memberId);\nif(p.changed&&(rows.length!==1||rows[0].behavior!==p.after||rows[0].version!==p.nextVersion))throw Error('Personalakte wurde gleichzeitig geändert; nichts bestätigt. Der Coach legt den Vorschlag erneut vor.');\nreturn [{json:{...r,before:p.before,after:p.after}}];"
+      }
+    },
+    {
+      "name": "Mark Rule",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ai_xforce_coach_rules SET status=$2,before_behavior=CASE WHEN $2='active' THEN $3 ELSE before_behavior END,after_behavior=CASE WHEN $2='active' THEN $4 ELSE after_behavior END,adopted_at=CASE WHEN $2='active' THEN now() ELSE adopted_at END,closed_at=CASE WHEN $2='active' THEN NULL ELSE now() END,updated_at=now() WHERE id=$1::bigint RETURNING id::int AS id,status,agent_name;",
+        "options": {
+          "queryReplacement": "={{ [ $json.id, $json.status, $json.before ?? '', $json.after ?? '' ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Return Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json;if(!r.id)throw Error('Status nicht gesetzt.');\nconst text={active:'Verhaltensregel in die Personalakte von '+r.agent_name+' übernommen. Sie gilt ab dem nächsten Auftrag.',withdrawn:'Verhaltensregel aus der Personalakte von '+r.agent_name+' entfernt.',noted:'Hinweis zur Kenntnis genommen.'}[r.status];\nreturn [{json:{ok:true,rule_id:r.id,status:r.status,message:text}}];"
+      }
+    },
+    {
+      "name": "Dokumentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -420
+      ],
+      "parameters": {
+        "content": "## Agent Rule – Adopt\n**Funktion:** Übernimmt eine freigegebene Coach-Regel in die individuellen Verhaltensregeln einer Personalakte, nimmt sie wieder heraus oder quittiert einen Hinweis. Aufruf nur durch das Autonomy Gate nach Freigabe in der Nachrichtenzentrale (Werkzeug `Agent_Rule_Adopt`, angelegt von *Agent - Coach*).\n\n- Verbindlich ist der freigegebene Text; weicht die gespeicherte Regel ab, passiert nichts.\n- Geändert wird genau eine Zeile im Abschnitt „REGELN VOM COACH“. Was ein Mensch sonst geändert hat, bleibt stehen.\n- Geschrieben wird nur, wenn Version und Text seit dem Lesen gleich geblieben sind, danach Rücklese. Sonst schlägt die Freigabe fehl, und der Coach legt sie erneut vor.\n- Text davor und danach stehen in `ai_xforce_coach_rules`.",
+        "width": 900,
+        "height": 300,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Approved Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Approved Call": {
+      "main": [
+        [
+          {
+            "node": "Read Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Rule": {
+      "main": [
+        [
+          {
+            "node": "Check Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Rule": {
+      "main": [
+        [
+          {
+            "node": "Is Rule?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personnel": {
+      "main": [
+        [
+          {
+            "node": "Prepare Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Change": {
+      "main": [
+        [
+          {
+            "node": "Change Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Personnel": {
+      "main": [
+        [
+          {
+            "node": "Read Back Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Back Personnel": {
+      "main": [
+        [
+          {
+            "node": "Verify Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Change": {
+      "main": [
+        [
+          {
+            "node": "Mark Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Rule": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Rule?": {
+      "main": [
+        [
+          {
+            "node": "Read Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Change Needed?": {
+      "main": [
+        [
+          {
+            "node": "Write Personnel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verify Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Europe/Berlin",
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "{{WORKFLOW:Autonomy Gate}}"
+  },
+  "description": "Übernimmt eine freigegebene Coach-Regel in die Personalakte, nimmt sie zurück oder quittiert einen Hinweis; nur über das Autonomy Gate nach Freigabe.",
+  "nodeGroups": [],
+  "active": false
+}
