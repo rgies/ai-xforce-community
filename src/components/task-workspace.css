@@ -45,6 +45,9 @@
 .task-dialog label.task-review-note{font-weight:600;font-size:var(--text-md)}
 .task-dialog .task-review-note textarea{min-height:62px;font-weight:400}
 .task-review-hint{margin:0;font-size:var(--text-sm);color:var(--color-ai);background:var(--color-ai-bg);border:1px solid var(--color-ai-border);border-radius:var(--radius-sm);padding:var(--space-1) var(--space-2)}
+.task-run-rating{padding-bottom:0;border-bottom:0;margin-bottom:0}
+.task-run-note{display:flex;flex-wrap:wrap;gap:var(--space-1)}
+.task-run-note input{flex:1 1 14rem;min-width:0}
 .task-rating-chip{display:inline-block;margin-left:var(--space-1);border-radius:var(--radius-pill);padding:.1rem .55rem;font-size:var(--text-xs);font-weight:700}
 .task-rating-chip[data-rating=good]{background:var(--color-success-bg);color:var(--color-success)}
 .task-rating-chip[data-rating=ok]{background:var(--color-warning-bg);color:var(--color-warning)}

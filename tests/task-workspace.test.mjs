@@ -29,7 +29,9 @@ test("Task route uses verified user context and does not forward arbitrary ident
  assert.match(s,/if\(action==="delete"&&!admin\)/);
  assert.match(s,/payload\.runId=randomUUID\(\)/);
  assert.match(s,/readPersonalProfile\(userId,session\.user\.name\)/);
- assert.doesNotMatch(s,/body\.userContext|body\.runId|body\.createdBy/);
+ // Eine Lauf-ID aus dem Browser zählt nur beim Bewerten eines vorhandenen Laufs, nie beim Start.
+ const rate=s.match(/ {2}if\(action==="rate"\)\{[\s\S]*?\n {2}\}\n/)?.[0]??"";assert.match(rate,/payload\.runId=body\.runId/);
+ assert.doesNotMatch(s.replace(rate,""),/body\.userContext|body\.runId|body\.createdBy/);
 });
 
 test("Task scheduling, date clearing and independent review contract",()=>{

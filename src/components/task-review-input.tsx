@@ -1,5 +1,6 @@
 "use client";
-import {TASK_RATING_LABEL,type TaskRating,type TaskReview} from "@/lib/task-contract";
+import {useState} from "react";
+import {TASK_RATING_LABEL,type TaskRating,type TaskReview,type TaskRunReceipt} from "@/lib/task-contract";
 
 const RATINGS=Object.entries(TASK_RATING_LABEL) as [Exclude<TaskRating,"">,string][];
 
@@ -15,6 +16,18 @@ export function TaskReviewInput({value,onChange,disabled}:{value:TaskReview;onCh
    <textarea rows={2} maxLength={300} disabled={disabled} value={value.note} placeholder="z. B. Kunde fand die grafische Aufbereitung überzeugend." onChange={e=>onChange({...value,note:e.target.value})}/>
   </label>
   <p className="task-review-hint">Dein Satz geht als Beobachtung ins Learning Brain. Die Bewertung bleibt an der Aufgabe.</p>
+ </div>;
+}
+
+/** Nachträgliche Bewertung eines abgeschlossenen Laufs: Ein Klick auf die Stufe speichert sofort, der Satz ist freiwillig. */
+export function RunRating({run,disabled,onRate}:{run:TaskRunReceipt;disabled:boolean;onRate:(runId:string,review:TaskReview)=>void}){
+ const [note,setNote]=useState(run.ratingNote),text=note.trim();
+ return <div className="task-review task-run-rating">
+  <fieldset className="task-review-ratings" disabled={disabled}>
+   <legend>Wie gut war dieses Ergebnis?</legend>
+   <div className="task-review-options">{RATINGS.map(([key,label])=><button key={key} type="button" className="task-review-option" data-rating={key} aria-pressed={run.rating===key} onClick={()=>{if(run.rating!==key||text!==run.ratingNote)onRate(run.runId,{rating:key,note:text});}}>{label}</button>)}</div>
+  </fieldset>
+  {(run.rating||run.ratingNote)&&<div className="task-run-note"><input aria-label="Was war gut oder schlecht?" maxLength={300} disabled={disabled} value={note} placeholder="Was war gut oder schlecht? (optional, ein Satz)" onChange={e=>setNote(e.target.value)}/>{text!==run.ratingNote&&(text||run.rating)&&<button type="button" className="secondary" disabled={disabled} onClick={()=>onRate(run.runId,{rating:run.rating,note:text})}>Satz speichern</button>}</div>}
  </div>;
 }
 
