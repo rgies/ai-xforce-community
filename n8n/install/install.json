@@ -374,6 +374,14 @@
       "key": "Learning Insight - Adopt"
     },
     {
+      "slug": "agent-coach",
+      "key": "Agent - Coach"
+    },
+    {
+      "slug": "agent-rule-adopt",
+      "key": "Agent Rule - Adopt"
+    },
+    {
       "slug": "knowledge-workspace-api",
       "key": "Knowledge Workspace API"
     },
