@@ -9,8 +9,8 @@ import {dueLabel,humanStatusLabel,taskMoves,type TaskMove} from "@/lib/task-boar
 import {launchHint,moveHint} from "@/lib/task-card";
 import {applyChange,assignmentEffects,checkLines,reverseChange,startText,takesOverStarts,type TaskChange} from "@/lib/task-edit";
 import {handoverDraft} from "@/lib/task-handover";
-import {AGENT_TASK_TOO_LONG,SYSTEM_REVIEWER,agentTaskTooLong,assignmentAvailable,canArchiveTask,canAttachFiles,canCloseTask,canDeleteTask,canEditTask,canStartTask,draftOf,isActiveTask,TASK_CHECKLIST_MAX,taskStatusLabel,type Task,type TaskDraft,type TaskReview} from "@/lib/task-contract";
-import {askFirst,AssigneePanel,AutonomyPanel,DuePanel,Picker,PriorityPanel,ReviewPanel,StartPanel,TagsPanel,TeamPanel,TextField,type PanelProps,type TaskContext} from "./task-fields";
+import {AGENT_TASK_TOO_LONG,SYSTEM_REVIEWER,agentTaskTooLong,assignmentAvailable,canArchiveTask,canAttachFiles,canCloseTask,canDeleteTask,canEditTask,canStartTask,draftOf,isActiveTask,TASK_CHECKLIST_MAX,TASK_PLAN_CHECKS,taskStatusLabel,type Task,type TaskDraft,type TaskReview} from "@/lib/task-contract";
+import {askFirst,AssigneePanel,AutonomyPanel,DuePanel,Picker,PlanCheckPanel,PriorityPanel,ReviewPanel,StartPanel,TagsPanel,TeamPanel,TextField,type PanelProps,type TaskContext} from "./task-fields";
 import {Activity,canCheck,Comments,InlineSteps,openPoints,Person,slotLabel,TaskFiles,type WorkRequest} from "./task-human";
 import {AiMark,AiReason,TaskAiCard,useTaskAi} from "./task-ai";
 import {TaskLinkButton,TaskTextLinks} from "./task-link";
@@ -100,6 +100,7 @@ export function TaskWindow(p:TaskWindowProps){
   {key:"tags",label:"Tags",title:"Tags",tip:"Tags hinzufügen oder entfernen",calm:!d.tags.length,value:d.tags.join(", ")||"Keine",panel:c=><TagsPanel {...panel(c)}/>},
   ...(!team&&!flow&&(ctxTeams.length>0||d.teamContextId)?[{key:"ctx",label:"Teamkontext",title:"Teamkontext",tip:"Teamkontext wählen",calm:!d.teamContextId,value:d.teamContextId?ctx.teams.find(t=>t.id===d.teamContextId)?.name??"Team nicht verfügbar":"Kein Team",panel:(c:()=>void)=><TeamPanel {...panel(c)}/>}]:[]),
   ...(!human&&!flow?[{key:"auto",label:"Autonomie",title:"Autonomie für diese Aufgabe",tip:"Autonomiestufe nur für diese Aufgabe ändern",calm:!d.autonomy,value:d.autonomy?autonomyLabel(d.autonomy):"Wie in der Personalakte",panel:(c:()=>void)=><AutonomyPanel {...panel(c)}/>}]:[]),
+  ...(team&&ctx.planCheck?[{key:"check",label:"Gegenprüfung",title:"Plan gegenprüfen?",tip:"Einstellen, ob der Plan vor der Freigabe gegengeprüft wird",calm:!d.planCheck||d.planCheck==="auto",value:TASK_PLAN_CHECKS.find(x=>x.id===(d.planCheck??"auto"))!.label,panel:(c:()=>void)=><PlanCheckPanel {...panel(c)}/>}]:[]),
  ],hidden=props.filter(x=>x.calm).length;
  // Checkliste: Abhaken ist ein eigener Schritt und ändert den Auftrag nicht.
  const list=d.checklist??[],tickable=!!task&&p.full&&canCheck(task),isDone=(x:{id?:string;done:boolean})=>x.id&&x.id in ticks?ticks[x.id]:x.done,done=list.filter(isDone).length,reviewing=task?.status==="review",showChecks=p.full||fresh?(human||ctx.checklists)&&(list.length>0||!locked):false;

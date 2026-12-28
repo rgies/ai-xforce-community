@@ -2,9 +2,9 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
-import {providerForModel,validModelId} from "@/lib/model-settings";
-import {type ProviderKeyStatus} from "@/lib/provider-keys";
-import {fixedUsage,parseSystemModelsClient,priceFor,suggestClass,usageCounts,type SystemModelClass,type SystemModelsView} from "@/lib/system-models";
+import {providerForModel,providerLabel,validModelId,type ModelProvider} from "@/lib/model-settings";
+import {keyProviderForModel,type ProviderKeyStatus} from "@/lib/provider-keys";
+import {anyProviderClass,classChoices,fixedUsage,parseSystemModelsClient,priceFor,suggestClass,usageCounts,type SystemModelClass,type SystemModelsView} from "@/lib/system-models";
 import {ConfigCardHead,ConfigDrawer,SetupInfo,TablePager,clampPage,pageSlice} from "@/components/system-config-ui";
 import "./system-models.css";
 
@@ -32,15 +32,15 @@ export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeySta
  useEffect(()=>{void load();const onVisible=()=>{if(shouldAutoSync({now:Date.now(),lastAttempt:lastAttempt.current,visible:document.visibilityState==="visible",blocked:blocked.current}))void load();};
  document.addEventListener("visibilitychange",onVisible);return()=>{++sequence.current;document.removeEventListener("visibilitychange",onVisible);};},[load]);
 
- const openai=keyStatus?.find(p=>p.provider==="openai")??null;
- const keyBadge=!openai?null:openai.status==="ok"?<span className="config-badge ok">Bereit</span>:<span className="config-badge warn">{openai.status==="none"?"Schlüssel fehlt":openai.status==="failed"?"Schlüssel fehlerhaft":"Schlüssel ungeprüft"}</span>;
+ const keyOf=(p:ModelProvider)=>keyStatus?.find(k=>k.provider===keyProviderForModel(p))??null;
+ const keyBadge=(p:ModelProvider)=>{const key=keyOf(p);return !key?null:key.status==="ok"?<span className="config-badge ok">Bereit</span>:<span className="config-badge warn">{key.status==="none"?"Schlüssel fehlt":key.status==="failed"?"Schlüssel fehlerhaft":"Schlüssel ungeprüft"}</span>;};
  const fixed=view?fixedUsage(view.usage):[];
  const q=query.trim().toLowerCase();
  const shown=fixed.filter(u=>!q||u.workflowName.toLowerCase().includes(q)||u.nodeName.toLowerCase().includes(q)||(u.modelId??"").toLowerCase().includes(q));
  const current=clampPage(page,shown.length);
  const priceText=(id:string)=>{const p=view?priceFor(view.prices,id):null;return p?<><span>{usd(p.inputUsd)} Eingabe</span>{p.outputUsd!==null&&<small>{usd(p.outputUsd)} Ausgabe</small>}</>:<span className="system-models-missing">Preis nicht hinterlegt</span>;};
 
- const choices=editing?.kind==="chat"?[...new Set([editing.modelId,...catalog.filter(id=>providerForModel(id)==="openai")])]:[];
+ const choices=editing?.kind==="chat"?classChoices(editing,catalog,p=>{const key=keyOf(p);return !!key&&key.status!=="none";}):[];
  const changed=!!editing&&draft!==editing.modelId&&validModelId(draft);
  function edit(c:SystemModelClass){setEditing(c);setDraft(c.modelId);setMessage("");setError("");}
  function close(){if(saving)return;if(changed)confirmAction({title:"Änderung verwerfen?",description:"Das Systemmodell wurde noch nicht gespeichert.",confirmLabel:"Verwerfen",onConfirm:()=>setEditing(null)});else setEditing(null);}
@@ -79,7 +79,7 @@ export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeySta
       <td data-label="Modell"><code className="system-models-id">{c.modelId}</code></td>
       <td data-label="Preis"><span className="system-models-stack">{priceText(c.modelId)}</span></td>
       <td data-label="Verwendung"><span className="system-models-stack"><span>{plural(n.workflows,"Workflow","Workflows")}</span><small>{plural(n.nodes,"Node","Nodes")}</small></span></td>
-      <td data-label="Status">{c.locked?<span className="config-badge">Gesperrt</span>:keyBadge}</td>
+      <td data-label="Status">{c.locked?<span className="config-badge">Gesperrt</span>:keyBadge(c.provider)}</td>
       <td data-label="Aktion"><div className="setup-actions"><button type="button" className="secondary" disabled={loading||saving} onClick={()=>edit(c)}>{c.locked?"Ansehen":"Bearbeiten"}</button></div></td>
      </tr>;})}
      {!view.classes.length&&<tr><td colSpan={6} className="setup-table-empty">In n8n sind noch keine Modellklassen angelegt.</td></tr>}</tbody>
@@ -114,10 +114,10 @@ export function SystemModelsPanel({keyStatus,catalog}:{keyStatus?:ProviderKeySta
    :editing.kind==="chat"?<fieldset className="system-models-choices"><legend>Modell</legend>
      {choices.map(id=><label key={id} className={"system-models-choice"+(draft===id?" selected":"")}>
       <input type="radio" name="system-model" checked={draft===id} disabled={saving} onChange={()=>setDraft(id)}/>
-      <span className="system-models-stack"><code className="system-models-id">{id}</code><small>{(()=>{const p=priceFor(view.prices,id);return p?usd(p.inputUsd)+" Eingabe"+(p.outputUsd!==null?" · "+usd(p.outputUsd)+" Ausgabe":""):"Preis nicht hinterlegt";})()}</small></span>
+      <span className="system-models-stack"><code className="system-models-id">{id}</code><small>{anyProviderClass(editing.classKey)&&providerLabel(providerForModel(id))+" · "}{(()=>{const p=priceFor(view.prices,id);return p?usd(p.inputUsd)+" Eingabe"+(p.outputUsd!==null?" · "+usd(p.outputUsd)+" Ausgabe":""):"Preis nicht hinterlegt";})()}</small></span>
       {id===editing.modelId&&<span className="config-badge link">Aktuell</span>}
      </label>)}
-     <small className="muted">Auswahl aus den freigegebenen OpenAI-Modellen des Modellkatalogs. Preise aus der Tabelle ModelPricing, Standard-Tarif.</small>
+     <small className="muted">{anyProviderClass(editing.classKey)?"Auswahl aus allen freigegebenen Modellen des Modellkatalogs. Weitere Anbieter erscheinen, sobald ihr Schlüssel hinterlegt und ein Modell freigegeben ist. Ein anderer Anbieter als bei „Anspruchsvoll“ findet eher blinde Flecken, weil diese Klasse den Plan schreibt.":"Auswahl aus den freigegebenen OpenAI-Modellen des Modellkatalogs."} Preise aus der Tabelle ModelPricing, Standard-Tarif.</small>
     </fieldset>
    :<label>Modell-ID{editing.kind==="transcription"&&<small className="muted"> · Abrechnung pro Audiominute</small>}<input value={draft} maxLength={128} disabled={saving} onChange={e=>setDraft(e.target.value.trim())}/><small className="muted">OpenAI-Modell-ID für diese Klasse, z. B. für Bilder <code>gpt-image-…</code>, für Transkription <code>gpt-transcribe</code>.</small></label>}
    {changed&&<p className="config-warning" role="status"><strong aria-hidden="true">!</strong><span>Wechsel von <strong>{editing.modelId}</strong> auf <strong>{draft}</strong>. Gilt ab dem nächsten Lauf für {plural(usageCounts(view.usage,editing.classKey).workflows,"Workflow","Workflows")} dieser Klasse.</span></p>}

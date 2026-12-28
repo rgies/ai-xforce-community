@@ -4,10 +4,10 @@ import {AUTONOMY_LEVELS} from "@/lib/autonomy";
 import {assignNew,filterOptions,handoverDraft,handoverOptions,type HandoverOption,type HandoverTarget} from "@/lib/task-handover";
 import {applyChange,assignmentEffects,patchSchedule,scheduleProblem,scheduleText,toggleWeekday,triggerSchedule,type TaskChange} from "@/lib/task-edit";
 import {isRuntimeAgentId} from "@/lib/personnel-management";
-import {SYSTEM_REVIEWER,localScheduleInput,localScheduleToIso,scheduleWeekday,type Task,type TaskAgent,type TaskDraft,type TaskPerson,type TaskSchedule,type TaskTeam,type TaskTrigger,type TaskWorkflow} from "@/lib/task-contract";
+import {SYSTEM_REVIEWER,TASK_PLAN_CHECKS,localScheduleInput,localScheduleToIso,scheduleWeekday,type Task,type TaskAgent,type TaskDraft,type TaskPerson,type TaskSchedule,type TaskTeam,type TaskTrigger,type TaskWorkflow} from "@/lib/task-contract";
 import {Person} from "./task-human";
 /** Verzeichnis und Fähigkeiten der verbundenen Workforce; was sie nicht kann, bietet das Fenster nicht an. */
-export type TaskContext={agents:TaskAgent[];teams:TaskTeam[];workflows:TaskWorkflow[];people:TaskPerson[];knownTags:string[];workflowError:string;onWorkflows:()=>void;/** Verzeichnis geladen. */directory:boolean;workflowsAvailable:boolean;automation:boolean;manualRepeat:boolean;extended:boolean;extras:boolean;checklists:boolean;/** KI-Mitarbeiter lesen Dateien der Aufgabe, blockierte KI-Aufgaben lassen sich direkt übernehmen. */agentFiles:boolean;/** Interne KI-Prüfung wählbar; KI-Mitarbeiter prüfen mit eigenem Modell. */systemReview:boolean;ratings:boolean;deletion:boolean;access:boolean};
+export type TaskContext={agents:TaskAgent[];teams:TaskTeam[];workflows:TaskWorkflow[];people:TaskPerson[];knownTags:string[];workflowError:string;onWorkflows:()=>void;/** Verzeichnis geladen. */directory:boolean;workflowsAvailable:boolean;automation:boolean;manualRepeat:boolean;extended:boolean;extras:boolean;checklists:boolean;/** Teamaufgaben: Gegenprüfung des Plans einstellbar. */planCheck:boolean;/** KI-Mitarbeiter lesen Dateien der Aufgabe, blockierte KI-Aufgaben lassen sich direkt übernehmen. */agentFiles:boolean;/** Interne KI-Prüfung wählbar; KI-Mitarbeiter prüfen mit eigenem Modell. */systemReview:boolean;ratings:boolean;deletion:boolean;access:boolean};
 export type PanelProps={task:Task|null;draft:TaskDraft;ctx:TaskContext;/** Klartextname zu einer Zuordnung. */nameOf:(d:Pick<TaskDraft,"assigneeType"|"assigneeId">)=>string;reviewText:(d:TaskDraft)=>string;onChange:(c:TaskChange,label:string,opts?:{/** Folgen gehen über das Feld hinaus; dafür gibt es keine Rücknahme. */final?:boolean})=>void;onDraft:(d:TaskDraft)=>void;close:()=>void};
 const GAP=6;
 /** Wert als Knopf mit Auswahl daneben; auf dem Handy als Blatt von unten. Esc und Klick daneben schließen nur die Auswahl. */
@@ -103,6 +103,8 @@ export function TeamPanel(p:PanelProps){
 }
 export function AutonomyPanel({draft:d,onChange,close}:PanelProps){const set=(autonomy:number|null)=>{if(autonomy!==d.autonomy)onChange({fields:{autonomy}},"Autonomie");close();};
  return <><div role="group" aria-label="Autonomiestufe"><Option on={!d.autonomy} label="Wie in der Personalakte" onPick={()=>set(null)}/>{AUTONOMY_LEVELS.map(l=><Option key={l.level} on={d.autonomy===l.level} label={"Stufe "+l.level+" · "+l.name} sub={l.description} onPick={()=>set(l.level)}/>)}</div><p className="tw-hint">Gilt nur für Läufe dieser Aufgabe.</p></>;}
+export function PlanCheckPanel({draft:d,onChange,close}:PanelProps){const now=d.planCheck??"auto";
+ return <><div role="group" aria-label="Gegenprüfung des Plans">{TASK_PLAN_CHECKS.map(x=><Option key={x.id} on={now===x.id} label={x.label} sub={x.sub} onPick={()=>{if(x.id!==now)onChange({fields:{planCheck:x.id}},"Gegenprüfung");close();}}/>)}</div><p className="tw-hint">Eine unabhängige Prüfung sucht Schwachstellen im Plan, die Auftragsleitung bessert nach. Das kostet meist wenige Cent zusätzlich.</p></>;}
 export type Ask={needed:()=>boolean;run:(go:()=>void)=>void};
 export const askFirst=(ask:Ask|undefined,el:HTMLElement|null)=>{if(!ask?.needed()||!el)return false;el.blur();ask.run(()=>el.focus());return true;};
 /** Text, der sich an Ort und Stelle ändern lässt: speichert beim Verlassen, Esc verwirft. Das Feld wächst mit dem Text. */

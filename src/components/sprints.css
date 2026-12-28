@@ -122,6 +122,6 @@
 .sprint-rounds{max-height:22rem;overflow-y:auto;overscroll-behavior:contain}.sprint-rounds li{border-left:3px solid var(--color-border);padding-left:var(--space-2)}.sprint-rounds li:first-child{border-left-color:var(--color-sprint-running)}.sprint-rounds p{margin:0;overflow-wrap:anywhere}.sprint-rounds .link-button{text-align:left;padding:0}
 .sprint-segments span[data-partial=true]{background:var(--color-accent)}
 .sprint-plan{margin:0;padding-left:1.25rem;display:grid;gap:var(--space-1);min-width:0}
-.sprint-plan .link-button{text-align:left;padding:0}
+.sprint-plan .link-button,.sprint-approach .link-button{text-align:left;padding:0}
 .sprint-plan .sprint-muted{display:block}
 .sprint-results{margin-bottom:var(--space-3)}.sprint-results .link-button{display:block;padding:0;text-align:left}

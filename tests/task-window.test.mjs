@@ -100,3 +100,17 @@ test("Neue Aufgabe gehört zuerst dem Anlegenden; der Wechsel zu KI setzt deren 
  assert.deepEqual([ai.assigneeType,ai.teamContextId,ai.completionMode,ai.backlog],["agent","t1","auto",undefined]);
  assert.equal(assignNew(d,pia,teams,false).completionMode,"review","ohne automatischen Abschluss nimmt der Auftraggeber ab");
 });
+
+test("Gegenprüfung des Plans: nur bei Teamaufgaben, nur aus dem Portal, bleibt beim Bearbeiten und geht an den Sprint",async()=>{
+ const T="6c3796f3-b483-4d04-b834-162144dde437",team={assigneeType:"team",assigneeId:T,completionMode:"review"},P=r=>call([r],ME,"detail",{id:7}).body.task;
+ let r=create({...team,planCheck:"on"});assert.equal(W(r).planCheck,"on");assert.equal(P(r).planCheck,"on");
+ r=edit(r,{...team,title:"Neu"});assert.equal(W(r).planCheck,"on","ohne Angabe bleibt die Einstellung");
+ const {parseTaskDraft,parseTaskRow,draftOf}=await load("task-contract.ts");
+ assert.equal(parseTaskDraft(draft({...team,schedule:null,autonomy:null,planCheck:"off"})).planCheck,"off");assert.throws(()=>parseTaskDraft(draft({...team,schedule:null,autonomy:null,planCheck:"x"})));
+ assert.equal(parseTaskDraft(draft({schedule:null,autonomy:null,planCheck:"on"})).planCheck,undefined,"nur Teams");
+ if(parseTaskRow)assert.equal(draftOf(parseTaskRow(P(r),true,true)).planCheck,"on");
+ assert.equal(call([r],ME,"editV3",{id:7,revision:r.revision,task:draft({...team,planCheck:"immer"})}).status,400);
+ assert.equal(P(edit(r,{...team,planCheck:"auto"})).planCheck,"auto");
+ const agent=edit(r,{assigneeType:"agent",assigneeId:"agent-pia",completionMode:"review"});assert.equal(agent.work.includes("planCheck"),false);assert.equal(P(agent).planCheck,undefined);
+ assert.equal(call([],ME,"list",{}).body.taskPlanCheckAvailable,true);
+});

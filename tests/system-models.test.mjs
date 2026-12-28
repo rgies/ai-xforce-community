@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { readFileSync, readdirSync } from "node:fs";
 const out = await build({ entryPoints: ["src/lib/system-models.ts"], bundle: true, write: false, platform: "node", format: "esm", alias: { "@": "./src" } });
-const { parseSystemModelsView, parseSystemModelsClient, readSystemModelsChange, usageCounts, fixedUsage, suggestClass, priceFor } =
+const { parseSystemModelsView, parseSystemModelsClient, readSystemModelsChange, usageCounts, fixedUsage, suggestClass, priceFor, classChoices } =
   await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 
 const cls = (classKey, modelId, kind = "chat", locked = false) => ({ classKey, label: classKey, purpose: "", kind, provider: "openai", modelId, locked });
@@ -85,9 +85,9 @@ test("Kernvorlagen binden Modelle an Systemmodell-Klassen und der Installer legt
   const seed = JSON.parse(readFileSync("n8n/seed/data-tables.json", "utf8"));
   const t = seed.tables.find((x) => x.key === "System Model Classes");
   assert.equal(t.seedKey, "classKey");
-  assert.deepEqual(t.rows.map((r) => [r.classKey, r.locked]), [["fast", false], ["reasoning", false], ["image", false], ["embedding", true], ["transcription", false]]);
+  assert.deepEqual(t.rows.map((r) => [r.classKey, r.locked]), [["fast", false], ["reasoning", false], ["image", false], ["embedding", true], ["transcription", false], ["challenge", false]]);
   assert.ok(seed.tables.some((x) => x.key === "Model Pricing" && x.name === "ModelPricing" && x.rows.length === 0));
-  const bound = /Resolve Model Classes'\)\.all\(\)\.find\(i => i\.json\.classKey === '(fast|reasoning|image|embedding|transcription)'\)\?\.json\.modelId \|\| '[a-z0-9.-]+'/;
+  const bound = /Resolve Model Classes'\)\.all\(\)\.find\(i => i\.json\.classKey === '(fast|reasoning|image|embedding|transcription|challenge)'\)\?\.json\.modelId \|\| '[a-z0-9.-]+'/;
   let n = 0;
   for (const f of readdirSync("n8n/workflows")) {
     const w = JSON.parse(readFileSync("n8n/workflows/" + f, "utf8"));
@@ -103,4 +103,27 @@ test("Kernvorlagen binden Modelle an Systemmodell-Klassen und der Installer legt
     assert.deepEqual(w.connections["Resolve Model Classes"].main[0].map((c) => c.node), ["Restore Input"], f);
   }
   assert.ok(n >= 20, "zu wenige Vorlagen mit Systemmodellen: " + n);
+});
+
+test("nur die Klasse Gegenprüfung nimmt Modelle anderer Anbieter, Standard bleibt OpenAI", () => {
+  const seed = JSON.parse(readFileSync("n8n/seed/data-tables.json", "utf8")).tables.find((x) => x.key === "System Model Classes").rows.find((r) => r.classKey === "challenge");
+  assert.deepEqual([seed.provider, seed.modelId, seed.kind], ["openai", "gpt-6.2-sol", "chat"]);
+  const other = { ...cls("challenge", "claude-sonnet-5-6"), provider: "anthropic" }, parse = (c) => parseSystemModelsView({ ...view, classes: [...view.classes, c] }, "rev").classes.at(-1);
+  assert.equal(parse(other).provider, "anthropic");
+  assert.throws(() => parse({ ...other, provider: "google" }), "Anbieter passt nicht zum Modell");
+  const catalog = ["gpt-6.2-sol", "gpt-6-luna", "claude-sonnet-5-6", "gemini-3.8-flash"], c = { classKey: "challenge", modelId: "gpt-6.2-sol" };
+  assert.deepEqual(classChoices(c, catalog, () => true), catalog);
+  assert.deepEqual(classChoices(c, catalog, (p) => p === "anthropic"), catalog.slice(0, 3), "ohne Schlüssel kein Angebot");
+  assert.deepEqual(classChoices({ ...c, classKey: "reasoning" }, catalog, () => true), catalog.slice(0, 2));
+
+  const api = JSON.parse(readFileSync("n8n/workflows/personnel-api.json", "utf8")).nodes, code = (n) => api.find((x) => x.name === n).parameters;
+  const plan = (classKey, modelId) => new Function("$", "$input", code("Plan System Model Change").jsCode)(() => ({ first: () => ({ json: { body: { action: "publishSystemModels", expected: { classKey, modelId: "gpt-6.2-sol" }, changes: { classKey, modelId } } } }) }), { all: () => [{ json: { id: 6, classKey, kind: "chat", modelId: "gpt-6.2-sol", locked: false } }] })[0].json;
+  assert.deepEqual([plan("challenge", "claude-sonnet-5-6").provider, plan("challenge", "gemini-3.8-flash").provider, plan("challenge", "gpt-6-luna").provider], ["anthropic", "google", "openai"]);
+  assert.equal(plan("reasoning", "claude-sonnet-5-6").status, 400);
+  assert.equal(code("Write System Model Class").columns.value.provider, "={{ $json.provider }}");
+  const nodes = { "Read System Model Classes": [{ id: 1, ...other }], "Read Model Pricing": [{ provider: "anthropic", service_tier: "standard", model: "claude-sonnet-5-6", input_usd: 2, output_usd: 10, unit_tokens: 1000000 }], "List Active Workflows": [{ data: [] }], "Read Personnel Agents": [] };
+  const body = (n) => new Function("$", code("Format System Models").jsCode)((k) => ({ isExecuted: k in n, all: () => (n[k] ?? []).map((json) => ({ json })), first: () => ({ json: n[k][0] }) }))[0].json;
+  const ok = body(nodes); assert.equal(ok.status, 200);
+  const shown = parseSystemModelsView(ok.body, "rev"); assert.equal(shown.classes[0].provider, "anthropic"); assert.equal(shown.prices[0].outputUsd, 10);
+  assert.equal(body({ ...nodes, "Read System Model Classes": [{ id: 1, ...other, classKey: "reasoning" }] }).status, 409);
 });
