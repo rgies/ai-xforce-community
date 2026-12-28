@@ -1,0 +1,26 @@
+/* Selbstverbesserung: Schalter, Regler, Hinweise und Protokoll. Nur Design-Tokens. */
+.config-card-aside button.improvement-switch{display:inline-flex;align-items:center;gap:var(--space-2);background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);font-weight:600}
+.improvement-switch>span{position:relative;width:2.6rem;height:1.5rem;border-radius:var(--radius-pill);background:var(--color-border-strong);transition:background .15s}
+.improvement-switch>span::after{content:"";position:absolute;top:.2rem;left:.2rem;width:1.1rem;height:1.1rem;border-radius:var(--radius-pill);background:var(--color-surface);transition:transform .15s}
+.improvement-switch[aria-checked=true]>span{background:var(--color-success)}
+.improvement-switch[aria-checked=true]>span::after{transform:translateX(1.1rem)}
+.improvement-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-4)}
+.improvement-form label{min-width:0}.improvement-form .config-card-foot{grid-column:1/-1;padding-top:0}
+.improvement-form small{font-weight:400;font-size:var(--text-sm)}
+.improvement-meter{display:flex;flex-direction:column;gap:var(--space-1);min-width:0}
+.improvement-meter>div{display:flex;justify-content:space-between;gap:var(--space-2);font-weight:600;font-size:var(--text-md)}
+.improvement-meter progress{width:100%;height:.6rem;margin:var(--space-2) 0;appearance:none;border:0;border-radius:var(--radius-pill);overflow:hidden;background:var(--color-border)}
+.improvement-meter progress::-webkit-progress-bar{background:var(--color-border)}
+.improvement-meter progress::-webkit-progress-value{background:var(--color-link)}
+.improvement-meter progress::-moz-progress-bar{background:var(--color-link)}
+.improvement-list{list-style:none;margin:0;padding:0}
+.improvement-item{display:flex;flex-direction:column;gap:var(--space-1);padding:var(--space-3) 0;border-bottom:1px solid var(--color-border);overflow-wrap:anywhere}
+.improvement-item:last-child{border-bottom:0;padding-bottom:0}
+.improvement-item p{margin:0;font-size:var(--text-md)}.improvement-item small{color:var(--color-text-muted);font-size:var(--text-sm)}
+.improvement-item:not([data-status=open])>strong,.improvement-item:not([data-status=open])>p{color:var(--color-text-muted)}
+.improvement-tags,.improvement-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.improvement-actions{padding-top:var(--space-2)}.improvement-actions button{min-height:40px;padding:.45rem .85rem;font-size:var(--text-md)}
+.improvement-closed{padding-top:var(--space-3)}.improvement-closed summary{cursor:pointer;color:var(--color-text-muted);font-size:var(--text-md)}
+.setup-table td.improvement-cost{text-align:right;white-space:nowrap}
+.improvement-stack{display:flex;flex-direction:column;gap:.1rem;min-width:0}
+@media(max-width:700px){.improvement-form{grid-template-columns:1fr}}

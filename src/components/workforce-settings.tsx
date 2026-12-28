@@ -7,6 +7,7 @@ import { ProviderKeysPanel } from "@/components/provider-keys-panel";
 import { MailSettingsPanel, type EmailModeState, type MailSub } from "@/components/mail-settings-panel";
 import { EmailModeHero } from "@/components/email-mode";
 import { ProcessesPanel } from "@/components/processes-panel";
+import { ImprovementPanel } from "@/components/improvement-panel";
 import { SystemHaltButton } from "@/components/system-halt";
 import { ConfigCardHead, SetupInfo, SetupTabs, StatusBadge, icons, type SectionStatus } from "@/components/system-config-ui";
 import { keyProviderForModel, providerKeyInfo, type ProviderId, type ProviderKeyStatus } from "@/lib/provider-keys";
@@ -18,7 +19,7 @@ type Settings = {
 
 type Connection = { state: "idle" | "checking" | "connected" | "unconfirmed"; n8nVersion?: string };
 type ConnectionResult = { message: string; agentCount: number; expertCount: number; n8nVersion?: string | null };
-type TabId = "uebersicht" | "verbindung" | "email" | "ki-anbieter" | "ki-modelle" | "prozesse";
+type TabId = "uebersicht" | "verbindung" | "email" | "ki-anbieter" | "ki-modelle" | "prozesse" | "selbstverbesserung";
 
 /** Reiter des System Setup (Entscheidung 2026-12-17: n8n Setup und n8n Prozesse zusammengeführt). Der Hash hält den Reiter fest. */
 const TABS: { id: TabId; label: string; icon: ReactNode; text: string }[] = [
@@ -28,8 +29,9 @@ const TABS: { id: TabId; label: string; icon: ReactNode; text: string }[] = [
   { id: "ki-anbieter", label: "KI-Anbieter", icon: icons.chip, text: "API-Schlüssel und Anbieterzugänge" },
   { id: "ki-modelle", label: "KI-Modelle", icon: icons.layers, text: "Agenten- und Systemmodelle" },
   { id: "prozesse", label: "Prozesse", icon: icons.clock, text: "Zeitgesteuerte System-Workflows" },
+  { id: "selbstverbesserung", label: "Selbstverbesserung", icon: icons.improve, text: "Agenten-Coach, Takt und Obergrenze" },
 ];
-const TITLES: Record<TabId, string> = { uebersicht: "Übersicht", verbindung: "Workforce-Verbindung", email: "E-Mail", "ki-anbieter": "KI-Anbieter", "ki-modelle": "KI-Modelle", prozesse: "Prozesse" };
+const TITLES: Record<TabId, string> = { uebersicht: "Übersicht", verbindung: "Workforce-Verbindung", email: "E-Mail", "ki-anbieter": "KI-Anbieter", "ki-modelle": "KI-Modelle", prozesse: "Prozesse", selbstverbesserung: "Selbstverbesserung" };
 const MAIL_HASH: Record<MailSub, string> = { systemkonto: "email", mitarbeiter: "email-mitarbeiter", whitelist: "email-whitelist" };
 
 function parseHash(hash: string): { tab: TabId; mail?: MailSub } | null {
@@ -65,6 +67,7 @@ export function WorkforceSettings() {
   const [mailStatus, setMailStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
   const [allowedModels, setAllowedModels] = useState<string[]>([]);
   const [processStatus, setProcessStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
+  const [improveStatus, setImproveStatus] = useState<SectionStatus>({ state: "pending", detail: "Wird geladen…" });
   const [tab, setTab] = useState<TabId | null>(null);
   const [mailSub, setMailSub] = useState<MailSub>("systemkonto");
   const checkSequence = useRef(0);
@@ -193,6 +196,7 @@ export function WorkforceSettings() {
     "ki-anbieter": hasToken ? providerSectionStatus(providers) : afterConnection,
     "ki-modelle": hasToken ? modelStatus : afterConnection,
     prozesse: hasToken ? processStatus : afterConnection,
+    selbstverbesserung: hasToken ? improveStatus : afterConnection,
   };
   const showForm = editing || (loaded && !hasToken);
   const active = tab ?? "uebersicht";
@@ -282,6 +286,7 @@ export function WorkforceSettings() {
     {panel("ki-anbieter", loaded && hasToken ? <ProviderKeysPanel key={"keys-" + connectionRevision} onProviders={setProviders} modelsByProvider={modelsByProvider(allowedModels)}/> : needsConnection)}
     {panel("ki-modelle", loaded && hasToken ? <><ModelSettingsPanel key={connectionRevision} keyStatus={providers} onStatus={setModelStatus} onShowProviders={() => select("ki-anbieter")} onCatalog={setAllowedModels}/><SystemModelsPanel key={"system-" + connectionRevision} keyStatus={providers} catalog={allowedModels}/></> : needsConnection)}
     {panel("prozesse", loaded && hasToken ? <ProcessesPanel key={"processes-" + connectionRevision} onStatus={setProcessStatus}/> : needsConnection)}
+    {panel("selbstverbesserung", loaded && hasToken ? <ImprovementPanel key={"improvement-" + connectionRevision} active={active === "selbstverbesserung"} onStatus={setImproveStatus}/> : needsConnection)}
 
     <p className="setup-footnote">{icons.info}Operative Einstellungen bleiben auch ohne Portal in n8n pflegbar.</p>
   </>;

@@ -356,9 +356,9 @@
           "content": "{{FILE:prompts/learning-extraction.md}}"
         },
         {
-          "promptKey": "coach.rule.v1",
+          "promptKey": "coach.review.v1",
           "version": "1.0",
-          "content": "{{FILE:prompts/coach-rule.md}}"
+          "content": "{{FILE:prompts/coach-review.md}}"
         }
       ],
       "seedKey": "promptKey"

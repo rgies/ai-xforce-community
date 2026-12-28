@@ -1,0 +1,518 @@
+{
+  "name": "🔌 AI-XForce - Improvement API",
+  "nodes": [
+    {
+      "name": "POST Improvement",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-xforce/improvement",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "{{CREDENTIAL:Portal Header Auth}}",
+          "name": "AI-XForce Portal Auth account"
+        }
+      }
+    },
+    {
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Manual Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "action",
+              "name": "action",
+              "value": "read",
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "name": "actor",
+              "value": "{\"name\":\"n8n\",\"role\":\"admin\"}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fromPortal=$('POST Improvement').isExecuted;\nconst b=fromPortal?($('POST Improvement').first().json.body??{}):($('Manual Input').first().json??{});\nconst fail=(status,error)=>[{json:{route:'error',status,body:{version:1,error}}}],obj=v=>v&&typeof v==='object'&&!Array.isArray(v),id=v=>Number.isSafeInteger(v)&&v>0;\nif(!obj(b)||!['read','member','save','decide','seen','run'].includes(b.action))return fail(400,'Ungültige Aktion.');\nif(b.action==='read')return [{json:{route:'read',member:null}}];\nif(b.action==='member')return id(b.memberId)?[{json:{route:'read',member:b.memberId}}]:fail(400,'KI-Mitarbeiter fehlt.');\nconst a=obj(b.actor)?b.actor:{},name=String(a.name??'').trim();\nif(!name||name.length>120||/[\\u0000-\\u001f\\u007f]/.test(name)||!['admin','operator'].includes(a.role))return fail(403,'Berechtigung fehlt.');\nconst actor={name,role:a.role,via:fromPortal?'portal':'n8n'};\nif(b.action==='run')return [{json:{route:'run',member:null}}];\nlet change={action:b.action,actor};\nif(b.action==='save'){\n if(a.role!=='admin')return fail(403,'Nur Administratoren dürfen die Selbstverbesserung einstellen.');\n const cap=b.monthlyCapUsd;\n if(typeof b.enabled!=='boolean'||!['daily','several','weekly','biweekly','monthly'].includes(b.interval)||!(typeof cap==='number'&&Number.isFinite(cap)&&cap>=0&&cap<=1000&&Math.abs(cap*100-Math.round(cap*100))<1e-6)||!id(b.expectedRevision))return fail(400,'Ungültige Einstellung.');\n change={...change,enabled:b.enabled,interval:b.interval,monthlyCapUsd:cap,expectedRevision:b.expectedRevision};\n}\nif(b.action==='decide'){if(!id(b.id)||!['done','rejected'].includes(b.decision))return fail(400,'Ungültige Entscheidung.');change={...change,id:b.id,decision:b.decision};}\nreturn [{json:{route:'change',member:id(b.memberId)?b.memberId:null,change:JSON.stringify(change)}}];"
+      }
+    },
+    {
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "error"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "error",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "read"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "read",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "change"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "change",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "run"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "run",
+              "renameOutput": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Apply Change",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_improve_change($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [ $json.change ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Change Applied?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "change-applied",
+              "leftValue": "={{ $json.result?.status === 200 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Conflict Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{status:409,body:{version:1,error:'Der Stand wurde zwischenzeitlich geändert. Bitte neu laden.'}}}];"
+      }
+    },
+    {
+      "name": "Start Coach",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW:Agent - Coach}}",
+          "mode": "list",
+          "cachedResultName": "🎯 Agent - Coach"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "name": "Read State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.ai_xforce_improve_state($1::bigint) AS state;",
+        "options": {
+          "queryReplacement": "={{ [ $('Validate Request').first().json.member ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Build Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const state=$input.first()?.json?.state;if(!state)throw Error('Selbstverbesserung nicht eingerichtet.');\nreturn [{json:{status:200,body:{version:1,...state}}}];"
+      }
+    },
+    {
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -460
+      ],
+      "parameters": {
+        "content": "## 🔌 AI-XForce - Improvement API\n**Funktion:** Liest und steuert die Selbstverbesserung (`Agent - Coach`).\n**Übergabeparameter:** POST `action` = `read` (Einstellungen, Monatskosten, Hinweise, Protokoll), `member` (`memberId`; nur Hinweise dieses KI-Mitarbeiters). Änderungen brauchen `actor` {`name`, `role`}: `save` (`expectedRevision`, `enabled`, `interval` = `daily`/`several`/`weekly`/`biweekly`/`monthly`, `monthlyCapUsd`; nur `admin`), `decide` (`id`, `decision` = `done`/`rejected`), `seen` (Sammelnachricht gelesen), `run` („Jetzt prüfen“; startet den Coach ohne zu warten).\n**Antwort:** `{version:1, …}`; 400 ungültig, 403 ohne Berechtigung, 409 bei zwischenzeitlicher Änderung.\n**Tabellen:** legen der Installer (`n8n/seed/improvement.sql`) und `Agent - Coach` an; dieser Workflow setzt sie voraus.\n**Ohne Portal:** `Manual Input` anpassen und manuell ausführen.",
+        "width": 900,
+        "height": 380,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "POST Improvement": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Manual Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Input": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply Change",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start Coach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Change": {
+      "main": [
+        [
+          {
+            "node": "Change Applied?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Change Applied?": {
+      "main": [
+        [
+          {
+            "node": "Read State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conflict Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conflict Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Coach": {
+      "main": [
+        [
+          {
+            "node": "Read State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read State": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Response": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 60,
+    "callerPolicy": "none"
+  },
+  "description": "Liest und steuert die Selbstverbesserung für das Portal: Schalter, Takt, Obergrenze, Hinweise und Protokoll.",
+  "nodeGroups": [],
+  "active": false
+}
