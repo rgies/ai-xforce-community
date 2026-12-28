@@ -490,3 +490,50 @@ test("Gegenprüfung: Antworten von OpenAI, Claude und Gemini kommen in einer For
   const down = run(step, "Apply Plan", {}, { "Pick Order": o, Configuration: cfg(), "Prepare Plan": { route: "check", names: ["Alex"] }, "Read Challenge": readChallenge({ error: "401" }, "claude-sonnet-5-6"), "Price Plan": PRICES })[0].file;
   assert.equal(down.planCheck.failed, true); assert.equal(down.planCheck.model, "claude-sonnet-5-6"); assert.equal(down.pending.type, "plan"); assert.equal(down.usage.costUnknownRuns, 1);
 });
+
+// ---------- Prüfbare Kriterien und Übergabe ----------
+const handover = (file, id, output, extra = {}) => {
+  const o = { action: "work", orderId: ORDER, packageId: id, file, evidence: [], test: false }, c = cfg(); file.packages.find(p => p.id === id).running = { at: new Date().toISOString() };
+  const task = run(step, "Prepare Agent Task", {}, { "Pick Order": o, Configuration: c, "Read Personnel": TEAM })[0];
+  const r = run(step, "Collect Result", {}, { "Pick Order": o, Configuration: c, "Prepare Agent Task": task, "Call Agent": { output, executionId: "9" }, ...extra })[0];
+  return { task, r, file: run(step, "Apply Review", {}, { Configuration: c, "Pick Order": o, "Collect Result": r, "Review Result": { output: [{ content: [{ text: '{"verdict":"pass","summary":"ok","reason":"ok"}' }] }] } })[0].file };
+};
+const built = () => handover(approved(), "P1", "Unterlagen von Alex").file;
+
+test("Kriterien: Checkliste steht als Zeilen in der Akte, ein Text bleibt gültig, leere Listen nicht", () => {
+  const f = plan(fresh(), { ...PLAN, packages: [P("P1", { acceptance: ["Termin steht im Text", "• Höchstens eine Seite"] }), P("P2", { assignee: "Berta" })] }).file;
+  assert.equal(f.packages[0].acceptance, "- Termin steht im Text\n- Höchstens eine Seite"); assert.equal(f.packages[1].acceptance, "a");
+  assert.match(plan(fresh(), { ...PLAN, packages: [P("P1", { acceptance: [] })] }).file.planning.error, /P1 unvollständig/);
+});
+
+test("Übergabe: kleine Fehler berichtigt der nächste Bearbeiter, sie stehen am Paket und nicht im Ergebnis", () => {
+  const f = built(); assert.equal(f.packages[0].status, "passed");
+  const { task, r, file } = handover(f, "P2", "Fertige Seite\n\n**KORREKTUREN AN VORARBEITEN**\n- P1: 5. Januar statt 6. Januar\n- P1: Name berichtigt");
+  assert.deepEqual(task.returnable, ["P1"]); assert.match(task.chatInput, /Punkt für Punkt gegen ihr kriterium/); assert.match(task.chatInput, /RÜCKGABE P1:/); assert.match(task.chatInput, /"kriterium":"a"/);
+  assert.equal(r.output, "Fertige Seite"); assert.match(r.payload, /korrekturenAnVorarbeiten/);
+  assert.equal(file.packages[1].result.content, "Fertige Seite"); assert.deepEqual(file.packages[1].corrections, ["P1: 5. Januar statt 6. Januar", "P1: Name berichtigt"]);
+  assert.equal(handover(built(), "P2", "Text\nKorrekturen an Vorarbeiten:\nkeine").file.packages[1].corrections, undefined);
+  const more = "Text\n## Korrekturen an Vorarbeiten\n- x\n## Nächster Teil\nwichtig"; assert.equal(handover(built(), "P2", more).r.output, more, "nie Inhalt abschneiden");
+  assert.doesNotMatch(run(step, "Prepare Agent Task", {}, { "Pick Order": { orderId: ORDER, packageId: "P1", file: approved(), test: false }, Configuration: cfg(), "Read Personnel": TEAM })[0].chatInput, /RÜCKGABE|KORREKTUREN/, "ohne Vorarbeit keine Regeln");
+});
+
+test("Übergabe: genau eine Rückgabe, danach entscheidet der Auftraggeber", () => {
+  const { r, file } = handover(built(), "P2", "**RÜCKGABE P1:** Der Termin fehlt, ohne ihn ist die Seite wertlos.");
+  assert.deepEqual(r.giveBack, { id: "P1", reason: "Der Termin fehlt, ohne ihn ist die Seite wertlos." });
+  const [a, b] = file.packages;
+  assert.equal(a.status, "open"); assert.equal(a.returned, true); assert.equal(a.attempts, 0); assert.equal(a.feedback.at(-1).by, "Berta"); assert.match(a.feedback.at(-1).text, /Termin fehlt/);
+  assert.equal(b.status, "open"); assert.equal(b.attempts, 0, "kein Fehlversuch"); assert.equal(b.history.at(-1).verdict, "return"); assert.equal(file.pending, null);
+  assert.equal(pick([row(file)])[0].packageId, "P1", "zuerst die Nachbesserung");
+  const again = handover(handover(file, "P1", "Mit Termin").file, "P2", "RÜCKGABE P1: Immer noch falsch.");
+  assert.deepEqual(again.task.returnable, []); assert.match(again.task.chatInput, /Nicht zurückgeben kannst du: P1/);
+  assert.equal(again.r.giveBack, null); assert.equal(again.file.pending.type, "question"); assert.match(again.file.pending.text, /nicht noch einmal zurückgeben.*Immer noch falsch/); assert.equal(again.file.packages[0].status, "passed");
+  assert.equal(saved(act(again.file, { action: "package", orderId: ORDER, actor, packageId: "P1", op: "restart" })).packages[0].returned, undefined, "Neustart durch den Auftraggeber gibt eine neue Rückgabe frei");
+});
+
+test("Übergabe: keine Rückgabe an sich selbst, nach Freigabe oder nach Aktionen; Gegenprüfungen bleiben Kritik", () => {
+  const can = change => { const f = built(); change(f); return run(step, "Prepare Agent Task", {}, { "Pick Order": { orderId: ORDER, packageId: "P2", file: f, test: false }, Configuration: cfg(), "Read Personnel": TEAM })[0]; };
+  assert.deepEqual(can(f => { f.packages[1].assignee = "Alex"; }).returnable, []);
+  assert.deepEqual(can(f => { f.packages.push({ ...P("P3", { type: "approval", dependsOn: ["P1"] }), status: "passed", result: { content: "" }, history: [], hints: [], feedback: [] }); }).returnable, []);
+  assert.deepEqual(can(f => { f.packages[0].history[0].approvals = [{ aktion: "E-Mail senden", status: "freigegeben und ausgeführt" }]; }).returnable, []);
+  assert.doesNotMatch(can(f => { f.packages[1].kind = "challenge"; }).chatInput, /RÜCKGABE|KORREKTUREN/);
+});

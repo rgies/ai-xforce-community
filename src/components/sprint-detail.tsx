@@ -153,7 +153,7 @@ function DecisionCard({ order, pending, busy, act, open, askConfirm, cancel }: {
       {!change && order.results.length > 0 && <div><b>{order.results.length === 1 ? "Ergebnis" : "Ergebnisse"}</b><ul className="sprint-plan">{order.results.map(r => <li key={r.id}>{r.title}</li>)}</ul></div>}
       {order.criteria.length > 0 && <div><b>Erfolgskriterien</b><ul className="sprint-plan">{order.criteria.map(k => <li key={k.id}>{k.text}</li>)}</ul></div>}
       {!change && <b>{agile ? "Erster Schritt" : single ? "Auftrag" : "Arbeitspakete"}</b>}
-      {!change && <ol className="sprint-plan">{order.packages.map(p => <li key={p.id}><button type="button" className="link-button" onClick={() => open(p.id)}>{p.title}</button><span className="sprint-muted">{p.type === "approval" ? "Deine Freigabe" : p.assignee}{p.dependsOn.length ? " · nach " + p.dependsOn.join(", ") : ""}</span></li>)}</ol>}
+      {!change && <ol className="sprint-plan">{order.packages.map(p => <li key={p.id}><button type="button" className="link-button" onClick={() => open(p.id)}>{p.title}</button><span className="sprint-muted">{p.type === "approval" ? "Deine Freigabe" : p.assignee}{p.dependsOn.length ? " · nach " + p.dependsOn.join(", ") : ""}</span>{p.type === "work" && p.acceptance && <details><summary>Abnahmekriterien</summary><p className="sprint-prewrap">{p.acceptance}</p></details>}</li>)}</ol>}
       {!change && check && <div className="sprint-approach"><b>Gegenprüfung</b><small>{planCheckText(check)}</small>
         {check.open.length > 0 && <><small>Das kannst nur du klären:</small><ul className="sprint-plan">{check.open.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
         {check.fixed.length > 0 && <><small>Diese Mängel hat die Auftragsleitung danach überarbeitet:</small><ul className="sprint-plan">{check.fixed.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
@@ -238,14 +238,15 @@ function PackageDrawer({ pkg, order, data, busy, act, askConfirm, onClose }: { p
           {deps.length > 0 && <span>Braucht: {deps.join(", ")}</span>}
           {pkg.type !== "approval" && <span>Kosten bisher: {pkg.attempts * (order.approach === "agile" ? 1 : 2)} Läufe · {unknown ? "≥ " : ""}{cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} US$</span>}</div>
       </div>
-      <section><h3>Anweisung</h3><p className="sprint-prewrap">{pkg.description}</p><div className="sprint-criterion"><b>Prüfkriterium:</b> {pkg.acceptance}</div>
+      <section><h3>Anweisung</h3><p className="sprint-prewrap">{pkg.description}</p><div className="sprint-criterion sprint-prewrap"><b>Abnahmekriterien:</b>{pkg.acceptance.startsWith("- ") ? "\n" : " "}{pkg.acceptance}</div>
         {pkg.type === "action" && <small>{toolLabel(pkg.tool)} · {pkg.notBefore ? "Termin: " + when(pkg.notBefore) : "sofort nach Freigabe"}{pkg.execution ? " · " + pkg.execution.detail : ""}</small>}</section>
       {pkg.awaiting && pkg.status === "open" && <section><h3>Wartet auf Freigabe</h3><p>{pkg.awaiting.join(", ") || "Aktion"}: Entscheide in der <Link href="/dashboard/inbox">Nachrichtenzentrale</Link>. Danach arbeitet {pkg.assignee} automatisch weiter.</p></section>}
       {pkg.result && <section><h3>Ergebnis</h3>{pkg.result.summary && <p>{pkg.result.summary}</p>}{pkg.result.content && <details><summary>Vollständiges Ergebnis</summary><ChatMarkdown text={pkg.result.content} /></details>}</section>}
+      {!!pkg.corrections?.length && <section><h3>Korrekturen an Vorarbeiten</h3><ul className="sprint-plan">{pkg.corrections.map((c, i) => <li key={i}>{c}</li>)}</ul></section>}
       {(pkg.history.length > 0 || pkg.feedback.length > 0) && <section><h3>Versuche</h3>
         {[...pkg.history].reverse().map((h, i) => <div key={i} className="sprint-attempt" data-verdict={h.verdict}>
-          <div><strong>{h.verdict === "restart" ? "Neu gestartet" : "Versuch " + h.attempt + " · " + (h.verdict === "done" ? "Ergebnis geliefert" : h.verdict === "pass" ? "Prüfung bestanden" : h.verdict === "question" ? "Rückfrage" : "Prüfung nicht bestanden")}</strong><small>{h.agent} · {when(h.at)}{h.costUsd !== null && h.verdict !== "restart" ? " · " + h.costUsd.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " US$" : ""}</small></div>
-          {h.reason && <p><b>{h.verdict === "question" ? "Frage:" : h.verdict === "restart" ? "Hinweis:" : "Prüfer:"}</b> {h.reason}</p>}
+          <div><strong>{h.verdict === "restart" ? "Neu gestartet" : "Versuch " + h.attempt + " · " + (h.verdict === "done" ? "Ergebnis geliefert" : h.verdict === "pass" ? "Prüfung bestanden" : h.verdict === "question" ? "Rückfrage" : h.verdict === "return" ? "Vorarbeit zurückgegeben" : "Prüfung nicht bestanden")}</strong><small>{h.agent} · {when(h.at)}{h.costUsd !== null && h.verdict !== "restart" ? " · " + h.costUsd.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " US$" : ""}</small></div>
+          {h.reason && <p><b>{h.verdict === "question" ? "Frage:" : h.verdict === "restart" ? "Hinweis:" : h.verdict === "return" ? "Rückgabe:" : "Prüfer:"}</b> {h.reason}</p>}
           {h.error && <p className="sprint-muted">Fehler: {h.error}</p>}
           {h.output && <details><summary>Ergebnis von Versuch {h.attempt} ansehen</summary><ChatMarkdown text={h.output} /></details>}
         </div>)}

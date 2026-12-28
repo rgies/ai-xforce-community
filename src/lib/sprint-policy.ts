@@ -36,6 +36,8 @@ export type SprintPackage = {
   execution?: { at: string; ok: boolean; detail: string } | null; hat?: string;
   /** Aktionen dieses Pakets, die auf eine Freigabe in der Nachrichtenzentrale warten. */
   awaiting?: string[];
+  /** Fehler in Vorarbeiten, die der Bearbeiter selbst berichtigt hat. */
+  corrections?: string[];
   /** Agil: Art des Schritts und das Ergebnis, das er liefert. */
   kind?: StepKind; target?: string;
 };
@@ -285,6 +287,7 @@ export function projectSprintOrder(value: unknown, viewer: SprintViewer): Sprint
       result: result ? { summary: str(result.summary, 600), content: str(result.content, 30000) } : null,
       ...(p.type === "action" ? { tool: str(p.tool, 40), notBefore: iso(p.notBefore),
         execution: ex ? { at: str(ex.at, 40), ok: ex.ok === true, detail: str(ex.detail, 500) } : null } : {}),
+      ...(Array.isArray(p.corrections) && p.corrections.length ? { corrections: p.corrections.filter((c): c is string => typeof c === "string").slice(0, 10).map(c => c.slice(0, 400)) } : {}),
       ...(p.kind === "result" || p.kind === "insight" || p.kind === "challenge" ? { kind: p.kind } : {}),
       ...(typeof p.target === "string" && RESULT_ID.test(p.target) ? { target: p.target } : {}),
       ...(typeof p.hat === "string" ? { hat: p.hat.slice(0, 80) } : {}),
