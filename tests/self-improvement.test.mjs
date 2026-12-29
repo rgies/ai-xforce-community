@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import pg from "pg";
-import {capPercent,formatCost,improvementNotice,parseImproveState,readCap,readImproveRequest} from "../src/lib/improvement-policy.ts";
+import {capPercent,formatCost,improvementNotice,parseImproveState,parseMemberImprovement,readCap,readImproveRequest} from "../src/lib/improvement-policy.ts";
 const read=p=>readFileSync(p,"utf8"),wf=f=>JSON.parse(read("n8n/workflows/"+f+".json")),coach=wf("agent-coach"),trace=wf("execution-trace"),collect=wf("usage-collect"),api=wf("improvement-api"),node=(w,n)=>w.nodes.find(x=>x.name===n);
 const wrap=v=>{const l=v.map(json=>({json}));return {first:()=>l[0],all:()=>l,isExecuted:true};},off={isExecuted:false,first:()=>undefined,all:()=>[]};
 const run=(w,name,rows,nodes={})=>new Function("$input","$","$json",node(w,name).parameters.jsCode)(wrap(rows),n=>n in nodes?wrap(nodes[n]):off,rows[0]).map(i=>i.json);
@@ -11,7 +11,7 @@ const start=(x={})=>({...cfg,runId:1,capUsd:.5,spentUsd:0,checked:{},enabledAt:a
 const groups={Tools:["Task_Create","Web_Search"],Skills:["Core_Email"],Stakeholder:[],Experts:[]};
 const member=(id,name,x={})=>({id,memberId:id,name,workflowId:"runtime-"+id,profile:JSON.stringify({employeeType:"AI"}),responsibility:"Aufgaben",behavior:"- Schreibe knapp.",tools:'["Task_Create"]',skills:"[]",stakeholders:"[]",experts:"[]",...x});
 const metric=(id,x={})=>({execution_id:String(id),workflow_id:"runtime-17",agent_name:"Marc",channel:"PortalChat",private:false,at:ago(1),steps:4,limit_reached:false,failed:false,first_input:9000,input_tokens:50000,cached_tokens:30000,cost_usd:.02,output_chars:500,claim:false,tools:[{group:"Tools",tool:"Task_Create",calls:1,invalid:0,failed:0,blocked:0,repeated:0,maxChars:100}],...x});
-const build=({c={},members=[member(17,"Marc")],tasks=[],orders=[],metrics=[],findings=[],confirms=[],rejections=[],catalog=groups,master="Nutze Task_Create."}={})=>run(coach,"Build Findings",[],{"Start Run":[start(c)],"Read Personnel":members,"Read Tasks":tasks,"Read Orders":orders,"Read Improve State":[{metrics,findings,confirms,rejections}],"Read Catalog":[catalog?{groups:catalog}:{}],"Read Master Prompt":[{promptKey:"master",content:master}]})[0];
+const build=({c={},members=[member(17,"Marc")],tasks=[],orders=[],metrics=[],findings=[],confirms=[],rejections=[],notes=[],catalog=groups,master="Nutze Task_Create."}={})=>run(coach,"Build Findings",[],{"Start Run":[start(c)],"Read Personnel":members,"Read Tasks":tasks,"Read Orders":orders,"Read Improve State":[{metrics,findings,confirms,rejections,notes}],"Read Catalog":[catalog?{groups:catalog}:{}],"Read Master Prompt":[{promptKey:"master",content:master}]})[0];
 const keys=o=>build(o).findings.map(f=>f.key);
 const tool=(x={})=>[{group:"Tools",tool:"Web_Search",calls:2,invalid:0,failed:0,blocked:0,repeated:0,maxChars:100,...x}];
 
@@ -74,7 +74,7 @@ test("Gelesen wird nur Neues, nie Privates oder Externes; Auffällige zuerst",()
  for(const n of ["Read Improve State","Read Excerpts"])assert.match(node(coach,n).parameters.query,/NOT public\.ai_xforce_session_private/);
 });
 
-const plan=(o={},c={},prices={modelPricing:{"gpt-6-luna":{short:{input:.2,output:1.2}}},modelResolution:{}})=>{const found=build(o),nodes={"Start Run":[start(c)],"Build Findings":[found],"Get Coach Prompt":[{promptKey:"coach.review.v1",content:"Prompt"}],"Read Personnel":[member(17,"Marc")],"Read Improve State":[{findings:[]}],"Read Catalog":[{groups}],"Resolve Model Classes":[],"Resolve Prices":[prices]};
+const plan=(o={},c={},prices={modelPricing:{"gpt-6-luna":{short:{input:.2,output:1.2}}},modelResolution:{}})=>{const found=build(o),nodes={"Start Run":[start(c)],"Build Findings":[found],"Get Coach Prompt":[{promptKey:cfg.promptKey,content:"Prompt"}],"Read Personnel":[member(17,"Marc")],"Read Improve State":[{findings:[]}],"Read Catalog":[{groups}],"Resolve Model Classes":[],"Resolve Prices":[prices]};
  return {nodes,out:run(coach,"Build Cases",[{excerpts:found.executionIds.map(id=>({id,input:"Auftrag an ada@example.com",output:"Ergebnis"}))}],nodes)[0]};};
 const three={metrics:[1,2,3].map(n=>metric(n))};
 test("Die Obergrenze wird vor jedem Modellaufruf mit den höchstmöglichen Kosten geprüft",()=>{
@@ -97,6 +97,23 @@ test("Antworten des Modells: Belege, Text und Verbote werden geprüft, Kosten ab
  assert.equal(review([good],[{key:"model:17:unfinished",status:"rejected",source:"model",signalKeys:[]}]).findings[0].key,"model:17:unfinished#2");
  assert.equal(review([{...good,lever:"equipment",evidence:["L1"],tool:"Web_Search"}],[{key:"model:17:equipment:Web_Search",status:"rejected",source:"model",signalKeys:[]}]).findings.length,0,"abgelehntes Werkzeug kommt nicht wieder");
  const broken=review("kein JSON");assert.deepEqual([broken.findings.length,broken.checked.length],[0,0]);assert.match(broken.note,/Nicht lesbar: Marc/);assert.ok(broken.costUsd>0);
+});
+
+const note=(id,x={})=>({id,memberId:17,text:"Antworten sind zu lang. ada@example.com",at:ago(20),...x});
+test("Beobachtungen von Menschen kommen zuerst dran und bleiben, bis sie gelesen sind",()=>{
+ assert.equal(JSON.parse(read("n8n/seed/data-tables.json").replace(/\{\{FILE:[^}]+\}\}/g,"x")).tables.flatMap(t=>t.rows??t.seed??[]).filter(x=>x.promptKey===cfg.promptKey).length,1,"Prompt wird mitgeliefert");
+ const m=[member(17,"Marc"),member(18,"Rudi")],odd=[1,2,3].map(n=>metric(n,{workflow_id:"runtime-18",limit_reached:true}));
+ const o=build({members:m,metrics:odd,notes:[note(1)],c:{checked:{"runtime-17":ago(1)}}});assert.deepEqual(o.cases.map(k=>k.name),["Marc","Rudi"]);
+ const [s]=o.cases[0].signals;assert.deepEqual([s.key,s.human,s.note],["note:1",true,true]);assert.equal(s.text,"Antworten sind zu lang. [entfernt]");
+ assert.equal(build({notes:[1,2,3,4,5,6].map(n=>note(n))}).cases[0].signals.length,cfg.maxNotesPerCase,"der Rest wartet");assert.equal(build({notes:[note(1,{memberId:99})]}).cases.length,0);
+});
+test("Eine Beobachtung reicht allein und ergibt einen eigenen Hinweis",()=>{
+ const seen=[1,2].map(n=>({ref:"R"+n,key:"note:"+n,source:"note:"+n,human:true,note:true})),b=ref=>({...good,lever:"behavior",evidence:[ref]});
+ const o=review([b("R1"),b("R2"),good,{...good,lever:"cost"}],[{key:"model:17:behavior",status:"open",source:"model"}],seen);
+ assert.deepEqual(o.findings.map(f=>f.key),["model:17:note:1","model:17:note:2","model:17:unfinished","model:17:cost"]);assert.deepEqual(o.notes,[1,2]);
+ assert.equal(review([{...good,lever:"behavior"}]).findings.length,0,"Geschmack nur mit einem Menschen als Beleg");
+ assert.equal(review([good,{...good,lever:"cost"},{...good,lever:"rounds"}]).findings.length,2);assert.deepEqual(review("kein JSON",[],seen).notes,[],"ungelesen bleibt ungelesen");
+ assert.equal(review([{...b("R1"),suggestion:"Das Schrittlimit erhöhen."}],[],seen).findings.length,0);
 });
 
 test("Der Coach schreibt nur in seine eigenen Tabellen",()=>{
@@ -137,6 +154,9 @@ test("API: Rollen und Werte werden in n8n geprüft",()=>{
  for(const x of [{interval:"hourly"},{monthlyCapUsd:-1},{monthlyCapUsd:.005},{monthlyCapUsd:1001},{enabled:"ja"},{expectedRevision:0}])assert.equal(validate({...save,...x,actor:admin}).status,400,JSON.stringify(x));
  assert.equal(validate({action:"decide",id:3,decision:"rejected",actor:op}).route,"change");assert.equal(validate({action:"decide",id:3,decision:"resolved",actor:op}).status,400);
  assert.equal(validate({action:"run",actor:op}).route,"run");assert.equal(validate({action:"member",memberId:4}).member,4);assert.equal(validate({action:"member"}).status,400);assert.equal(validate(null).status,400);
+ const n=validate({action:"note",memberId:4,text:"  zu\n lang ",actor:op});assert.deepEqual([n.route,n.member,JSON.parse(n.change).text],["change",4,"zu lang"]);
+ for(const x of [{text:""},{text:"x".repeat(301)},{text:5},{memberId:0}])assert.equal(validate({action:"note",memberId:4,text:"a",actor:op,...x}).status,400,JSON.stringify(x));
+ assert.equal(validate({action:"note",memberId:4,text:"a"}).status,403);assert.equal(validate({action:"removeNote",memberId:4,actor:op}).status,400);assert.equal(validate({action:"removeNote",memberId:4,id:2,actor:op}).route,"change");
 });
 
 const state={version:1,enabled:true,interval:"weekly",monthlyCapUsd:.5,revision:2,enabledAt:ago(3),findings:[],lastChecked:null,spentUsd:.012,running:false,nextAt:ago(-4),measuredRuns:12,digest:{at:ago(0),count:3},runs:[]};
@@ -147,6 +167,8 @@ test("Portal: Antwort und Eingaben werden streng gelesen, Nachricht nur bei fäl
  assert.deepEqual([formatCost(0),formatCost(.0012),formatCost(.123)],["0 Cent","0,12 Cent","$0,12"]);assert.deepEqual([capPercent(.25,.5),capPercent(1,.5),capPercent(0,0)],[50,100,100]);
  assert.deepEqual(readImproveRequest({action:"run"}),{action:"run"});
  for(const x of [{action:"run",actor:{role:"admin"}},{action:"decide",id:1,decision:"open"},{action:"save",enabled:true}])assert.throws(()=>readImproveRequest(x),JSON.stringify(x));
+ assert.deepEqual(readImproveRequest({action:"note",memberId:4,text:" zu  lang "}),{action:"note",memberId:4,text:"zu lang"});for(const x of [{text:" "},{text:"x".repeat(301)},{actor:{}}])assert.throws(()=>readImproveRequest({action:"note",memberId:4,text:"a",...x}));
+ assert.equal(parseMemberImprovement(state).notes,null,"älteres n8n: kein Eingabefeld");
  const route=read("src/app/api/workforce/improvement/route.ts");assert.match(route,/admin: true, write: true/);assert.match(route,/!member && !isSystemAdministrator/);assert.match(route,/actor: improvementActor\(session\.user\)/);
 });
 
@@ -155,10 +177,13 @@ test("PostgreSQL: Schalter, Takt, Entscheidungen und Sammelnachricht",{skip:!url
  const client=new pg.Client({connectionString:url});await client.connect();
  const one=async(sql,...v)=>Object.values((await client.query(sql,v)).rows[0])[0],change=p=>one("SELECT public.ai_xforce_improve_change($1::jsonb)",JSON.stringify({actor:{name:"Ada"},...p}));
  try{
-  await client.query("BEGIN");for(const t of ["settings","metrics","runs","findings"])await client.query(`DROP TABLE IF EXISTS public.ai_xforce_improve_${t} CASCADE`);
-  const schema=read("n8n/seed/improvement.sql");await client.query(schema);await client.query(schema);
+  await client.query("BEGIN");for(const t of ["settings","metrics","runs","findings","notes"])await client.query(`DROP TABLE IF EXISTS public.ai_xforce_improve_${t} CASCADE`);
+  const schema=read("n8n/seed/improvement.sql");await client.query(schema);
+  // Stand vor den Beobachtungen: Hebel „behavior“ fehlt noch.
+  await client.query("ALTER TABLE public.ai_xforce_improve_findings DROP CONSTRAINT ai_xforce_improve_findings_lever_check, ADD CONSTRAINT ai_xforce_improve_findings_lever_check CHECK (lever IN ('check','cost'))");await client.query(schema);await client.query(schema);
   const m=(id,at)=>JSON.stringify([{execution_id:id,workflow_id:"runtime-1",agent_name:"A",at}]);
   assert.equal(await one("SELECT public.ai_xforce_improve_record($1::jsonb)",m("1",ago(-1))),0,"aus: kein Messen");assert.equal(await one("SELECT public.ai_xforce_improve_claim('manual')"),null);
+  assert.equal((await change({action:"note",memberId:1,text:"aus"})).status,409,"ausgeschaltet kein Eintrag");
   assert.equal((await change({action:"save",enabled:true,interval:"weekly",monthlyCapUsd:.5,expectedRevision:1})).status,200);assert.equal((await change({action:"save",enabled:true,interval:"weekly",monthlyCapUsd:.5,expectedRevision:1})).status,409);
   assert.equal(await one("SELECT public.ai_xforce_improve_record($1::jsonb)",m("1",ago(1))),0,"vor dem Einschalten");assert.equal(await one("SELECT public.ai_xforce_improve_record($1::jsonb)",m("1",ago(-1))),1);assert.equal(await one("SELECT public.ai_xforce_improve_record($1::jsonb)",m("1",ago(-1))),0,"nur einmal");
   assert.equal(await one("SELECT public.ai_xforce_improve_claim('schedule')"),null,"noch nicht fällig");
@@ -169,6 +194,12 @@ test("PostgreSQL: Schalter, Takt, Entscheidungen und Sammelnachricht",{skip:!url
   await one("SELECT public.ai_xforce_improve_finish($1::bigint,$2::jsonb)",r.runId,JSON.stringify({checked:[{workflowId:"runtime-1",memberId:1,name:"A"}],calls:1,costUsd:.01}));
   const s=await one("SELECT public.ai_xforce_improve_state(NULL)");parseImproveState({version:1,...s});assert.equal(s.digest.count,1);assert.equal(Number(s.spentUsd),.01);
   await change({action:"seen"});assert.equal((await one("SELECT public.ai_xforce_improve_state(NULL)")).digest,null);
+  for(const text of ["zu lang","zu spät"])assert.equal((await change({action:"note",memberId:1,text})).status,200);
+  const member=async()=>parseMemberImprovement({version:1,...await one("SELECT public.ai_xforce_improve_state(1)")}),[late,long]=(await member()).notes;assert.deepEqual([long.text,long.createdBy,long.readAt,long.finding],["zu lang","Ada",null,false]);
+  const r2=await one("SELECT public.ai_xforce_improve_claim('manual')");await one("SELECT public.ai_xforce_improve_save($1::bigint,$2::jsonb,false)",r2.runId,JSON.stringify([{key:"model:1:note:"+long.id,lever:"behavior",member_id:1,title:"T",text:"x",signal_keys:["note:"+long.id]}]));
+  await one("SELECT public.ai_xforce_improve_finish($1::bigint,$2::jsonb)",r2.runId,JSON.stringify({notes:[long.id]}));
+  const after=await member();assert.deepEqual(after.notes.map(n=>[n.text,!!n.readAt,n.finding]),[["zu spät",false,false],["zu lang",true,true]]);assert.ok(after.nextAt);
+  assert.equal((await change({action:"removeNote",memberId:2,id:late.id})).status,409,"nur beim richtigen KI-Mitarbeiter");assert.equal((await change({action:"removeNote",memberId:1,id:late.id})).status,200);assert.equal((await member()).notes.length,1);
   assert.equal((await change({action:"save",enabled:false,interval:"weekly",monthlyCapUsd:.5,expectedRevision:2})).status,200);assert.equal(await one("SELECT public.ai_xforce_improve_claim('manual')"),null);
  }finally{await client.query("ROLLBACK");await client.end();}
 });

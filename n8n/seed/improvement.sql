@@ -8,8 +8,17 @@ CREATE INDEX IF NOT EXISTS idx_ai_xforce_improve_metrics_at ON public.ai_xforce_
 CREATE TABLE IF NOT EXISTS public.ai_xforce_improve_runs (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, trigger text NOT NULL CHECK (trigger IN ('schedule','manual')), status text NOT NULL DEFAULT 'running' CHECK (status IN ('running','done','failed')), started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, checked jsonb NOT NULL DEFAULT '[]', findings int NOT NULL DEFAULT 0, calls int NOT NULL DEFAULT 0, cost_usd numeric(12,6) NOT NULL DEFAULT 0, note text NOT NULL DEFAULT '');
 CREATE UNIQUE INDEX IF NOT EXISTS ai_xforce_improve_runs_open_idx ON public.ai_xforce_improve_runs ((status)) WHERE status = 'running';
 -- Eine Zeile je Hinweis. member_id NULL = betrifft das System. source 'measure' schließt sich selbst, sobald der Anlass wegfällt.
-CREATE TABLE IF NOT EXISTS public.ai_xforce_improve_findings (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, key text NOT NULL UNIQUE CHECK (length(key) <= 200), lever text NOT NULL CHECK (lever IN ('check','unfinished','claimed','equipment','cost','rounds','tools')), source text NOT NULL CHECK (source IN ('measure','model')), member_id bigint, agent_name text, title text NOT NULL CHECK (length(title) <= 160), text text NOT NULL CHECK (length(text) <= 800), suggestion text NOT NULL DEFAULT '' CHECK (length(suggestion) <= 500), evidence text NOT NULL DEFAULT '' CHECK (length(evidence) <= 500), tool text, tool_group text, signal_keys text[] NOT NULL DEFAULT '{}', status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','done','rejected','resolved')), opened_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(), closed_at timestamptz, closed_by text, run_id bigint);
+CREATE TABLE IF NOT EXISTS public.ai_xforce_improve_findings (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, key text NOT NULL UNIQUE CHECK (length(key) <= 200), lever text NOT NULL CHECK (lever IN ('check','unfinished','claimed','equipment','cost','rounds','tools','behavior')), source text NOT NULL CHECK (source IN ('measure','model')), member_id bigint, agent_name text, title text NOT NULL CHECK (length(title) <= 160), text text NOT NULL CHECK (length(text) <= 800), suggestion text NOT NULL DEFAULT '' CHECK (length(suggestion) <= 500), evidence text NOT NULL DEFAULT '' CHECK (length(evidence) <= 500), tool text, tool_group text, signal_keys text[] NOT NULL DEFAULT '{}', status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','done','rejected','resolved')), opened_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(), closed_at timestamptz, closed_by text, run_id bigint);
 CREATE INDEX IF NOT EXISTS idx_ai_xforce_improve_findings_member ON public.ai_xforce_improve_findings (member_id, status);
+-- Hebel „behavior“ (Arbeitsweise) nachrüsten, ohne Hinweise anzufassen.
+DO $do$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_xforce_improve_findings_lever_check' AND conrelid = 'public.ai_xforce_improve_findings'::regclass AND pg_get_constraintdef(oid) NOT LIKE '%behavior%') THEN
+  ALTER TABLE public.ai_xforce_improve_findings DROP CONSTRAINT ai_xforce_improve_findings_lever_check, ADD CONSTRAINT ai_xforce_improve_findings_lever_check CHECK (lever IN ('check','unfinished','claimed','equipment','cost','rounds','tools','behavior'));
+ END IF;
+END $do$;
+-- Beobachtungen von Menschen zu einem KI-Mitarbeiter. read_at leer = wartet auf die nächste Prüfung.
+CREATE TABLE IF NOT EXISTS public.ai_xforce_improve_notes (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, member_id bigint NOT NULL CHECK (member_id > 0), text text NOT NULL CHECK (length(text) BETWEEN 1 AND 300), created_at timestamptz NOT NULL DEFAULT now(), created_by text NOT NULL, read_at timestamptz);
+CREATE INDEX IF NOT EXISTS idx_ai_xforce_improve_notes_member ON public.ai_xforce_improve_notes (member_id, created_at);
 -- Schreibt Kennzahlen nur bei eingeschalteter Selbstverbesserung und nur für Läufe ab dem Einschalten.
 CREATE OR REPLACE FUNCTION public.ai_xforce_improve_record(p jsonb) RETURNS int LANGUAGE plpgsql AS $fn$
 DECLARE s record; n int := 0;
@@ -60,6 +69,7 @@ DECLARE s record; n int;
 BEGIN
  UPDATE public.ai_xforce_improve_runs SET status='done',finished_at=now(),checked=COALESCE(p->'checked','[]'),calls=COALESCE((p->>'calls')::int,0),cost_usd=COALESCE((p->>'costUsd')::numeric,0),note=left(COALESCE(p->>'note',''),500) WHERE id=p_run AND status='running';
  IF NOT FOUND THEN RETURN jsonb_build_object('finished',false); END IF;
+ UPDATE public.ai_xforce_improve_notes SET read_at=now() WHERE read_at IS NULL AND id IN (SELECT jsonb_array_elements_text(COALESCE(p->'notes','[]'))::bigint);
  SELECT * INTO s FROM public.ai_xforce_improve_settings WHERE id=1 FOR UPDATE;
  SELECT count(*) INTO n FROM public.ai_xforce_improve_findings WHERE status='open';
  IF s.enabled AND EXISTS (SELECT 1 FROM public.ai_xforce_improve_findings WHERE status='open' AND opened_at > COALESCE(s.digest_at,'epoch')) AND (s.digest_at IS NULL OR s.digest_at <= now() - interval '156 hours') THEN
@@ -67,7 +77,7 @@ BEGIN
  END IF;
  RETURN (SELECT jsonb_build_object('finished',true,'findings',findings,'costUsd',cost_usd) FROM public.ai_xforce_improve_runs WHERE id=p_run);
 END $fn$;
--- Änderungen aus Portal oder n8n: save (Schalter, Takt, Obergrenze), decide (erledigt/abgelehnt), seen (Nachricht gelesen).
+-- Änderungen aus Portal oder n8n: save (Schalter, Takt, Obergrenze), decide (erledigt/abgelehnt), seen (Nachricht gelesen), note/removeNote (Beobachtung eintragen, nur eingeschaltet, oder löschen).
 CREATE OR REPLACE FUNCTION public.ai_xforce_improve_change(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $fn$
 DECLARE n int;
 BEGIN
@@ -75,6 +85,10 @@ BEGIN
   UPDATE public.ai_xforce_improve_settings SET enabled_at=CASE WHEN (p->>'enabled')::boolean AND NOT enabled THEN now() ELSE enabled_at END,enabled=(p->>'enabled')::boolean,interval_key=p->>'interval',monthly_cap_usd=(p->>'monthlyCapUsd')::numeric,revision=revision+1,updated_at=now(),updated_by=p->'actor' WHERE id=1 AND revision=(p->>'expectedRevision')::int;
  ELSIF p->>'action' = 'decide' THEN
   UPDATE public.ai_xforce_improve_findings SET status=p->>'decision',closed_at=now(),closed_by=left(p->'actor'->>'name',120) WHERE id=(p->>'id')::bigint AND status='open' AND p->>'decision' IN ('done','rejected');
+ ELSIF p->>'action' = 'note' THEN
+  INSERT INTO public.ai_xforce_improve_notes(member_id,text,created_by) SELECT (p->>'memberId')::bigint,p->>'text',left(p->'actor'->>'name',120) FROM public.ai_xforce_improve_settings WHERE id=1 AND enabled;
+ ELSIF p->>'action' = 'removeNote' THEN
+  DELETE FROM public.ai_xforce_improve_notes WHERE id=(p->>'id')::bigint AND member_id=(p->>'memberId')::bigint;
  ELSE
   UPDATE public.ai_xforce_improve_settings SET digest_seen_at=now() WHERE id=1;
  END IF;
@@ -84,9 +98,9 @@ END $fn$;
 CREATE OR REPLACE FUNCTION public.ai_xforce_improve_state(p_member bigint) RETURNS jsonb LANGUAGE sql STABLE AS $fn$
  SELECT jsonb_build_object('enabled',s.enabled,'interval',s.interval_key,'monthlyCapUsd',s.monthly_cap_usd,'revision',s.revision,'enabledAt',s.enabled_at,
   'findings',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',f.id,'lever',f.lever,'memberId',f.member_id,'agentName',f.agent_name,'title',f.title,'text',f.text,'suggestion',f.suggestion,'evidence',f.evidence,'tool',f.tool,'toolGroup',f.tool_group,'status',f.status,'openedAt',f.opened_at,'closedAt',f.closed_at,'closedBy',f.closed_by) ORDER BY (f.status='open') DESC,COALESCE(f.closed_at,f.opened_at) DESC,f.id DESC),'[]'::jsonb) FROM (SELECT * FROM public.ai_xforce_improve_findings WHERE p_member IS NULL OR member_id=p_member ORDER BY (status='open') DESC,COALESCE(closed_at,opened_at) DESC LIMIT 100) f),
-  'lastChecked',CASE WHEN p_member IS NULL THEN (SELECT max(started_at) FROM public.ai_xforce_improve_runs WHERE status='done') ELSE (SELECT max(r.started_at) FROM public.ai_xforce_improve_runs r WHERE r.status='done' AND r.checked @> jsonb_build_array(jsonb_build_object('memberId',p_member))) END)
- || CASE WHEN p_member IS NOT NULL THEN '{}'::jsonb ELSE jsonb_build_object('spentUsd',public.ai_xforce_improve_spent(),'running',EXISTS (SELECT 1 FROM public.ai_xforce_improve_runs WHERE status='running' AND started_at >= now() - interval '15 minutes'),
   'nextAt',CASE WHEN s.enabled THEN GREATEST((SELECT max(started_at) FROM public.ai_xforce_improve_runs WHERE status='done'),s.enabled_at) + make_interval(days => public.ai_xforce_improve_days(s.interval_key)) END,
+  'lastChecked',CASE WHEN p_member IS NULL THEN (SELECT max(started_at) FROM public.ai_xforce_improve_runs WHERE status='done') ELSE (SELECT max(r.started_at) FROM public.ai_xforce_improve_runs r WHERE r.status='done' AND r.checked @> jsonb_build_array(jsonb_build_object('memberId',p_member))) END)
+ || CASE WHEN p_member IS NOT NULL THEN jsonb_build_object('notes',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',n.id,'text',n.text,'createdAt',n.created_at,'createdBy',n.created_by,'readAt',n.read_at,'finding',EXISTS (SELECT 1 FROM public.ai_xforce_improve_findings f WHERE f.member_id=n.member_id AND f.signal_keys @> ARRAY['note:'||n.id])) ORDER BY n.created_at DESC,n.id DESC),'[]'::jsonb) FROM (SELECT * FROM public.ai_xforce_improve_notes WHERE member_id=p_member ORDER BY (read_at IS NULL) DESC,created_at DESC LIMIT 50) n)) ELSE jsonb_build_object('spentUsd',public.ai_xforce_improve_spent(),'running',EXISTS (SELECT 1 FROM public.ai_xforce_improve_runs WHERE status='running' AND started_at >= now() - interval '15 minutes'),
   'measuredRuns',(SELECT count(*) FROM public.ai_xforce_improve_metrics WHERE at >= now() - interval '7 days'),
   'digest',CASE WHEN s.enabled AND s.digest_at IS NOT NULL AND s.digest_seen_at IS NULL AND EXISTS (SELECT 1 FROM public.ai_xforce_improve_findings WHERE status='open') THEN jsonb_build_object('at',s.digest_at,'count',(SELECT count(*) FROM public.ai_xforce_improve_findings WHERE status='open')) END,
   'runs',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r.id,'trigger',r.trigger,'status',r.status,'startedAt',r.started_at,'checked',(SELECT COALESCE(jsonb_agg(c->>'name'),'[]'::jsonb) FROM jsonb_array_elements(r.checked) c),'findings',r.findings,'calls',r.calls,'costUsd',r.cost_usd,'note',r.note) ORDER BY r.id DESC),'[]'::jsonb) FROM (SELECT * FROM public.ai_xforce_improve_runs ORDER BY id DESC LIMIT 20) r)) END

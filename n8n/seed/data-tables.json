@@ -356,8 +356,8 @@
           "content": "{{FILE:prompts/learning-extraction.md}}"
         },
         {
-          "promptKey": "coach.review.v1",
-          "version": "1.0",
+          "promptKey": "coach.review.v2",
+          "version": "2.0",
           "content": "{{FILE:prompts/coach-review.md}}"
         }
       ],
