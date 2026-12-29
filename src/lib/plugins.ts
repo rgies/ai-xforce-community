@@ -103,15 +103,17 @@ export type PluginTarget={page?:string;item?:string};
 export type TimelineEntry={id:string;title:string;text?:string;date?:string;note?:string;tone?:Tone;status?:string;icon?:PluginGlyph;open?:PluginTarget;reply?:{label:string;action:string;placeholder?:string}};
 /** Knopf, der ein Formular derselben Seite an Ort und Stelle öffnet (in einer Zeile oder in einem Textblock). */
 export type FormButton={section:string;label:string};
-/** `avatar`: Name, aus dem das Portal Kürzel und Farbe bildet; `progress`: Balken unter dem Status; `hints`: zweite Zeile je Spalte; `form`: Formular dieser Seite, das ein Knopf direkt in der Zeile öffnet. */
-export type PluginRow={id:string;cells:Record<string,string>;note?:string;tone?:Tone;status?:string;open?:PluginTarget;avatar?:string;progress?:{value:number;max:number};hints?:Record<string,{text:string;tone?:Tone;icon?:PluginGlyph}>;form?:FormButton};
+/** `avatar`: Name, aus dem das Portal Kürzel und Farbe bildet; `progress`: Balken unter dem Status; `hints`: zweite Zeile je Spalte; `form`: Formular dieser Seite, das ein Knopf direkt in der Zeile öffnet; `values`: heutige Werte für das gemeinsame Formular `edit` der Liste. */
+export type PluginRow={id:string;cells:Record<string,string>;note?:string;tone?:Tone;status?:string;open?:PluginTarget;avatar?:string;progress?:{value:number;max:number};hints?:Record<string,{text:string;tone?:Tone;icon?:PluginGlyph}>;form?:FormButton;values?:Record<string,string>};
+/** Ein Formular für alle Zeilen einer Liste: Jede Zeile mit `values` bekommt den Knopf, das Portal sendet ihre `rowId` mit. */
+export type RowEdit={label:string;fields:FormField[];submit:{label:string;action:string}};
 export type PluginColumn={key:string;label:string;as?:"chip"|"avatar";tone?:Tone};
 /** Seiten des Portals, auf die ein Abschnitt verweisen darf (feste Liste, nie freie Adressen). */
 export const pluginPortalLinks={users:"/dashboard/users",teams:"/dashboard/teams"} as const;
 export type PluginSection=
   |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[];highlight?:boolean;avatar?:string}
   |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string};collapsed:boolean;highlight?:boolean;primary?:boolean}
-  |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:PluginColumn[];statusLabel?:string;rows:PluginRow[];actions:{label:string;action:string;danger?:boolean}[];search:boolean}
+  |{type:"rows";id:string;title:string;text?:string;links:SectionLink[];columns:PluginColumn[];statusLabel?:string;rows:PluginRow[];actions:{label:string;action:string;danger?:boolean}[];search:boolean;edit?:RowEdit}
   // Einträge untereinander, z. B. ein Verlauf oder offene Fragen; `reply` öffnet ein Antwortfeld (Wert `text`).
   |{type:"timeline";id:string;title:string;text?:string;links:SectionLink[];entries:TimelineEntry[]}
   // Längerer Text zum Lesen, z. B. eine Vorschau; mit monospace unverändert (Zeilen und Leerzeichen) in Festbreitenschrift.
@@ -153,6 +155,16 @@ function formButton(v:unknown):FormButton|undefined{
   const label=isRecord(v)?str(v.label,30):null;
   return isRecord(v)&&label&&typeof v.section==="string"&&KEY.test(v.section)?{section:v.section,label}:undefined;
 }
+/** Heutige Werte einer Zeile für das gemeinsame Formular; Geheimnisse und Dateien nie, eine nicht mehr angebotene Auswahl bleibt leer. */
+function rowValues(fields:FormField[],v:Record<string,unknown>):Record<string,string>{
+  const out:Record<string,string>={};
+  for(const f of fields){
+    if(f.type==="file"||f.type==="secret"||v[f.name]===undefined)continue;
+    const x=f.type==="checks"?JSON.stringify(checked(typeof v[f.name]==="string"?checkedValues(v[f.name] as string):v[f.name],f.options??[])):text(v[f.name],maxValue(f));
+    if(x&&(f.type!=="select"||f.options?.some(o=>o.value===x))&&(f.type!=="date"||day(x)))out[f.name]=x;
+  }
+  return out;
+}
 function parseSection(s:unknown):PluginSection|null{
   if(!isRecord(s)||typeof s.id!=="string"||!KEY.test(s.id))return null;
   const title=str(s.title,120);if(!title)return null;
@@ -188,6 +200,9 @@ function parseSection(s:unknown):PluginSection|null{
     if(!Array.isArray(s.columns)||!s.columns.length||s.columns.length>8||!Array.isArray(s.rows)||s.rows.length>500||!Array.isArray(s.actions??[])||((s.actions as unknown[])??[]).length>4)return null;
     const columns:PluginColumn[]=[];
     for(const c of s.columns){if(!isRecord(c)||typeof c.key!=="string"||!KEY.test(c.key)||!str(c.label,60))return null;columns.push({key:c.key,label:c.label as string,...some({as:c.as==="chip"||c.as==="avatar"?c.as as "chip"|"avatar":undefined,tone:tone(c.tone)})});}
+    // Gemeinsames Formular zum Bearbeiten: gleiche Regeln wie ein eigenes; ist es ungültig oder braucht es ein neueres Portal, fehlt nur der Knopf.
+    const editLabel=isRecord(s.edit)?str(s.edit.label,30):null,editForm=isRecord(s.edit)&&editLabel?parseSection({type:"form",id:s.id,title,fields:s.edit.fields,submit:s.edit.submit}):null;
+    const edit:RowEdit|undefined=editForm?.type==="form"&&editLabel?{label:editLabel,fields:editForm.fields,submit:editForm.submit}:undefined;
     const rows:PluginRow[]=[];
     for(const r of s.rows){
       if(!isRecord(r)||!str(r.id,80)||!isRecord(r.cells))return null;
@@ -196,12 +211,12 @@ function parseSection(s:unknown):PluginSection|null{
       const p=isRecord(r.progress)?r.progress:{},progress=Number.isSafeInteger(p.value)&&Number.isSafeInteger(p.max)&&(p.max as number)>=1&&(p.max as number)<=10&&(p.value as number)>=0&&(p.value as number)<=(p.max as number)?{value:p.value as number,max:p.max as number}:undefined;
       const hintsIn=isRecord(r.hints)?r.hints:{},hints:NonNullable<PluginRow["hints"]>={};
       for(const c of columns){const h=hintsIn[c.key],t=isRecord(h)?str(h.text,120):null;if(isRecord(h)&&t)hints[c.key]={text:t,...some({tone:tone(h.tone),icon:glyph(h.icon)})};}
-      const form=formButton(r.form);
-      rows.push({id:r.id as string,cells,tone:tone(r.tone),status:text(r.status,60),...(note?{note}:{}),...(open?{open}:{}),...some({avatar:text(r.avatar,120),progress,hints:Object.keys(hints).length?hints:undefined,form})});
+      const form=formButton(r.form),values=edit&&isRecord(r.values)?rowValues(edit.fields,r.values):undefined;
+      rows.push({id:r.id as string,cells,tone:tone(r.tone),status:text(r.status,60),...(note?{note}:{}),...(open?{open}:{}),...some({avatar:text(r.avatar,120),progress,hints:Object.keys(hints).length?hints:undefined,form,values})});
     }
     const actions:{label:string;action:string;danger?:boolean}[]=[];
     for(const a of (s.actions as unknown[])??[]){if(!isRecord(a)||!str(a.label,30)||typeof a.action!=="string"||!ACTION.test(a.action))return null;actions.push({label:a.label as string,action:a.action,danger:a.danger===true});}
-    return {type:"rows",...base,columns,rows,actions,search:s.search===true,...some({statusLabel:text(s.statusLabel,30)})};
+    return {type:"rows",...base,columns,rows,actions,search:s.search===true,...some({statusLabel:text(s.statusLabel,30),edit})};
   }
   if(s.type==="timeline"){
     if(!Array.isArray(s.entries)||s.entries.length>200)return null;
@@ -247,25 +262,37 @@ export function parsePluginPage(v:unknown):PluginPage|null{
   return new Set(sections.map(s=>s.id)).size===sections.length?{title,status,sections,counts,...head}:null;
 }
 
+/** Eingaben eines Formulars prüfen: nur seine Felder, Pflicht, Länge und angebotene Auswahl; null, wenn etwas nicht passt. */
+function formValues(fields:FormField[],v:unknown):Record<string,string>|null{
+  if(!isRecord(v))return null;
+  const values:Record<string,string>={};
+  for(const f of fields){
+    const x=v[f.name];
+    if(x===undefined||x===""){if(f.required)return null;continue;}
+    if(typeof x!=="string"||x.length>maxValue(f))return null;
+    if(f.type==="select"&&!f.options?.some(o=>o.value===x))return null;
+    if(f.type==="date"&&!day(x))return null;
+    if(f.type==="checks"){const l=checkedValues(x),ok=checked(l,f.options??[]);if(!l||ok.length!==l.length||(f.required&&!ok.length)||ok.length>(f.max??Infinity))return null;values[f.name]=JSON.stringify(ok);continue;}
+    values[f.name]=x;
+  }
+  return values;
+}
+
 /** Aktion an das Plugin: nur Aktionen, die die Seite selbst anbietet; Werte nur als Zeichenketten. */
 export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string;values?:Record<string,string>;rowId?:string}|null{
   if(!isRecord(v)||typeof v.action!=="string"||!ACTION.test(v.action))return null;
   if(v.action==="describe")return {action:"describe"};
   if(!page)return null;
+  // Zeile bearbeiten: nur Zeilen, die das gemeinsame Formular gerade anbieten.
+  const edited=page.sections.flatMap(s=>s.type==="rows"&&s.edit&&s.edit.submit.action===v.action?[{fields:s.edit.fields,rows:s.rows}]:[])[0];
+  if(edited&&typeof v.rowId==="string"){
+    const values=edited.rows.some(r=>r.id===v.rowId&&r.values)?formValues(edited.fields,v.values):null;
+    return values&&{action:v.action,rowId:v.rowId,values};
+  }
   const form=page.sections.find(s=>s.type==="form"&&s.submit.action===v.action) as Extract<PluginSection,{type:"form"}>|undefined;
   if(form){
-    if(!isRecord(v.values))return null;
-    const values:Record<string,string>={};
-    for(const f of form.fields){
-      const x=v.values[f.name];
-      if(x===undefined||x===""){if(f.required)return null;continue;}
-      if(typeof x!=="string"||x.length>maxValue(f))return null;
-      if(f.type==="select"&&!f.options?.some(o=>o.value===x))return null;
-      if(f.type==="date"&&!day(x))return null;
-      if(f.type==="checks"){const l=checkedValues(x),ok=checked(l,f.options??[]);if(!l||ok.length!==l.length||(f.required&&!ok.length)||ok.length>(f.max??Infinity))return null;values[f.name]=JSON.stringify(ok);continue;}
-      values[f.name]=x;
-    }
-    return {action:v.action,values};
+    const values=formValues(form.fields,v.values);
+    return values&&{action:v.action,values};
   }
   const rows=page.sections.find(s=>s.type==="rows"&&s.actions.some(a=>a.action===v.action)) as Extract<PluginSection,{type:"rows"}>|undefined;
   if(rows&&typeof v.rowId==="string"&&rows.rows.some(r=>r.id===v.rowId))return {action:v.action,rowId:v.rowId};

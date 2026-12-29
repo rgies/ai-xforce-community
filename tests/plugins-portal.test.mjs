@@ -188,6 +188,26 @@ test("Formular in einer Zeile: Knopf nur mit passendem Formular, je Formular ein
  assert.deepEqual(act({action:"edit-m1",values:{folder:"INBOX"}},p),{action:"edit-m1",values:{folder:"INBOX"}});
 `));
 
+test("Gemeinsames Formular einer Liste: vorbelegt je Zeile, Aktion nur mit angebotener Zeile und geprüften Werten",()=>run(`
+ import {parsePluginPage as page,parsePluginAction as act} from ${lib};
+ import assert from "node:assert/strict";
+ const fields=[{name:"name",label:"Name",type:"text",required:true},{name:"cal",label:"Kalender",type:"select",required:true,options:[{value:"a",label:"A"},{value:"b",label:"B"}]},{name:"key",label:"Schlüssel",type:"secret"}];
+ const row=(id,values)=>({id,cells:{n:id},...(values?{values}:{})});
+ const make=(edit,rows)=>page({title:"T",sections:[{type:"rows",id:"l",title:"L",columns:[{key:"n",label:"N"}],actions:[{label:"Testen",action:"link-test"}],edit,rows}]});
+ const edit={label:"Bearbeiten",fields,submit:{label:"Speichern",action:"link-edit"}};
+ // Mehr Zeilen als Abschnitte je Seite: Das Formular steht nur einmal in der Liste.
+ const p=make(edit,[row("1",{name:"Organisation",cal:"a",key:"geheim",fremd:"x"}),row("2",{name:"Alt",cal:"weg"}),row("3"),...Array.from({length:40},(_,i)=>row("m"+i,{name:"N",cal:"b"}))]);
+ assert.equal(p.sections.length,1);assert.equal(p.sections[0].edit.label,"Bearbeiten");
+ assert.deepEqual(p.sections[0].rows.slice(0,3).map(r=>r.values),[{name:"Organisation",cal:"a"},{name:"Alt"},undefined]);
+ assert.equal(JSON.stringify(page(JSON.parse(JSON.stringify(p)))),JSON.stringify(p));
+ const ok={name:"Team",cal:"b"};
+ assert.deepEqual(act({action:"link-edit",rowId:"1",values:{...ok,fremd:"x"}},p),{action:"link-edit",rowId:"1",values:ok});
+ for(const bad of [{rowId:"3",values:ok},{rowId:"99",values:ok},{values:ok},{rowId:"1"},{rowId:"1",values:{name:"Team",cal:"weg"}},{rowId:"1",values:{cal:"b"}}])assert.equal(act({action:"link-edit",...bad},p),null,JSON.stringify(bad));
+ assert.deepEqual(act({action:"link-test",rowId:"3"},p),{action:"link-test",rowId:"3"});
+ // Ungültiges oder neueres Formular: Die Liste bleibt, nur der Knopf fehlt.
+ for(const e of [{...edit,label:""},{...edit,fields:[]},{...edit,fields:[{name:"x",label:"X",type:"zukunft",required:true}]}]){const q=make(e,[row("1",ok)]);assert.equal(q.sections[0].edit,undefined);assert.equal(q.sections[0].rows[0].values,undefined);}
+`));
+
 test("Formular in einem Textblock: Knopf nur mit passendem Formular, jedes Formular nur an einer Stelle",()=>run(`
  import {parsePluginPage as page,placedForms} from ${lib};
  import assert from "node:assert/strict";

@@ -68,12 +68,17 @@ function Rows({section,busy,send,href,plain,forms=[]}:{section:Of<"rows">;busy:b
   const cell=(r:Row,c:Column)=>{const v=r.cells[c.key],h=r.hints?.[c.key];
     return <td key={c.key} data-label={c.label} data-empty={!v&&!h||undefined}>{v&&(c.as==="avatar"?<span className="plugin-person" title={v}><Tile name={v} round/><span className="sr-only">{v}</span></span>:c.as==="chip"?<span className={chip(c.tone)}>{v}</span>:<span>{v}</span>)}
       {h&&<small className="plugin-hint" data-tone={h.tone}>{h.icon&&<Glyph name={h.icon} size={14}/>}{h.text}</small>}</td>;};
-  const buttons=section.actions.length>0||section.rows.some(r=>r.form),span=section.columns.length+Number(hasStatus)+1;
+  const edit=section.edit,buttons=section.actions.length>0||section.rows.some(r=>r.form||r.values),span=section.columns.length+Number(hasStatus)+1;
   const actions=(r:Row)=>{const name=r.cells[first.key],at=section.actions.findIndex(a=>a.danger),list=section.actions.map(a=><button key={a.action} type="button" className={a.danger?"secondary danger small":"secondary small"} disabled={busy}
       onClick={()=>send({action:a.action,rowId:r.id},a.danger?{title:a.label+": "+name,label:a.label,danger:true}:undefined)}>{a.label}</button>);
     // Der Formularknopf steht vor den roten Aktionen.
-    if(r.form)list.splice(at<0?list.length:at,0,<button key="form" type="button" className="secondary small" disabled={busy} aria-expanded={editing===r.id} onClick={()=>setEditing(editing===r.id?"":r.id)}>{r.form.label}</button>);
+    const label=r.form?.label??(r.values&&edit?.label);
+    if(label)list.splice(at<0?list.length:at,0,<button key="form" type="button" className="secondary small" disabled={busy} aria-expanded={editing===r.id} onClick={()=>setEditing(editing===r.id?"":r.id)}>{label}</button>);
     return list;};
+  /** Formular der geöffneten Zeile: ein eigenes aus `forms` oder das gemeinsame der Liste mit den heutigen Werten dieser Zeile. */
+  const rowForm=(r:Row):PluginSection|undefined=>r.form?forms.find(f=>f.id===r.form!.section):edit&&r.values
+    ?{type:"form",id:section.id+"-edit",title:edit.label+": "+r.cells[first.key],links:[],collapsed:true,submit:edit.submit,fields:edit.fields.map(f=>({...f,default:r.values![f.name]}))}:undefined;
+  const sendRow=(r:Row):Send=>r.form?send:(body,c)=>send({...body,rowId:r.id},c);
   return <section className="plugin-section">
     <h2 className={plain?"sr-only":undefined}>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     {section.search&&section.rows.length>0&&<div className="plugin-search">
@@ -82,11 +87,11 @@ function Rows({section,busy,send,href,plain,forms=[]}:{section:Of<"rows">;busy:b
     </div>}
     {rows.length?<div className="plugin-table-wrap"><table className={"plugin-table"+(early?" rich":"")}>
       <thead><tr><th scope="col">{first.label}</th>{early&&hasStatus&&<th scope="col">{label}</th>}{section.columns.slice(1).map(c=><th key={c.key} scope="col">{c.label}</th>)}{!early&&hasStatus&&<th scope="col">{label}</th>}{buttons&&<th scope="col"><span className="sr-only">Aktionen</span></th>}</tr></thead>
-      <tbody>{rows.map(r=>{const link=r.open?href(r.open):null,name=r.cells[first.key],form=editing===r.id?forms.find(f=>f.id===r.form?.section):undefined;return <Fragment key={r.id}><tr data-open={!!form||undefined}>
+      <tbody>{rows.map(r=>{const link=r.open?href(r.open):null,name=r.cells[first.key],form=editing===r.id?rowForm(r):undefined;return <Fragment key={r.id}><tr data-open={!!form||undefined}>
         <th scope="row" data-label={first.label}><span className="plugin-lead">{r.avatar&&<Tile name={r.avatar}/>}<span>{link?<Link className="plugin-row-link" href={link}>{name}</Link>:name}{r.note&&<small className="plugin-row-note">{r.note}</small>}</span></span></th>
         {early&&statusCell(r)}{section.columns.slice(1).map(c=>cell(r,c))}{!early&&statusCell(r)}
         {buttons&&<td className="plugin-row-actions">{actions(r)}</td>}
-      </tr>{form&&<tr className="plugin-row-form"><td colSpan={span}><Section section={form} busy={busy} send={send} href={href} inline onClose={()=>setEditing("")}/></td></tr>}</Fragment>;})}</tbody></table></div>:<p className="muted">{section.rows.length?"Keine Treffer.":"Noch keine Einträge."}</p>}
+      </tr>{form&&<tr className="plugin-row-form"><td colSpan={span}><Section section={form} busy={busy} send={sendRow(r)} href={href} inline onClose={()=>setEditing("")}/></td></tr>}</Fragment>;})}</tbody></table></div>:<p className="muted">{section.rows.length?"Keine Treffer.":"Noch keine Einträge."}</p>}
   </section>;
 }
 
