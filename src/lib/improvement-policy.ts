@@ -5,14 +5,17 @@ export type ToolGroup = "Tools" | "Skills" | "Stakeholder" | "Experts";
 export type Finding = { id: number; lever: string; memberId: number | null; agentName: string | null; title: string; text: string; suggestion: string; evidence: string; tool: string | null; toolGroup: ToolGroup | null; status: FindingStatus; openedAt: string; closedAt: string | null; closedBy: string | null };
 export type ImproveRun = { id: number; trigger: "schedule" | "manual"; status: "running" | "done" | "failed"; startedAt: string; checked: string[]; findings: number; calls: number; costUsd: number; note: string };
 export type ImproveSettings = { enabled: boolean; interval: ImproveInterval; monthlyCapUsd: number };
-export type MemberImprovement = { enabled: boolean; lastChecked: string | null; findings: Finding[] };
-export type ImproveState = MemberImprovement & ImproveSettings & { revision: number; enabledAt: string | null; spentUsd: number; running: boolean; nextAt: string | null; measuredRuns: number; digest: { at: string; count: number } | null; runs: ImproveRun[] };
+/** Beobachtung eines Menschen zu einem KI-Mitarbeiter; `readAt` leer = wartet auf die nächste Prüfung. */
+export type ImproveNote = { id: number; text: string; createdAt: string; createdBy: string; readAt: string | null; finding: boolean };
+/** `notes` ist null, solange n8n noch keine Beobachtungen kennt; dann zeigt das Portal kein Eingabefeld. */
+export type MemberImprovement = { enabled: boolean; lastChecked: string | null; nextAt: string | null; findings: Finding[]; notes: ImproveNote[] | null };
+export type ImproveState = MemberImprovement & ImproveSettings & { revision: number; enabledAt: string | null; spentUsd: number; running: boolean; measuredRuns: number; digest: { at: string; count: number } | null; runs: ImproveRun[] };
 
 export const INTERVALS: readonly { id: ImproveInterval; label: string }[] = [
   { id: "daily", label: "Täglich" }, { id: "several", label: "Mehrmals pro Woche" }, { id: "weekly", label: "Wöchentlich" }, { id: "biweekly", label: "Alle zwei Wochen" }, { id: "monthly", label: "Monatlich" }];
-export const LEVER_LABELS: Record<string, string> = { check: "Prüfung", unfinished: "Nicht erledigt", claimed: "Nicht belegt", equipment: "Ausstattung", cost: "Kosten und Umwege", rounds: "Runden im Chat", tools: "Werkzeugfehler" };
+export const LEVER_LABELS: Record<string, string> = { check: "Prüfung", unfinished: "Nicht erledigt", claimed: "Nicht belegt", equipment: "Ausstattung", cost: "Kosten und Umwege", rounds: "Runden im Chat", tools: "Werkzeugfehler", behavior: "Arbeitsweise" };
 export const STATUS_LABELS: Record<FindingStatus, string> = { open: "Offen", done: "Erledigt", rejected: "Abgelehnt", resolved: "Von selbst behoben" };
-export const MAX_CAP_USD = 1000;
+export const MAX_CAP_USD = 1000, MAX_NOTE = 300;
 
 const obj = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== "object" || Array.isArray(v)) throw Error("Ungültige Antwort."); return v as Record<string, unknown>; };
 const text = (v: unknown, max: number): string => { if (typeof v !== "string" || v.length > max) throw Error("Ungültiger Text."); return v; };
@@ -33,13 +36,14 @@ const run = (v: unknown): ImproveRun => {
   const r = obj(v);
   return { id: count(r.id), trigger: oneOf(r.trigger, ["schedule", "manual"] as const), status: oneOf(r.status, ["running", "done", "failed"] as const), startedAt: time(r.startedAt), checked: many(r.checked, 1000, x => text(x, 200)), findings: count(r.findings), calls: count(r.calls), costUsd: money(r.costUsd), note: text(r.note, 600) };
 };
+const note = (v: unknown): ImproveNote => { const n = obj(v); return { id: count(n.id), text: text(n.text, MAX_NOTE), createdAt: time(n.createdAt), createdBy: text(n.createdBy, 200), readAt: optional(n.readAt, time), finding: flag(n.finding) }; };
 export function parseMemberImprovement(value: unknown): MemberImprovement {
   const v = obj(value); if (v.version !== 1) throw Error("Unbekannte Fassung.");
-  return { enabled: flag(v.enabled), lastChecked: optional(v.lastChecked, time), findings: many(v.findings, 100, finding) };
+  return { enabled: flag(v.enabled), lastChecked: optional(v.lastChecked, time), nextAt: optional(v.nextAt, time), findings: many(v.findings, 100, finding), notes: optional(v.notes, x => many(x, 50, note)) };
 }
 export function parseImproveState(value: unknown): ImproveState {
   const v = obj(value), digest = optional(v.digest, obj);
-  return { ...parseMemberImprovement(v), interval: oneOf(v.interval, INTERVALS.map(i => i.id)), monthlyCapUsd: money(v.monthlyCapUsd), revision: count(v.revision), enabledAt: optional(v.enabledAt, time), spentUsd: money(v.spentUsd), running: flag(v.running), nextAt: optional(v.nextAt, time), measuredRuns: count(v.measuredRuns),
+  return { ...parseMemberImprovement(v), interval: oneOf(v.interval, INTERVALS.map(i => i.id)), monthlyCapUsd: money(v.monthlyCapUsd), revision: count(v.revision), enabledAt: optional(v.enabledAt, time), spentUsd: money(v.spentUsd), running: flag(v.running), measuredRuns: count(v.measuredRuns),
     digest: digest && { at: time(digest.at), count: count(digest.count) }, runs: many(v.runs, 50, run) };
 }
 
@@ -49,12 +53,19 @@ export function readCap(input: string): number | null {
   const s = input.trim().replace(/^\$\s*/, "").replace(",", ".");
   return /^\d{1,4}(\.\d{1,2})?$/.test(s) && validCap(Number(s)) ? Number(s) : null;
 }
-export type ImproveRequest = ({ action: "save"; expectedRevision: number } & ImproveSettings) | { action: "decide"; id: number; decision: "done" | "rejected"; memberId?: number } | { action: "run" } | { action: "seen" };
+/** Text einer Beobachtung, Leerraum zusammengefasst; null, wenn leer, zu lang oder mit Steuerzeichen. */
+export function readNote(v: unknown): string | null {
+  const t = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  return t && t.length <= MAX_NOTE && !/[\u0000-\u001f\u007f]/.test(t) ? t : null;
+}
+export type ImproveRequest = ({ action: "save"; expectedRevision: number } & ImproveSettings) | { action: "decide"; id: number; decision: "done" | "rejected"; memberId?: number } | { action: "note"; memberId: number; text: string } | { action: "removeNote"; memberId: number; id: number } | { action: "run" } | { action: "seen" };
 /** Eingabe aus dem Browser: genau die Felder der Aktion, sonst Ablehnung. */
 export function readImproveRequest(value: unknown): ImproveRequest {
   const v = obj(value), keys = Object.keys(v).sort().join();
   if (v.action === "save" && keys === "action,enabled,expectedRevision,interval,monthlyCapUsd" && validCap(v.monthlyCapUsd)) return { action: "save", enabled: flag(v.enabled), interval: oneOf(v.interval, INTERVALS.map(i => i.id)), monthlyCapUsd: v.monthlyCapUsd, expectedRevision: count(v.expectedRevision) };
   if (v.action === "decide" && ["action,decision,id", "action,decision,id,memberId"].includes(keys)) return { action: "decide", id: count(v.id), decision: oneOf(v.decision, ["done", "rejected"] as const), ...(v.memberId === undefined ? {} : { memberId: count(v.memberId) }) };
+  if (v.action === "note" && keys === "action,memberId,text") { const t = readNote(v.text); if (t) return { action: "note", memberId: count(v.memberId), text: t }; }
+  if (v.action === "removeNote" && keys === "action,id,memberId") return { action: "removeNote", id: count(v.id), memberId: count(v.memberId) };
   if ((v.action === "run" || v.action === "seen") && keys === "action") return { action: v.action };
   throw Error("Ungültige Anfrage.");
 }

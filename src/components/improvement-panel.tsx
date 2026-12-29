@@ -106,7 +106,7 @@ export function ImprovementPanel({ active, onStatus }: { active: boolean; onStat
           <td data-label="Gelesen"><span className="improvement-stack"><span>{r.status === "running" ? "Läuft …" : r.status === "failed" ? "Abgebrochen" : r.checked.length ? r.checked.join(", ") : "Niemand"}</span>{r.note && <small>{r.note}</small>}</span></td>
           <td data-label="Neue Hinweise">{r.findings}</td><td data-label="Kosten" className="improvement-cost">{formatCost(r.costUsd)}</td></tr>)}</tbody>
       </table></div> : <p className="config-note">Noch keine Prüfung.</p>}
-      <SetupInfo>Private Gespräche, E-Mails und WhatsApp liest der Coach nie. Rechte, Autonomie, Limits, Modelle, Skills und Prompts ändert er nie. Ohne Portal pflegbar in den n8n-Tabellen „ai_xforce_improve_settings“ und „ai_xforce_improve_findings“.</SetupInfo>
+      <SetupInfo>Private Gespräche, E-Mails und WhatsApp liest der Coach nie. Rechte, Autonomie, Limits, Modelle, Skills und Prompts ändert er nie. Ohne Portal pflegbar in den n8n-Tabellen „ai_xforce_improve_settings“, „ai_xforce_improve_findings“ und „ai_xforce_improve_notes“.</SetupInfo>
     </section>
   </>;
 }

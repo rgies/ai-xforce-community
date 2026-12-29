@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   catch (error) { return failed(error); }
 }
 
-/** Einstellen und Prüfen nur für Administratoren; über Hinweise entscheiden auch Systembetreuer, aber nur je KI-Mitarbeiter. */
+/** Einstellen und Prüfen nur für Administratoren; über Hinweise entscheiden und Beobachtungen eintragen dürfen auch Systembetreuer, aber nur je KI-Mitarbeiter. */
 export async function POST(request: NextRequest) {
   const denied = await guardWorkforceRequest(request, { admin: true, write: true }); if (denied) return denied;
   try {
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     let input: ImproveRequest; try { input = readImproveRequest(JSON.parse(raw)); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return json({ error: "Anmeldung erforderlich." }, 401);
-    const member = input.action === "decide" && input.memberId !== undefined;
+    const member = input.action === "note" || input.action === "removeNote" || input.action === "decide" && input.memberId !== undefined;
     if (!member && !isSystemAdministrator(session.user.role)) return json({ error: "Administratorrechte erforderlich." }, 403);
     const value = await callImprovement({ ...input, actor: improvementActor(session.user) }, 20_000);
     return json(member ? parseMemberImprovement(value) : parseImproveState(value));
