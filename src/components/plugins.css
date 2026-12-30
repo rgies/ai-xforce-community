@@ -70,6 +70,26 @@ a.plugin-metric:hover{border-color:var(--color-accent-soft)}
 .plugin-go{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;gap:var(--space-1);min-height:44px;padding:var(--space-2) var(--space-3);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);font-weight:600}.plugin-go:hover{background:var(--color-bg)}
 /* Als Knopf genauso groß wie als Link */
 .plugins button.secondary.plugin-go{font-size:var(--text-base,1rem);padding:var(--space-2) var(--space-3)}
+/* Liste zum Abarbeiten: Einträge links, der gewählte rechts; die letzte Rasterzeile fängt den höheren Entwurf auf. */
+.plugin-agenda{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);border:1px solid var(--color-border);border-radius:var(--radius-md);overflow:hidden}
+.plugin-panel .plugin-agenda{margin:0 calc(-1*var(--space-4)) calc(-1*var(--space-4));border-width:1px 0 0;border-radius:0}
+.plugin-panel h2.sr-only+.plugin-agenda{margin-top:calc(-1*var(--space-4));border-top:0}
+.plugin-agenda>li{display:contents}
+.plugins .plugin-agenda-row{grid-column:1;display:flex;align-items:flex-start;gap:var(--space-2);width:100%;padding:var(--space-3) var(--space-4);border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:var(--color-surface);color:var(--color-text);text-align:left;font-weight:400}
+.plugins .plugin-agenda-row:hover:not(:disabled){filter:none;background:var(--color-bg)}.plugins .plugin-agenda-row[aria-expanded=true]{background:var(--color-ai-bg)}
+.plugin-agenda-row>span:last-child{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}.plugin-agenda-row small{font-size:var(--text-sm);color:var(--color-text-muted)}
+.plugin-agenda-row small.plugin-agenda-reason{font-weight:650;color:var(--color-control-ink)}.plugin-agenda-row small[data-tone=warn]{color:var(--color-sprint-wait-ink)}
+.plugin-agenda-panel{grid-column:2;grid-row:1/-1;display:flex;flex-direction:column;gap:var(--space-3);min-width:0;padding:var(--space-4);border-left:1px solid var(--color-border)}
+.plugin-agenda-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--space-2)}.plugin-agenda-head h3{margin:0;font-size:var(--text-lg)}
+.plugin-agenda-open{display:inline-flex;align-items:center;gap:var(--space-1);font-size:var(--text-md);font-weight:600;color:var(--color-link)}
+.plugin-mail{border:1px solid var(--color-border-strong);border-radius:var(--radius-md);overflow:hidden}
+.plugin-mail>p,.plugin-mail>label{display:flex;flex-direction:row;align-items:center;gap:0;margin:0;padding:0 var(--space-3);min-height:44px;border-bottom:1px solid var(--color-border);font-size:var(--text-base);font-weight:400;overflow-wrap:anywhere}
+.plugin-mail span{flex:none;width:4.5rem;color:var(--color-text-muted)}.plugin-mail input{flex:1;min-width:0;padding:var(--space-2) 0;border:0;background:transparent;font-weight:600}
+.plugin-mail textarea{display:block;width:100%;padding:var(--space-3);border:0;border-radius:0;background:transparent;font:inherit;line-height:1.55;resize:vertical}
+.plugin-agenda-field{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}.plugin-agenda-field label{width:100%}
+.plugin-agenda-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.plugins .plugin-agenda-actions>:is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:44px;font-size:var(--text-base)}
+.plugin-agenda-send{padding:var(--space-2) var(--space-4);border-radius:var(--radius-sm);background:var(--color-link);color:var(--color-on-primary);font-weight:650}
+.plugins .plugin-choice{background:var(--color-control-track);border-color:var(--color-control-track)}
 .plugin-detail{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-3);align-items:start}
 .plugin-detail>*{display:flex;flex-wrap:wrap;gap:var(--space-3);min-width:0}
 .plugin-detail>*>*{flex:1 1 100%;min-width:0}
@@ -98,8 +118,8 @@ li[data-icon=flag] .plugin-entry-icon{background:var(--color-autonomy-5-bg);colo
 .plugin-entry-main small{display:flex;flex-wrap:wrap;gap:var(--space-2);color:var(--color-text-muted)}
 .plugin-entry-main small a{color:var(--color-link);font-weight:600}
 .plugin-reply{display:flex;flex-direction:column;gap:var(--space-2)}
-.plugin-reply textarea{font:inherit;width:100%;resize:vertical;border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
-.plugin-reply textarea:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+.plugin-reply textarea,.plugin-agenda-field textarea{font:inherit;width:100%;resize:vertical;border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
+.plugin-reply textarea:focus-visible,.plugin-agenda-field textarea:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
 .plugin-list{display:flex;flex-direction:column;gap:var(--space-3)}
 .plugin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
 .plugin-card{display:flex;gap:var(--space-3);align-items:flex-start;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-4);box-shadow:var(--shadow-sm)}
@@ -193,3 +213,7 @@ li[data-icon=flag] .plugin-entry-icon{background:var(--color-autonomy-5-bg);colo
 .plugin-steps{overflow:visible}.plugin-steps li{flex:1 1 0;min-width:0;font-size:0;white-space:nowrap}.plugin-steps li[data-state=current]{display:flex;justify-content:center;font-size:var(--text-sm)}
 .plugin-panel .plugin-tabs{padding:0 var(--space-3);gap:0 var(--space-3)}.plugin-section{padding:var(--space-3)}.plugin-fields label.half{flex-basis:140px}}
 @media (max-width:700px){.plugin-grid,.plugin-sections,.plugin-detail{grid-template-columns:minmax(0,1fr)}.plugin-card{flex-direction:column}.plugin-card-actions{align-items:flex-start;flex-direction:row;flex-wrap:wrap}}
+/* Schmal: Der gewählte Eintrag klappt unter seiner Zeile auf, die Reiter lassen sich seitlich schieben. */
+@media (max-width:700px){.plugin-agenda{display:block}.plugin-agenda>li{display:block}.plugin-panel .plugin-agenda{margin:0 calc(-1*var(--space-3)) calc(-1*var(--space-3))}.plugin-panel h2.sr-only+.plugin-agenda{margin-top:calc(-1*var(--space-3))}.plugins .plugin-agenda-row{padding:var(--space-3)}
+.plugin-agenda-panel{padding:var(--space-3);border-left:0;border-bottom:1px solid var(--color-border)}.plugin-agenda-head h3{display:none}.plugin-agenda-send{flex:1 1 100%}.plugin-agenda-actions>button{flex:1 1 0}.plugin-agenda-field button{width:100%}
+.plugin-panel .plugin-tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}.plugin-panel .plugin-tabs a{flex:none}}
