@@ -87,7 +87,7 @@ a.plugin-metric:hover{border-color:var(--color-accent-soft)}
 .plugin-mail span{flex:none;width:4.5rem;color:var(--color-text-muted)}.plugin-mail input{flex:1;min-width:0;padding:var(--space-2) 0;border:0;background:transparent;font-weight:600}
 .plugin-mail textarea{display:block;width:100%;padding:var(--space-3);border:0;border-radius:0;background:transparent;font:inherit;line-height:1.55;resize:vertical}
 .plugin-agenda-field{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}.plugin-agenda-field label{width:100%}
-.plugin-agenda-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.plugins .plugin-agenda-actions>:is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:44px;font-size:var(--text-base)}
+.plugin-agenda-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.plugins .plugin-agenda-actions>:is(a,button),.plugins .plugin-agenda-field>:is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:44px;font-size:var(--text-base)}
 .plugin-agenda-send{padding:var(--space-2) var(--space-4);border-radius:var(--radius-sm);background:var(--color-link);color:var(--color-on-primary);font-weight:650}
 .plugins .plugin-choice{background:var(--color-control-track);border-color:var(--color-control-track)}
 .plugin-detail{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-3);align-items:start}
@@ -118,7 +118,7 @@ li[data-icon=flag] .plugin-entry-icon{background:var(--color-autonomy-5-bg);colo
 .plugin-entry-main small{display:flex;flex-wrap:wrap;gap:var(--space-2);color:var(--color-text-muted)}
 .plugin-entry-main small a{color:var(--color-link);font-weight:600}
 .plugin-reply{display:flex;flex-direction:column;gap:var(--space-2)}
-.plugin-reply textarea,.plugin-agenda-field textarea{font:inherit;width:100%;resize:vertical;border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
+.plugin-reply textarea,.plugin-agenda-field textarea{font:inherit;font-weight:400;width:100%;resize:vertical;border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
 .plugin-reply textarea:focus-visible,.plugin-agenda-field textarea:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
 .plugin-list{display:flex;flex-direction:column;gap:var(--space-3)}
 .plugin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}

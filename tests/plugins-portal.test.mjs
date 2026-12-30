@@ -256,3 +256,20 @@ test("Liste zum Abarbeiten: Entwurf, Feld und Knöpfe streng geprüft, Aktion nu
  for(const bad of [{...mail,mail:{...mail.mail,body:""}},{...mail,mail:{...mail.mail,action:"X"}},{...note,field:{label:"x"}},{...mail,actions:[{...later,choices:[]}]},{...mail,actions:Array(4).fill(later)},{title:"ohne id"}])assert.equal(make(bad),null,JSON.stringify(bad));
  assert.equal(make(mail,mail),null);assert.equal(page({title:"T",sections:[{type:"agenda",id:"a",title:"A",items:[]}]}).sections[0].items.length,0);
 `));
+
+test("Liste zum Abarbeiten: Kopiervorlage, mehrere Felder und Links; nur https, Text kommt zurück",()=>run(`
+ import {parsePluginPage as page,parsePluginAction as act} from ${lib};
+ import assert from "node:assert/strict";
+ const make=item=>page({title:"T",sections:[{type:"agenda",id:"a",title:"Heute dran",items:[{id:"1",title:"Demo KG",...item}]}]});
+ const copy={label:"Deine Antwort",body:"Danke dir.",url:"https://www.example.org/x?y=(1,2)",button:"Kopieren und öffnen",action:"copy"};
+ const form={fields:[{name:"post",label:"Beitrag",type:"textarea",required:true},{name:"thought",label:"Gedanke",type:"textarea"}],submit:{label:"Entwerfen",action:"draft"}},links=[{label:"Profil öffnen",url:"https://www.example.org/in/demo"}];
+ const p=make({copy,form,links}),i=p.sections[0].items[0];assert.deepEqual([i.copy,i.links,i.form.submit,i.form.fields.map(f=>f.name)],[copy,links,form.submit,["post","thought"]]);
+ assert.equal(JSON.stringify(page(JSON.parse(JSON.stringify(p)))),JSON.stringify(p));
+ assert.deepEqual(act({action:"copy",rowId:"1",values:{text:" Hallo "}},p),{action:"copy",rowId:"1",values:{text:"Hallo"}});
+ assert.deepEqual(act({action:"draft",rowId:"1",values:{post:"Text",fremd:"x"}},p),{action:"draft",rowId:"1",values:{post:"Text"}});
+ for(const bad of [{action:"copy",rowId:"1",values:{text:" "}},{action:"copy",rowId:"2",values:{text:"x"}},{action:"copy",values:{text:"x"}},{action:"draft",rowId:"1",values:{thought:"x"}},{action:"draft",values:{post:"x"}}])assert.equal(act(bad,p),null,JSON.stringify(bad));
+ for(const url of ["http://example.org","javascript:alert(1)","",undefined])assert.equal(make({copy:{...copy,url}}),null,String(url));
+ for(const bad of [{copy:{...copy,body:" "}},{copy:{...copy,action:"X"}},{links:[...links,...links,...links]},{links:[{label:"x",url:"http://example.org"}]}])assert.equal(make(bad),null,JSON.stringify(bad));
+ // Ein Formular mit unbekanntem Pflichtfeld fehlt, der Eintrag bleibt.
+ assert.equal(make({form:{...form,fields:[{name:"x",label:"X",type:"neu",required:true}]}}).sections[0].items[0].form,undefined);
+`));

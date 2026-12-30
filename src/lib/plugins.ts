@@ -111,10 +111,12 @@ export type RowEdit={label:string;fields:FormField[];submit:{label:string;action
 export type PluginColumn={key:string;label:string;as?:"chip"|"avatar";tone?:Tone};
 /** Seiten des Portals, auf die ein Abschnitt verweisen darf (feste Liste, nie freie Adressen). */
 export const pluginPortalLinks={users:"/dashboard/users",teams:"/dashboard/teams"} as const;
-/** `mail`: Entwurf, den der Benutzer ändert und in seinem Mailprogramm verschickt; das Portal versendet nichts und meldet dem Plugin nur `action` mit dem Betreff. `choices`: der Knopf fragt erst nach einer Auswahl. */
+/** `mail`: Entwurf, den der Benutzer ändert und in seinem Mailprogramm verschickt; das Portal versendet nichts und meldet dem Plugin nur `action` mit dem Betreff. `choices`: der Knopf fragt erst nach einer Auswahl.
+ *  `copy`: Entwurf für ein anderes Programm; das Portal kopiert ihn, öffnet `url` und meldet dem Plugin den Text. `form`: mehrere Felder statt des einen `field`. */
 export type AgendaAction={label:string;action:string;primary?:boolean;choices?:{value:string;label:string}[]};
 export type AgendaItem={id:string;title:string;note?:string;reason?:string;tone?:Tone;text?:string;hint?:string;avatar?:string;open?:PluginTarget;
-  mail?:EmailDraft&{action:string};field?:{label:string;default?:string;placeholder?:string;multiline?:boolean;submit:{label:string;action:string}};actions:AgendaAction[]};
+  mail?:EmailDraft&{action:string};field?:{label:string;default?:string;placeholder?:string;multiline?:boolean;submit:{label:string;action:string}};
+  copy?:{label:string;body:string;url:string;button:string;action:string};form?:{fields:FormField[];submit:{label:string;action:string}};links?:SectionLink[];actions:AgendaAction[]};
 export type PluginSection=
   |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[];highlight?:boolean;avatar?:string}
   |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string};collapsed:boolean;highlight?:boolean;primary?:boolean}
@@ -251,6 +253,14 @@ function parseSection(s:unknown):PluginSection|null{
         const f=isRecord(i.field)?i.field:{},sub=isRecord(f.submit)?f.submit:{},l=str(f.label,80),sl=str(sub.label,40);if(!l||!sl||typeof sub.action!=="string"||!ACTION.test(sub.action))return null;
         field={label:l,submit:{label:sl,action:sub.action},...some({default:text(f.default,4000),placeholder:text(f.placeholder,200),multiline:f.multiline===true})};
       }
+      let copy:AgendaItem["copy"];
+      if(i.copy!==undefined){
+        const c=isRecord(i.copy)?i.copy:{},l=str(c.label,80),body=str(c.body,4000),button=str(c.button,40),to=parseLinks([{label:"x",url:c.url}],1);if(!l||!body?.trim()||!button||!to||typeof c.action!=="string"||!ACTION.test(c.action))return null;
+        copy={label:l,body,url:to[0].url,button,action:c.action};
+      }
+      // Gleiche Regeln wie ein eigenes Formular; ist es ungültig oder braucht es ein neueres Portal, fehlt nur das Formular.
+      const inner=isRecord(i.form)?parseSection({type:"form",id:s.id,title:head,fields:i.form.fields,submit:i.form.submit}):null,form=inner?.type==="form"?{fields:inner.fields,submit:inner.submit}:undefined;
+      const itemLinks=parseLinks(i.links,2);if(!itemLinks)return null;
       if(!Array.isArray(i.actions??[])||((i.actions as unknown[])??[]).length>3)return null;
       for(const a of (i.actions as unknown[])??[]){
         const l=isRecord(a)?str(a.label,40):null;if(!isRecord(a)||!l||typeof a.action!=="string"||!ACTION.test(a.action))return null;
@@ -258,7 +268,7 @@ function parseSection(s:unknown):PluginSection|null{
         if(a.choices!==undefined){if(!Array.isArray(a.choices)||!a.choices.length||a.choices.length>5)return null;choices=[];for(const c of a.choices){const v=isRecord(c)?str(c.value,40):null,cl=isRecord(c)?str(c.label,30):null;if(!v||!cl)return null;choices.push({value:v,label:cl});}}
         actions.push({label:l,action:a.action,...some({primary:a.primary===true,choices})});
       }
-      items.push({id,title:head,actions,...some({note:text(i.note,200),reason:text(i.reason,120),tone:tone(i.tone),text:text(i.text,1500),hint:text(i.hint,400),avatar:text(i.avatar,120),open:parsePluginTarget(i.open),mail,field})});
+      items.push({id,title:head,actions,...some({note:text(i.note,200),reason:text(i.reason,120),tone:tone(i.tone),text:text(i.text,1500),hint:text(i.hint,400),avatar:text(i.avatar,120),open:parsePluginTarget(i.open),mail,field,copy,form,links:itemLinks.length?itemLinks:undefined})});
     }
     return new Set(items.map(i=>i.id)).size===items.length?{type:"agenda",...base,items}:null;
   }
@@ -334,6 +344,8 @@ export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string
   if(item){
     const done={action:v.action,rowId:item.id},given=isRecord(v.values)?v.values:{},t=typeof given.text==="string"?given.text.trim():"";
     if(item.mail?.action===v.action)return t.length<=998?{...done,values:t?{text:t}:{}}:null;
+    if(item.copy?.action===v.action)return t&&t.length<=4000?{...done,values:{text:t}}:null;
+    if(item.form?.submit.action===v.action){const values=formValues(item.form.fields,v.values);return values&&{...done,values};}
     if(item.field?.submit.action===v.action)return t&&t.length<=4000?{...done,values:{text:t}}:null;
     const a=item.actions.find(x=>x.action===v.action);
     if(a)return !a.choices?done:a.choices.some(c=>c.value===given.choice)?{...done,values:{choice:given.choice as string}}:null;

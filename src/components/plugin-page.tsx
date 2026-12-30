@@ -117,6 +117,25 @@ function Timeline({section,busy,send,href,plain}:{section:Of<"timeline">;busy:bo
   </section>;
 }
 
+/** Entwurf für ein anderes Programm: ein Klick kopiert den geänderten Text und öffnet die Adresse. Klappt das Kopieren nicht, bleibt der Eintrag stehen, damit der Text nicht verloren geht. */
+function CopyDraft({copy,busy,done}:{copy:NonNullable<AgendaItem["copy"]>;busy:boolean;done:(text:string)=>void}){
+  const [body,setBody]=useState(copy.body),[failed,setFailed]=useState(false),text=body.trim();
+  const hand=async()=>{try{await navigator.clipboard.writeText(text);setFailed(false);done(text);}catch{setFailed(true);}};
+  return <div className="plugin-agenda-field">
+    <label>{copy.label}<textarea rows={6} maxLength={4000} value={body} onChange={e=>setBody(e.target.value)}/></label>
+    {failed&&<p className="error">Kopieren hat nicht geklappt. Bitte den Text markieren und von Hand kopieren. <button type="button" className="link-button" disabled={busy} onClick={()=>done(text)}>Als erledigt eintragen</button></p>}
+    {text&&!busy?<a className="plugin-agenda-send" href={copy.url} target="_blank" rel="noopener noreferrer" onClick={()=>void hand()}><Glyph name="copy" size={17}/>{copy.button}</a>:<button type="button" disabled><Glyph name="copy" size={17}/>{copy.button}</button>}
+  </div>;
+}
+/** Mehrere Felder zu einem Eintrag, z. B. ein eingefügter Text und Stichworte dazu. */
+function AgendaForm({form,busy,submit}:{form:NonNullable<AgendaItem["form"]>;busy:boolean;submit:(values:Record<string,string>)=>void}){
+  const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(form.fields.map(f=>[f.name,f.default??""])));
+  return <form className="plugin-agenda-field" onSubmit={e=>{e.preventDefault();submit(values);}}>
+    {form.fields.map(f=><Field key={f.name} field={f} rows={3} value={values[f.name]} onChange={v=>setValues(o=>({...o,[f.name]:v}))}/>)}
+    <button type="submit" disabled={busy}>{busy?"Läuft…":form.submit.label}</button>
+  </form>;
+}
+
 /** Ein Eintrag der Liste zum Abarbeiten. „E-Mail senden“ öffnet das Mailprogramm mit dem geänderten Entwurf und meldet es dem Plugin; verschickt wird erst dort. */
 function AgendaPanel({item,busy,send,href}:{item:AgendaItem;busy:boolean;send:Send;href:Href}){
   const [subject,setSubject]=useState(item.mail?.subject??""),[body,setBody]=useState(item.mail?.body??""),[text,setText]=useState(item.field?.default??"");
@@ -135,6 +154,9 @@ function AgendaPanel({item,busy,send,href}:{item:AgendaItem;busy:boolean;send:Se
     </div>}
     {item.hint&&<p className="plugin-callout"><Glyph name="question" size={17}/><span>{item.hint}</span></p>}
     {mail&&mailto&&!mailto.bodyIncluded&&<p className="muted">Der Text ist zu lang für die Übergabe. Bitte kopieren und im Mailprogramm einfügen. <button type="button" className="link-button" onClick={copy}>{copied?"Kopiert":"Text kopieren"}</button></p>}
+    {item.links&&<Links links={item.links}/>}
+    {item.form&&<AgendaForm form={item.form} busy={busy} submit={values=>act(item.form!.submit.action,values)}/>}
+    {item.copy&&<CopyDraft copy={item.copy} busy={busy} done={text=>act(item.copy!.action,{text})}/>}
     {field&&<form className="plugin-agenda-field" onSubmit={e=>{e.preventDefault();act(field.submit.action,{text});}}>
       <label>{field.label}{field.multiline?<textarea rows={3} maxLength={4000} required value={text} placeholder={field.placeholder} onChange={e=>setText(e.target.value)}/>:<input type="text" maxLength={300} required value={text} placeholder={field.placeholder} onChange={e=>setText(e.target.value)}/>}</label>
       <button type="submit" disabled={busy||!text.trim()}>{busy?"Läuft…":field.submit.label}</button>
