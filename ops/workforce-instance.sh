@@ -5,6 +5,7 @@
 #   bash ops/workforce-instance.sh create <name> --portal-domain <d> --n8n-domain <d> \
 #        --admin-email <mail> --company "<Firma>" [--description "<Text>"] [--image-tag <tag>]
 #   bash ops/workforce-instance.sh update <name>       # workflows/templates again (idempotent)
+#   bash ops/workforce-instance.sh n8n-update <name> [2.x.y]  # n8n itself: backup, newest 2.x, check; never version 3
 #   bash ops/workforce-instance.sh openai-key <name>   # reads the key from stdin, never from argv
 #   bash ops/workforce-instance.sh openai-admin-key <name>  # optional admin key for billing costs (stdin)
 #   bash ops/workforce-instance.sh smtp <name>         # SMTP access for agent e-mail (password hidden); sender goes to table Email Settings
@@ -19,6 +20,7 @@ set -Eeuo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 XFORCE_HOME="${XFORCE_HOME:-/opt/xforce-instances}"
 N8N_IMAGE="${N8N_IMAGE:-n8nio/n8n:2.49.9}"
+export -n N8N_IMAGE # an exported value would override the version in the instance's .env (Compose precedence)
 CADDY_SITES="${CADDY_SITES:-/etc/caddy/xforce}"
 
 die() { echo "FEHLER: $*" >&2; exit 1; }
@@ -27,7 +29,7 @@ rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 json_get() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval('d'+sys.argv[2]))" "$1" "$2"; }
 
 cmd="${1:-}"; name="${2:-}"; shift 2 || true
-[[ "$cmd" =~ ^(create|update|openai-key|openai-admin-key|smtp|status|check|errors|reset)$ ]] || die "Befehl: create|update|openai-key|openai-admin-key|smtp|status|check|errors|reset <name> ..."
+[[ "$cmd" =~ ^(create|update|n8n-update|openai-key|openai-admin-key|smtp|status|check|errors|reset)$ ]] || die "Befehl: create|update|n8n-update|openai-key|openai-admin-key|smtp|status|check|errors|reset <name> ..."
 [[ "$name" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "Name: Kleinbuchstaben, Ziffern, Bindestrich (2-31 Zeichen)."
 DIR="$XFORCE_HOME/$name"
 compose() { docker compose --project-directory "$REPO" -f "$REPO/compose.workforce.yaml" --env-file "$DIR/.env" "$@"; }
@@ -317,6 +319,82 @@ reset() { # fresh install with the same .env (domains, ports, DB secrets) and zu
   log "$name ist zurückgesetzt."
 }
 
+latest_n8n_v2() { # n8n's own release line for version 2; "latest" and "stable" point to version 3 on Docker Hub
+  curl -fsS --max-time 20 https://registry.npmjs.org/-/package/n8n/dist-tags \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["release-v2"])' 2>/dev/null
+}
+
+set_n8n_image() {
+  if grep -q '^N8N_IMAGE=' "$DIR/.env"; then sed -i "s|^N8N_IMAGE=.*|N8N_IMAGE=$1|" "$DIR/.env"
+  else echo "N8N_IMAGE=$1" >> "$DIR/.env"; fi
+}
+
+restore_n8n_db() { # dump file; restores next to the current database and swaps only after success
+  local pg=(compose exec -T postgres)
+  "${pg[@]}" dropdb -U bootstrap --if-exists --force n8n_restore \
+    && "${pg[@]}" createdb -U bootstrap -O xforce_n8n n8n_restore \
+    && "${pg[@]}" pg_restore -U bootstrap --exit-on-error -d n8n_restore < "$1" \
+    && "${pg[@]}" psql -X -q -v ON_ERROR_STOP=1 -U bootstrap -d postgres \
+      -c 'REVOKE CONNECT ON DATABASE n8n_restore FROM PUBLIC' \
+      -c 'DROP DATABASE n8n WITH (FORCE)' -c 'ALTER DATABASE n8n_restore RENAME TO n8n'
+}
+
+n8n_update() { # [version]; moves n8n within version 2, with database backup and automatic way back
+  local target="${1:-}" image repo version url dump found
+  image=$(envval N8N_IMAGE || true); image="${image:-$N8N_IMAGE}"
+  [[ "$image" =~ ^([A-Za-z0-9][A-Za-z0-9._:/-]*):(2\.[0-9]+\.[0-9]+)$ ]] || die "N8N_IMAGE in $DIR/.env ist keine feste Version 2.x.y: $image"
+  repo="${BASH_REMATCH[1]}"; version="${BASH_REMATCH[2]}"
+  if [[ -z "$target" ]]; then
+    target=$(latest_n8n_v2) || die "Letzte n8n-Version 2 nicht ermittelbar. Version angeben: n8n-update $name 2.x.y"
+  fi
+  [[ "$target" =~ ^2\.[0-9]+\.[0-9]+$ ]] || die "Nur feste Versionen 2.x.y erlaubt, nicht: $target. Nichts geändert."
+  [[ "$(printf '%s\n' "$version" "$target" | sort -V | tail -n 1)" == "$target" ]] || die "$target ist älter als die installierte Version $version. Nichts geändert."
+  url="http://127.0.0.1:$(envval N8N_HOST_PORT)/healthz/readiness"
+
+  if [[ "$version" == "$target" ]]; then
+    log "n8n $version ist bereits die gewünschte Version"
+    compose up -d --no-deps n8n
+    wait_http "$url" 120 || die "n8n startet nicht (compose logs n8n)."
+    return
+  fi
+
+  log "Hole n8n $target (installiert: $version)"
+  docker pull -q "$repo:$target" >/dev/null || die "Image $repo:$target nicht verfügbar. Nichts geändert."
+  found=$(docker run --rm --entrypoint node "$repo:$target" -p 'require("/usr/local/lib/node_modules/n8n/package.json").version') || found=""
+  [[ "$found" == "$target" ]] || die "Image $repo:$target enthält n8n ${found:-unbekannt} statt $target. Nichts geändert."
+  compose exec -T postgres pg_isready -q -U bootstrap || die "PostgreSQL läuft nicht. Nichts geändert."
+
+  install -d -m 700 "$DIR/backups"
+  dump="$DIR/backups/n8n-$version-$(date +%Y%m%d-%H%M%S).dump"
+  log "Halte n8n an und sichere die Datenbank"
+  compose stop n8n
+  if ! (umask 077; compose exec -T postgres pg_dump -U bootstrap -Fc n8n > "$dump"); then
+    rm -f "$dump"; compose up -d --no-deps n8n
+    die "Sicherung fehlgeschlagen. n8n läuft weiter mit $version."
+  fi
+
+  log "Starte n8n $target (Datenbank wird angepasst)"
+  set_n8n_image "$repo:$target"
+  if ! { compose up -d --no-deps n8n && wait_http "$url" 300; }; then
+    compose logs --tail 30 n8n >&2 || true
+    log "n8n $target startet nicht; stelle $version wieder her"
+    compose stop n8n || true
+    restore_n8n_db "$dump" || die "Wiederherstellung fehlgeschlagen. n8n ist angehalten, Sicherung: $dump"
+    set_n8n_image "$image"
+    compose up -d --no-deps n8n && wait_http "$url" 120 || die "n8n $version startet nicht. Sicherung: $dump"
+    die "Update auf $target fehlgeschlagen. n8n läuft wieder mit $version, die Daten sind unverändert."
+  fi
+  log "n8n läuft mit $target. Sicherung: $dump"
+}
+
+wait_directory() { # webhooks are registered shortly after readiness
+  local token; token=$(json_get "$DIR/instance.state.json" "['secrets']['portalToken']")
+  for _ in $(seq 1 30); do
+    curl -fsS -o /dev/null -H "X-Internal-Token: $token" "http://127.0.0.1:$(envval N8N_HOST_PORT)/webhook/ai-xforce/directory" 2>/dev/null && return
+    sleep 2
+  done
+}
+
 check() { # smoke test without LLM calls; exit code = number of failed checks
   local fails=0 n8n_port portal_port portal_domain n8n_domain api token base
   ok() { echo "  OK    $*"; }; bad() { echo "  FEHLER $*"; fails=$((fails+1)); }
@@ -362,6 +440,7 @@ case "$cmd" in
   create) create "$@";;
   update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; brand_label; compose pull -q portal; compose up -d; run_installer; connect_portal
     write_caddy "$(envval PORTAL_DOMAIN)" "$(envval PORTAL_HOST_PORT)" "$(envval N8N_DOMAIN)" "$(envval N8N_HOST_PORT)"; openai_hint;;
+  n8n-update) [[ -f "$DIR/.env" && -f "$DIR/instance.state.json" ]] || die "$name existiert nicht oder ist unvollständig."; n8n_update "$@"; wait_directory; check;;
   openai-key)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
     read -r -s -p "OpenAI-API-Key: " key; echo

@@ -23,7 +23,7 @@ test("README states the current number of core workflows", () => {
 });
 
 test("every workforce-instance.sh command is documented", () => {
-  const commands = read("ops/workforce-instance.sh").match(/=~ \^\(([a-z|-]+)\)/)[1].split("|");
+  const commands = read("ops/workforce-instance.sh").match(/=~ \^\(([a-z0-9|-]+)\)/)[1].split("|");
   const doc = read("docs/workforce-installation.md");
   for (const c of commands) assert.match(doc, new RegExp(`workforce-instance\\.sh ${c}\\b`), `Befehl ${c} fehlt in docs/workforce-installation.md`);
 });

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -127,4 +127,76 @@ test("read_openai_admin_key returns the key without the Bearer prefix", () => {
     eval "$(sed -n '/^json_get()/p;/^read_credential()/,/^}/p;/^read_openai_admin_key()/p' "$1")"
     DIR="$2"; read_openai_admin_key`, "_", script, dir]).toString();
   assert.equal(out, "sk-admin-xyz\n");
+});
+
+// n8n-update: fake docker records calls; "up" fails for the version in FAIL_VERSION, pg_dump fails with FAIL_DUMP.
+const n8nUpdate = (args, { env = {}, latest = "2.50.23", current = "n8nio/n8n:2.49.9" } = {}) => {
+  const home = mkdtempSync(join(tmpdir(), "xforce-")), bin = mkdtempSync(join(tmpdir(), "bin-")), dir = join(home, "ws1");
+  mkdirSync(dir);
+  writeFileSync(join(dir, ".env"), `N8N_HOST_PORT=5700\nN8N_IMAGE=${current}\nPORTAL_HOST_PORT=3100\n`);
+  writeFileSync(join(bin, "docker"), `#!/bin/bash
+echo "$*" >> "${home}/calls"
+case "$*" in
+  run*) image="$5"; echo "\${IMAGE_VERSION:-\${image##*:}}";;
+  *pg_dump*) echo dump; [[ -z "$FAIL_DUMP" ]];;
+  *pg_restore*) cat > "${home}/restored";;
+  *"up -d --no-deps n8n") echo "started \${N8N_IMAGE:-$(sed -n 's/^N8N_IMAGE=//p' "${dir}/.env")}" >> "${home}/calls"; ! grep -q "^N8N_IMAGE=.*:$FAIL_VERSION\\$" "${dir}/.env";;
+esac
+`);
+  writeFileSync(join(bin, "curl"), `#!/bin/bash\ncase "$*" in *registry.npmjs.org*) echo '${JSON.stringify({ latest: "3.5.4", stable: "3.5.4", "release-v2": latest })}';; esac\n`);
+  for (const f of ["docker", "curl"]) chmodSync(join(bin, f), 0o755);
+  // Only the update itself; check() has its own network calls.
+  const r = spawnSync("bash", ["-c", `
+    script="$1"; shift
+    eval "$(sed '/^case "\\$cmd" in/,$d; s|^REPO=.*|REPO=/repo|' "$script")"
+    n8n_update "$@"`, script, script, "n8n-update", "ws1", ...args], {
+    env: { ...process.env, FAIL_VERSION: "none", ...env, XFORCE_HOME: home, PATH: `${bin}:${process.env.PATH}` },
+  });
+  const file = (f) => existsSync(join(home, f)) ? readFileSync(join(home, f), "utf8") : "";
+  const backups = existsSync(join(dir, "backups")) ? readdirSync(join(dir, "backups")) : [];
+  return { status: r.status, err: r.stderr.toString(), calls: file("calls"), restored: file("restored"), backups, dir,
+    image: readFileSync(join(dir, ".env"), "utf8").match(/^N8N_IMAGE=(.*)$/m)[1] };
+};
+
+test("n8n-update backs up, then moves to the newest 2.x and ignores an exported N8N_IMAGE", () => {
+  const r = n8nUpdate([], { env: { N8N_IMAGE: "n8nio/n8n:3.5.4" } });
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.image, "n8nio/n8n:2.50.23");
+  assert.match(r.calls, /started n8nio\/n8n:2\.50\.23/);
+  assert.equal(r.backups.length, 1);
+  assert.equal(statSync(join(r.dir, "backups", r.backups[0])).mode & 0o777, 0o600);
+  const order = ["pull -q n8nio/n8n:2.50.23", "stop n8n", "pg_dump", "up -d --no-deps n8n"].map((s) => r.calls.indexOf(s));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.ok(order[0] >= 0);
+});
+
+test("n8n-update never leaves version 2 and never goes back, without touching the installation", () => {
+  const cases = [[["3.5.4"]], [["latest"]], [["stable"]], [["2"]], [["2.49.8"]], [[], { latest: "3.5.4" }],
+    [["2.50.23"], { env: { IMAGE_VERSION: "3.5.4" } }], [["2.50.23"], { current: "n8nio/n8n:3.5.4" }], [["2.50.23"], { current: "n8nio/n8n:latest" }]];
+  for (const [args, options] of cases) {
+    const r = n8nUpdate(args, options);
+    assert.notEqual(r.status, 0, JSON.stringify([args, options]));
+    assert.equal(r.image, options?.current ?? "n8nio/n8n:2.49.9");
+    assert.doesNotMatch(r.calls, /stop n8n|started/);
+  }
+});
+
+test("n8n-update keeps the old version when the backup fails", () => {
+  const r = n8nUpdate([], { env: { FAIL_DUMP: "1" } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /Sicherung fehlgeschlagen/);
+  assert.deepEqual(r.backups, []);
+  assert.match(r.calls, /started n8nio\/n8n:2\.49\.9/);
+  assert.equal(r.image, "n8nio/n8n:2.49.9");
+});
+
+test("n8n-update restores database and version when the new version does not start", () => {
+  const r = n8nUpdate([], { env: { FAIL_VERSION: "2.50.23" } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /läuft wieder mit 2\.49\.9/);
+  assert.equal(r.restored, "dump\n");
+  assert.ok(r.calls.indexOf("DROP DATABASE n8n") > r.calls.indexOf("pg_restore"));
+  assert.match(r.calls, /started n8nio\/n8n:2\.49\.9\n$/);
+  assert.equal(r.image, "n8nio/n8n:2.49.9");
+  assert.equal(r.backups.length, 1);
 });
