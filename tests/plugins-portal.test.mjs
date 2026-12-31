@@ -234,3 +234,25 @@ test("Feld zum Ankreuzen: nur angebotene Werte, Vorauswahl bereinigt, Höchstzah
  const must=make({required:true});for(const bad of ["[]",undefined])assert.equal(act({action:"save",values:bad?{folder:bad}:{}},must),null);
  assert.equal(make({options:undefined}),null);
 `));
+
+test("Liste zum Abarbeiten: Entwurf, Feld und Knöpfe streng geprüft, Aktion nur für den angebotenen Eintrag",()=>run(`
+ import {parsePluginPage as page,parsePluginAction as act} from ${lib};
+ import assert from "node:assert/strict";
+ const make=(...items)=>page({title:"T",sections:[{type:"agenda",id:"a",title:"Heute dran",items}]});
+ const later={label:"Später",action:"later",choices:[{value:"1",label:"Morgen"},{value:"7",label:"1 Woche"}]};
+ const mail={id:"1",title:"Beispiel GmbH",note:"Erika",reason:"Heute",tone:"warn",avatar:"Beispiel GmbH",open:{page:"deals",item:"1"},mail:{to:"erika@example.org",subject:"Hallo",body:"Text",action:"mail"},actions:[later,{label:"Ruht",action:"rest"}]};
+ const note={id:"2",title:"Demo KG",field:{label:"Was kam heraus?",multiline:true,submit:{label:"Eintragen",action:"note"}},fremd:1};
+ const p=make(mail,note);
+ assert.deepEqual(p.sections[0].items[0],{...mail,actions:[later,{label:"Ruht",action:"rest"}]});assert.deepEqual(p.sections[0].items[1].actions,[]);assert.equal(p.sections[0].items[1].fremd,undefined);
+ // Der Browser liest die geprüfte Seite noch einmal ein.
+ assert.equal(JSON.stringify(page(JSON.parse(JSON.stringify(p)))),JSON.stringify(p));
+ assert.deepEqual(act({action:"mail",rowId:"1",values:{text:" Hallo ",body:"geheim"}},p),{action:"mail",rowId:"1",values:{text:"Hallo"}});
+ assert.deepEqual(act({action:"later",rowId:"1",values:{choice:"7"}},p),{action:"later",rowId:"1",values:{choice:"7"}});
+ assert.deepEqual(act({action:"rest",rowId:"1",values:{choice:"x"}},p),{action:"rest",rowId:"1"});
+ assert.deepEqual(act({action:"note",rowId:"2",values:{text:"Gut."}},p),{action:"note",rowId:"2",values:{text:"Gut."}});
+ for(const bad of [{action:"mail",rowId:"2"},{action:"mail"},{action:"later",rowId:"1"},{action:"later",rowId:"1",values:{choice:"30"}},{action:"note",rowId:"2",values:{text:" "}},{action:"note",rowId:"1",values:{text:"x"}},{action:"rest",rowId:"9"}])assert.equal(act(bad,p),null,JSON.stringify(bad));
+ // Unbrauchbare Adresse: leer statt Seite verwerfen; keine zusätzlichen Kopfzeilen über die Adresse.
+ for(const to of ["kaputt","a@b.de?bcc=x@y.de","a@b.de,c@d.de",7])assert.equal(make({...mail,mail:{...mail.mail,to}}).sections[0].items[0].mail.to,"",String(to));
+ for(const bad of [{...mail,mail:{...mail.mail,body:""}},{...mail,mail:{...mail.mail,action:"X"}},{...note,field:{label:"x"}},{...mail,actions:[{...later,choices:[]}]},{...mail,actions:Array(4).fill(later)},{title:"ohne id"}])assert.equal(make(bad),null,JSON.stringify(bad));
+ assert.equal(make(mail,mail),null);assert.equal(page({title:"T",sections:[{type:"agenda",id:"a",title:"A",items:[]}]}).sections[0].items.length,0);
+`));
