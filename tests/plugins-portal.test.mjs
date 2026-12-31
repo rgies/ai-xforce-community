@@ -164,7 +164,7 @@ test("Hauptmenü-Seiten: Recht serverseitig vor jedem Aufruf, Person und Stufe n
   assert.match(api,/guardWorkforceRequest\(request,\{write\}\)/);
   assert.ok(api.indexOf("pluginPageAccess(session.user.id,session.user.role,id,page)")<api.indexOf("await describe(r.id,r.context)"));
   assert.match(api,/viewer:\{personId:portalPersonId\(session\.user\.id\),name,level:access\.level\}/);
-  assert.match(api,/\{\.\.\.action,\.\.\.r\.context,actor:r\.name\}/,"Serverwerte stehen hinter den Eingaben");
+  assert.match(api,/\{\.\.\.call,\.\.\.values,\.\.\.r\.context,actor:r\.name\}/,"Serverwerte stehen hinter den Eingaben");
   assert.match(access,/if \(isAdministrator\(role\)\) return \(\) => "manager"/);
   assert.match(access,/Object\.hasOwn\(access, id\) \? access\[id\] : "none"/);
   assert.match(page,/if \(!plugin \|\| rest\.length/);assert.match(page,/notFound\(\)/);
@@ -273,3 +273,43 @@ test("Liste zum Abarbeiten: Kopiervorlage, mehrere Felder und Links; nur https, 
  // Ein Formular mit unbekanntem Pflichtfeld fehlt, der Eintrag bleibt.
  assert.equal(make({form:{...form,fields:[{name:"x",label:"X",type:"neu",required:true}]}}).sections[0].items[0].form,undefined);
 `));
+
+test("Abgeben: Vorlage und Verknüpfung streng geprüft; aus dem Browser zählt nur die Nummer der Aufgabe",()=>run(`
+ import {parsePluginPage as page,parsePluginAction as act} from ${lib};
+ import assert from "node:assert/strict";
+ const make=(...items)=>page({title:"T",sections:[{type:"agenda",id:"a",title:"Heute dran",items}]});
+ const handover={label:"Abgeben",action:"give",title:"Angebot ausarbeiten",description:"Kontext",outcome:"Fertiges Angebot",due:"2027-01-08",note:"text"},task={id:12,title:"Angebot",assignee:"Bernd",kind:"agent",action:"back"};
+ const p=make({id:"1",title:"Demo KG",handover},{id:"task-1",title:"Muster AG",task});
+ assert.deepEqual([p.sections[0].items[0].handover,p.sections[0].items[1].task],[handover,task]);assert.equal(JSON.stringify(page(JSON.parse(JSON.stringify(p)))),JSON.stringify(p));
+ assert.deepEqual(act({action:"give",rowId:"1",values:{task:"12",result:"gefälscht",assignee:"x"}},p),{action:"give",rowId:"1",task:12});
+ assert.deepEqual(act({action:"back",rowId:"task-1",values:{task:"99"}},p),{action:"back",rowId:"task-1",task:12});
+ for(const bad of [{action:"give",rowId:"1"},{action:"give",rowId:"1",values:{task:"0"}},{action:"give",rowId:"1",values:{task:"1e3"}},{action:"give",rowId:"task-1",values:{task:"12"}},{action:"back",rowId:"1"}])assert.equal(act(bad,p),null,JSON.stringify(bad));
+ // Eine unbrauchbare Vorlage oder Verknüpfung kostet nur den Zusatz, nicht die Seite.
+ for(const bad of [{...handover,title:""},{...handover,description:" "},{...handover,action:"X"},{...handover,title:"x".repeat(151)},7])assert.equal(make({id:"1",title:"A",handover:bad}).sections[0].items[0].handover,undefined);
+ for(const bad of [{...task,id:0},{...task,id:"1;2"},{...task,kind:"robot"},{...task,assignee:""},null])assert.equal(make({id:"1",title:"A",task:bad}).sections[0].items[0].task,undefined);
+ assert.equal(make({id:"1",title:"A",handover:{...handover,due:"morgen"}}).sections[0].items[0].handover.due,undefined);
+`));
+
+test("Abgegeben: Der Stand der Aufgabe entscheidet, ob sie auf den Betrachter wartet",()=>run(`
+ import {linkedStep as step,handoverDraft,splitAgenda} from ${JSON.stringify(new URL("../src/lib/plugin-tasks.ts",import.meta.url).href)};
+ import assert from "node:assert/strict";
+ const bernd={kind:"agent",assignee:"Bernd"},team={kind:"team",assignee:"Vertrieb"},t=(status,o={})=>({task:{status,assigneeType:"agent",canManage:true,canReview:true,nextRunAt:null,work:null,...o},sprint:null}),s=(o={})=>({task:t("running",{assigneeType:"team"}).task,sprint:{status:"running",planning:false,pending:false,plan:false,...o}});
+ const is=(l,x,want)=>assert.deepEqual([step(l,x).step,step(l,x).text],want);
+ is(bernd,t("running"),["wait","Bernd arbeitet gerade"]);is(bernd,t("review"),["result","Ergebnis von Bernd ist da"]);is(bernd,t("review",{canReview:false}),["wait","Ergebnis von Bernd wird geprüft"]);
+ is(team,s({planning:true}),["wait","Team Vertrieb plant das Vorgehen"]);is(team,s({pending:true,plan:true}),["plan","Team Vertrieb braucht deine Freigabe"]);is(team,s({pending:true}),["open","Team Vertrieb braucht eine Entscheidung"]);is(team,s(),["wait","Team Vertrieb arbeitet im Sprint"]);
+ is({kind:"team",assignee:"Team Nord"},s(),["wait","Team Nord arbeitet im Sprint"]);
+ is(bernd,t("blocked"),["open","Bernd kommt nicht weiter"]);is(bernd,t("waiting"),["open","Bernd kommt nicht weiter"]);is(bernd,t("open"),["open","Aufgabe für Bernd ist nicht gestartet"]);is({kind:"human",assignee:"Erika"},t("open",{assigneeType:"human"}),["wait","Erika ist dran"]);
+ for(const x of ["done","cancelled"])assert.equal(step(bernd,t(x)).step,"settle");
+ for(const x of ["review","approval","blocked","uncertain","open"])assert.equal(step(bernd,t(x,{canManage:false,canReview:false})).step,"wait",x);
+ assert.equal(step(bernd,null).step,"wait");
+ const d=handoverDraft({label:"Abgeben",action:"give",title:"T",description:"D".repeat(4000),due:"2027-01-08"}," Bitte kurz ","CRM");
+ assert.ok(d.description.startsWith("Bitte kurz\\n\\nD")&&d.description.length===4000);assert.deepEqual([d.tags,d.dueAt.slice(0,10),d.expectedOutcome],[["CRM"],"2027-01-08",""]);
+ const item=(id,task)=>({id,title:id,actions:[],...(task?{task:{id:task,title:"x",assignee:"Bernd",kind:"agent"}}:{})}),r=splitAgenda([item("a"),item("b",1),item("c",2),item("d",3)],{1:t("review"),2:t("running")});
+ assert.deepEqual([r.own,r.back.map(x=>x.item),r.away.map(x=>x.item)].map(l=>l.map(i=>i.id)),[["a"],["b"],["c","d"]]);assert.equal(r.away[1].state,null);
+`));
+
+test("Abgeben: Angaben zur Aufgabe liest der Portalserver selbst, und gestartet wird erst nach der Verknüpfung",()=>{
+ const route=read("src/app/api/workforce/plugin-pages/[id]/[page]/route.ts"),page=read("src/components/plugin-page.tsx"),receipt=read("src/lib/task-server.ts");
+ assert.match(route,/\{task,\.\.\.call\}=action/);assert.match(route,/values:await taskReceipt\(r\.user,task\)/);assert.match(receipt,/taskRequest\(config,caller,\{action:"detail",id\}\)/);
+ const hand=page.slice(page.indexOf("const handOver="));assert.ok(hand.indexOf("await post(")<hand.indexOf("startTask(t)"));
+});

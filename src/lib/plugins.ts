@@ -116,7 +116,13 @@ export const pluginPortalLinks={users:"/dashboard/users",teams:"/dashboard/teams
 export type AgendaAction={label:string;action:string;primary?:boolean;choices?:{value:string;label:string}[]};
 export type AgendaItem={id:string;title:string;note?:string;reason?:string;tone?:Tone;text?:string;hint?:string;avatar?:string;open?:PluginTarget;
   mail?:EmailDraft&{action:string};field?:{label:string;default?:string;placeholder?:string;multiline?:boolean;submit:{label:string;action:string}};
-  copy?:{label:string;body:string;url:string;button:string;action:string};form?:{fields:FormField[];submit:{label:string;action:string}};links?:SectionLink[];actions:AgendaAction[]};
+  copy?:{label:string;body:string;url:string;button:string;action:string};form?:{fields:FormField[];submit:{label:string;action:string}};links?:SectionLink[];actions:AgendaAction[];handover?:AgendaHandover;task?:AgendaTask};
+/** Vorlage für das Aufgabenfenster des Portals; angelegt wird erst dort. `note`: Feld im Formular des Eintrags, dessen Text mitgeht. */
+export type AgendaHandover={label:string;action:string;title:string;description:string;outcome?:string;due?:string;note?:string};
+/** Abgegebener Eintrag: Das Plugin kennt nur die Nummer der Aufgabe, Stand und Ergebnis liest das Portal mit den Rechten des Betrachters. */
+export type AgendaTask={id:number;title:string;assignee:string;kind:TaskKind;action?:string};
+export const taskKinds=["human","agent","team","workflow"] as const;
+export type TaskKind=typeof taskKinds[number];
 export type PluginSection=
   |{type:"status";id:string;title:string;text?:string;links:SectionLink[];items:StatusItem[];highlight?:boolean;avatar?:string}
   |{type:"form";id:string;title:string;text?:string;links:SectionLink[];fields:FormField[];submit:{label:string;action:string};collapsed:boolean;highlight?:boolean;primary?:boolean}
@@ -133,7 +139,7 @@ export type PluginSection=
 export type PluginPage={title:string;status:{label:string;tone:Tone}|null;sections:PluginSection[];counts:Record<string,number>;
   subtitle?:string;eyebrow?:string;avatar?:string;links?:SectionLink[];metrics?:{label:string;value:string;tone?:Tone;open?:PluginTarget}[];steps?:{labels:string[];current:number}};
 
-const KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
+const TASK_ID=/^[1-9]\d{0,8}$/,KEY=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/,ACTION=/^[a-z][a-z0-9-]{0,39}$/;
 // Höchstlänge je Feldwert: mehrzeilige Felder für längere Texte (z. B. Regeln, Vorlagen), sonst eine Zeile.
 /** Liste eines Felds `checks`; null, wenn es keine Liste von Texten ist. */
 export function checkedValues(v:string|undefined):string[]|null{try{const l=JSON.parse(v||"[]");return Array.isArray(l)&&l.every(x=>typeof x==="string")?l:null;}catch{return null;}}
@@ -261,6 +267,11 @@ function parseSection(s:unknown):PluginSection|null{
       // Gleiche Regeln wie ein eigenes Formular; ist es ungültig oder braucht es ein neueres Portal, fehlt nur das Formular.
       const inner=isRecord(i.form)?parseSection({type:"form",id:s.id,title:head,fields:i.form.fields,submit:i.form.submit}):null,form=inner?.type==="form"?{fields:inner.fields,submit:inner.submit}:undefined;
       const itemLinks=parseLinks(i.links,2);if(!itemLinks)return null;
+      // Abgeben ist ein Zusatz: Eine unbrauchbare Vorlage kostet nur den Knopf, nie die Seite.
+      const h=isRecord(i.handover)?i.handover:{},hl=str(h.label,40),ht=str(h.title,150)?.replace(/[\x00-\x1f\x7f]+/g," ").trim(),hd=str(h.description,4000);
+      const handover:AgendaHandover|undefined=hl&&ht&&hd?.trim()&&typeof h.action==="string"&&ACTION.test(h.action)?{label:hl,action:h.action,title:ht,description:hd,...some({outcome:text(h.outcome,2000),due:day(h.due)?h.due as string:undefined,note:typeof h.note==="string"&&KEY.test(h.note)?h.note:undefined})}:undefined;
+      const k=isRecord(i.task)?i.task:{},kt=str(k.title,150),ka=str(k.assignee,120);
+      const task:AgendaTask|undefined=TASK_ID.test(String(k.id))&&kt&&ka&&taskKinds.includes(k.kind as TaskKind)?{id:Number(k.id),title:kt,assignee:ka,kind:k.kind as TaskKind,...some({action:typeof k.action==="string"&&ACTION.test(k.action)?k.action:undefined})}:undefined;
       if(!Array.isArray(i.actions??[])||((i.actions as unknown[])??[]).length>3)return null;
       for(const a of (i.actions as unknown[])??[]){
         const l=isRecord(a)?str(a.label,40):null;if(!isRecord(a)||!l||typeof a.action!=="string"||!ACTION.test(a.action))return null;
@@ -268,7 +279,7 @@ function parseSection(s:unknown):PluginSection|null{
         if(a.choices!==undefined){if(!Array.isArray(a.choices)||!a.choices.length||a.choices.length>5)return null;choices=[];for(const c of a.choices){const v=isRecord(c)?str(c.value,40):null,cl=isRecord(c)?str(c.label,30):null;if(!v||!cl)return null;choices.push({value:v,label:cl});}}
         actions.push({label:l,action:a.action,...some({primary:a.primary===true,choices})});
       }
-      items.push({id,title:head,actions,...some({note:text(i.note,200),reason:text(i.reason,120),tone:tone(i.tone),text:text(i.text,1500),hint:text(i.hint,400),avatar:text(i.avatar,120),open:parsePluginTarget(i.open),mail,field,copy,form,links:itemLinks.length?itemLinks:undefined})});
+      items.push({id,title:head,actions,...some({note:text(i.note,200),reason:text(i.reason,120),tone:tone(i.tone),text:text(i.text,1500),hint:text(i.hint,400),avatar:text(i.avatar,120),open:parsePluginTarget(i.open),mail,field,copy,form,links:itemLinks.length?itemLinks:undefined,handover,task})});
     }
     return new Set(items.map(i=>i.id)).size===items.length?{type:"agenda",...base,items}:null;
   }
@@ -321,8 +332,8 @@ function formValues(fields:FormField[],v:unknown):Record<string,string>|null{
   return values;
 }
 
-/** Aktion an das Plugin: nur Aktionen, die die Seite selbst anbietet; Werte nur als Zeichenketten. */
-export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string;values?:Record<string,string>;rowId?:string}|null{
+/** Aktion an das Plugin: nur Aktionen, die die Seite selbst anbietet; Werte nur als Zeichenketten. Mit `task` ergänzt der Portalserver die Angaben zur Aufgabe selbst. */
+export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string;values?:Record<string,string>;rowId?:string;task?:number}|null{
   if(!isRecord(v)||typeof v.action!=="string"||!ACTION.test(v.action))return null;
   if(v.action==="describe")return {action:"describe"};
   if(!page)return null;
@@ -347,6 +358,8 @@ export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string
     if(item.copy?.action===v.action)return t&&t.length<=4000?{...done,values:{text:t}}:null;
     if(item.form?.submit.action===v.action){const values=formValues(item.form.fields,v.values);return values&&{...done,values};}
     if(item.field?.submit.action===v.action)return t&&t.length<=4000?{...done,values:{text:t}}:null;
+    if(item.handover?.action===v.action)return TASK_ID.test(String(given.task))?{...done,task:Number(given.task)}:null;
+    if(item.task?.action===v.action)return {...done,task:item.task.id};
     const a=item.actions.find(x=>x.action===v.action);
     if(a)return !a.choices?done:a.choices.some(c=>c.value===given.choice)?{...done,values:{choice:given.choice as string}}:null;
   }

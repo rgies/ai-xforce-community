@@ -89,6 +89,13 @@ a.plugin-metric:hover{border-color:var(--color-accent-soft)}
 .plugin-agenda-field{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}.plugin-agenda-field label{width:100%}
 .plugin-agenda-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.plugins .plugin-agenda-actions>:is(a,button),.plugins .plugin-agenda-field>:is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:44px;font-size:var(--text-base)}
 .plugin-agenda-send{padding:var(--space-2) var(--space-4);border-radius:var(--radius-sm);background:var(--color-link);color:var(--color-on-primary);font-weight:650}
+.plugin-agenda-field>.plugin-agenda-actions{width:100%}.plugin-agenda-actions[hidden]{display:none}.plugins .plugin-agenda-actions>.plugin-go{margin:0;background:var(--color-surface);color:var(--color-control-ink)}
+/* Abgegebene Aufgaben: das Ergebnis im Eintrag, darunter, was noch bei anderen liegt. */
+.plugin-result{max-height:26rem;overflow:auto;padding:var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-bg)}
+.plugin-plan{display:flex;flex-direction:column;gap:var(--space-2)}.plugin-plan :is(p,ul){margin:0}
+.plugin-handed{margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-border)}.plugin-handed :is(h3,p){margin:0}.plugin-handed ul{list-style:none;margin:var(--space-2) 0 0;padding:0}
+.plugin-handed li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) 0;border-top:1px solid var(--color-border)}.plugin-handed li:first-child{border-top:0}
+.plugin-handed li>span{flex:1 1 16rem;display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.plugin-handed small{font-size:var(--text-sm);color:var(--color-text-muted)}.plugin-handed .plugin-handed-state{font-weight:650;color:var(--color-control-ink)}.plugin-handed .plugin-handed-state[data-tone=warn]{color:var(--color-sprint-wait-ink)}
 .plugins .plugin-choice{background:var(--color-control-track);border-color:var(--color-control-track)}
 .plugin-detail{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-3);align-items:start}
 .plugin-detail>*{display:flex;flex-wrap:wrap;gap:var(--space-3);min-width:0}

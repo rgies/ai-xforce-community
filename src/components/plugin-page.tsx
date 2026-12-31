@@ -4,10 +4,14 @@ import {useRouter} from "next/navigation";
 import {Fragment,useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {ConfirmDialog} from "@/components/confirm-dialog";
 import {Glyph} from "@/components/plugin-glyph";
+import {HandedOver,HandoverWindow,LinkedPanel,startTask,useLinkedTasks,type LinkedTasks} from "@/components/plugin-tasks";
 import {initials} from "@/lib/avatar-policy";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
+import type {TaskLevel} from "@/lib/task-access-policy";
 import {emailDraftMailto} from "@/lib/email-draft";
 import {pluginHref,type PluginNavItem} from "@/lib/plugin-access-policy";
+import {handoverDraft,splitAgenda,type LinkedStep} from "@/lib/plugin-tasks";
+import type {Task} from "@/lib/task-contract";
 import {checkedValues,parsePluginPage,parsePluginTarget,pluginPortalLinks,placedForms,type AgendaItem,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
 import "./plugins.css";
 
@@ -51,6 +55,8 @@ function Copy({item}:{item:{label:string;value:string;icon?:unknown}}){
 
 type Send=(body:object,confirm?:{title:string;label:string;danger:boolean})=>void;
 type Href=(target:PluginTarget)=>string|null;
+/** Aufgaben der Seite; `give` fehlt ohne Recht auf Aufgaben, dann bietet die Liste kein Abgeben an. */
+type PageTasks=LinkedTasks&{give?:(item:AgendaItem,note:string)=>void};
 type Of<T extends PluginSection["type"]>=Extract<PluginSection,{type:T}>;
 
 /** Zeilenliste, auf Wunsch mit Suche und Statusfilter im Browser; Zeilen können auf einen Eintrag führen oder ihr Formular aus `forms` öffnen. Mit `statusLabel` steht der Status als zweite Spalte. */
@@ -128,25 +134,29 @@ function CopyDraft({copy,busy,done}:{copy:NonNullable<AgendaItem["copy"]>;busy:b
   </div>;
 }
 /** Mehrere Felder zu einem Eintrag, z. B. ein eingefügter Text und Stichworte dazu. */
-function AgendaForm({form,busy,submit}:{form:NonNullable<AgendaItem["form"]>;busy:boolean;submit:(values:Record<string,string>)=>void}){
+function AgendaForm({form,busy,submit,give,children}:{form:NonNullable<AgendaItem["form"]>;busy:boolean;submit:(values:Record<string,string>)=>void;/** Abgeben steht als Hauptknopf vor dem eigenen Erledigen; die übrigen Knöpfe folgen in derselben Zeile. */give?:{label:string;go:(values:Record<string,string>)=>void};children?:ReactNode}){
   const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(form.fields.map(f=>[f.name,f.default??""])));
   return <form className="plugin-agenda-field" onSubmit={e=>{e.preventDefault();submit(values);}}>
     {form.fields.map(f=><Field key={f.name} field={f} rows={3} value={values[f.name]} onChange={v=>setValues(o=>({...o,[f.name]:v}))}/>)}
-    <button type="submit" disabled={busy}>{busy?"Läuft…":form.submit.label}</button>
+    {give?<div className="plugin-agenda-actions"><button type="button" disabled={busy} onClick={()=>give.go(values)}>{give.label}</button><button type="submit" className="secondary" disabled={busy}>{busy?"Läuft…":form.submit.label}</button>{children}</div>
+      :<button type="submit" disabled={busy}>{busy?"Läuft…":form.submit.label}</button>}
   </form>;
 }
 
 /** Ein Eintrag der Liste zum Abarbeiten. „E-Mail senden“ öffnet das Mailprogramm mit dem geänderten Entwurf und meldet es dem Plugin; verschickt wird erst dort. */
-function AgendaPanel({item,busy,send,href}:{item:AgendaItem;busy:boolean;send:Send;href:Href}){
+function AgendaPanel({item,busy,send,href,tasks,state}:{item:AgendaItem;busy:boolean;send:Send;href:Href;tasks?:PageTasks;/** Stand der abgegebenen Aufgabe, wenn sie auf den Betrachter wartet. */state?:LinkedStep}){
   const [subject,setSubject]=useState(item.mail?.subject??""),[body,setBody]=useState(item.mail?.body??""),[text,setText]=useState(item.field?.default??"");
   const [asking,setAsking]=useState(""),[copied,setCopied]=useState(false);
   const mail=item.mail,field=item.field,link=item.open?href(item.open):null,mailto=mail&&subject.trim()&&body.trim()?emailDraftMailto({to:mail.to,subject:subject.trim(),body}):null;
   const act=(action:string,values?:Record<string,string>)=>send({action,rowId:item.id,...(values?{values}:{})});
   const copy=()=>{void navigator.clipboard?.writeText(body);setCopied(true);};
-  const choosing=item.actions.find(a=>a.action===asking&&a.choices);
+  const choosing=item.actions.find(a=>a.action===asking&&a.choices),linked=item.task&&tasks?.states[item.task.id];
+  const hand=item.handover,give=hand&&tasks?.give?{label:hand.label,go:(values:Record<string,string>)=>tasks.give!(item,hand.note?values[hand.note]??"":"")}:undefined,together=!!give&&!!item.form;
+  const buttons=item.actions.map(a=><button key={a.action} type="button" className={a.primary?undefined:"secondary"} disabled={busy} aria-expanded={a.choices?asking===a.action:undefined} onClick={()=>a.choices?setAsking(asking===a.action?"":a.action):act(a.action)}>{a.label}</button>);
   return <div className="plugin-agenda-panel">
     <div className="plugin-agenda-head"><h3>{item.title}</h3>{link&&<Link className="plugin-agenda-open" href={link}>Akte öffnen<Glyph name="arrow" size={17}/></Link>}</div>
-    {item.text&&<p className="plugin-text">{item.text}</p>}
+    {linked&&state&&<LinkedPanel key={linked.task.id+state.step} item={item} step={state} linked={linked} reload={tasks!.reload}/>}
+    {item.text&&!linked&&<p className="plugin-text">{item.text}</p>}
     {mail&&<div className="plugin-mail">
       <p><span>An</span>{mail.to||"Bitte im Mailprogramm ergänzen"}</p>
       <label><span>Betreff</span><input type="text" maxLength={300} value={subject} onChange={e=>setSubject(e.target.value)}/></label>
@@ -155,31 +165,35 @@ function AgendaPanel({item,busy,send,href}:{item:AgendaItem;busy:boolean;send:Se
     {item.hint&&<p className="plugin-callout"><Glyph name="question" size={17}/><span>{item.hint}</span></p>}
     {mail&&mailto&&!mailto.bodyIncluded&&<p className="muted">Der Text ist zu lang für die Übergabe. Bitte kopieren und im Mailprogramm einfügen. <button type="button" className="link-button" onClick={copy}>{copied?"Kopiert":"Text kopieren"}</button></p>}
     {item.links&&<Links links={item.links}/>}
-    {item.form&&<AgendaForm form={item.form} busy={busy} submit={values=>act(item.form!.submit.action,values)}/>}
+    {item.form&&<AgendaForm form={item.form} busy={busy} submit={values=>act(item.form!.submit.action,values)} give={give}>{buttons}</AgendaForm>}
     {item.copy&&<CopyDraft copy={item.copy} busy={busy} done={text=>act(item.copy!.action,{text})}/>}
     {field&&<form className="plugin-agenda-field" onSubmit={e=>{e.preventDefault();act(field.submit.action,{text});}}>
       <label>{field.label}{field.multiline?<textarea rows={3} maxLength={4000} required value={text} placeholder={field.placeholder} onChange={e=>setText(e.target.value)}/>:<input type="text" maxLength={300} required value={text} placeholder={field.placeholder} onChange={e=>setText(e.target.value)}/>}</label>
       <button type="submit" disabled={busy||!text.trim()}>{busy?"Läuft…":field.submit.label}</button>
     </form>}
-    <div className="plugin-agenda-actions">
+    <div className="plugin-agenda-actions" hidden={together||!!linked}>
       {mail&&(mailto&&!busy?<a className="plugin-agenda-send" href={mailto.href} onClick={()=>act(mail.action,{text:subject.trim()})}><Glyph name="mail" size={17}/>E-Mail senden</a>:<button type="button" disabled><Glyph name="mail" size={17}/>E-Mail senden</button>)}
-      {item.actions.map(a=><button key={a.action} type="button" className={a.primary?undefined:"secondary"} disabled={busy} aria-expanded={a.choices?asking===a.action:undefined} onClick={()=>a.choices?setAsking(asking===a.action?"":a.action):act(a.action)}>{a.label}</button>)}
+      {give&&!item.form&&<button type="button" className={mail?"secondary":undefined} disabled={busy} onClick={()=>give.go({})}>{give.label}</button>}
+      {!together&&!linked&&buttons}
     </div>
     {choosing&&<div className="plugin-agenda-actions" role="group" aria-label={choosing.label}>{choosing.choices!.map(c=><button key={c.value} type="button" className="secondary plugin-choice" disabled={busy} onClick={()=>act(choosing.action,{choice:c.value})}>{c.label}</button>)}</div>}
   </div>;
 }
 
 /** Liste zum Abarbeiten: breit links die Einträge und rechts der gewählte, schmal klappt er unter seiner Zeile auf. Nach einer Aktion ist der nächste offen. */
-function Agenda({section,busy,send,href,plain}:{section:Of<"agenda">;busy:boolean;send:Send;href:Href;plain?:boolean}){
-  const [picked,setPicked]=useState<string|null>(null),items=section.items,open=picked===""?"":items.some(i=>i.id===picked)?picked:items[0]?.id;
+function Agenda({section,busy,send,href,plain,tasks}:{section:Of<"agenda">;busy:boolean;send:Send;href:Href;plain?:boolean;tasks?:PageTasks}){
+  // Zurückgekommene Aufgaben zuerst: Dort wartet schon jemand auf eine Antwort.
+  const {back,away,own}=splitAgenda(section.items,tasks?.states??{}),items:(AgendaItem&{state?:LinkedStep})[]=[...back.map(({item,state})=>({...item,reason:state.text,tone:state.tone,state})),...own];
+  const [picked,setPicked]=useState<string|null>(null),open=picked===""?"":items.some(i=>i.id===picked)?picked:items[0]?.id;
   return <section className="plugin-section plugin-section-wide">
-    <h2 className={plain?"sr-only":undefined}>{section.title}</h2>{section.text&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
+    <h2 className={plain?"sr-only":undefined}>{section.title}</h2>{section.text&&(own.length>0||!back.length)&&<p className="muted plugin-text">{section.text}</p>}<Links links={section.links}/>
     {items.length>0&&<ul className="plugin-agenda" style={{gridTemplateRows:`repeat(${items.length},auto) 1fr`}}>{items.map(i=><li key={i.id}>
       <button type="button" className="plugin-agenda-row" aria-expanded={i.id===open} onClick={()=>setPicked(i.id===open?"":i.id)}>
         {i.avatar&&<Tile name={i.avatar}/>}<span><strong>{i.title}</strong>{i.note&&<small>{i.note}</small>}{i.reason&&<small className="plugin-agenda-reason" data-tone={i.tone}>{i.reason}</small>}</span>
       </button>
-      {i.id===open&&<AgendaPanel item={i} busy={busy} send={send} href={href}/>}
+      {i.id===open&&<AgendaPanel item={i} busy={busy} send={send} href={href} tasks={tasks} state={i.state}/>}
     </li>)}</ul>}
+    {away.length>0&&<HandedOver list={away} busy={busy} act={(i,action)=>send({action,rowId:i.id})}/>}
   </section>;
 }
 
@@ -199,7 +213,7 @@ function StatusSection({section}:{section:Of<"status">}){
 }
 
 /** Ein Baustein. `onClose` kommt vom Seitenkopf, der zugeklappte Formulare öffnet; ohne ihn klappt das Formular an Ort und Stelle auf. `inline`: Formular innerhalb einer Zeile. */
-function Section({section,busy,send,href,plain,onClose,forms,inline}:{section:PluginSection;busy:boolean;send:Send;href:Href;plain?:boolean;onClose?:()=>void;forms?:PluginSection[];inline?:boolean}){
+function Section({section,busy,send,href,plain,onClose,forms,inline,tasks}:{section:PluginSection;busy:boolean;send:Send;href:Href;tasks?:PageTasks;plain?:boolean;onClose?:()=>void;forms?:PluginSection[];inline?:boolean}){
   const [values,setValues]=useState<Record<string,string>>(()=>section.type==="form"?Object.fromEntries(section.fields.filter(f=>f.default!==undefined).map(f=>[f.name,f.default!])):{});
   const [expanded,setExpanded]=useState(false);
   if(section.type==="status")return <StatusSection section={section}/>;
@@ -217,7 +231,7 @@ function Section({section,busy,send,href,plain,onClose,forms,inline}:{section:Pl
       :<button type="button" className="secondary plugin-go" disabled={busy} aria-expanded={false} onClick={()=>setExpanded(true)}>{section.form!.label}</button>)}
   </section>;
   if(section.type==="timeline")return <Timeline section={section} busy={busy} send={send} href={href} plain={plain}/>;
-  if(section.type==="agenda")return <Agenda section={section} busy={busy} send={send} href={href} plain={plain}/>;
+  if(section.type==="agenda")return <Agenda section={section} busy={busy} send={send} href={href} plain={plain} tasks={tasks}/>;
   if(section.type==="rows")return <Rows section={section} busy={busy} send={send} href={href} plain={plain} forms={forms}/>;
   if(section.collapsed&&!expanded&&!onClose)return <div className="plugin-collapsed"><button type="button" className="secondary" disabled={busy} onClick={()=>setExpanded(true)}>{section.title}</button></div>;
   return <form className={inline?"plugin-inline-form":"plugin-section"+(section.highlight?" plugin-question":"")} onSubmit={e=>{e.preventDefault();send({action:section.submit.action,values});}}>
@@ -259,7 +273,8 @@ function usePluginPage(endpoint:string,onOpen?:(target:PluginTarget)=>void){
       const p=parsePluginPage(data.page),target=parsePluginTarget(data.open);if(p)setPage(p);setRound(r=>r+1);
       setMessage(typeof data.message==="string"?data.message:"Erledigt.");
       if(target&&onOpen)onOpen(target);else if(!p)void load();
-    }catch(e){setError(e instanceof Error?e.message:"Nicht bestätigt.");}
+      return true;
+    }catch(e){setError(e instanceof Error?e.message:"Nicht bestätigt.");return false;}
     finally{setBusy(false);}
   }
   const send:Send=(body,c)=>c?setConfirm({body,...c}):void post(body);
@@ -269,7 +284,7 @@ function usePluginPage(endpoint:string,onOpen?:(target:PluginTarget)=>void){
     {loading&&!page&&<p className="muted">Wird geladen…</p>}
   </>;
   const dialog=confirm&&<ConfirmDialog title={confirm.title} confirmLabel={confirm.label} danger={confirm.danger} onCancel={()=>setConfirm(null)} onConfirm={()=>{const b=confirm.body;setConfirm(null);void post(b);}}><p>Diese Aktion führt das Plugin sofort aus.</p></ConfirmDialog>;
-  return {page,busy,round,send,notices,dialog};
+  return {page,busy,round,send,post,setError,notices,dialog};
 }
 
 /** Dunkler Kopf wie auf Aufgaben und Teams: Titel, Untertitel, Kennzahlen und Knöpfe. Alles außer dem Titel ist freiwillig. */
@@ -307,16 +322,30 @@ export function PluginProfileView({id}:{id:string}){
 }
 
 /** Hauptmenü-Seite eines Plugins mit Unterseiten als Reiter; mit `item` die Detailansicht eines Eintrags, Kennzahlen stehen dann rechts. */
-export function PluginAppView({plugin,page:key,item}:{plugin:PluginNavItem;page:string;item?:string}){
+export function PluginAppView({plugin,page:key,item,tasks:level="none"}:{plugin:PluginNavItem;page:string;item?:string;/** Recht auf Aufgaben; ohne gibt es kein Abgeben. */tasks?:TaskLevel}){
   const router=useRouter();
   // Sprünge nur auf Seiten, die dieser Benutzer öffnen darf.
   const href:Href=t=>{const target=t.page??key;return plugin.pages.some(p=>p.key===target)?pluginHref(plugin.id,target,t.item):null;};
-  const {page,busy,round,send,notices,dialog}=usePluginPage("/api/workforce/plugin-pages/"+plugin.id+"/"+key+(item?"?item="+item:""),t=>{const to=href(t);if(to)router.push(to);});
+  const {page,busy,round,send,post,setError,notices,dialog}=usePluginPage("/api/workforce/plugin-pages/"+plugin.id+"/"+key+(item?"?item="+item:""),t=>{const to=href(t);if(to)router.push(to);});
+  const [giving,setGiving]=useState<{item:AgendaItem;note:string}|null>(null),latestPost=useRef(post);latestPost.current=post;
+  const settle=useCallback((i:AgendaItem)=>void latestPost.current({action:i.task!.action,rowId:i.id}),[]);
+  const linked=useLinkedTasks(page,busy,settle),latestLinked=useRef(linked);latestLinked.current=linked;
+  // Bis n8n den Start bestätigt, gilt die neue Aufgabe weder als liegen geblieben noch als in Arbeit.
+  const [starting,setStarting]=useState(0),states=Object.fromEntries(Object.entries(linked.states).filter(([id])=>Number(id)!==starting));
+  const tasks:PageTasks={...linked,states,...(level==="none"?{}:{give:(i,note)=>setGiving({item:i,note})})};
+  /** Erst merkt sich das Plugin die Aufgabe, dann startet sie: Ohne Verknüpfung käme das Ergebnis nicht zurück. */
+  const handOver=async(i:AgendaItem,t:Task,start:boolean)=>{
+    setGiving(null);setStarting(start?t.id:0);if(!await post({action:i.handover!.action,rowId:i.id,values:{task:String(t.id)}})){setError("Die Aufgabe „"+t.title+"“ ist angelegt, aber nicht mit diesem Eintrag verbunden und nicht gestartet. Du findest sie unter Aufgaben.");return;}
+    if(start){try{await startTask(t);}catch(e){setError("Abgegeben, aber nicht gestartet: "+(e instanceof Error?e.message:"Start nicht bestätigt."));}await latestLinked.current.reload();setStarting(0);}
+  };
+  // Was zurück ist, kennt nur das Portal: Auf dieser Seite zählen Reiter und gleichnamige Kennzahl es mit.
+  const back=(page?.sections??[]).reduce((n,s)=>n+(s.type==="agenda"?splitAgenda(s.items,states).back.length:0),0),plus=(v:string)=>/^\d+$/.test(v)?String(Number(v)+back):v;
+  const givingWindow=giving&&<HandoverWindow peopleOnly={level==="personal"} fromPage={{draft:handoverDraft(giving.item.handover!,giving.note,plugin.label),onClose:()=>setGiving(null),onCreated:(t,start)=>void handOver(giving.item,t,start)}}/>;
   // Zugeklappte Formulare öffnet ihr Knopf im Kopf; nach einer Aktion (neue Runde) sind alle wieder zu.
   const [form,setForm]=useState({id:"",round:0}),openForm=form.round===round?form.id:"";
   const current=plugin.pages.find(p=>p.key===key),all=page?.sections??[],placed=placedForms(all),sections=all.filter(s=>!placed.has(s.id)),single=!item&&sections.filter(s=>s.type!=="form").length===1;
   const folded=(s:PluginSection):s is Of<"form">=>s.type==="form"&&s.collapsed;
-  const view=(s:PluginSection)=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={href} plain={(single||s.type==="agenda")&&s.title===current?.label} forms={all} onClose={folded(s)?()=>setForm({id:"",round}):undefined}/>;
+  const view=(s:PluginSection)=><Section key={s.id+":"+round} section={s} busy={busy} send={send} href={href} plain={(single||s.type==="agenda")&&s.title===current?.label} tasks={tasks} forms={all} onClose={folded(s)?()=>setForm({id:"",round}):undefined}/>;
   const shown=[...sections.filter(s=>folded(s)&&s.id===openForm),...sections.filter(s=>!folded(s))];
   const aside=item?shown.filter(s=>s.type==="status"):[],body=item?shown.filter(s=>s.type!=="status"):shown;
   const buttons=(kind:"hero"|"head")=>sections.filter(folded).sort((a,b)=>Number(!!a.primary)-Number(!!b.primary)).map(s=><button key={s.id} type="button" disabled={busy} aria-expanded={s.id===openForm}
@@ -334,14 +363,14 @@ export function PluginAppView({plugin,page:key,item}:{plugin:PluginNavItem;page:
   </section>;
   return <section className="stack plugins plugin-app">
     <Hero title={plugin.label} page={page}>
-      {page?.metrics?.map(m=>{const to=m.open?href(m.open):null,inner=<><strong>{m.value}</strong><span>{m.label}</span></>;return to?<Link key={m.label} className="plugin-metric" data-tone={m.tone} href={to}>{inner}</Link>:<div key={m.label} className="plugin-metric" data-tone={m.tone}>{inner}</div>;})}
+      {page?.metrics?.map(m=>{const to=m.open?href(m.open):null,own=m.label===plugin.pages.find(p=>p.key===key)?.label,inner=<><strong>{own?plus(m.value):m.value}</strong><span>{m.label}</span></>;return to?<Link key={m.label} className="plugin-metric" data-tone={own&&back?"warn":m.tone} href={to}>{inner}</Link>:<div key={m.label} className="plugin-metric" data-tone={m.tone}>{inner}</div>;})}
       {buttons("hero")}
     </Hero>
     {notices}
     <div className="plugin-panel">
-      {plugin.pages.length>1&&<nav className="plugin-tabs" aria-label={plugin.label}>{plugin.pages.map(p=><Link key={p.key} href={pluginHref(plugin.id,p.key)} aria-current={p.key===key?"page":undefined}>{p.label}{!!page?.counts[p.key]&&<span className="plugin-count">{page.counts[p.key]}</span>}</Link>)}</nav>}
+      {plugin.pages.length>1&&<nav className="plugin-tabs" aria-label={plugin.label}>{plugin.pages.map(p=><Link key={p.key} href={pluginHref(plugin.id,p.key)} aria-current={p.key===key?"page":undefined}>{p.label}{(!!page?.counts[p.key]||p.key===key&&back>0)&&<span className="plugin-count">{(page?.counts[p.key]??0)+(p.key===key?back:0)}</span>}</Link>)}</nav>}
       {body.map(view)}
     </div>
-    {dialog}
+    {dialog}{givingWindow}
   </section>;
 }
