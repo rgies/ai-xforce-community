@@ -52,6 +52,21 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 
 `update` holt das aktuelle Portal-Image, startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten (außer Spalten, die der Kern ausmustert: `retiredColumns` in `n8n/seed/data-tables.json`, derzeit u. a. `Personnel.belbin` und `Email Settings.approvalRecipient`; sie werden nach dem Veröffentlichen der Workflows entfernt), ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
+`update` ändert die n8n-Version nicht; sie steht fest in der `.env` der Installation (`N8N_IMAGE`). Dafür gibt es einen eigenen Befehl.
+
+## n8n aktualisieren
+
+```bash
+bash /opt/ai-xforce-community/ops/workforce-instance.sh n8n-update ws1          # letzte Version 2.x
+bash /opt/ai-xforce-community/ops/workforce-instance.sh n8n-update ws1 2.50.23  # bestimmte Version 2.x.y
+```
+
+**Bleibt immer auf Version 2.** Ohne Angabe nimmt der Befehl die letzte Version der 2er-Linie (`release-v2` im npm-Verzeichnis von n8n), nie `latest` oder `stable`, die auf Docker Hub auf Version 3 zeigen. Eine andere Hauptversion, ein beweglicher Tag, eine ältere Version oder ein Image mit abweichendem Inhalt bricht ab, bevor etwas geändert wird.
+
+Ablauf: Image holen und prüfen, n8n anhalten, n8n-Datenbank nach `/opt/xforce-instances/ws1/backups/` sichern, neue Version starten, Installation prüfen (wie `check`). n8n ist dabei kurz nicht erreichbar, laufende Ausführungen werden abgebrochen; am besten zu einer ruhigen Zeit starten. Startet die neue Version nicht (bis zu zehn Minuten Wartezeit), stellt der Befehl Datenbank und alte Version selbst wieder her. Portal, Portal-Datenbank und Kernworkflows bleiben unverändert.
+
+Die Sicherungen enthalten alle Inhalte aus n8n (Zugangsdaten verschlüsselt), sind nur für root lesbar und werden nicht automatisch gelöscht. Dateien im n8n-Volume (z. B. Binärdaten) sind nicht enthalten; das Update ändert sie nicht.
+
 ## Zurücksetzen
 
 ```bash
