@@ -26,6 +26,8 @@ if tool == "bash": sys.exit(1 if ("workflows" in fail and "update" in a) or ("ch
 if tool == "systemctl": sys.exit(0)
 if a[0] == "buildx":
     if "registry" in fail: sys.exit(1)
+    if "auth" in fail: sys.exit("ERROR: failed to authorize: failed to fetch anonymous token: unexpected status: 401 Unauthorized")
+    if "plugin" in fail: sys.exit("docker: 'buildx' is not a docker command.")
     out({"linux/amd64": labels("remote"), "unknown/unknown": {}})
 if a[:2] == ["image", "inspect"]: out([labels(s["tags"].get(a[2], a[2]))])
 if a[0] == "inspect": out([{"Id": "cid", "Image": s["container"], "State": {"StartedAt": "2027-01-01T09:00:00.123456789Z"}, "Mounts": [{"Destination": "/app/data", "Source": home + "/vol"}]}])
@@ -64,6 +66,8 @@ test("ohne Auftrag wird nur gesucht, nichts geladen oder gestartet", () => {
   assert.deepEqual([s.mode, s.installed.revision, s.available.revision, s.run, s.checkError], ["full", OLD, NEW, null, null]);
   assert.ok(!t.calls().some(c => / (pull|up|tag|pg_dump) ?/.test(c)));
   assert.equal(t.run({ FAIL: "registry" }).checkError.includes("nicht abfragen"), true);
+  assert.match(t.run({ FAIL: "auth" }).checkError, /nicht angemeldet .*als root: docker login docker\.io$/);
+  assert.match(t.run({ FAIL: "plugin" }).checkError, /apt-get install docker-buildx-plugin$/);
 });
 test("Update: erst sichern, dann laden, Portal, Workflows, Prüfung; Auftrag läuft genau einmal", () => {
   const t = setup(); t.request(); const s = t.run();
@@ -137,6 +141,13 @@ test("Einrichtung: Auslöser und tägliche Suche; entfernt bleibt entfernt", () 
   assert.equal(t.service(["uninstall", "ws1"]).status, 0); assert.deepEqual(readdirSync(join(t.dir, "units")), []);
   t.service(["install", "ws1", "--auto"]); assert.deepEqual(readdirSync(join(t.dir, "units")), []);
   const sh = read("ops/workforce-instance.sh"); assert.match(sh, /XFORCE_SKIP_PULL/); assert.match(sh, /update-service\.py" install "\$name" --auto \|\|/);
+});
+test("Anmeldehinweis nennt die Registry des Images", () => {
+  const code = `import importlib.util,sys
+spec=importlib.util.spec_from_file_location("u",sys.argv[1]);u=importlib.util.module_from_spec(spec);spec.loader.exec_module(u)
+print(u.registry_problem("ghcr.io/a/b:latest","unexpected status: 401 Unauthorized"));print(u.registry_problem("localhost:5055/a:latest","denied"))`;
+  const r = spawnSync("python3", ["-B", "-c", code, script], { encoding: "utf8" });
+  assert.match(r.stdout, /docker login ghcr\.io\n.*docker login localhost:5055\n$/, r.stderr);
 });
 test("Änderungsliste nennt die Titel der Pull Requests, neueste zuerst", () => {
   const code = `import importlib.util,json,sys
