@@ -1,0 +1,22 @@
+/* System Setup › Update: Hinweise, Schritte und Änderungen. Nur Design-Tokens. */
+.update-notice{display:flex;flex-direction:column;gap:.15rem;margin-top:var(--space-3);padding:var(--space-3);border-radius:var(--radius-md);font-size:var(--text-md);overflow-wrap:anywhere}
+.update-notice strong{font-size:var(--text-base)}
+.update-notice.info{background:var(--color-ai-bg);color:var(--color-link)}
+.update-notice.ok{background:var(--color-success-bg);color:var(--color-success)}
+.update-notice.warn{background:var(--color-warning-bg);color:var(--color-sprint-wait-ink)}
+.update-notice code{margin-top:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--color-primary);color:var(--color-on-primary);font-family:var(--font-mono);font-size:var(--text-sm)}
+.update-steps{list-style:none;margin:var(--space-1) 0 0;padding:0}
+.update-steps li{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--color-border)}
+.update-step-mark{flex:none;width:28px;height:28px;border:2px solid var(--color-border);border-radius:var(--radius-pill);display:grid;place-items:center;background:var(--color-bg);color:var(--color-text-muted);font-size:var(--text-sm);font-weight:700}
+.update-step-name{flex:1;min-width:0}.update-steps small{flex:none;color:var(--color-text-muted);font-size:var(--text-sm)}
+.update-steps li[data-state=done] .update-step-mark{background:var(--color-success-bg);border-color:var(--color-success-bg);color:var(--color-success)}.update-steps li[data-state=done] small{color:var(--color-success)}
+.update-steps li[data-state=running] .update-step-mark{background:var(--color-surface);border-color:var(--color-link);color:var(--color-link)}.update-steps li[data-state=running] .update-step-name{font-weight:600}.update-steps li[data-state=running] small{color:var(--color-link)}
+.update-steps li[data-state=failed] .update-step-mark{background:var(--color-warning-bg);border-color:var(--color-warning);color:var(--color-sprint-wait-ink)}.update-steps li[data-state=failed] .update-step-name{font-weight:600}.update-steps li[data-state=failed] small{color:var(--color-sprint-wait-ink)}
+.config-facts dd>small{display:block;color:var(--color-text-muted);font-size:var(--text-sm);font-weight:400}
+.update-checked{margin-right:auto}
+.update-changes{list-style:none;margin:0;padding:0}
+.update-changes li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.15rem var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--color-border);overflow-wrap:anywhere}
+.update-changes li:last-child{border-bottom:0;padding-bottom:0}
+.update-changes strong{font-weight:600}.update-changes small{color:var(--color-text-muted);font-size:var(--text-sm)}
+.update-scope{display:block;font-weight:400}
+.setup-table.update-log thead th:last-child{text-align:left}
