@@ -57,6 +57,7 @@
 .config-card .error,.config-card .success{margin:var(--space-3) 0 0}
 .config-card form{padding-top:var(--space-3)}
 .config-note{margin:var(--space-3) 0 0;font-size:var(--text-sm);color:var(--color-text-muted)}
+.config-link{color:var(--color-link);font-weight:600;text-decoration:underline}
 .config-note.setup-check.ok{color:var(--color-success)}.config-note.setup-check.warn{color:var(--color-warning)}
 .config-warning{display:flex;gap:var(--space-2);align-items:flex-start;margin:var(--space-3) 0 0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--color-warning-bg);color:var(--color-warning);font-size:var(--text-sm)}
 .config-warning a{text-decoration:underline}

@@ -14,6 +14,7 @@ import { callUsage, UsageError } from "@/lib/usage-server";
 import { callImprovement, ImprovementError } from "@/lib/improvement-server";
 import { improvementNotice, parseImproveState } from "@/lib/improvement-policy";
 import { installationNotice, parseUsageMe } from "@/lib/usage-policy";
+import { readCreditNotice } from "@/lib/openai-credit";
 import { postTaskRequest, TaskGatewayError } from "@/lib/task-gateway";
 import { parseTaskList, type Task } from "@/lib/task-contract";
 import { unreadSharedConversations } from "@/lib/chat-store";
@@ -47,7 +48,7 @@ async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partia
   const direct = await unreadSharedConversations(user.id).then(sharedInboxMessages).catch(() => null);
   const ctx = approvalContext(user);
   if (!ctx) return { messages: sortInbox(direct ?? []), partial: direct === null };
-  const [approvals, sprints, tasks, reminders, usage, improvement] = await Promise.allSettled([
+  const [approvals, sprints, tasks, reminders, usage, improvement, credit] = await Promise.allSettled([
     postApprovalRequest(ctx.config, { action: "list", viewer: ctx.viewer }, 8000).then(async v => {
       const list = parseApprovalList(v);
       await deliverApprovalOutcomes(user, ctx.config, list).catch(() => { /* Zustellung ist optional; nächster Abruf versucht es erneut. */ });
@@ -71,11 +72,13 @@ async function readInbox(user: User): Promise<{ messages: InboxMessage[]; partia
     // Gesammelte Hinweise des Agenten-Coachs, höchstens einmal in sieben Tagen; nur Administratoren, denn der Link führt ins System Setup.
     isSystemAdministrator(user.role) ? callImprovement({ action: "read" }, 8000).then(v => improvementNotice(parseImproveState(v)) as InboxMessage[])
       .catch(error => { if (error instanceof ImprovementError && error.unavailable) return [] as InboxMessage[]; throw error; }) : Promise.resolve([] as InboxMessage[]),
+    // OpenAI-Guthaben reicht geschätzt weniger als sieben Tage; ohne eingetragenes Guthaben liefert die Quelle nichts.
+    isSystemAdministrator(user.role) ? readCreditNotice(ctx.config).then(v => v as InboxMessage[]) : Promise.resolve([] as InboxMessage[]),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T[]>) => r.status === "fulfilled" ? r.value : [];
   return {
-    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : []), ...ok(reminders), ...ok(usage), ...ok(improvement)]),
-    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete) || reminders.status === "rejected" || usage.status === "rejected" || improvement.status === "rejected",
+    messages: sortInbox([...(direct ?? []), ...ok(approvals), ...ok(sprints), ...(tasks.status === "fulfilled" ? tasks.value.messages : []), ...ok(reminders), ...ok(usage), ...ok(improvement), ...ok(credit)]),
+    partial: direct === null || approvals.status === "rejected" || sprints.status === "rejected" || tasks.status === "rejected" || (tasks.status === "fulfilled" && !tasks.value.complete) || reminders.status === "rejected" || usage.status === "rejected" || improvement.status === "rejected" || credit.status === "rejected",
   };
 }
 

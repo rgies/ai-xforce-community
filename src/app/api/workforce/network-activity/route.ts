@@ -8,6 +8,8 @@ import { validExecutionTeamId } from "@/lib/team-contract";
 import { canUseAgent, isAdministrator } from "@/lib/agent-access-policy";
 import { ensureChatSchema, portalDataPool } from "@/lib/chat-store";
 import { createWorkforceGateway } from "@/lib/workforce-gateway";
+import { readCreditEntry } from "@/lib/openai-credit";
+import { estimateCredit } from "@/lib/openai-credit-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,7 +70,10 @@ export async function GET(request: NextRequest) {
         if(cursor.length>16000||!/^[A-Za-z0-9_-]*$/.test(cursor)||!rangeValid(since,until))return json({error:"Ungültiger Filter."},400);
         return json({...await readAgentHistory(config,cursor,new Date(since).toISOString(),new Date(until).toISOString()),revision:config.updatedAt});
       }
-      if(view==="providerCosts")return json({...await readProviderCosts(config),revision:config.updatedAt});
+      if(view==="providerCosts"){
+        const [costs,entry]=await Promise.all([readProviderCosts(config),readCreditEntry().catch(()=>null)]);
+        return json({...costs,credit:entry&&estimateCredit(costs,entry),revision:config.updatedAt});
+      }
       if(view==="trend"){
         const mode=p.get("mode")??"days",timeZone=p.get("timeZone")??"UTC";
         if((mode!=="days"&&mode!=="months")||!/^[A-Za-z0-9_+./-]{1,80}$/.test(timeZone))return json({error:"Ungültiger Zeitraum."},400);
