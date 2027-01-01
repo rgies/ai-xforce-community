@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
         return json({...await readAgentHistory(config,cursor,new Date(since).toISOString(),new Date(until).toISOString()),revision:config.updatedAt});
       }
       if(view==="providerCosts"){
-        const [costs,entry]=await Promise.all([readProviderCosts(config),readCreditEntry().catch(()=>null)]);
+        const [costs,entry]=await Promise.all([readProviderCosts(config),readCreditEntry().catch(()=>undefined)]);
         return json({...costs,credit:entry&&estimateCredit(costs,entry),revision:config.updatedAt});
       }
       if(view==="trend"){

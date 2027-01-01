@@ -6,10 +6,10 @@ const out = await build({ entryPoints: ["src/lib/openai-credit-policy.ts"], bund
 const c = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 
 /** Kosten ab 2027-01-01, ein Wert je Tag; `provisional` ergänzt den letzten Tag. */
-const costs = (values, { scope = "organization", provisional } = {}) => {
+const costs = (values, { scope = "organization", provisional, budgetUsd = 0 } = {}) => {
   const days = values.map((amountUsd, i) => ({ day: new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), amountUsd }));
   if (provisional !== undefined) Object.assign(days.at(-1), { amountUsd: null, provisionalUsd: provisional });
-  return { version: 1, source: "openai", currency: "USD", scope, budgetUsd: 0, asOf: days.at(-1).day + "T12:00:00.000Z", days };
+  return { version: 1, source: "openai", currency: "USD", scope, budgetUsd, asOf: days.at(-1).day + "T12:00:00.000Z", days };
 };
 const entry = (balanceUsd, day, spentUsd = 0) => ({ balanceUsd, spentUsd, enteredAt: `2027-01-${day}T10:00:00.000Z` });
 
@@ -73,4 +73,28 @@ test("nur Administratoren lesen und schreiben; ohne Eingabe kein Kostenabruf", (
   assert.match(route, /PUT[\s\S]{0,90}guardWorkforceRequest\(request,\{system:true,write:true\}\)/);
   assert.match(server, /if\(!entry\)return \[\];\s+return creditNotice/);
   assert.match(readFileSync("src/lib/inbox-server.ts", "utf8"), /isSystemAdministrator\(user\.role\) \? readCreditNotice/);
+});
+test("Monatsbudget rechnet mit vorläufigem oder offenem Tag, ältere Lücken bleiben unbekannt", () => {
+  const b = c.monthBudget(costs([10, 10, null], { budgetUsd: 100, provisional: 5 }));
+  assert.deepEqual([b.spentUsd, b.remainingUsd, b.percent, b.estimated], [25, 75, 25, true]);
+  assert.deepEqual([c.monthBudget(costs([10, null], { budgetUsd: 100 })).remainingUsd, c.monthBudget(costs([null], { budgetUsd: 100 })).remainingUsd], [90, 100]);
+  assert.equal(c.monthBudget(costs([10, null, 1], { budgetUsd: 100 })), null);
+  assert.equal(c.monthBudget(costs([10])), null);
+});
+test("Balken zeigt die Grenze, die zuerst erreicht wird", () => {
+  const first = (values, budgetUsd, balance) => { const k = costs(values, { budgetUsd }); return c.firstLimit(k, balance === null ? null : c.estimateCredit(k, entry(balance, String(values.length).padStart(2, "0"), values.at(-1)))); };
+  const ten = Array(10).fill(5); // 50 USD bis 10.01., 5 USD je Tag, noch 21,5 Tage bis Monatsende
+  assert.equal(first(ten, 120, 30), "credit", "Guthaben ist kleiner");
+  assert.equal(first(ten, 120, 200), "budget", "70 USD Budget reichen 14 Tage, vor dem Monatswechsel");
+  assert.equal(first(ten, 200, 300), "credit", "150 USD Budget reichen über den Monatswechsel, danach beginnt es neu");
+  assert.equal(first(ten, 50, 300), "budget", "Budget ist schon ausgeschöpft");
+  assert.equal(first(Array(10).fill(0), 20, 30), "budget", "ohne Verbrauch zählt der kleinere Rest");
+  assert.equal(first(ten, 120, null), "budget");
+  assert.equal(first(ten, 0, 30), "credit");
+  assert.equal(first(ten, 0, null), null);
+  assert.equal(c.firstLimit(costs(ten, { budgetUsd: 120, scope: "projects" }), { state: "projects", enteredAt: "" }), "budget");
+});
+test("Anteil des Guthabens bezieht sich auf den eingetragenen Stand", () => {
+  assert.equal(c.creditPercent(c.estimateCredit(costs([1, 1, 5]), entry(20, "03"))), 25);
+  assert.equal(c.creditPercent(c.estimateCredit(costs([1, 1, 5]), entry(0, "03"))), 100);
 });
