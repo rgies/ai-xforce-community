@@ -52,6 +52,18 @@ bash /opt/ai-xforce-community/ops/workforce-instance.sh update ws1
 
 `update` holt das aktuelle Portal-Image, startet fehlende Container und spielt die Workflows erneut ein (gleiche IDs, neue Version). Daten in Tabellen und Datenbank bleiben erhalten (außer Spalten, die der Kern ausmustert: `retiredColumns` in `n8n/seed/data-tables.json`, derzeit u. a. `Personnel.belbin` und `Email Settings.approvalRecipient`; sie werden nach dem Veröffentlichen der Workflows entfernt), ebenso die im Portal angelegten Skills, Experten und Stakeholder. Andere Änderungen, die in dieser Instanz direkt an Kernworkflows gemacht wurden, werden überschrieben.
 
+### Aus dem Portal
+
+Administratoren können dasselbe Update unter *System Setup › Update* starten. Ausgeführt wird es vom Update-Dienst auf dem Server (`ops/update-service.py`, systemd). `create` und `update` richten ihn mit ein; bestehende Installationen bekommen ihn also mit dem nächsten `update` im Terminal, oder einzeln:
+
+```bash
+python3 /opt/ai-xforce-community/ops/update-service.py install ws1     # ohne Name: alle Installationen
+python3 /opt/ai-xforce-community/ops/update-service.py status          # Versionen und letzter Fehler
+python3 /opt/ai-xforce-community/ops/update-service.py uninstall ws1   # entfernen; `update` richtet ihn dann nicht wieder ein
+```
+
+Ablauf: Sicherung von Portal- und n8n-Datenbank nach `/opt/xforce-instances/ws1/backups/update-*.dump` (die letzten drei bleiben), Image laden und Programmordner auf genau dessen Commit bringen (`git merge --ff-only`; eigene Änderungen darin verhindern das Update), Portal starten, `update`, `check`. Wird das neue Portal nicht gesund, startet das vorige Image wieder, bevor ein Workflow verändert wurde. Schlagen erst die Workflows oder Prüfungen fehl, bleibt das neue Portal stehen und das Update lässt sich wiederholen. Die Sicherungen werden nie automatisch zurückgespielt (`pg_restore`). Einmal täglich sucht der Dienst nach einer neuen Version; installiert wird nur auf Knopfdruck. Benötigt `docker-buildx-plugin` (kommt mit `ops/server-setup.sh`). Protokoll: `journalctl -u ai-xforce-update-instance-ws1.service`.
+
 `update` ändert die n8n-Version nicht; sie steht fest in der `.env` der Installation (`N8N_IMAGE`). Dafür gibt es einen eigenen Befehl.
 
 ## n8n aktualisieren

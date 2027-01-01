@@ -95,6 +95,10 @@ Das Portal ist ein eigenständig deploybarer Zusatzcontainer zu einer vorhandene
 
 Vor Updates die lokale Konfiguration und das Schema `ai_portal` einschließlich Chat-Historie sichern; ein reines n8n-Workflow-Backup reicht nicht. Aus dem eigenen Installationsverzeichnis `bash ops/deploy.sh` ausführen; bei Bedarf mit `--tag sha-<commit>` auf ein unveränderliches Image zurückrollen. Nach erfolgreichem Start räumt `ops/deploy.sh` alte Portal-Images auf (behält das laufende und die zwei neuesten weiteren für einen Rollback, `PORTAL_KEEP_IMAGES` ändert die Anzahl; andere Images, Container und Volumes bleiben unberührt) und warnt ab 85 % belegtem Speicher, denn eine volle Platte legt Datenbank, n8n und Portal still. Datenbankmigrationen gesondert auf Kompatibilität prüfen: ein Image-Rollback ist kein automatischer Datenbank-Rollback. Nach dem Update Login, Admin-Zugriff, Verzeichnis und – bei konfigurierter Fassade – Chat inklusive Wiederöffnen eines eigenen Gesprächs prüfen. Keine fremden Compose-Stacks stoppen. Siehe [README](../README.md) für die aktuellen Installationsvarianten.
 
+### Update aus dem Portal
+
+Einmalig auf dem Server im Installationsverzeichnis `python3 ops/update-service.py install` ausführen (root, systemd, `docker-buildx-plugin`). Danach starten Administratoren Updates unter *System Setup › Update*. Der Dienst aktualisiert nur das Portal auf `latest` des eingestellten `PORTAL_IMAGE`, wie `ops/deploy.sh`; n8n und seine Workflows bleiben unberührt. Vorher sichert er das Schema `ai_portal` nach `backups/update-*.dump` (pg_dump in einem Wegwerf-Container `postgres:18-alpine` im Netzwerk des Portals, die letzten drei bleiben). Wird das neue Portal nicht gesund, startet das vorige Image wieder. `status` zeigt Versionen und letzten Fehler, `uninstall` entfernt den Dienst.
+
 ## Optional: KI-Stimme zum Vorlesen
 
 Auf dem Smartphone liest das Portal Antworten auf Wunsch vor. Für eine natürliche Stimme von OpenAI auf dem Zielserver in der geschützten `.env` eintragen und danach normal deployen:

@@ -187,9 +187,15 @@ PY
   connect_portal
 
   write_caddy "$portal_domain" "$portal_port" "$n8n_domain" "$n8n_port"
+  update_service
   log "Fertig: $name"
   cat "$DIR/zugang.txt"
   openai_hint
+}
+
+update_service() { # updates from the portal (System Setup › Update); optional, never fails the installation
+  command -v systemctl >/dev/null && [[ -d /run/systemd/system ]] || return 0
+  python3 "$REPO/ops/update-service.py" install "$name" --auto || log "Update-Dienst nicht eingerichtet; Updates laufen weiter im Terminal"
 }
 
 run_installer() {
@@ -438,8 +444,8 @@ print(len(ids)-len(inactive), len(ids), left, ", ".join(inactive) or "-")' "$REP
 
 case "$cmd" in
   create) create "$@";;
-  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; brand_label; compose pull -q portal; compose up -d; run_installer; connect_portal
-    write_caddy "$(envval PORTAL_DOMAIN)" "$(envval PORTAL_HOST_PORT)" "$(envval N8N_DOMAIN)" "$(envval N8N_HOST_PORT)"; openai_hint;;
+  update) [[ -f "$DIR/.env" ]] || die "$name existiert nicht."; log "Aktualisiere Portal-Image"; brand_label; [[ -n "${XFORCE_SKIP_PULL:-}" ]] || compose pull -q portal; compose up -d; run_installer; connect_portal
+    write_caddy "$(envval PORTAL_DOMAIN)" "$(envval PORTAL_HOST_PORT)" "$(envval N8N_DOMAIN)" "$(envval N8N_HOST_PORT)"; update_service; openai_hint;;
   n8n-update) [[ -f "$DIR/.env" && -f "$DIR/instance.state.json" ]] || die "$name existiert nicht oder ist unvollständig."; n8n_update "$@"; wait_directory; check;;
   openai-key)
     [[ -f "$DIR/instance.json" ]] || die "$name existiert nicht."
