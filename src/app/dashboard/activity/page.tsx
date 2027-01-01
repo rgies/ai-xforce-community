@@ -1,7 +1,7 @@
 import { getAuth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { isAdministrator } from "@/lib/agent-access-policy";
+import { isAdministrator, isSystemAdministrator } from "@/lib/agent-access-policy";
 import { dashboardVisualDirectory } from "@/lib/dashboard-portraits";
 import { ActivityMonitor } from "@/components/activity-monitor";
 import { readWorkforceConfig } from "@/lib/workforce-config";
@@ -19,5 +19,5 @@ export default async function ActivityPage(){
 }
 async function Monitor({userId,role,n8nMainUrl}:{userId:string;role:string|null|undefined;n8nMainUrl:string}){
   const directory=await dashboardVisualDirectory(userId,role);
-  return <ActivityMonitor agents={directory.agents} n8nMainUrl={n8nMainUrl}/>;
+  return <ActivityMonitor agents={directory.agents} n8nMainUrl={n8nMainUrl} canEditCredit={isSystemAdministrator(role)}/>;
 }

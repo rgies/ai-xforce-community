@@ -8,7 +8,7 @@ import {IntelligenceEngine} from "./intelligence-engine";
 import type {DashboardAgent} from "@/lib/dashboard-portraits";
 import {executionCostPrefix,executionCostQuality,durationMs,inRange,isTerminal,mergeExecutionRows,reconcileLiveHistory,activityKind,activityStamp,workMetrics,type ExecutionRow,type ExecutionCost,type ExecutionTrace} from "@/lib/activity-policy";
 import {providerCostPeriod,providerCostTrend,formatUsd,providerCostMoney,providerCostBreakdown,dashboardCostMetric} from "@/lib/provider-cost-policy";
-import {creditHint,creditText} from "@/lib/openai-credit-policy";
+import {creditAmount,creditHint,creditPercent,creditReach,creditText,creditWarns,firstLimit,monthBudget,type ProviderCostsView} from "@/lib/openai-credit-policy";
 import "./activity-monitor.css";
 import {workflowEditorUrl,executionEditorUrl} from "@/lib/n8n-links";
 
@@ -140,7 +140,38 @@ function TaskCostDetail({cost}:{cost:NonNullable<ExecutionTrace["taskCosts"]>}){
 function Metric({label,value,detail,breakdown,onClick}:{label:string;value:string;detail:string;breakdown?:string;onClick:()=>void}){
   return <button type="button" className="am-metric" onClick={onClick}><small>{label}</small><strong>{value}</strong><span>{detail}</span>{breakdown&&<span className="am-cost-breakdown">{breakdown}</span>}</button>;
 }
-function CostChart({agents,rows,complete,period}:{agents:DashboardAgent[];rows:ExecutionRow[];complete:boolean;period:Period}){
+const CREDIT_SETUP="/dashboard/workforce#ki-anbieter";
+const percent=(v:number)=>Math.max(0,v).toLocaleString("de-DE",{maximumFractionDigits:1})+" %";
+/** Verbrauchter Anteil der Grenze, die zuerst erreicht wird; dieselbe Grenze zeigt der Balken darunter. */
+function limitShare(costs:ProviderCostsView|null){
+  const first=costs&&firstLimit(costs,costs.credit),budget=costs&&monthBudget(costs);
+  return first==="credit"&&costs?.credit?.state==="ok"?creditPercent(costs.credit):first==="budget"&&budget?budget.percent:null;
+}
+function LimitShare({costs}:{costs:ProviderCostsView|null}){
+  const share=limitShare(costs),first=costs&&firstLimit(costs,costs.credit);
+  return <div><small>{first==="credit"?"Guthaben verbraucht":"Monatsbudget verbraucht"}</small><strong>{share===null?"—":percent(share)}</strong></div>;
+}
+function CostLimits({costs,canEditCredit}:{costs:ProviderCostsView;canEditCredit:boolean}){
+  const {credit}=costs,first=firstLimit(costs,credit),budget=monthBudget(costs),share=limitShare(costs);
+  const both=!!budget&&credit?.state==="ok";
+  const budgetRow=costs.budgetUsd>0&&<div key="budget" className={"am-budget-label"+(first==="budget"?" is-first":"")+(budget&&budget.remainingUsd<=0?" is-low":"")}><small>{both&&first==="budget"?"Zuerst erreicht: ":""}Monatsbudget · {formatUsd(costs.budgetUsd)}</small><strong>{!budget?"—":budget.remainingUsd<=0?"Ausgeschöpft":(budget.estimated?"≈ ":"")+formatUsd(budget.remainingUsd)+" übrig"}</strong></div>;
+  const creditRow=credit?<div key="credit" className={"am-budget-label"+(first==="credit"?" is-first":"")+(creditWarns(credit)?" is-low":"")} title={creditHint(credit)||undefined}><small>{both&&first==="credit"?"Zuerst erreicht: ":""}OpenAI-Guthaben · Eingabe vom {new Date(credit.enteredAt).toLocaleDateString("de-DE")}</small><strong>{creditText(credit)}</strong></div>
+    :credit===null&&<div key="credit" className="am-budget-label"><small>OpenAI-Guthaben · noch nicht eingetragen</small>{canEditCredit&&<strong><Link href={CREDIT_SETUP}>Jetzt eintragen →</Link></strong>}</div>;
+  return <div className="am-limits">
+    {share!==null&&<div className="am-budget-track" role="img" aria-label={(first==="credit"?"Guthaben":"Monatsbudget")+" zu "+percent(share)+" verbraucht"}><div style={{width:Math.max(0,Math.min(100,share))+"%"}}/></div>}
+    {first==="credit"?[creditRow,budgetRow]:[budgetRow,creditRow]}
+  </div>;
+}
+/** Guthaben als erste, breite Kennzahl im Kopf. Ohne Eintrag führt sie Administratoren direkt zur Eingabe. */
+function CreditMetric({costs,error,canEditCredit,onClick}:{costs:ProviderCostsView|null;error:boolean;canEditCredit:boolean;onClick:()=>void}){
+  const credit=costs?.credit,label="OpenAI-Guthaben (geschätzt)";
+  if(credit===null&&canEditCredit)return <Link href={CREDIT_SETUP} className="am-metric am-metric-credit"><small>{label}</small><strong>Nicht eingetragen</strong><span>Jetzt eintragen →</span></Link>;
+  const reach=credit?creditReach(credit):"",daily=credit?.state==="ok"&&credit.dailyUsd!==null?"Verbrauch zuletzt "+formatUsd(credit.dailyUsd)+" pro Tag":"";
+  const detail=credit?[reach.charAt(0).toUpperCase()+reach.slice(1),daily,creditHint(credit)].filter(Boolean).join(" · ")
+    :credit===null?"Ein Administrator kann den Stand im System Setup eintragen.":!costs&&!error?"Wird geladen":"Nicht verfügbar";
+  return <button type="button" className={"am-metric am-metric-credit"+(credit&&creditWarns(credit)?" is-low":"")} onClick={onClick}><small>{label}</small><strong>{credit?creditAmount(credit):credit===null?"Nicht eingetragen":"—"}</strong><span>{detail}</span></button>;
+}
+function CostChart({agents,rows,complete,period,canEditCredit}:{agents:DashboardAgent[];rows:ExecutionRow[];complete:boolean;period:Period;canEditCredit:boolean}){
   const {trend,trendMode,setTrendMode,trendError,providerCosts,providerError,chartMode:mode,setChartMode:setMode}=useActivity();
   const provider=providerCostTrend(providerCosts,trendMode),month=providerCostPeriod(providerCosts,"month");
   const diagnostics=providerCosts?.days.at(-1)?.provisionalDiagnostics;
@@ -169,7 +200,6 @@ function CostChart({agents,rows,complete,period}:{agents:DashboardAgent[];rows:E
   const max=Math.max(0.000001,...buckets.map(b=>Math.abs(b.value??0))),signed=buckets.some(b=>(b.value??0)<0);
   const total=isCost?providerMoney(provider):!trend||trend.count===null?"—":(trend.complete?"":"≥ ")+fmtNum(trend.count);
   const average=!isCost&&trend?.complete&&trend.totalDays>0?(trend.count??0)/trend.totalDays:null;
-  const budget=providerCosts?.budgetUsd??0,usage=month?.complete&&month.amountUsd!==null&&budget>0?month.amountUsd/budget*100:null;
   const label=(key:string)=>trendMode==="days"?key.slice(8,10)+"."+key.slice(5,7)+".":new Intl.DateTimeFormat("de-DE",{month:"short",year:"2-digit",timeZone:"UTC"}).format(new Date(key+"-01T00:00:00Z"));
   const tipDate=(key:string)=>new Intl.DateTimeFormat("de-DE",trendMode==="days"?{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC"}:{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(key+(trendMode==="days"?"T00:00:00Z":"-01T00:00:00Z")));
   const tipBucket=tip?buckets[tip.i]:undefined,periodTotal=isCost?provider?.amountUsd??null:trend?.count??null;
@@ -190,13 +220,12 @@ function CostChart({agents,rows,complete,period}:{agents:DashboardAgent[];rows:E
         <div className={"am-bar-track"+(signed?" am-signed":"")}><div className={"am-bar "+(value===null?"unknown":!b.complete?"partial":"")+((value??0)<0?" am-negative":"")} style={{height:value===null?"3px":value===0?"0px":Math.max(1,Math.abs(value)/max*(signed?48:100))+"%",...(b.provisionalShare>0?{background:`linear-gradient(to bottom,#8598a9 0%,#8598a9 ${b.provisionalShare}%,#efb276 ${b.provisionalShare}%,#dc8540 100%)`}:{})}}/></div><small>{trendMode==="months"||i%5===0||i===buckets.length-1?label(b.key):"\u00a0"}</small>
       </div>;})}
     </div>{tipBucket&&<div ref={tipBox} className="am-bar-tip" aria-hidden="true"><small>{tipDate(tipBucket.key)}{isCost?" · UTC":""}</small><strong>{tipBucket.money}</strong>{tipBucket.detail&&<span>{tipBucket.detail}</span>}<span className="am-bar-tip-meta"><i className={"am-bar-tip-dot"+(tipBucket.provisionalShare>0||tipBucket.value===null?" is-muted":"")}/>{tipState}{tipShare!==null?" · "+tipShare.toLocaleString("de-DE")+" % des Zeitraums":""}</span></div>}</div>:<p className="mc-muted">Zeitraumstatistik wird geladen oder ist nicht verfügbar.</p>}{isCost&&provider?.provisionalDays? <p className="am-cost-legend"><span>● Gemeldet</span><span>● Vorläufig heute</span></p>:null}
-    {isCost?<><div className="am-chart-stats"><div><small>Aktueller Monat (UTC)</small><strong>{providerMoney(month)}</strong>{month&&<small>{providerCostBreakdown(month)}</small>}</div><div><small>Monatsbudget verbraucht</small><strong>{usage===null?"—":usage.toLocaleString("de-DE",{maximumFractionDigits:1})+" %"}</strong></div></div>
-    {budget>0&&<><div className="am-budget-track"><div style={{width:Math.max(0,Math.min(100,usage??0))+"%"}}/></div><div className="am-budget-label"><small>Verbleibendes Monatsbudget · {formatUsd(budget)} Budget</small><strong>{usage===null?"—":formatUsd(budget-month!.amountUsd!)}</strong></div></>}
-    {providerCosts?.credit&&<div className={"am-budget-label am-credit"+(providerCosts.credit.state!=="ok"||providerCosts.credit.low?" is-low":"")} title={creditHint(providerCosts.credit)||undefined}><small>OpenAI-Guthaben (geschätzt) · Eingabe vom {new Date(providerCosts.credit.enteredAt).toLocaleDateString("de-DE")}</small><strong>{creditText(providerCosts.credit)}</strong></div>}
+    {isCost?<><div className="am-chart-stats"><div><small>Aktueller Monat (UTC)</small><strong>{providerMoney(month)}</strong>{month&&<small>{providerCostBreakdown(month)}</small>}</div><LimitShare costs={providerCosts}/></div>
+    {providerCosts&&<CostLimits costs={providerCosts} canEditCredit={canEditCredit}/>}
     <p className="mc-muted am-footnote">API-Kosten in USD, UTC-Abrechnungszeiträume. Bei fehlendem aktuellem Tageswert: vorläufige, ggf. unvollständige Modellkosten aus OpenAI Usage (Text und Embeddings), ohne Doppelzählung. Aktueller Tag und Monat sind noch nicht abgeschlossen; Providerdaten können zeitverzögert eintreffen. Nicht gelieferte Tage bleiben unbekannt. Andere Provider, ChatGPT-Abos und Steuern sind nicht Teil dieser Kostenanzeige. Einzel- und Aufgabenkosten in den Details sind davon getrennte Diagnoseschätzungen; sie werden nicht zur Providerabrechnung addiert.</p></>:<><div className="am-chart-stats"><div><small>Durchschnitt pro Tag</small><strong>{average===null?"—":Math.round(average).toLocaleString("de-DE")}</strong></div><div><small>Historienabdeckung</small><strong>{!trend?"—":Math.round(trend.loadedDays/trend.totalDays*100)+" %"}</strong></div></div><p className="mc-muted am-footnote">Historie umfasst nur gespeicherte n8n-Ausführungen. Fehlende oder gekürzte Metadaten bleiben gekennzeichnet.</p></>}
   </section>;
 }
-export function ActivityMonitor({agents,n8nMainUrl}:{agents:DashboardAgent[];n8nMainUrl?:string}){
+export function ActivityMonitor({agents,n8nMainUrl,canEditCredit=false}:{agents:DashboardAgent[];n8nMainUrl?:string;canEditCredit?:boolean}){
   const activity=useActivity(),{snapshot,recent,work,workError,providerCosts,providerError,setChartMode,period,setPeriod,costs,costBusy,costError,historyError,setSystemView}=activity;
   const directory=useDirectory(agents);
   const [kind,setKind]=useState<"agent"|"workflow"|"error"|"system">("agent"),[status,setStatus]=useState("all"),[search,setSearch]=useState(""),[sort,setSort]=useState("date"),[selected,setSelected]=useState<string|null>(null);
@@ -234,6 +263,7 @@ export function ActivityMonitor({agents,n8nMainUrl}:{agents:DashboardAgent[];n8n
     loadFlight.current=false;setLoading(false);setLimit(v=>v+50);
   };
   const filter=(next:"agent"|"workflow"|"error"|"system",nextStatus="all")=>{setKind(next);setStatus(nextStatus);setLimit(50);document.getElementById("system-activities")?.scrollIntoView({block:"start",behavior:"smooth"});};
+  const showCosts=()=>{setChartMode("cost");document.getElementById("activity-trend")?.scrollIntoView({block:"start",behavior:"smooth"});};
   const resetFilter=()=>{setStatus("all");setKind("agent");setSearch("");setSort("date");setLimit(50);};
   const periodCost=providerCostPeriod(providerCosts,period);
   const active=live.filter(r=>r.kind==="agent"&&["running","waiting","new"].includes(r.status)).length;
@@ -246,9 +276,10 @@ export function ActivityMonitor({agents,n8nMainUrl}:{agents:DashboardAgent[];n8n
         <h1>Intelligenz<br/>in Aktion.</h1><p>KI-Arbeit, Ergebnisse und Systemgesundheit deiner Workforce.</p>
         <div className="am-period" aria-label="Zeitraum">{([1,7,30] as Period[]).map(p=><button type="button" key={p} aria-pressed={period===p} onClick={()=>{if(p!==period){setPeriod(p);setLimit(50);}}}>{p===1?"Heute":p+" Tage"}</button>)}</div>
         <div className="am-hero-metrics">
+          <CreditMetric costs={providerCosts} error={providerError} canEditCredit={canEditCredit} onClick={showCosts}/>
           <Metric label="KI-Mitarbeiter im Einsatz" value={ready?prefix+fmtNum(metrics.activeAgents)+" / "+fmtNum(agents.length):"—"} detail="Im gewählten Zeitraum" onClick={()=>filter("agent")}/>
           <Metric label="KI-Aktivitäten" value={ready?prefix+fmtNum(metrics.count):"—"} detail="Eindeutige fachliche Executions" onClick={()=>filter("agent")}/>
-          <Metric label="OpenAI-Kosten" value={providerMoney(periodCost)} detail={periodCost?((period===1?"Heute":period+" Tage")+" · UTC"+(periodCost.amountUsd===null?" · Abrechnung ausstehend":"")+(providerError?" · Aktualisierung eingeschränkt":"")):providerError?"Provider nicht verfügbar":"Wird geladen"} breakdown={periodCost?providerCostBreakdown(periodCost):undefined} onClick={()=>{setChartMode("cost");document.getElementById("activity-trend")?.scrollIntoView({block:"start",behavior:"smooth"});}}/>
+          <Metric label="OpenAI-Kosten" value={providerMoney(periodCost)} detail={periodCost?((period===1?"Heute":period+" Tage")+" · UTC"+(periodCost.amountUsd===null?" · Abrechnung ausstehend":"")+(providerError?" · Aktualisierung eingeschränkt":"")):providerError?"Provider nicht verfügbar":"Wird geladen"} breakdown={periodCost?providerCostBreakdown(periodCost):undefined} onClick={showCosts}/>
           <Metric label="KI-Arbeit live" value={liveReady?(snapshot.activeTruncated?"≥ ":"")+fmtNum(active):"—"} detail="Laufend & wartend" onClick={()=>filter("agent","active")}/>
           <Metric label="Agenten-Erfolgsquote" value={agentComplete&&metrics.completed?(metrics.success/metrics.completed*100).toLocaleString("de-DE",{maximumFractionDigits:1})+" %":"—"} detail={metrics.unknown?metrics.unknown+" ohne bekannten Status":"Bekannte abgeschlossene KI-Executions"} onClick={()=>filter("agent","success")}/>
           <Metric label="Fehler" value={currentWork?(currentWork.errorsComplete?"":"≥ ")+fmtNum(metrics.errors):"—"} detail="Fehler & Abstürze aller Kategorien" onClick={()=>filter("error")}/>
@@ -257,7 +288,7 @@ export function ActivityMonitor({agents,n8nMainUrl}:{agents:DashboardAgent[];n8n
     </section>
     {!liveReady&&<section className="mc-card"><h2>Activity API nicht verfügbar</h2><p className="mc-muted">Live-Daten sind nicht bestätigt. Persönliche Anfragen bleiben separat verfügbar.</p></section>}
     {workError&&<p className="mc-muted" role="status">Die fachliche Historie konnte nicht aktualisiert werden. Vorhandene Daten behalten ihren ausgewiesenen Stand.</p>}
-    <CostChart agents={agents} rows={workRows} complete={agentComplete} period={period}/>
+    <CostChart agents={agents} rows={workRows} complete={agentComplete} period={period} canEditCredit={canEditCredit}/>
     <section className="mc-card am-monitor" id="system-activities">
       <div className="mc-card-head"><div><h2>{kind==="agent"?"KI-Arbeit":kind==="workflow"?"Automatisierungen":kind==="error"?"Fehler":"System"}</h2><p className="mc-muted">{kind==="agent"?"Agenten und zugeordnete Spezialworkflows · ohne technische Hintergrundabfragen":kind==="workflow"?"Positiv klassifizierte fachliche Prozesse":kind==="error"?"Fehler und Abstürze aller Kategorien":"Technische und noch nicht fachlich klassifizierte Executions"}</p></div><span className="am-live-label">{liveReady?<><i/> Live</>:"Nicht verfügbar"}</span></div>
       <div className="am-filters"><div className="am-segment">{([["agent","KI-Arbeit"],["workflow","Automatisierungen"],["error","Fehler"],["system","System"]] as const).map(([v,n])=><button type="button" key={v} aria-pressed={kind===v} onClick={()=>{setKind(v);setStatus("all");setLimit(50);}}>{n}</button>)}</div>
