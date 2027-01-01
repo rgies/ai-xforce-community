@@ -6,12 +6,12 @@ const wf = read("n8n/workflows/web-search.json");
 const reg = read("n8n/workflows/agent-tools.json");
 const config = Object.fromEntries(wf.nodes.find(n=>n.name==="Configuration").parameters.assignments.assignments.map(x=>[x.name,x.value]));
 const run = (name, json) => new Function("$input","$",wf.nodes.find(n=>n.name===name).parameters.jsCode)({first:()=>({json})},()=>({first:()=>({json:config})}))[0].json;
-test("Web_Search uses existing OpenAI credential and only the Autonomy Gate can call the workflow",()=>{
+test("Web_Search uses existing OpenAI credential and only workflows of the same owner (Autonomy Gate, plugins) can call it",()=>{
  const http=wf.nodes.find(n=>n.name==="OpenAI Responses API");
  assert.equal(http.credentials.openAiApi.id,"{{CREDENTIAL:OpenAI}}");
  assert.equal(http.parameters.url,"https://api.openai.com/v1/responses");
- assert.equal(wf.settings.callerPolicy,"workflowsFromAList");
- assert.equal(wf.settings.callerIds,"{{WORKFLOW:Autonomy Gate}}");
+ assert.equal(wf.settings.callerPolicy,"workflowsFromSameOwner");
+ assert.equal(wf.settings.callerIds,undefined);
  const mapping=reg.nodes.find(n=>n.name==="Web_Search").parameters.workflowInputs.value;
  assert.equal(mapping.tool,"Web_Search");
  assert.equal(mapping.target,"{{WORKFLOW:Web Search}}");

@@ -4,8 +4,7 @@
     "executionOrder": "v1",
     "availableInMCP": true,
     "executionTimeout": 210,
-    "callerPolicy": "workflowsFromAList",
-    "callerIds": "{{WORKFLOW:Autonomy Gate}}"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "description": "Recherchiert öffentliche Webquellen mit der OpenAI Responses API und liefert belegte Fakten, Quellen und Nutzungsdaten über das Autonomy Gate.",
   "connections": {
@@ -230,7 +229,7 @@
         -360
       ],
       "parameters": {
-        "content": "## 🌐 Web - Search\nRecherchiert öffentliche Webquellen mit der OpenAI Responses API über das vorhandene Credential. **Eingaben:** query, topic, time_range, max_results, include_domains oder exclude_domains. Zeitfenster und Ergebnisanzahl sind Recherchevorgaben, keine nativen API-Filter.\n**Konfiguration:** Recherchemodell (GPT-6 Luna), Suchkontext, maximal 3 Toolaufrufe je Anfrage, Tokenlimit und Timeout. Keine internen Daten in Suchanfragen.\n**Rückgabe:** Status, Inhalt, verifizierbare Zitat-URLs, begrenzte, deduplizierte Zusatzquellen, Gesamtanzahl konsultierter Quellen, vom Provider gemeldete abrechenbare Suchanfragen, Modell, Usage und Abrechnungsbeleg. Aufruf ausschließlich über Autonomy Gate.",
+        "content": "## 🌐 Web - Search\nRecherchiert öffentliche Webquellen mit der OpenAI Responses API über das vorhandene Credential. **Eingaben:** query, topic, time_range, max_results, include_domains oder exclude_domains. Zeitfenster und Ergebnisanzahl sind Recherchevorgaben, keine nativen API-Filter.\n**Konfiguration:** Recherchemodell (GPT-6 Luna), Suchkontext, maximal 3 Toolaufrufe je Anfrage, Tokenlimit und Timeout. Keine internen Daten in Suchanfragen.\n**Rückgabe:** Status, Inhalt, verifizierbare Zitat-URLs, begrenzte, deduplizierte Zusatzquellen, Gesamtanzahl konsultierter Quellen, vom Provider gemeldete abrechenbare Suchanfragen, Modell, Usage und Abrechnungsbeleg. Aufruf für KI-Mitarbeiter ausschließlich über das Autonomy Gate; ab Plugin-Vertrag 11 auch direkt durch Plugin-Workflows desselben Besitzers. Die Anfrage steht im gespeicherten Lauf.",
         "width": 1050,
         "height": 270
       }
