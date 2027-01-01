@@ -97,7 +97,7 @@ Vor Updates die lokale Konfiguration und das Schema `ai_portal` einschließlich 
 
 ### Update aus dem Portal
 
-Einmalig auf dem Server im Installationsverzeichnis `python3 ops/update-service.py install` ausführen (root, systemd, `docker-buildx-plugin`). Danach starten Administratoren Updates unter *System Setup › Update*. Der Dienst aktualisiert nur das Portal auf `latest` des eingestellten `PORTAL_IMAGE`, wie `ops/deploy.sh`; n8n und seine Workflows bleiben unberührt. Vorher sichert er das Schema `ai_portal` nach `backups/update-*.dump` (pg_dump in einem Wegwerf-Container `postgres:18-alpine` im Netzwerk des Portals, die letzten drei bleiben). Wird das neue Portal nicht gesund, startet das vorige Image wieder. `status` zeigt Versionen und letzten Fehler, `uninstall` entfernt den Dienst.
+Einmalig auf dem Server im Installationsverzeichnis `python3 ops/update-service.py install` ausführen (root, systemd, `docker-buildx-plugin`). Der Dienst läuft als root, weil nur root das Datenverzeichnis des Portals lesen kann; bei einem privaten Image braucht deshalb auch root die Registry-Anmeldung (`docker login`), selbst wenn `ops/deploy.sh` sonst unter einem anderen Benutzer läuft. Danach starten Administratoren Updates unter *System Setup › Update*. Der Dienst aktualisiert nur das Portal auf `latest` des eingestellten `PORTAL_IMAGE`, wie `ops/deploy.sh`; n8n und seine Workflows bleiben unberührt. Vorher sichert er das Schema `ai_portal` nach `backups/update-*.dump` (pg_dump in einem Wegwerf-Container `postgres:18-alpine` im Netzwerk des Portals, die letzten drei bleiben). Wird das neue Portal nicht gesund, startet das vorige Image wieder. `status` zeigt Versionen und letzten Fehler, `uninstall` entfernt den Dienst.
 
 ## Optional: KI-Stimme zum Vorlesen
 

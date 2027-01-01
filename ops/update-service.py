@@ -47,6 +47,13 @@ class UpdateError(Exception):
     """Meldung, die Administratoren im Portal sehen; technische Einzelheiten stehen im Journal."""
 
 
+class CommandError(RuntimeError):
+    """Fehlgeschlagener Befehl mit seiner Fehlerausgabe, um die Ursache benennen zu können."""
+    def __init__(self, text, stderr=""):
+        super().__init__(text)
+        self.stderr = stderr
+
+
 def log(text):
     print(text, flush=True)
 
@@ -66,7 +73,7 @@ def run(cmd, *, env=None, timeout=900, cwd=None, stdout=None, quiet=False):
     if done.returncode:
         if not quiet:
             log(f"Fehler ({done.returncode}) bei {cmd[0]}: {done.stderr.decode(errors='replace')[-2000:].strip()}")
-        raise RuntimeError(f"{cmd[0]} endete mit {done.returncode}")
+        raise CommandError(f"{cmd[0]} endete mit {done.returncode}", done.stderr.decode(errors="replace"))
     return "" if stdout else done.stdout.decode(errors="replace").strip()
 
 
@@ -231,12 +238,23 @@ def image_release(image):
     return release((json.loads(run(["docker", "image", "inspect", image]))[0].get("Config") or {}).get("Labels"))
 
 
+def registry_problem(image, stderr):
+    """Häufige Ursachen mit dem passenden Befehl nennen; der Dienst läuft als root und braucht dessen Anmeldung."""
+    first = image.split("/")[0]
+    host = first if "/" in image and ("." in first or ":" in first) else "docker.io"
+    if re.search(r"\b(401|403)\b|unauthorized|denied|failed to authorize", stderr, re.I):
+        return f"Der Server ist bei {host} nicht angemeldet oder das Zugangstoken ist abgelaufen. Im Terminal als root: docker login {host}"
+    if re.search(r"not a docker command|unknown command|unknown shorthand", stderr, re.I):
+        return "Auf dem Server fehlt das Docker-Paket buildx. Im Terminal als root: apt-get install docker-buildx-plugin"
+    return f"Die verfügbare Version ließ sich bei {host} nicht abfragen (Einzelheiten im Journal des Servers)."
+
+
 def remote_labels(image):
     """Labels des veröffentlichten Images, ohne es zu laden (eine Plattform oder Liste je Plattform)."""
     try:
         value = json.loads(run(["docker", "buildx", "imagetools", "inspect", image, "--format", "{{json .Image}}"], timeout=120))
-    except (RuntimeError, ValueError):
-        raise UpdateError("Die verfügbare Version ließ sich nicht abfragen (Registry, Anmeldung oder docker-buildx-plugin prüfen).")
+    except (RuntimeError, ValueError) as error:
+        raise UpdateError(registry_problem(image, getattr(error, "stderr", "")))
     if "config" not in value:
         value = value.get("linux/amd64") or next((v for v in value.values() if isinstance(v, dict) and "config" in v), {})
     return (value.get("config") or {}).get("Labels") or {}
@@ -448,7 +466,7 @@ def update(target, state, volume, request):
             if not problem and prune.is_file():
                 run(["bash", prune, target.container()["Id"], REPO], quiet=True)
     except UpdateError as error:
-        finish("failed", f"{error} Es wurde nichts verändert.")
+        finish("failed", f"{str(error).rstrip('.')}. Es wurde nichts verändert.")
     except Exception as error:  # ein laufendes Update darf im Portal nie hängen bleiben
         log(f"Unerwarteter Fehler: {type(error).__name__}: {error}")
         if current["state"] == "running":
