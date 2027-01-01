@@ -4,6 +4,7 @@ import {useConfirmAction} from "@/components/confirm-dialog";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
 import {parseProviderKeyList,providerKeyInfo,validProviderKey,type ProviderId,type ProviderKeyStatus} from "@/lib/provider-keys";
 import {ConfigCardHead,ConfigDrawer,SetupInfo} from "@/components/system-config-ui";
+import {OpenAiCreditCard} from "@/components/openai-credit-card";
 
 const stateLabel={ok:"✓ Verbunden",failed:"! Test fehlgeschlagen",unknown:"Nicht geprüft",none:"Nicht eingerichtet"} as const;
 const stateTone={ok:"ok",failed:"warn",unknown:"",none:""} as const;
@@ -92,6 +93,7 @@ export function ProviderKeysPanel({onProviders,modelsByProvider={}}:{onProviders
       {error&&!editing&&<p role="alert" className="error">{error}</p>}
       {message&&<p role="status" className="success">{message}</p>}
     </section>
+    {providers&&<OpenAiCreditCard hasAdminKey={providers.some(p=>p.provider==="openai-admin"&&p.status!=="none")}/>}
     <SetupInfo>Pflicht ist nur der OpenAI-Schlüssel; optionale Anbieter lassen sich separat prüfen und entfernen – auch als Notbremse, wenn ein freigegebenes Modell sie nutzt. Schlüssel bleiben in den n8n-Credentials, das Portal zeigt danach nur die letzten vier Zeichen. Per Skript gesetzte Schlüssel bleiben „Nicht geprüft“, bis sie getestet sind.</SetupInfo>
     {editing&&edited&&<ConfigDrawer id="provider-key-drawer-title" title={edited.label+"-Schlüssel "+(providers?.find(p=>p.provider===editing)?.status==="none"?"einrichten":"ersetzen")} subtitle={edited.purpose} onClose={closeEditor} blockEscape={confirmationOpen}
       footer={<><button type="button" className="secondary" onClick={closeEditor} disabled={busy===editing}>Abbrechen</button><button type="submit" form="provider-key-form" disabled={!valid||!!busy}>{busy===editing?"Wird geprüft…":"Prüfen und speichern"}</button></>}>

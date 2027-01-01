@@ -13,6 +13,8 @@ Ohne Key antworten die KI-Mitarbeiter nicht. Der Key gehört dir, und die Kosten
 
 Im Portal: *Einstellungen → System Setup → KI-Anbieter*, bei **OpenAI** *Ersetzen*, Key einfügen und *Prüfen und speichern*. Der Key wird zuerst bei OpenAI geprüft und nur bei Erfolg gespeichert. Genauso trägst du den optionalen OpenAI-Admin-Key (Rechnungskosten), einen Gemini-Key und einen Anthropic-Key (Claude) ein; Claude-Modelle (`claude-…`) gibst du danach im Reiter *KI-Modelle* über *Konfiguration bearbeiten* frei: Anbieter wählen, Modell in der Liste suchen und anklicken, speichern (die Liste zeigt die Textmodelle deines Schlüssels; eine nicht gelistete Modell-ID trägst du von Hand ein); *Testen* prüft einen gespeicherten Schlüssel; *Entfernen* löscht einen optionalen Schlüssel wieder, auch als Notbremse, wenn ein freigegebenes Modell ihn nutzt (die Bestätigung nennt die betroffenen Modelle).
 
+Arbeitest du ohne automatische Aufladung, trag unter den Schlüsseln bei **OpenAI-Guthaben** den Stand aus der OpenAI-Abrechnung ein, nach jeder Aufladung erneut. Das Portal zieht die gemeldeten Kosten ab (braucht den OpenAI-Admin-Key) und meldet Administratoren, wenn das geschätzte Guthaben für weniger als sieben Tage reicht. OpenAI selbst gibt den Stand nicht per Schnittstelle heraus.
+
 Alternativ direkt in n8n:
 
 1. In n8n *Overview → Credentials* öffnen.

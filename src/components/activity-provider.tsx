@@ -4,7 +4,8 @@ import {usePathname} from "next/navigation";
 import {nextPollDelay,type NetworkSnapshot} from "@/lib/network-polling-policy";
 import type {HistoryPage,WorkflowLabel,ActivitySummary,ExecutionCost,WorkActivity} from "@/lib/activity-policy";
 import type {TrendMode,TrendSnapshot} from "@/lib/activity-trend-policy";
-import {providerCostRefreshMs,type ProviderCosts} from "@/lib/provider-cost-policy";
+import {providerCostRefreshMs} from "@/lib/provider-cost-policy";
+import type {ProviderCostsView} from "@/lib/openai-credit-policy";
 
 const endpoint="/api/workforce/network-activity";
 const unavailable:NetworkSnapshot={scope:"unavailable",entries:[]};
@@ -17,7 +18,7 @@ export function activityRange(period:Period){
 }
 type ActivityContext={
   snapshot:NetworkSnapshot;recent:HistoryPage|null;catalog:WorkflowLabel[];summary:ActivitySummary|null;work:WorkActivity|null;workError:boolean;setSystemView:(v:boolean)=>void;
-  providerCosts:ProviderCosts|null;providerError:boolean;chartMode:"cost"|"activity";setChartMode:(mode:"cost"|"activity")=>void;
+  providerCosts:ProviderCostsView|null;providerError:boolean;chartMode:"cost"|"activity";setChartMode:(mode:"cost"|"activity")=>void;
   trend:TrendSnapshot|null;trendMode:TrendMode;setTrendMode:(mode:TrendMode)=>void;trendError:boolean;
   period:Period;setPeriod:(p:Period)=>void;costs:Record<string,ExecutionCost>;costBusy:string|null;costError:string;
   requestCost:(id:string,automatic?:boolean)=>Promise<boolean>;loadOlder:(cursor:string)=>Promise<HistoryPage|null>;
@@ -35,7 +36,7 @@ export function ActivityProvider({admin,children}:{admin:boolean;children:ReactN
   const [snapshot,setSnapshot]=useState<NetworkSnapshot>(unavailable),[recent,setRecent]=useState<HistoryPage|null>(null);
   const [catalog,setCatalog]=useState<WorkflowLabel[]>([]),[summary,setSummary]=useState<ActivitySummary|null>(null),[systemView,setSystemView]=useState(false);
   const [work,setWork]=useState<WorkActivity|null>(null),[workError,setWorkError]=useState(false);
-  const [providerCosts,setProviderCosts]=useState<ProviderCosts|null>(null),[providerError,setProviderError]=useState(false),[chartMode,setChartMode]=useState<"cost"|"activity">("activity");
+  const [providerCosts,setProviderCosts]=useState<ProviderCostsView|null>(null),[providerError,setProviderError]=useState(false),[chartMode,setChartMode]=useState<"cost"|"activity">("activity");
   const [trend,setTrend]=useState<TrendSnapshot|null>(null),[trendMode,setTrendModeState]=useState<TrendMode>("days"),[trendError,setTrendError]=useState(false);
   const [period,setPeriodState]=useState<Period>(7),[costs,setCosts]=useState<Record<string,ExecutionCost>>({});
   const [costBusy,setCostBusy]=useState<string|null>(null),[costError,setCostError]=useState("");
@@ -120,7 +121,7 @@ export function ActivityProvider({admin,children}:{admin:boolean;children:ReactN
       providerBusy=true;const c=new AbortController();providerController=c;
       const rev=revision.current,timeout=setTimeout(()=>c.abort(),90_000);
       try{
-        const data=await getJSON<ProviderCosts&{revision:string}>({view:"providerCosts"},c.signal);
+        const data=await getJSON<ProviderCostsView&{revision:string}>({view:"providerCosts"},c.signal);
         if(!stopped&&revision.current===rev&&data.revision===rev&&data.source==="openai"){setProviderCosts(data);setProviderError(false);providerDue.current=Date.now()+providerCostRefreshMs(data);}
       }catch{if(!stopped&&revision.current===rev){setProviderError(true);providerDue.current=Date.now()+60_000;}}
       finally{clearTimeout(timeout);providerBusy=false;}
