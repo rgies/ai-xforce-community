@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {getAuth} from "@/lib/auth";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {parsePluginAction,parsePluginPage,PLUGIN_ID} from "@/lib/plugins";
-import {callPluginFacade,PluginFacadeError} from "@/lib/plugins-facade";
+import {callPluginFacade,pluginDocument,PluginFacadeError} from "@/lib/plugins-facade";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -33,7 +33,8 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
     if(!action||action.action==="describe")return reply({error:"Ungültige Aktion."},400);
     const session=await getAuth().api.getSession({headers:request.headers});
     const actor=(session?.user.name??"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,120)||"Administrator";
-    const result=await callPluginFacade("plugin/"+id,{...action,actor},60000) as {message?:unknown}|null;
+    const {view,...call}=action,result=await callPluginFacade("plugin/"+id,{...call,actor},60000) as {message?:unknown}|null;
+    if(view)return reply({version:1,document:pluginDocument(result)});
     const message=typeof result?.message==="string"?result.message.slice(0,300):"Erledigt.";
     return reply({version:1,message,page:await describe(id)});
   }catch(e){return fail(e);}

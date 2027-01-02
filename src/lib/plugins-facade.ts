@@ -1,5 +1,5 @@
 import {readWorkforceConfig} from "@/lib/workforce-config";
-import {parseInstalledPlugins} from "@/lib/plugins";
+import {parseInstalledPlugins,parsePluginDocument,type PluginDocument} from "@/lib/plugins";
 
 /** Serverseitiger Aufruf der n8n-Fassade für Plugins (`plugins`) und Plugin-Seiten (`plugin/<id>`). Nie im Browser. */
 /** `repair`: ein Update ist gescheitert und hat womöglich schon Workflows überschrieben; „repair“ spielt die installierte Version neu ein. */
@@ -25,6 +25,13 @@ export async function callPluginFacade(endpoint:string,body:object,timeoutMs=450
   }
   if(response.status===207&&error)throw new PluginFacadeError(207,error,details);
   return value;
+}
+
+/** Antwort auf eine Leseaktion (`view`). Der Inhalt geht nur an den Browser, nie in Portal-Daten oder Logs. */
+export function pluginDocument(result:unknown):PluginDocument{
+  const document=parsePluginDocument((result as {document?:unknown}|null)?.document);
+  if(!document)throw new PluginFacadeError(502,"Das Plugin liefert keinen lesbaren Inhalt.");
+  return document;
 }
 
 /** Anzahl installierter Plugins (Limit „Plugins“). Ein Plugin zählt als Einheit, egal wie viele Werkzeuge und Skills es mitbringt. */

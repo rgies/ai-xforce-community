@@ -3,7 +3,7 @@ import {getAuth} from "@/lib/auth";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {profilePlugins} from "@/lib/plugin-access";
 import {parsePluginAction,parsePluginPage,PLUGIN_ID} from "@/lib/plugins";
-import {callPluginFacade,PluginFacadeError} from "@/lib/plugins-facade";
+import {callPluginFacade,pluginDocument,PluginFacadeError} from "@/lib/plugins-facade";
 import {portalPersonId} from "@/lib/sprint-server";
 
 export const runtime="nodejs";
@@ -42,7 +42,8 @@ export async function POST(request:NextRequest,context:Params){
     let body:unknown=null;try{body=JSON.parse(raw);}catch{body=null;}
     const action=parsePluginAction(body,await describe(r.id,r.context));
     if(!action||action.action==="describe")return reply({error:"Diese Aktion ist hier nicht (mehr) möglich. Bitte die Seite neu öffnen."},409);
-    const result=await callPluginFacade("plugin/"+r.id,{...action,...r.context,actor:r.name},60000) as {message?:unknown}|null;
+    const {view,...call}=action,result=await callPluginFacade("plugin/"+r.id,{...call,...r.context,actor:r.name},60000) as {message?:unknown}|null;
+    if(view)return reply({version:1,document:pluginDocument(result)});
     const message=typeof result?.message==="string"?result.message.slice(0,300):"Erledigt.";
     return reply({version:1,message,page:await describe(r.id,r.context)});
   }catch(e){return fail(e);}

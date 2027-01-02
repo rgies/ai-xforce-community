@@ -3,7 +3,7 @@ import {getAuth} from "@/lib/auth";
 import {guardWorkforceRequest} from "@/lib/workforce-auth";
 import {pluginPageAccess} from "@/lib/plugin-access";
 import {ITEM_ID,parsePluginAction,parsePluginPage,parsePluginTarget} from "@/lib/plugins";
-import {callPluginFacade,PluginFacadeError} from "@/lib/plugins-facade";
+import {callPluginFacade,pluginDocument,PluginFacadeError} from "@/lib/plugins-facade";
 import {portalPersonId} from "@/lib/sprint-server";
 import {TaskGatewayError} from "@/lib/task-gateway";
 import {taskReceipt} from "@/lib/task-server";
@@ -48,8 +48,9 @@ export async function POST(request:NextRequest,context:Params){
     const action=parsePluginAction(body,await describe(r.id,r.context));
     if(!action||action.action==="describe")return reply({error:"Diese Aktion ist hier nicht (mehr) möglich. Bitte die Seite neu öffnen."},409);
     // Titel, Zuständige und Ergebnis einer Aufgabe kommen aus der Tasks API, nie aus dem Browser.
-    const {task,...call}=action,values=task===undefined?{}:{values:await taskReceipt(r.user,task)};
+    const {task,view,...call}=action,values=task===undefined?{}:{values:await taskReceipt(r.user,task)};
     const result=await callPluginFacade("plugin/"+r.id,{...call,...values,...r.context,actor:r.name},60000) as {message?:unknown;open?:unknown}|null;
+    if(view)return reply({version:1,document:pluginDocument(result)});
     const message=typeof result?.message==="string"?result.message.slice(0,300):"Erledigt.",open=parsePluginTarget(result?.open);
     // Das Plugin kann nach der Aktion auf einen anderen Eintrag führen, etwa nach dem Anlegen oder Löschen.
     return reply({version:1,message,...(open?{open}:{page:await describe(r.id,r.context)})});

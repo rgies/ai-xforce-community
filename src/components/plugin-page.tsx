@@ -4,6 +4,7 @@ import {useRouter} from "next/navigation";
 import {Fragment,useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {ConfirmDialog} from "@/components/confirm-dialog";
 import {Glyph} from "@/components/plugin-glyph";
+import {PluginReader} from "@/components/plugin-reader";
 import {HandedOver,HandoverWindow,LinkedPanel,startTask,useLinkedTasks,type LinkedTasks} from "@/components/plugin-tasks";
 import {initials} from "@/lib/avatar-policy";
 import {shouldAutoSync} from "@/lib/config-auto-sync";
@@ -12,7 +13,7 @@ import {emailDraftMailto} from "@/lib/email-draft";
 import {pluginHref,type PluginNavItem} from "@/lib/plugin-access-policy";
 import {handoverDraft,splitAgenda,type LinkedStep} from "@/lib/plugin-tasks";
 import type {Task} from "@/lib/task-contract";
-import {checkedValues,parsePluginPage,parsePluginTarget,pluginPortalLinks,placedForms,type AgendaItem,type FormField,type PluginPage,type PluginSection,type PluginTarget,type Tone} from "@/lib/plugins";
+import {checkedValues,parsePluginPage,parsePluginTarget,pluginPortalLinks,placedForms,type AgendaItem,type FormField,type PluginPage,type PluginSection,type PluginTarget,type PluginView,type Tone} from "@/lib/plugins";
 import "./plugins.css";
 
 const chip=(tone:Tone|undefined)=>"plugin-chip "+(tone==="ok"?"ok":tone==="warn"?"warn":tone==="error"?"error":"neutral");
@@ -53,8 +54,12 @@ function Copy({item}:{item:{label:string;value:string;icon?:unknown}}){
     :<button type="button" className="secondary small" onClick={copy}>{copied?"Kopiert":"Kopieren"}</button>;
 }
 
-type Send=(body:object,confirm?:{title:string;label:string;danger:boolean})=>void;
+/** Mit „view“ öffnet sich nur ein Fenster zum Lesen; die Seite wird weder gesperrt noch neu geladen. */
+type Send=(body:object,how?:{title:string;label:string;danger:boolean}|"view")=>void;
 type Href=(target:PluginTarget)=>string|null;
+function ViewButton({view,rowId,send}:{view:PluginView;rowId:string;send:Send}){
+  return <button type="button" className="plugin-view" aria-haspopup="dialog" onClick={()=>send({action:view.action,rowId},"view")}><Glyph name="mail" size={17}/>{view.label}</button>;
+}
 /** Aufgaben der Seite; `give` fehlt ohne Recht auf Aufgaben, dann bietet die Liste kein Abgeben an. */
 type PageTasks=LinkedTasks&{give?:(item:AgendaItem,note:string)=>void};
 type Of<T extends PluginSection["type"]>=Extract<PluginSection,{type:T}>;
@@ -111,7 +116,8 @@ function Timeline({section,busy,send,href,plain}:{section:Of<"timeline">;busy:bo
       <div className="plugin-entry">
         {e.icon&&<span className="plugin-entry-icon" aria-hidden="true"><Glyph name={e.icon} size={17}/></span>}
         <div className="plugin-entry-main"><strong>{e.title}</strong>{e.text&&<p className="plugin-text">{e.text}</p>}
-          {(e.date||e.note||link)&&<small>{[e.date,e.note].filter(Boolean).join(" · ")}{link&&<Link href={link}>Öffnen</Link>}</small>}</div>
+          {(e.date||e.note||link)&&<small>{[e.date,e.note].filter(Boolean).join(" · ")}{link&&<Link href={link}>Öffnen</Link>}</small>}
+          {e.view&&<ViewButton view={e.view} rowId={e.id} send={send}/>}</div>
         {e.status&&<span className={chip(e.tone)}>{e.status}</span>}
         {reply&&open!==e.id&&<button type="button" className="secondary small" disabled={busy} onClick={()=>{setOpen(e.id);setAnswer("");}}>{reply.label}</button>}
       </div>
@@ -157,6 +163,7 @@ function AgendaPanel({item,busy,send,href,tasks,state}:{item:AgendaItem;busy:boo
     <div className="plugin-agenda-head"><h3>{item.title}</h3>{link&&<Link className="plugin-agenda-open" href={link}>Akte öffnen<Glyph name="arrow" size={17}/></Link>}</div>
     {linked&&state&&<LinkedPanel key={linked.task.id+state.step} item={item} step={state} linked={linked} reload={tasks!.reload}/>}
     {item.text&&!linked&&<p className="plugin-text">{item.text}</p>}
+    {item.view&&!linked&&<ViewButton view={item.view} rowId={item.id} send={send}/>}
     {mail&&<div className="plugin-mail">
       <p><span>An</span>{mail.to||"Bitte im Mailprogramm ergänzen"}</p>
       <label><span>Betreff</span><input type="text" maxLength={300} value={subject} onChange={e=>setSubject(e.target.value)}/></label>
@@ -249,8 +256,9 @@ function usePluginPage(endpoint:string,onOpen?:(target:PluginTarget)=>void){
   const [error,setError]=useState(""),[message,setMessage]=useState("");
   const [round,setRound]=useState(0);
   const [confirm,setConfirm]=useState<{body:object;title:string;label:string;danger:boolean}|null>(null);
+  const [reading,setReading]=useState<object|null>(null);
   const lastAttempt=useRef(0),sequence=useRef(0),blocked=useRef(true);
-  blocked.current=loading||busy||!!confirm;
+  blocked.current=loading||busy||!!confirm||!!reading;
   const load=useCallback(async()=>{
     const seq=++sequence.current;lastAttempt.current=Date.now();setLoading(true);setError("");
     try{
@@ -277,13 +285,13 @@ function usePluginPage(endpoint:string,onOpen?:(target:PluginTarget)=>void){
     }catch(e){setError(e instanceof Error?e.message:"Nicht bestätigt.");return false;}
     finally{setBusy(false);}
   }
-  const send:Send=(body,c)=>c?setConfirm({body,...c}):void post(body);
+  const send:Send=(body,how)=>how==="view"?setReading(body):how?setConfirm({body,...how}):void post(body);
   const notices=<>
     {error&&<div className="error" role="alert">{error} <button type="button" className="link-button" onClick={()=>void load()}>Erneut laden</button></div>}
     {message&&<p className="success" role="status">{message}</p>}
     {loading&&!page&&<p className="muted">Wird geladen…</p>}
   </>;
-  const dialog=confirm&&<ConfirmDialog title={confirm.title} confirmLabel={confirm.label} danger={confirm.danger} onCancel={()=>setConfirm(null)} onConfirm={()=>{const b=confirm.body;setConfirm(null);void post(b);}}><p>Diese Aktion führt das Plugin sofort aus.</p></ConfirmDialog>;
+  const dialog=reading?<PluginReader endpoint={endpoint} body={reading} onClose={()=>setReading(null)}/>:confirm&&<ConfirmDialog title={confirm.title} confirmLabel={confirm.label} danger={confirm.danger} onCancel={()=>setConfirm(null)} onConfirm={()=>{const b=confirm.body;setConfirm(null);void post(b);}}><p>Diese Aktion führt das Plugin sofort aus.</p></ConfirmDialog>;
   return {page,busy,round,send,post,setError,notices,dialog};
 }
 

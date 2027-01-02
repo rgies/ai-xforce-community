@@ -310,6 +310,22 @@ test("Abgegeben: Der Stand der Aufgabe entscheidet, ob sie auf den Betrachter wa
 
 test("Abgeben: Angaben zur Aufgabe liest der Portalserver selbst, und gestartet wird erst nach der Verknüpfung",()=>{
  const route=read("src/app/api/workforce/plugin-pages/[id]/[page]/route.ts"),page=read("src/components/plugin-page.tsx"),receipt=read("src/lib/task-server.ts");
- assert.match(route,/\{task,\.\.\.call\}=action/);assert.match(route,/values:await taskReceipt\(r\.user,task\)/);assert.match(receipt,/taskRequest\(config,caller,\{action:"detail",id\}\)/);
+ assert.match(route,/\{task,view,\.\.\.call\}=action/);assert.match(route,/values:await taskReceipt\(r\.user,task\)/);assert.match(receipt,/taskRequest\(config,caller,\{action:"detail",id\}\)/);
  const hand=page.slice(page.indexOf("const handOver="));assert.ok(hand.indexOf("await post(")<hand.indexOf("startTask(t)"));
 });
+
+test("Lesen: Knopf je Eintrag, nur der angebotene; Inhalt ist geprüfter reiner Text",()=>run(`
+ import {parsePluginPage as page,parsePluginAction as act,parsePluginDocument as doc} from ${lib};
+ import assert from "node:assert/strict";
+ const view={label:"E-Mail anzeigen",action:"mail-view"},make=(item,entry)=>page({title:"T",sections:[{type:"agenda",id:"a",title:"Heute dran",items:[{id:"1",title:"Demo KG",...item}]},{type:"timeline",id:"t",title:"Verlauf",entries:[{id:"7",title:"E-Mail",...entry},{id:"8",title:"Notiz"}]}]});
+ const p=make({view:{...view,action:"deal-view"}},{view});
+ assert.deepEqual([p.sections[0].items[0].view.action,p.sections[1].entries[0].view,p.sections[1].entries[1].view],["deal-view",view,undefined]);
+ assert.equal(JSON.stringify(page(JSON.parse(JSON.stringify(p)))),JSON.stringify(p));
+ assert.deepEqual(act({action:"mail-view",rowId:"7",values:{mailId:"fremd"}},p),{action:"mail-view",rowId:"7",view:true});assert.deepEqual(act({action:"deal-view",rowId:"1"},p),{action:"deal-view",rowId:"1",view:true});
+ for(const bad of [{action:"mail-view",rowId:"8"},{action:"mail-view",rowId:"1"},{action:"mail-view"},{action:"deal-view",rowId:"7"}])assert.equal(act(bad,p),null,JSON.stringify(bad));
+ // Ein unbrauchbarer Knopf fehlt, die Seite bleibt.
+ for(const bad of [{label:"",action:"x"},{label:"x",action:"X"},{label:"x".repeat(41),action:"x"},7,null])assert.equal(make({view:bad},{view:bad}).sections[0].items[0].view,undefined,JSON.stringify(bad));
+ const d={title:"Betreff",items:[{label:"Von",value:"Erika <erika@example.org>"}],body:"<b>Hallo</b>",hint:"Gekürzt."};
+ assert.deepEqual(doc({...d,html:"<script>"}),d);assert.deepEqual(doc({title:"Leer",body:""}),{title:"Leer",items:[],body:""});
+ for(const bad of [null,{},{...d,title:""},{...d,body:undefined},{...d,body:"x".repeat(100001)},{...d,items:[{label:"Von"}]},{...d,items:Array(13).fill(d.items[0])}])assert.equal(doc(bad),null);
+`));
