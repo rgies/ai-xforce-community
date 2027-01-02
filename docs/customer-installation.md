@@ -99,6 +99,31 @@ Vor Updates die lokale Konfiguration und das Schema `ai_portal` einschließlich 
 
 Einmalig auf dem Server im Installationsverzeichnis `python3 ops/update-service.py install` ausführen (root, systemd, `docker-buildx-plugin`). Der Dienst läuft als root, weil nur root das Datenverzeichnis des Portals lesen kann; bei einem privaten Image braucht deshalb auch root die Registry-Anmeldung (`docker login`), selbst wenn `ops/deploy.sh` sonst unter einem anderen Benutzer läuft. Danach starten Administratoren Updates unter *System Setup › Update*. Der Dienst aktualisiert nur das Portal auf `latest` des eingestellten `PORTAL_IMAGE`, wie `ops/deploy.sh`; n8n und seine Workflows bleiben unberührt. Vorher sichert er das Schema `ai_portal` nach `backups/update-*.dump` (pg_dump in einem Wegwerf-Container `postgres:18-alpine` im Netzwerk des Portals, die letzten drei bleiben). Wird das neue Portal nicht gesund, startet das vorige Image wieder. `status` zeigt Versionen und letzten Fehler, `uninstall` entfernt den Dienst.
 
+### Optional: Wartungsseite beim Neustart
+
+Startet das Portal neu, antwortet es einige Sekunden nicht, und Besucher sehen die Fehlerseite ihres Browsers. Mit Caddy als Hostdienst lässt sich stattdessen `ops/maintenance.html` zeigen; sie lädt die Seite von selbst neu, sobald das Portal wieder antwortet. Der Installer ändert den Reverse Proxy nicht, deshalb einmal von Hand: `install -D -m 644 ops/maintenance.html /etc/caddy/xforce/maintenance.html`, den Block in die Portal-Site der Caddyfile hinter `reverse_proxy` einfügen, dann `caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`.
+
+```
+handle_errors {
+	@down {
+		expression {err.status_code} == 502
+		method GET HEAD
+		header Accept *text/html*
+	}
+	handle @down {
+		root * /etc/caddy/xforce
+		rewrite * /maintenance.html
+		header Cache-Control no-store
+		header Retry-After 5
+		file_server {
+			status 503
+		}
+	}
+}
+```
+
+Läuft Caddy im Container, muss die Datei dort eingebunden sein und `root` auf ihren Ordner im Container zeigen.
+
 ## Optional: KI-Stimme zum Vorlesen
 
 Auf dem Smartphone liest das Portal Antworten auf Wunsch vor. Für eine natürliche Stimme von OpenAI auf dem Zielserver in der geschützten `.env` eintragen und danach normal deployen:
