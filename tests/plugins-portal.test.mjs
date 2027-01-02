@@ -33,6 +33,7 @@ test("Anfragen streng; installierte Plugins und Katalog lassen Ungültiges aus s
  assert.deepEqual([inst({version:1,plugins:[row]})[0].skills,inst({version:1,plugins:[{...row,skills:["Google_Calendar_Planning"]}]})[0].skills],[[],["Google_Calendar_Planning"]]);
  assert.deepEqual(inst({version:1,plugins:[{...row,skills:["bad name"]}]}),[]);
  assert.deepEqual([c[0].skills,cat({version:1,plugins:[{...entry,skills:["Google_Calendar_Planning"]}]})[0].skills],[[],["Google_Calendar_Planning"]]);
+ assert.deepEqual([c[0].packages,cat({version:1,plugins:[{...entry,packages:[{name:"n8n-nodes-imap",version:"3.2.0"},{name:"lodash",version:"1.0.0"},{name:"n8n-nodes-x",version:"latest"},null]}]})[0].packages],[[],["n8n-nodes-imap 3.2.0"]]);
  assert.ok(cmp("1.10.0","1.9.9")>0&&cmp("1.0.0","1.0.0")===0&&cmp("0.9.0","1.0.0")<0);
 `));
 

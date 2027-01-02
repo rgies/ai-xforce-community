@@ -23,6 +23,7 @@ function Access({plugin}:{plugin:CatalogPlugin}){
     "Legt eigene Workflows in n8n an und veröffentlicht sie (laufen mit denselben Rechten wie die Kern-Workflows).",
     ...(plugin.tools.length?["Trägt "+(plugin.tools.length===1?"das Werkzeug ":"die Werkzeuge ")+plugin.tools.map(label).join(", ")+" in den Katalog ein; nutzbar erst nach Freigabe in einer Personalakte."]:[]),
     ...(plugin.skills.length?["Trägt "+(plugin.skills.length===1?"den Skill ":"die Skills ")+plugin.skills.map(label).join(", ")+" ein (nur lesbar); nutzbar erst nach Freigabe in einer Personalakte."]:[]),
+    ...(plugin.packages.length?["Installiert in n8n "+(plugin.packages.length===1?"das freie Zusatzpaket ":"die freien Zusatzpakete ")+plugin.packages.join(", ")+" (fremder Code von npm), falls es fehlt oder älter ist. Beim Entfernen des Plugins bleibt es in n8n."]:[]),
     ...plugin.access.coreData.map(d=>"Liest Kerndaten: "+d),
     ...(plugin.access.internet.length?["Verbindet sich ins Internet: "+plugin.access.internet.join(", ")]:["Keine Internetziele angegeben."]),
     ...plugin.access.notes,

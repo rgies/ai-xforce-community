@@ -3,7 +3,7 @@
 import type {EmailDraft} from "./email-draft";
 export type PluginTier="official"|"community";
 export type InstalledPlugin={pluginId:string;name:string;version:string;status:string;installedAt:string|null;installedBy:string;tools:string[];skills:string[];hasPage:boolean;menu:PluginMenu|null;profile:{label:string}|null;previousVersion:string|null};
-export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;leftoverVersion:string|null;icon:string|null;tools:string[];skills:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
+export type CatalogPlugin={id:string;name:string;version:string;description:string;author:string;license:string;tier:PluginTier;supported:boolean;installedVersion:string|null;leftoverVersion:string|null;icon:string|null;tools:string[];skills:string[];packages:string[];access:{internet:string[];coreData:string[];notes:string[]};sha256:string};
 export type PluginRequest={action:"install"|"update"|"repair"|"rollback";pluginId:string}|{action:"remove";pluginId:string;purge:boolean};
 
 const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -18,6 +18,7 @@ export type PluginMenu={label:string;pages:PluginMenuPage[];levels:Partial<Recor
 export const isPluginLevel=(v:unknown):v is PluginLevel=>pluginLevels.some(l=>l===v);
 export const PAGE_KEY=/^[a-z][a-z0-9-]{0,39}$/,ITEM_ID=/^[A-Za-z0-9_-]{1,80}$/;
 const VERSION=/^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+const PACKAGE=/^(@[a-z0-9][a-z0-9._-]{0,60}\/)?n8n-nodes-[a-z0-9][a-z0-9._-]{0,80}$/;
 const TOOL=/^[A-Za-z0-9_-]{1,128}$/;
 // Plugin-Icon: nur ein PNG als data-URL aus dem Katalog (von der Prüfsumme des Katalogs gedeckt), nie eine fremde Adresse.
 const ICON=/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -75,8 +76,10 @@ export function parsePluginCatalog(v:unknown):CatalogPlugin[]|null{
     const installedVersion=ver(p.installedVersion),leftoverVersion=ver(p.leftoverVersion);
     if(installedVersion===undefined||leftoverVersion===undefined)continue;
     const a=isRecord(p.access)?p.access:{};
+    // Zusatzpakete für n8n (Plugin-Vertrag 12); ein älterer Kern meldet keine.
+    const packages=(Array.isArray(p.packages)?p.packages:[]).slice(0,5).flatMap(x=>isRecord(x)&&typeof x.name==="string"&&PACKAGE.test(x.name)&&typeof x.version==="string"&&VERSION.test(x.version)?[x.name+" "+x.version]:[]);
     const icon=typeof p.icon==="string"&&p.icon.length<=16000&&ICON.test(p.icon)?p.icon:null;
-    out.push({id:p.id,name,version:p.version,description,author,license,tier:p.tier as PluginTier,supported:p.supported!==false,installedVersion,leftoverVersion,icon,tools,skills,sha256:p.sha256,
+    out.push({id:p.id,name,version:p.version,description,author,license,tier:p.tier as PluginTier,supported:p.supported!==false,installedVersion,leftoverVersion,icon,tools,skills,packages,sha256:p.sha256,
       access:{internet:strs(a.internet,20,253)??[],coreData:strs(a.coreData,20,120)??[],notes:strs(a.notes,20,200)??[]}});
   }
   return out;
