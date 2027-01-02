@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {transformSync} from "esbuild";
+import {buildSync,transformSync} from "esbuild";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const live=await import("data:text/javascript;base64,"+Buffer.from(transformSync(read("src/lib/live-policy.ts"),{loader:"ts",format:"esm"}).code).toString("base64"));
 const C="0b5f8c1e-2f4a-4c8e-9a51-1d2e3f4a5b6c";
@@ -42,4 +42,24 @@ test("Workforce sources: checked per signed-in person (not per tab) once a minut
  const client=read("src/lib/live-client.ts"),chat=read("src/components/chat-panel.tsx");
  assert.match(client,/new EventSource\("\/api\/live"\)/);
  assert.match(chat,/if \(id && id === activeRef\.current\) retryHistoryRef\.current\?\.\(\);/);
+});
+
+test("Browser reopens the stream after the server answered with an error (502 while the portal restarts)",async()=>{
+ const code=buildSync({entryPoints:[new URL("../src/lib/live-client.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm"}).outputFiles[0].text;
+ const streams=[],timers=[],sent=[];
+ class FakeSource extends EventTarget{static CLOSED=2;readyState=1;constructor(url){super();assert.equal(url,"/api/live");streams.push(this);}fail(state){this.readyState=state;this.onerror();}ready(){this.readyState=1;this.dispatchEvent(new Event("ready"));}}
+ globalThis.EventSource=FakeSource;
+ globalThis.window={dispatchEvent:e=>sent.push(e.type),setTimeout:(run,ms)=>timers.push({run,ms})};
+ try{
+  const client=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+  client.startLive();client.startLive();assert.equal(streams.length,1);
+  streams[0].ready();assert.equal(client.isLiveConnected(),true);
+  streams[0].fail(0);assert.equal(client.isLiveConnected(),false);assert.equal(timers.length,0,"browser reconnects itself");
+  streams[0].fail(2);assert.deepEqual(timers.map(t=>t.ms),[10000]);
+  timers[0].run();assert.equal(streams.length,2);client.startLive();assert.equal(streams.length,2);
+  for(let i=1;i<7;i++){streams[i].fail(2);timers[i].run();}
+  assert.deepEqual(timers.map(t=>t.ms),[10000,20000,40000,80000,160000,300000,300000]);
+  sent.length=0;streams[7].ready();assert.equal(client.isLiveConnected(),true);assert.ok(sent.includes("aix:live-status")&&sent.length===2,"catches up once");
+  streams[7].fail(2);assert.equal(timers[7].ms,10000,"delay starts over after success");
+ }finally{delete globalThis.EventSource;delete globalThis.window;}
 });
