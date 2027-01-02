@@ -60,6 +60,8 @@ export function visibleResult(s: UpdateState, now: number): UpdateRun | null {
   if (run.state === "rolled_back" || run.state === "failed") return updateAvailable(s) && run.target === s.available?.revision ? run : null;
   return run;
 }
+/** Nach einem gelungenen Update startet der Knopf ein neues, statt das letzte zu wiederholen. */
+export const startLabel = (result: UpdateRun | null) => result && result.state !== "success" ? "Erneut versuchen" : "Jetzt aktualisieren";
 /** Hat der Dienst den Auftrag vom Zeitpunkt `at` schon beantwortet? Er schreibt volle Sekunden. */
 export function requestAnswered(s: UpdateState | null, pending: UpdatePending) {
   const since = Math.floor(Date.parse(pending.requestedAt) / 1000) * 1000, seen = pending.action === "check" ? s?.checkedAt : s?.run?.startedAt;

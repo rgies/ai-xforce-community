@@ -170,6 +170,12 @@ test("Portal versteht den Stand des Dienstes und verwirft Unbekanntes", () => {
   const open = setup(); open.request(); const inc = u.parseUpdateState(open.run({ FAIL: "check" }));
   assert.ok(!u.updateAvailable(inc) && u.canStartUpdate(inc), "unvollständig lässt sich wiederholen");
 });
+test("„Erneut versuchen“ steht nur nach einem nicht gelungenen Update", () => {
+  const t = setup(); t.request(); const s = u.parseUpdateState(t.run()), next = { ...s, available: { ...s.available, revision: OTHER } };
+  assert.ok(u.canStartUpdate(next)); assert.equal(u.visibleResult(next, Date.now()).state, "success");
+  assert.equal(u.startLabel(u.visibleResult(next, Date.now())), "Jetzt aktualisieren"); assert.equal(u.startLabel(null), "Jetzt aktualisieren");
+  for (const state of ["rolled_back", "failed", "incomplete", "broken"]) assert.equal(u.startLabel({ ...s.run, state }), "Erneut versuchen");
+});
 test("Portal nimmt nur die zwei Aufträge an", () => {
   assert.deepEqual(u.parseUpdateRequest({ action: "check", target: "x" }), { action: "check" });
   assert.deepEqual(u.parseUpdateRequest({ action: "update", target: NEW, image: "evil" }), { action: "update", target: NEW });
