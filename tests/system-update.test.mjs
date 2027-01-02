@@ -177,6 +177,13 @@ test("Portal nimmt nur die zwei Aufträge an", () => {
   const at = "2027-01-01T10:00:00.500Z", s = { run: { startedAt: "2027-01-01T10:00:00Z" }, checkedAt: "2027-01-01T09:00:00Z" };
   assert.ok(u.requestAnswered(s, { action: "update", requestedAt: at })); assert.ok(!u.requestAnswered(s, { action: "check", requestedAt: at }));
 });
+test("Suche ohne Treffer wird bestätigt, aber nur nach eigener, fehlerfreier Suche", () => {
+  const search = { action: "check", requestedAt: "2027-01-02T11:18:00.500Z" }, r = revision => ({ revision, created: null });
+  const s = { installed: r(OLD), available: r(OLD), checkedAt: "2027-01-02T11:18:00Z", checkError: null, run: null };
+  assert.ok(u.searchFoundNothing(s, search)); assert.ok(u.searchFoundNothing({ ...s, run: { state: "success" } }, search));
+  assert.ok(!u.searchFoundNothing(s, null), "ohne Klick keine Meldung"); assert.ok(!u.searchFoundNothing(null, search));
+  for (const other of [{ checkedAt: "2027-01-02T11:17:59Z" }, { available: r(NEW) }, { checkError: "x" }, { run: { state: "incomplete" } }, { run: { state: "running" } }]) assert.ok(!u.searchFoundNothing({ ...s, ...other }, search), JSON.stringify(other));
+});
 test("nur Administratoren, mit Ursprungsprüfung und ohne Docker-Zugriff des Portals", () => {
   const route = read("src/app/api/workforce/update/route.ts");
   assert.match(route, /GET[\s\S]*?\{ admin: true, system: true \}/); assert.match(route, /POST[\s\S]*?\{ admin: true, system: true, write: true \}/); assert.match(route, /readSystemHalt\(true\)/);

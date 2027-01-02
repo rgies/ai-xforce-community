@@ -65,3 +65,6 @@ export function requestAnswered(s: UpdateState | null, pending: UpdatePending) {
   const since = Math.floor(Date.parse(pending.requestedAt) / 1000) * 1000, seen = pending.action === "check" ? s?.checkedAt : s?.run?.startedAt;
   return !!seen && Date.parse(seen) >= since;
 }
+/** Antwort auf „Nach Updates suchen“, wenn es nichts Neues gibt: Suche beantwortet, fehlerfrei und kein offener Lauf. */
+export const searchFoundNothing = (s: UpdateState | null, search: UpdatePending | null) => !!s && !!search && requestAnswered(s, search)
+  && !s.checkError && !updateAvailable(s) && (!s.run || s.run.state === "success" || s.run.state === "rolled_back" || s.run.state === "failed");
