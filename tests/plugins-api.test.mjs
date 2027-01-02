@@ -1,4 +1,4 @@
-// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 11: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7, Model Text und managed ab 8, Search Index ab 9, Reiter im Profil ab 10) direkt aus der Vorlage (ohne n8n).
+// Plugins API: Prüfregeln für Katalog und Plugin-Paket (Plugin-Vertrag 12: Skills ab 3, Plugin Files ab 4, Model Image ab 5, Auslöser über Plugin Ingress ab 6, Hauptmenü ab 7, Model Text und managed ab 8, Search Index ab 9, Reiter im Profil ab 10, Zusatzpakete ab 12) direkt aus der Vorlage (ohne n8n).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,7 +43,7 @@ function plan(b, { sha = hash(b), action = "install", row = null, columns = [], 
 const phaseB = (p, ids = { TABLE: { Links: "T1" }, CREDENTIAL: { Key: "K1" }, WORKFLOW: { Main: "W1", API: "W2" } }) =>
   run("Ops B", [], { Configuration: [cfg], "Check A": [{ plan: { ...p.plan, ids }, created: [] }], "Get Agent Tools": [agentTools], "Get Agent Skills": [agentSkills] });
 
-test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 11", () => {
+test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vertrag 12", () => {
   assert.ok(install.workflows.some((w) => w.slug === "plugins-api"));
   assert.match(install.config["Plugin Catalog URL"], /^https:\/\//);
   const hook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
@@ -51,7 +51,7 @@ test("Plugins API ist Kern-Workflow mit Katalog-URL, Header-Auth und Plugin-Vert
   assert.equal(hook.parameters.authentication, "headerAuth");
   assert.equal(wf.settings.saveDataSuccessExecution, "none");
   assert.equal(wf.settings.saveDataErrorExecution, "none");
-  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 11);
+  assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "pluginApi").value, 12);
   assert.equal(node("Configuration").parameters.assignments.assignments.find((a) => a.name === "agentSkillsId").value, "{{WORKFLOW:Agent Skills}}");
   // Der Installer ersetzt {{KIND:key}} in Kern-Workflows: Prüfcode darf solche Platzhalter nicht wörtlich enthalten.
   for (const n of ["Plan Apply", "Check Catalog", "Ops B"]) assert.doesNotMatch(code(n), /'\{\{(WORKFLOW|CREDENTIAL|TABLE|CONFIG):/, n);
@@ -440,4 +440,29 @@ test("Plugin-Vertrag 10: Reiter im Profil nur ab 10, mit Plugin-Seite und kurzem
   assert.match(err({ pluginApi: 9 }), /ab Plugin-Vertrag 10/);
   for (const profile of [null, {}, { label: "" }, { label: "x".repeat(31) }]) assert.match(err({ profile }), /Reiter im Profil/, JSON.stringify(profile));
   assert.match(err({ api: undefined }), /Reiter im Profil/);
+});
+
+test("Plugin-Vertrag 12: Zusatzpakete nur ab 12, nur n8n-Knotenpakete, nur mit fester Version", () => {
+  const pk = (name = "n8n-nodes-imap", version = "3.2.0") => ({ name, version }), p = (packages, pluginApi = 12) => plan(bundle({ pluginApi, packages }));
+  assert.deepEqual(p([pk(), pk("@firma/n8n-nodes-demo", "1.0.0")]).plan.bundle.packages, [pk(), pk("@firma/n8n-nodes-demo", "1.0.0")]); assert.deepEqual(plan(bundle()).plan.bundle.packages, [], "ohne Zusatzpaket wie bisher");
+  assert.match(p([pk()], 11).body.error, /ab Plugin-Vertrag 12/);
+  for (const bad of [[pk("lodash")], [pk("n8n-nodes-imap", "latest")], [pk("n8n-nodes-imap", "^3.0.0")], [pk("n8n-nodes-imap@3.2.0")], [pk("../n8n-nodes-x")], [pk("git+https://x/n8n-nodes-x")], [pk(), pk()], [null], Array(6).fill(pk())]) assert.equal(p(bad).status, 422, JSON.stringify(bad));
+  const entry = { id: "demo", name: "Demo", version: "1.0.0", description: "D", author: "A", license: "MIT", tier: "official", pluginApi: 1, bundleUrl: "https://example.org/demo.json", sha256: "a".repeat(64), packages: [pk(), pk("lodash"), "x"] };
+  assert.deepEqual(run("Check Catalog", [{ statusCode: 200, data: JSON.stringify({ format: 1, plugins: [entry] }) }], { Configuration: [cfg], "Lock Gate": [{ action: "catalog", installed: [], leftovers: [] }] })[0].body.plugins[0].packages, [pk()]);
+});
+
+test("Zusatzpakete: fehlende installieren, ältere anheben, neuere lassen; Fehler vor jeder Änderung am Plugin", () => {
+  const want = [{ name: "n8n-nodes-imap", version: "3.2.0" }], nodes = { Configuration: [cfg], "Plan Apply": [{ plan: { bundle: { packages: want } } }] };
+  const check = (body, statusCode = 200) => run("Plan Packages", [{ statusCode, body }], nodes), have = (installedVersion, failedLoading = false) => [{ packageName: "n8n-nodes-imap", installedVersion, failedLoading }];
+  assert.deepEqual(check([{ packageName: "n8n-nodes-anders", installedVersion: "9.0.0" }]).map((o) => [o.route, o.method, o.url, o.body]), [["run", "POST", "http://n8n/api/v1/community-packages", want[0]]]);
+  assert.deepEqual(check(have("3.10.0")).map((o) => o.route), ["ready"], "neuer, Zahlen statt Text verglichen"); assert.equal(check(have("3.2.0"))[0].route, "ready"); assert.equal(check(have("3.2.0", true))[0].method, "POST", "lädt nicht");
+  assert.deepEqual(check(have("3.1.9")).map((o) => [o.method, o.url, o.body]), [["PATCH", "http://n8n/api/v1/community-packages/n8n-nodes-imap", { version: "3.2.0" }]]);
+  assert.match(check({}, 403)[0].body.error, /fehlen Rechte/); assert.match(check({}, 404)[0].body.error, /n8n aktualisieren/); assert.equal(check({}, 500)[0].status, 502);
+  const result = (res) => run("Check Packages", [res], { "Plan Packages": check([]) })[0];
+  assert.deepEqual(result({ statusCode: 200, body: {} }), { ok: true }); assert.match(result({ statusCode: 403 }).body.error, /fehlen Rechte/);
+  const npm = result({ statusCode: 500, body: { message: "Package version does not exist" } }); assert.deepEqual([npm.status, npm.body.details], [502, ["n8n-nodes-imap (HTTP 500: Package version does not exist)"]]); assert.match(npm.body.error, /nichts verändert/); assert.equal(result({ error: "timeout" }).status, 502);
+  // Reihenfolge: Phase A beginnt erst nach den Zusatzpaketen; jeder Fehlerweg gibt die Sperre frei.
+  const to = (n) => wf.connections[n].main.map((o) => o.map((x) => x.node).join());
+  assert.deepEqual([to("Apply Planned?"), to("Packages Needed?"), to("Route Packages"), to("Packages OK?")], [["Packages Needed?", "Release Lock"], ["List Packages", "Ops A"], ["Run Packages", "Ops A", "Release Lock"], ["Ops A", "Release Lock"]]);
+  assert.ok(!wf.nodes.some((n) => /community-packages/.test(JSON.stringify(n.parameters)) && /DELETE/.test(JSON.stringify(n.parameters))), "nie deinstallieren");
 });
