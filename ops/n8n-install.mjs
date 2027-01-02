@@ -85,7 +85,6 @@ function buildConfig() {
     "Company Name": inst.companyName,
     "Company Description": inst.companyDescription ?? "",
     "Team Mission": inst.teamMission ?? `Wir unterstützen ${inst.companyName} mit einer zuverlässigen hybriden Zusammenarbeit von Menschen und KI-Mitarbeitern.`,
-    "Owner Email Aliases": inst.ownerEmail.toLowerCase(),
     "Owner Phone Aliases": "",
     "Owner Person ID": "owner",
     "Default Model": inst.defaultModel ?? manifest.models.default,

@@ -50,6 +50,31 @@ test("fast gleiche Erinnerung: gleicher Wortlaut frischt auf, anderer ersetzt, a
  assert.equal(node(consolidate,"Replace Older Memory").executeOnce,true);
 });
 
+// 4. Persönliches gilt auch im Team, Team-Erinnerungen bleiben im Team.
+const team="0b7c1c4e-1111-4222-8333-944445555666";
+test("Teamkontext: persönliche und Team-Erinnerungen gemeinsam nach Ähnlichkeit, nichts aus fremden Teams oder von anderen",()=>{
+ const person="portal:"+"a".repeat(40)+":admin",code=node(context,"Inject Agent Memory Context").parameters.jsCode;
+ const hit=(id,score,m={})=>({score,document:{pageContent:"Notiz "+id,metadata:{memory_id:id,agent_name:"Lena",person_id:person,team_id:"global",status:"active",memory_type:"preference",importance:"4",...m}}});
+ const inTeam={agentName:"Lena",personId:person,teamId:team,teamName:"Vertrieb",teamAgentNames:["Lena"],memoryIntent:false,explicitRecallIntent:false};
+ const teamHits=[hit("team",0.5,{team_id:team}),hit("fremdesTeam",0.1,{team_id:"default"})],personal=[hit("persoenlich",0.4),hit("andere",0.1,{person_id:"portal:"+"b".repeat(40)+":user"}),{}];
+ const ids=(ctx,refs)=>call(code,{"Resolve Agent Memory Identity":[ctx],"Verify Team Membership":[ctx],...refs},personal)[0].json.agentMemoryIds;
+ assert.deepEqual(ids(inTeam,{"Agent Memory Recall":teamHits,"Agent Memory Recall - Personal":personal}),["persoenlich","team"]);
+ assert.deepEqual(ids({...inTeam,teamId:"global"},{"Agent Memory Recall":[...teamHits,...personal]}),["persoenlich"],"ohne Team keine Team-Erinnerung");
+ const c=context.connections,next=(n,i=0)=>c[n].main[i].map(x=>x.node);
+ assert.deepEqual(next("Agent Memory Recall"),["Team Memory Context?"]);
+ assert.deepEqual([next("Team Memory Context?"),next("Team Memory Context?",1)],[["Agent Memory Recall - Personal"],["Inject Agent Memory Context"]]);
+ assert.deepEqual(next("Agent Memory Recall - Personal"),["Inject Agent Memory Context"]);
+ const filter=Object.fromEntries(node(context,"Agent Memory Recall - Personal").parameters.options.metadata.metadataValues.map(v=>[v.name,v.value]));
+ assert.deepEqual(Object.keys(filter).sort(),["agent_name","person_id","status","team_id"]);assert.equal(filter.team_id,"global");
+ assert.equal(node(context,"Agent Memory Recall - Personal").executeOnce,true);
+});
+
+// 5. Ein Gedächtnis bekommen nur Personen, die es im Portal sehen und löschen können.
+test("E-Mails werden nie dem Inhaber zugeordnet, auch nicht beim Abruf",()=>{
+ assert.equal(identity({agentName:"Lena",sourceChannel:"Email",sessionId:"Lena_dialog_admin@example.com",dataInput:"Hallo"}).personId,"email:admin@example.com");
+ assert.doesNotMatch(JSON.stringify([consolidate,context]),/CONFIG:Owner Email/);
+});
+
 const url=process.env.TEST_DATABASE_URL;
 test("PostgreSQL: Ersetzen übernimmt Kennung und Zähler, Log ohne Formathinweis, Coach erkennt kurze Zustimmung",{skip:!url},async()=>{
  const client=new pg.Client({connectionString:url});await client.connect();
@@ -82,5 +107,28 @@ test("PostgreSQL: Ersetzen übernimmt Kennung und Zähler, Log ohne Formathinwei
   await client.query("INSERT INTO public.ai_xforce_private_sessions(session_hash) VALUES($1) ON CONFLICT DO NOTHING",["c".repeat(40)]);
   await write(sent,"Lena_portal_chat_"+"c".repeat(40));
   assert.deepEqual((await client.query("SELECT l.user_input,p.user_input AS private FROM agent_logs l JOIN agent_logs_private p ON p.log_id=l.id")).rows,[{user_input:null,private:"ok, bitte veröffentlichen"}]);
+ }finally{await client.query("ROLLBACK");await client.end();}
+});
+
+test("PostgreSQL: nur bestätigte Personen werden ausgewertet, alles andere gilt ohne Modellaufruf als verarbeitet",{skip:!url},async()=>{
+ const client=new pg.Client({connectionString:url});await client.connect();
+ const owner="portal:"+"a".repeat(40)+":admin",load=node(consolidate,"Load Unprocessed Agent Logs").parameters.query;
+ const rows=[["PortalChat","Lena_portal_chat_1",owner],["TeamDelegation","Lena_team_delegate_1","portal:"+"b".repeat(40)+":user"],["PortalChat","Lena_portal_chat_2",null],["PortalChatRestricted","Lena_portal_chat_3","portal:"+"b".repeat(40)+":user"],
+  ["Email","Lena_dialog_admin@example.com",null],["InternalChat","Lena_intern_chat_message_1",null],["whatsapp","Lena_dialog_+49 151 0000001",null],["whatsapp","Lena_dialog_+49 151 0000002",null],["Talk with Tom","Lena_x",null]];
+ const expected={[owner]:[1,2,6,7],owner:[1,2],"":[1,2]};
+ try{
+  for(const [ownerId,ids] of [...Object.entries(expected),[null,[1,2]]]){
+   await client.query("BEGIN");
+   for(const t of ["agent_logs_private","agent_logs","agent_memory_processed_logs"])await client.query(`DROP TABLE IF EXISTS public.${t} CASCADE`);
+   await client.query("CREATE TABLE agent_logs(id int PRIMARY KEY,timestamp timestamp DEFAULT now(),agent_name text,source_channel text,session_id text,person_id text,team_id text DEFAULT 'global',user_input text DEFAULT 'x',agent_output text DEFAULT 'y')");
+   await client.query("CREATE TABLE agent_memory_processed_logs(log_id bigint PRIMARY KEY,processed_at timestamptz DEFAULT now())");
+   for(const [i,r] of rows.entries())await client.query("INSERT INTO agent_logs(id,agent_name,source_channel,session_id,person_id) VALUES($1,'Lena',$2,$3,$4)",[i+1,...r]);
+   const run=async()=>(await client.query(load,["2026-01-01",100,"491510000001",ownerId])).rows.map(r=>r.id);
+   assert.deepEqual(await run(),ids,String(ownerId));
+   const done=(await client.query("SELECT log_id::int id FROM agent_memory_processed_logs ORDER BY 1")).rows.map(r=>r.id);
+   assert.deepEqual(done,rows.map((_,i)=>i+1).filter(i=>!ids.includes(i)),"nichts bleibt liegen: "+ownerId);
+   assert.deepEqual(await run(),ids,"ausgewertete Protokolle bleiben offen, bis sie gespeichert sind");
+   await client.query("ROLLBACK");
+  }
  }finally{await client.query("ROLLBACK");await client.end();}
 });
