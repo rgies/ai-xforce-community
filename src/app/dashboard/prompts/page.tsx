@@ -1,11 +1,12 @@
 import { getAuth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PromptManager } from "@/components/prompt-manager";
 export const dynamic="force-dynamic";
 export default async function PromptsPage(){
   const session=await getAuth().api.getSession({headers:await headers()});
-  if(!session||!String(session.user.role??"user").split(",").includes("admin"))notFound();
+  if(!session)redirect("/login");
+  if(!String(session.user.role??"user").split(",").includes("admin"))notFound();
   return <section className="stack"><div className="eyebrow">ADMINISTRATION · WORKFORCE</div><h1>System Prompts</h1>
     <div className="prompt-hero">
       <div className="prompt-hero-copy">

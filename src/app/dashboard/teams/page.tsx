@@ -1,6 +1,6 @@
 import {getAuth} from "@/lib/auth";
 import {headers} from "next/headers";
-import {notFound} from "next/navigation";
+import {notFound,redirect} from "next/navigation";
 import {isAdministrator} from "@/lib/agent-access-policy";
 import {dashboardVisualDirectory} from "@/lib/dashboard-portraits";
 import {TeamsWorkspace} from "@/components/teams-workspace";
@@ -8,7 +8,7 @@ import {readVisibleTeamPeople} from "@/lib/team-people-server";
 export const dynamic="force-dynamic";
 export default async function TeamsPage({searchParams}:{searchParams:Promise<{view?:string;agent?:string;person?:string}>}){
   const session=await getAuth().api.getSession({headers:await headers()});
-  if(!session)notFound();
+  if(!session)redirect("/login");
   const admin=isAdministrator(session.user.role);
   const query=await searchParams;
   const initialView=query.view==="people"?"people":"teams";

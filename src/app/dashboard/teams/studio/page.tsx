@@ -5,6 +5,7 @@ import {isAdministrator} from "@/lib/agent-access-policy";
 export const dynamic="force-dynamic";
 export default async function TeamsPage(){
   const session=await getAuth().api.getSession({headers:await headers()});
-  if(!session||!isAdministrator(session.user.role))notFound();
+  if(!session)redirect("/login");
+  if(!isAdministrator(session.user.role))notFound();
   redirect("/dashboard/teams");
 }

@@ -26,7 +26,7 @@ test("Profile is accessible to signed-in users; administration remains guarded",
   for (const page of ["prompts", "processes", "workforce"]) {
     assert.match(read(`src/app/dashboard/${page}/page.tsx`), /includes\("admin"\)\)\s*notFound\(\)/);
   }
-  assert.match(read("src/app/dashboard/users/page.tsx"), /if \(!session \|\| !isAdministrator\(session.user.role\)\) notFound\(\)/);
+  assert.match(read("src/app/dashboard/users/page.tsx"), /if \(!session\) redirect\("\/login"\);\s+if \(!isAdministrator\(session.user.role\)\) notFound\(\)/);
   const profile = read("src/app/dashboard/profile/page.tsx");
   assert.match(profile, /if \(!session\) redirect\("\/login"\)/);
   assert.match(profile, /<ChangePasswordForm/);
@@ -58,7 +58,7 @@ test("Teams menu uses the access-controlled workspace route", () => {
 test("Limits are admin-only, persisted in the portal schema and enforced on every portal create path", () => {
   const menu = read("src/components/settings-menu.tsx");
   assert.match(menu, /\{isSystemAdmin && <Link href="\/dashboard\/limits".*?>Limits<\/Link>\}/);
-  assert.match(read("src/app/dashboard/limits/page.tsx"), /if \(!session \|\| !isSystemAdministrator\(session.user.role\)\) notFound\(\)/);
+  assert.match(read("src/app/dashboard/limits/page.tsx"), /if \(!session\) redirect\("\/login"\);\s+if \(!isSystemAdministrator\(session.user.role\)\) notFound\(\)/);
   const api = read("src/app/api/limits/route.ts");
   assert.match(api, /guardWorkforceRequest\(request, \{ system: true \}\)/);
   assert.match(api, /guardWorkforceRequest\(request, \{ system: true, write: true \}\)/);

@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { PORTAL_SESSION } from "../src/lib/session-policy.ts";
+import { clearReturnPath, rememberReturnPath, safeReturnPath, takeReturnPath } from "../src/lib/login-return.ts";
 
 const DAY = 86_400_000, origin = "https://portal.example.com";
 const read = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
@@ -50,4 +51,38 @@ test("portal uses the session policy and renews from every dashboard page", () =
   assert.match(read("src/lib/auth.ts"), /session: PORTAL_SESSION/);
   assert.match(read("src/app/dashboard/layout.tsx"), /<SessionKeepAlive \/>/);
   assert.match(read("src/components/session-keep-alive.tsx"), /fetch\("\/api\/auth\/get-session", \{ method: "POST"/);
+});
+
+test("an expired session leads to the login; outages do not", () => {
+  const source = read("src/components/session-keep-alive.tsx");
+  assert.match(source, /!response\.ok \|\| [^;]*application\/json[^;]*return;[\s\S]*response\.json\(\) !== null[\s\S]*window\.location\.assign\("\/login"\)/);
+  assert.match(read("src/components/login-form.tsx"), /router\.replace\(takeReturnPath\(\)\)/);
+  assert.match(read("src/components/signout-button.tsx"), /signOut\(\); clearReturnPath\(\)/);
+});
+
+test("no dashboard page answers a missing session with not found", () => {
+  const root = new URL("../src/app/dashboard/", import.meta.url);
+  for (const file of readdirSync(root, { recursive: true }).filter(f => f.endsWith("page.tsx"))) {
+    assert.doesNotMatch(readFileSync(new URL(file, root), "utf8"), /!session\b[^\n]*notFound\(\)/, file);
+  }
+});
+
+test("the return path stays inside the dashboard, is used once and never blocks the login", () => {
+  for (const ok of ["/dashboard", "/dashboard/tasks?task=12", "/dashboard/workforce#prozesse", "/dashboard?x=1"]) assert.equal(safeReturnPath(ok), ok);
+  for (const bad of [null, "", "/login", "/dashboardx", "//evil.example", "https://evil.example/dashboard", "/dashboard/\\evil.example", "/dashboard/a b", "/dashboard/" + "x".repeat(2000)]) assert.equal(safeReturnPath(bad), null);
+  const store = new Map();
+  globalThis.window = {
+    location: { pathname: "/dashboard/tasks", search: "?task=12", hash: "" },
+    sessionStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+  };
+  try {
+    rememberReturnPath();
+    assert.equal(takeReturnPath(), "/dashboard/tasks?task=12");
+    assert.equal(takeReturnPath(), "/dashboard");
+    rememberReturnPath(); clearReturnPath();
+    assert.equal(takeReturnPath(), "/dashboard");
+    Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); } });
+    rememberReturnPath();
+    assert.equal(takeReturnPath(), "/dashboard");
+  } finally { delete globalThis.window; }
 });

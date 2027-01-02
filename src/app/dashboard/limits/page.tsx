@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getAuth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { LimitsPanel } from "@/components/limits-panel";
 import { AgentLimitsPanel } from "@/components/agent-limits-panel";
 import { UsageSettingsPanel } from "@/components/usage-settings-panel";
@@ -18,7 +18,8 @@ const INTRO = {
 
 export default async function LimitsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
   const session = await getAuth().api.getSession({ headers: await headers() });
-  if (!session || !isSystemAdministrator(session.user.role)) notFound();
+  if (!session) redirect("/login");
+  if (!isSystemAdministrator(session.user.role)) notFound();
   const requested = (await searchParams).tab;
   const tab = TABS.find(([id]) => id === requested)?.[0] ?? "usage";
   return <section className="stack">
