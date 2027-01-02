@@ -101,7 +101,11 @@ export type FormField={name:string;label:string;type:FieldType;placeholder?:stri
 export type SectionLink={label:string;url:string};
 /** Sprung zu einer Seite des Plugins oder zu einem Eintrag darin; ohne `page` auf derselben Seite. */
 export type PluginTarget={page?:string;item?:string};
-export type TimelineEntry={id:string;title:string;text?:string;date?:string;note?:string;tone?:Tone;status?:string;icon?:PluginGlyph;open?:PluginTarget;reply?:{label:string;action:string;placeholder?:string}};
+export type TimelineEntry={id:string;title:string;text?:string;date?:string;note?:string;tone?:Tone;status?:string;icon?:PluginGlyph;open?:PluginTarget;reply?:{label:string;action:string;placeholder?:string};view?:PluginView};
+/** Knopf, der etwas zum Lesen holt (z. B. die Original-E-Mail) und in einem Fenster zeigt; die Seite und offene Eingaben bleiben, wie sie sind. */
+export type PluginView={label:string;action:string};
+/** Inhalt dieses Fensters: immer reiner Text, nie HTML. Das Portal speichert ihn nicht. */
+export type PluginDocument={title:string;items:{label:string;value:string}[];body:string;hint?:string};
 /** Knopf, der ein Formular derselben Seite an Ort und Stelle öffnet (in einer Zeile oder in einem Textblock). */
 export type FormButton={section:string;label:string};
 /** `avatar`: Name, aus dem das Portal Kürzel und Farbe bildet; `progress`: Balken unter dem Status; `hints`: zweite Zeile je Spalte; `form`: Formular dieser Seite, das ein Knopf direkt in der Zeile öffnet; `values`: heutige Werte für das gemeinsame Formular `edit` der Liste. */
@@ -116,7 +120,7 @@ export const pluginPortalLinks={users:"/dashboard/users",teams:"/dashboard/teams
 export type AgendaAction={label:string;action:string;primary?:boolean;choices?:{value:string;label:string}[]};
 export type AgendaItem={id:string;title:string;note?:string;reason?:string;tone?:Tone;text?:string;hint?:string;avatar?:string;open?:PluginTarget;
   mail?:EmailDraft&{action:string};field?:{label:string;default?:string;placeholder?:string;multiline?:boolean;submit:{label:string;action:string}};
-  copy?:{label:string;body:string;url:string;button:string;action:string};form?:{fields:FormField[];submit:{label:string;action:string}};links?:SectionLink[];actions:AgendaAction[];handover?:AgendaHandover;task?:AgendaTask};
+  copy?:{label:string;body:string;url:string;button:string;action:string};form?:{fields:FormField[];submit:{label:string;action:string}};links?:SectionLink[];actions:AgendaAction[];handover?:AgendaHandover;task?:AgendaTask;view?:PluginView};
 /** Vorlage für das Aufgabenfenster des Portals; angelegt wird erst dort. `note`: Feld im Formular des Eintrags, dessen Text mitgeht. */
 export type AgendaHandover={label:string;action:string;title:string;description:string;outcome?:string;due?:string;note?:string};
 /** Abgegebener Eintrag: Das Plugin kennt nur die Nummer der Aufgabe, Stand und Ergebnis liest das Portal mit den Rechten des Betrachters. */
@@ -165,6 +169,11 @@ function parseLinks(v:unknown,max:number):SectionLink[]|null{
   const links:SectionLink[]=[];
   for(const l of v){const label=isRecord(l)?str(l.label,60):null,url=isRecord(l)&&typeof l.url==="string"&&l.url.length<=500&&/^https:\/\/[^\s/?#]+[^\s]*$/.test(l.url)?l.url:null;if(!label||!url)return null;links.push({label,url});}
   return links;
+}
+/** Ein Zusatz: Ist der Knopf unbrauchbar, fehlt nur er, nicht die Seite. */
+function parseView(v:unknown):PluginView|undefined{
+  const label=isRecord(v)?str(v.label,40):null;
+  return isRecord(v)&&label&&typeof v.action==="string"&&ACTION.test(v.action)?{label,action:v.action}:undefined;
 }
 function formButton(v:unknown):FormButton|undefined{
   const label=isRecord(v)?str(v.label,30):null;
@@ -240,7 +249,7 @@ function parseSection(s:unknown):PluginSection|null{
       const id=isRecord(e)?str(e.id,80):null,head=isRecord(e)?str(e.title,300):null;if(!isRecord(e)||!id||!head)return null;
       let reply:TimelineEntry["reply"];
       if(e.reply!==undefined){const r=isRecord(e.reply)?e.reply:{},l=str(r.label,30);if(!l||typeof r.action!=="string"||!ACTION.test(r.action))return null;reply={label:l,action:r.action,placeholder:text(r.placeholder,120)};}
-      entries.push({id,title:head,text:text(e.text,4000),date:text(e.date,40),note:text(e.note,300),tone:tone(e.tone),status:text(e.status,60),open:parsePluginTarget(e.open),reply,...some({icon:glyph(e.icon)})});
+      entries.push({id,title:head,text:text(e.text,4000),date:text(e.date,40),note:text(e.note,300),tone:tone(e.tone),status:text(e.status,60),open:parsePluginTarget(e.open),reply,...some({icon:glyph(e.icon),view:parseView(e.view)})});
     }
     return new Set(entries.map(e=>e.id)).size===entries.length?{type:"timeline",...base,entries}:null;
   }
@@ -279,7 +288,7 @@ function parseSection(s:unknown):PluginSection|null{
         if(a.choices!==undefined){if(!Array.isArray(a.choices)||!a.choices.length||a.choices.length>5)return null;choices=[];for(const c of a.choices){const v=isRecord(c)?str(c.value,40):null,cl=isRecord(c)?str(c.label,30):null;if(!v||!cl)return null;choices.push({value:v,label:cl});}}
         actions.push({label:l,action:a.action,...some({primary:a.primary===true,choices})});
       }
-      items.push({id,title:head,actions,...some({note:text(i.note,200),reason:text(i.reason,120),tone:tone(i.tone),text:text(i.text,1500),hint:text(i.hint,400),avatar:text(i.avatar,120),open:parsePluginTarget(i.open),mail,field,copy,form,links:itemLinks.length?itemLinks:undefined,handover,task})});
+      items.push({id,title:head,actions,...some({note:text(i.note,200),reason:text(i.reason,120),tone:tone(i.tone),text:text(i.text,1500),hint:text(i.hint,400),avatar:text(i.avatar,120),open:parsePluginTarget(i.open),mail,field,copy,form,links:itemLinks.length?itemLinks:undefined,handover,task,view:parseView(i.view)})});
     }
     return new Set(items.map(i=>i.id)).size===items.length?{type:"agenda",...base,items}:null;
   }
@@ -316,6 +325,15 @@ export function parsePluginPage(v:unknown):PluginPage|null{
   return new Set(sections.map(s=>s.id)).size===sections.length?{title,status,sections,counts,...head}:null;
 }
 
+/** Antwort auf eine Leseaktion; null, wenn sie nicht lesbar ist. */
+export function parsePluginDocument(v:unknown):PluginDocument|null{
+  if(!isRecord(v)||!Array.isArray(v.items??[])||((v.items as unknown[])??[]).length>12)return null;
+  const title=str(v.title,300),body=str(v.body,100000);if(!title||body===null)return null;
+  const items:PluginDocument["items"]=[];
+  for(const i of (v.items as unknown[])??[]){const label=isRecord(i)?str(i.label,40):null,value=isRecord(i)?str(i.value,2000):null;if(!label||value===null)return null;items.push({label,value});}
+  return {title,items,body,...some({hint:text(v.hint,300)})};
+}
+
 /** Eingaben eines Formulars prüfen: nur seine Felder, Pflicht, Länge und angebotene Auswahl; null, wenn etwas nicht passt. */
 function formValues(fields:FormField[],v:unknown):Record<string,string>|null{
   if(!isRecord(v))return null;
@@ -332,11 +350,13 @@ function formValues(fields:FormField[],v:unknown):Record<string,string>|null{
   return values;
 }
 
-/** Aktion an das Plugin: nur Aktionen, die die Seite selbst anbietet; Werte nur als Zeichenketten. Mit `task` ergänzt der Portalserver die Angaben zur Aufgabe selbst. */
-export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string;values?:Record<string,string>;rowId?:string;task?:number}|null{
+/** Aktion an das Plugin: nur Aktionen, die die Seite selbst anbietet; Werte nur als Zeichenketten. Mit `task` ergänzt der Portalserver die Angaben zur Aufgabe selbst, mit `view` erwartet er etwas zum Lesen. */
+export function parsePluginAction(v:unknown,page:PluginPage|null):{action:string;values?:Record<string,string>;rowId?:string;task?:number;view?:true}|null{
   if(!isRecord(v)||typeof v.action!=="string"||!ACTION.test(v.action))return null;
   if(v.action==="describe")return {action:"describe"};
   if(!page)return null;
+  // Lesen: nur, was dieser Eintrag gerade zum Lesen anbietet; Werte aus dem Browser zählen dabei nicht.
+  if(typeof v.rowId==="string"&&page.sections.some(s=>s.type==="agenda"?s.items.some(i=>i.id===v.rowId&&i.view?.action===v.action):s.type==="timeline"&&s.entries.some(e=>e.id===v.rowId&&e.view?.action===v.action)))return {action:v.action,rowId:v.rowId,view:true};
   // Zeile bearbeiten: nur Zeilen, die das gemeinsame Formular gerade anbieten.
   const edited=page.sections.flatMap(s=>s.type==="rows"&&s.edit&&s.edit.submit.action===v.action?[{fields:s.edit.fields,rows:s.rows}]:[])[0];
   if(edited&&typeof v.rowId==="string"){
