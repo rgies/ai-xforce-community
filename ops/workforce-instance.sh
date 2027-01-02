@@ -217,9 +217,28 @@ fs.renameSync(p+'.tmp',p);"
 
 write_caddy() {
   [[ -d "$CADDY_SITES" ]] || { log "Caddy-Verzeichnis $CADDY_SITES fehlt; Proxy-Ziele: $1 -> 127.0.0.1:$2, $3 -> 127.0.0.1:$4"; return; }
+  # Copied next to the site files: user caddy cannot read every clone location (e.g. below /root).
+  install -m 644 "$REPO/ops/maintenance.html" "$CADDY_SITES/maintenance.html"
   cat > "$CADDY_SITES/$name.caddy" <<EOF
 $1 {
 	reverse_proxy 127.0.0.1:$2
+	# Portal down (e.g. restart during an update): page views get the maintenance page, API calls keep the plain 502.
+	handle_errors {
+		@down {
+			expression {err.status_code} == 502
+			method GET HEAD
+			header Accept *text/html*
+		}
+		handle @down {
+			root * $CADDY_SITES
+			rewrite * /maintenance.html
+			header Cache-Control no-store
+			header Retry-After 5
+			file_server {
+				status 503
+			}
+		}
+	}
 }
 $3 {
 	# Prometheus metrics stay internal (portal reads them via the Docker network).

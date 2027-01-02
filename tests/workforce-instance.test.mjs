@@ -14,9 +14,21 @@ test("write_caddy creates a world-readable site file under umask 077", () => {
     set -e
     systemctl() { :; }; log() { :; }
     eval "$(sed -n '/^write_caddy()/,/reload caddy/p' "$1"; echo '}')"
-    umask 077; CADDY_SITES="$2"; name=ws1
-    write_caddy portal.example.com 3100 n8n.example.com 5700`, "_", script, sites]);
+    umask 077; CADDY_SITES="$2"; REPO="$3"; name=ws1
+    write_caddy portal.example.com 3100 n8n.example.com 5700`, "_", script, sites, new URL("..", import.meta.url).pathname]);
   assert.equal(statSync(join(sites, "ws1.caddy")).mode & 0o777, 0o644);
+  // Maintenance page while the portal is down: readable by Caddy, portal site only, page views only (API clients keep the 502).
+  assert.equal(statSync(join(sites, "maintenance.html")).mode & 0o777, 0o644);
+  const [portal, n8n] = readFileSync(join(sites, "ws1.caddy"), "utf8").split("n8n.example.com {");
+  assert.match(portal, /handle_errors \{[\s\S]*\{err\.status_code\} == 502\n\s*method GET HEAD\n\s*header Accept \*text\/html\*/);
+  assert.ok(portal.includes(`root * ${sites}\n`) && portal.includes("rewrite * /maintenance.html"));
+  assert.doesNotMatch(n8n, /handle_errors/);
+});
+
+test("maintenance page is self-contained: the portal cannot serve any file while it is down", () => {
+  const html = readFileSync(new URL("../ops/maintenance.html", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /\b(?:src|href)=|url\(|@import/);
+  assert.match(html, /fetch\("\/api\/health"/);
 });
 
 test("reset aborts on a wrong confirmation without touching Docker or files", () => {
