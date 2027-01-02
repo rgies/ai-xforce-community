@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirmAction } from "@/components/confirm-dialog";
 import { ConfigCardHead, icons, type SectionStatus } from "@/components/system-config-ui";
 import { shouldAutoSync } from "@/lib/config-auto-sync";
-import { canStartUpdate, requestAnswered, RESULT_LABELS, STEP_LABELS, updateAvailable, visibleResult, type Release, type RunState, type StepState, type UpdatePending, type UpdateState, type UpdateView } from "@/lib/system-update";
+import { canStartUpdate, requestAnswered, RESULT_LABELS, searchFoundNothing, STEP_LABELS, updateAvailable, visibleResult, type Release, type RunState, type StepState, type UpdatePending, type UpdateState, type UpdateView } from "@/lib/system-update";
 import "./update-panel.css";
 
 const when = (v: string) => new Date(v).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -27,7 +27,7 @@ export function updateStatus(s: UpdateState | null): SectionStatus {
 /** System Setup › Update: Versionen, Start, Fortschritt und Protokoll. Ausgeführt wird alles vom Update-Dienst auf dem Server. */
 export function UpdatePanel({ onStatus }: { onStatus: (s: SectionStatus) => void }) {
   const [state, setState] = useState<UpdateState | null>(null), [loaded, setLoaded] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const [pending, setPending] = useState<UpdatePending | null>(null), [late, setLate] = useState(false), [offline, setOffline] = useState(false);
+  const [pending, setPending] = useState<UpdatePending | null>(null), [search, setSearch] = useState<UpdatePending | null>(null), [late, setLate] = useState(false), [offline, setOffline] = useState(false);
   const { confirmAction, confirmationDialog } = useConfirmAction();
   const lastAttempt = useRef(0), wasRunning = useRef(false);
 
@@ -71,11 +71,11 @@ export function UpdatePanel({ onStatus }: { onStatus: (s: SectionStatus) => void
   }, [running, state]);
 
   async function send(body: object) {
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setSearch(null);
     try {
       const res = await fetch("/api/workforce/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), data = await res.json().catch(() => null);
       if (!res.ok || !data?.pending) throw Error(data?.error || "Auftrag nicht bestätigt. Bitte den Stand prüfen.");
-      setPending(data.pending);
+      setPending(data.pending); if (data.pending.action === "check") setSearch(data.pending);
     } catch (e) { setError(e instanceof Error ? e.message : "Auftrag nicht bestätigt. Bitte den Stand prüfen."); void load().catch(() => {}); }
     finally { setBusy(false); }
   }
@@ -122,6 +122,8 @@ export function UpdatePanel({ onStatus }: { onStatus: (s: SectionStatus) => void
             <div><dt>Bleibt unverändert</dt><dd>{full ? <>KI-Mitarbeiter, Chats, Plugins und eigene Workflows<small>n8n selbst wird getrennt aktualisiert.</small></> : <>Alle n8n-Workflows und n8n selbst<small>Kern-Workflows werden hier getrennt gepflegt.</small></>}</dd></div></>}
         </dl>
         {state.checkError && <p className="config-warning">{state.checkError}</p>}
+        {!pending && searchFoundNothing(state, search) && <div className="update-notice ok" role="status"><strong>{full ? "Das System ist auf dem neuesten Stand" : "Das Portal ist auf dem neuesten Stand"}</strong>
+          <span>Es gibt kein neueres Update.</span></div>}
         <div className="config-card-foot">
           {state.checkedAt && <small className="muted update-checked">Zuletzt gesucht: {when(state.checkedAt)}</small>}
           <button type="button" className="secondary" disabled={busy || !!pending} onClick={() => void send({ action: "check" })}>{pending ? "Wird gesucht …" : "Nach Updates suchen"}</button>
