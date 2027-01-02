@@ -17,6 +17,7 @@ import { ActivityProvider } from "@/components/activity-provider";
 import { ManualHelper } from "@/components/manual-helper";
 import { CurrentUserAvatarProvider, UserAvatar } from "@/components/user-avatar";
 import { UsageBanner } from "@/components/usage-banner";
+import { SessionKeepAlive } from "@/components/session-keep-alive";
 import { SystemHaltBanner, SystemHaltProvider } from "@/components/system-halt";
 
 export const dynamic = "force-dynamic";
@@ -54,5 +55,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <UsageBanner />
     <main className="content"><ActivityProvider admin={isAdmin}>{children}</ActivityProvider></main>
     <ManualHelper />
+    <SessionKeepAlive />
   </div></SystemHaltProvider></CurrentUserAvatarProvider>;
 }

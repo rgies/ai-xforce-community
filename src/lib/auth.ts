@@ -9,6 +9,7 @@ import { readPortalConfig, type PortalConfig } from "@/lib/setup-config";
 import { passwordResetLink, sendPasswordResetMail } from "@/lib/reset-mail";
 import { resolvePortalMailConfig } from "@/lib/portal-mail-config";
 import { getPortalBaseUrl } from "@/lib/portal-url";
+import { PORTAL_SESSION } from "@/lib/session-policy";
 
 export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = false) {
   const pool = new Pool({
@@ -40,10 +41,7 @@ export function createPortalAuth(config: PortalConfig, allowBootstrapSignup = fa
           .catch(() => console.error("AI-XForce: Passwort-Reset-Mail konnte nicht zugestellt werden."));
       },
     },
-    session: {
-      expiresIn: 60 * 60 * 24 * 7,
-      updateAge: 60 * 60 * 24,
-    },
+    session: PORTAL_SESSION,
     rateLimit: {
       enabled: true,
       window: 60,
