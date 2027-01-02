@@ -4,7 +4,7 @@ Du bist Administrator deiner eigenen Installation: einem Portal für die Zusamme
 
 ## 1. Anmelden
 
-- **Portal:** Adresse öffnen, mit E-Mail und Passwort anmelden. Die Anmeldung bleibt bestehen, solange du das Portal mindestens einmal in 7 Tagen nutzt. Passwort unter *Profil → Passwort ändern* neu setzen.
+- **Portal:** Adresse öffnen, mit E-Mail und Passwort anmelden. Die Anmeldung bleibt bestehen, solange du das Portal mindestens einmal in 7 Tagen nutzt. Danach führt das Portal von selbst zur Anmeldung und anschließend zurück zur letzten Seite. Passwort unter *Profil → Passwort ändern* neu setzen.
 - **n8n:** Gleiche E-Mail und gleiches Startpasswort. Die beiden Passwörter sind danach unabhängig voneinander.
 
 ## 2. OpenAI-Key eintragen

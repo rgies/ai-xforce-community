@@ -1,6 +1,6 @@
 import {getAuth} from "@/lib/auth";
 import {headers} from "next/headers";
-import {notFound} from "next/navigation";
+import {notFound,redirect} from "next/navigation";
 import {isAdministrator} from "@/lib/agent-access-policy";
 import {dashboardDirectory} from "@/lib/dashboard-data";
 import {TaskWorkspace} from "@/components/task-workspace";
@@ -12,7 +12,7 @@ import {SprintTeaser} from "@/components/sprint-teaser";
 export const dynamic="force-dynamic";
 export default async function TasksPage({searchParams}:{searchParams:Promise<{experiment?:string|string[];task?:string|string[]}>}){
  const session=await getAuth().api.getSession({headers:await headers()});
- if(!session)notFound();
+ if(!session)redirect("/login");
  const directory=isAdministrator(session.user.role)?null:await dashboardDirectory(session.user.id,session.user.role);
  // Ohne Zugriff auf Aufgaben fehlt taskAccessVersion ebenfalls (dashboard-data.ts).
  if(directory&&directory.taskAccessVersion!==1)notFound();

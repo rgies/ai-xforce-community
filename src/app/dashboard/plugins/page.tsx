@@ -1,6 +1,6 @@
 import { getAuth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PluginsPanel } from "@/components/plugins-panel";
 import { isSystemAdministrator } from "@/lib/agent-access-policy";
 
@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 export default async function PluginsPage() {
   const session = await getAuth().api.getSession({ headers: await headers() });
-  if (!session || !isSystemAdministrator(session.user.role)) notFound();
+  if (!session) redirect("/login");
+  if (!isSystemAdministrator(session.user.role)) notFound();
   return <section className="stack">
     <div className="eyebrow">EINSTELLUNGEN · PLUGINS</div>
     <h1>Plugins</h1>

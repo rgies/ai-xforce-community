@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { takeReturnPath } from "@/lib/login-return";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
@@ -22,7 +23,7 @@ export function LoginForm() {
         setError("Anmeldung fehlgeschlagen. Bitte Zugangsdaten prüfen.");
         return;
       }
-      router.replace("/dashboard");
+      router.replace(takeReturnPath());
       router.refresh();
     } catch {
       setError("Verbindung fehlgeschlagen. Bitte erneut versuchen.");
