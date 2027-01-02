@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirmAction } from "@/components/confirm-dialog";
 import { ConfigCardHead, icons, type SectionStatus } from "@/components/system-config-ui";
 import { shouldAutoSync } from "@/lib/config-auto-sync";
-import { canStartUpdate, requestAnswered, RESULT_LABELS, searchFoundNothing, STEP_LABELS, updateAvailable, visibleResult, type Release, type RunState, type StepState, type UpdatePending, type UpdateState, type UpdateView } from "@/lib/system-update";
+import { canStartUpdate, requestAnswered, RESULT_LABELS, searchFoundNothing, startLabel, STEP_LABELS, updateAvailable, visibleResult, type Release, type RunState, type StepState, type UpdatePending, type UpdateState, type UpdateView } from "@/lib/system-update";
 import "./update-panel.css";
 
 const when = (v: string) => new Date(v).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -127,7 +127,7 @@ export function UpdatePanel({ onStatus }: { onStatus: (s: SectionStatus) => void
         <div className="config-card-foot">
           {state.checkedAt && <small className="muted update-checked">Zuletzt gesucht: {when(state.checkedAt)}</small>}
           <button type="button" className="secondary" disabled={busy || !!pending} onClick={() => void send({ action: "check" })}>{pending ? "Wird gesucht …" : "Nach Updates suchen"}</button>
-          {canStartUpdate(state) && <button type="button" disabled={busy || !!pending} onClick={start}>{result ? "Erneut versuchen" : "Jetzt aktualisieren"}</button>}
+          {canStartUpdate(state) && <button type="button" disabled={busy || !!pending} onClick={start}>{startLabel(result)}</button>}
         </div></>}
       {error && <p role="alert" className="error">{error}</p>}
     </section>
