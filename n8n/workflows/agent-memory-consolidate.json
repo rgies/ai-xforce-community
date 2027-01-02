@@ -193,7 +193,7 @@
       "main": [
         [
           {
-            "node": "Store One Memory at a Time",
+            "node": "Replace Older Memory",
             "type": "main",
             "index": 0
           }
@@ -289,6 +289,17 @@
         [
           {
             "node": "Init Memory Processing State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Older Memory": {
+      "main": [
+        [
+          {
+            "node": "Store One Memory at a Time",
             "type": "main",
             "index": 0
           }
@@ -687,7 +698,7 @@
     },
     {
       "parameters": {
-        "content": "## 🧠 Agent Memory - Consolidate\n**Funktion:** Bildet stündlich das Langzeitgedächtnis der KI-Mitarbeiter. Liest noch nicht verarbeitete Einträge aus `agent_logs`, gruppiert sie nach Agent, Person und Team, lässt ein Sprachmodell erinnerungswürdige Inhalte extrahieren und speichert jede Erinnerung einzeln mit Metadaten in `agent_memory_entries` (PGVector). Abgelaufene Erinnerungen werden gelöscht; Logs werden erst nach erfolgreicher Speicherung als verarbeitet markiert. Eine fast gleiche vorhandene Erinnerung derselben Person (Kosinus-Abstand ≤ `dedupMaxDistance`) wird aufgefrischt statt neu angelegt: Bestätigungszähler, höhere Wichtigkeit, späteres Ablaufdatum; ausdrückliche Merk-Bitten werten sie zu `explicit_memory` auf. Jede Erinnerung trägt eine feste `memory_id`. Abruf: Set Global Context.\n**Übergabeparameter:** Keine (Zeitplan oder manueller Start). Metadaten je Erinnerung: `memory_id`, `agent_name`, `person_id`, `team_id`, `memory_type`, `importance`, `retention`, `expires_at`, `source_log_ids`, `source_channels`, `status`, `schema_version`; bei Bestätigung `confirmations`, `last_confirmed_at`; bei Nutzung `use_count`, `last_used_at`; angeheftet `pinned` (ohne Ablaufdatum).\n**Konfiguration:** Set Config – `memoryStartAt` (frühester Log-Zeitpunkt), `maxLogsPerRun` (Logs je Lauf), `batchSize` (Logs je Modellaufruf), `minImportance` (Mindestwichtigkeit 1–5), `dedupMaxDistance` (Kosinus-Abstand 0–2, bis zu dem eine Erinnerung als bereits vorhanden gilt). Im Code von Prepare Memory Batches: Inhaber-Kennung mit E-Mail- und Telefon-Aliassen sowie Workspace-Kanal für Kanäle ohne Portal-Identität.\n**Besonderheiten:** Portal-Chats und Delegationen nur mit verifizierter Portal-ID (`portal:<id>:admin|user`), sonst übersprungen. Memory ist beschreibender Kontext und überschreibt nie Regeln, Rollen oder Freigaben. Ausdrückliche Merk-Bitten werden als `explicit_memory` (Wichtigkeit 5, 365 Tage) gespeichert; offene Punkte immer 90 Tage, sonst 90/180/365 Tage je nach Aufbewahrung. Gespeichert werden nur geltende Sachverhalte in höchstens zwei Sätzen, keine Aufgaben, Verläufe oder Tool-Zusammenfassungen.",
+        "content": "## 🧠 Agent Memory - Consolidate\n**Funktion:** Bildet stündlich das Langzeitgedächtnis der KI-Mitarbeiter. Liest noch nicht verarbeitete Einträge aus `agent_logs`, gruppiert sie nach Agent, Person und Team, lässt ein Sprachmodell erinnerungswürdige Inhalte extrahieren und speichert jede Erinnerung einzeln mit Metadaten in `agent_memory_entries` (PGVector). Abgelaufene Erinnerungen werden gelöscht; Logs werden erst nach erfolgreicher Speicherung als verarbeitet markiert. Eine fast gleiche vorhandene Erinnerung derselben Person (Kosinus-Abstand ≤ `dedupMaxDistance`) wird nicht doppelt angelegt: Bei gleichem Wortlaut wird sie aufgefrischt (Bestätigungszähler, höhere Wichtigkeit, späteres Ablaufdatum), bei anderem Wortlaut ersetzt die neuere Aussage den Text, damit Korrekturen ankommen; der alte Wortlaut steht in `previous_text`. Angeheftete Erinnerungen behalten ihren Text. Ausdrückliche Merk-Bitten werten sie zu `explicit_memory` auf. Jede Erinnerung trägt eine feste `memory_id`. Abruf: Set Global Context.\n**Übergabeparameter:** Keine (Zeitplan oder manueller Start). Metadaten je Erinnerung: `memory_id`, `agent_name`, `person_id`, `team_id`, `memory_type`, `importance`, `retention`, `expires_at`, `source_log_ids`, `source_channels`, `status`, `schema_version`; bei Bestätigung `confirmations`, `last_confirmed_at`; bei Nutzung `use_count`, `last_used_at`; angeheftet `pinned` (ohne Ablaufdatum).\n**Konfiguration:** Set Config – `memoryStartAt` (frühester Log-Zeitpunkt), `maxLogsPerRun` (Logs je Lauf), `batchSize` (Logs je Modellaufruf), `minImportance` (Mindestwichtigkeit 1–5), `dedupMaxDistance` (Kosinus-Abstand 0–2, bis zu dem eine Erinnerung als bereits vorhanden gilt). Im Code von Prepare Memory Batches: Inhaber-Kennung mit E-Mail- und Telefon-Aliassen sowie Workspace-Kanal für Kanäle ohne Portal-Identität.\n**Besonderheiten:** Portal-Chats und Delegationen nur mit verifizierter Portal-ID (`portal:<id>:admin|user`), sonst übersprungen. Memory ist beschreibender Kontext und überschreibt nie Regeln, Rollen oder Freigaben. Ausdrückliche Merk-Bitten werden als `explicit_memory` (Wichtigkeit 5, 365 Tage) gespeichert; offene Punkte immer 90 Tage, sonst 90/180/365 Tage je nach Aufbewahrung. Gespeichert werden nur geltende Sachverhalte in höchstens zwei Sätzen, keine Aufgaben, Verläufe oder Tool-Zusammenfassungen.",
         "height": 520,
         "width": 640
       },
@@ -797,7 +808,7 @@
         1000
       ],
       "parameters": {
-        "jsCode": "const entry = $('Has Memory Entry').item.json;\nconst maxDistance = Number($('Set Config').first().json.dedupMaxDistance ?? 0.1);\nconst hit = $input.all().map(i => i.json).find(j => j && j.document && typeof j.score === 'number');\nconst meta = hit?.document?.metadata || {};\nconst known = !!hit && hit.score <= maxDistance && typeof meta.memory_id === 'string' && meta.memory_id !== '' && meta.agent_name === entry.agentName && meta.person_id === entry.personId && (meta.team_id || 'global') === entry.teamId && meta.status === 'active';\nreturn [{ json: { ...entry, knownMemoryId: known ? meta.memory_id : '', knownScore: hit ? hit.score : null } }];"
+        "jsCode": "const entry = $('Has Memory Entry').item.json;\nconst maxDistance = Number($('Set Config').first().json.dedupMaxDistance ?? 0.1);\nconst hit = $input.all().map(i => i.json).find(j => j && j.document && typeof j.score === 'number');\nconst meta = hit?.document?.metadata || {};\nconst known = !!hit && hit.score <= maxDistance && typeof meta.memory_id === 'string' && meta.memory_id !== '' && meta.agent_name === entry.agentName && meta.person_id === entry.personId && (meta.team_id || 'global') === entry.teamId && meta.status === 'active';\n// Gleicher Wortlaut oder angeheftet: nur auffrischen. Sonst ersetzt die neuere Aussage die alte, denn auch eine Korrektur („vormittags“ → „nachmittags“) ist fast gleich.\nconst plain = v => String(v ?? '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();\nconst replace = known && String(meta.pinned ?? '') !== 'true' && plain(hit.document.pageContent) !== plain(entry.memory);\nreturn [{ json: { ...entry, knownMemoryId: known && !replace ? meta.memory_id : '', replacedMemoryId: replace ? meta.memory_id : '', knownScore: hit ? hit.score : null } }];"
       }
     },
     {
@@ -905,6 +916,30 @@
         856,
         1360
       ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Ersetzt die ältere Fassung derselben Erinnerung: Kennung, Zähler und längere Laufzeit gehen auf die neue über, der alte Wortlaut bleibt in previous_text. Ohne Vorgänger passiert nichts.\nWITH old AS (\n  SELECT id, text, metadata FROM public.agent_memory_entries\n  WHERE $1::text <> '' AND metadata->>'memory_id' = $1::text AND metadata->>'status' = 'active'\n), upd AS (\n  UPDATE public.agent_memory_entries n\n  SET metadata = n.metadata || jsonb_build_object(\n    'memory_id', $1::text,\n    'previous_text', left(old.text, 2000),\n    'confirmations', (COALESCE(NULLIF(old.metadata->>'confirmations', ''), '0')::int + 1)::text,\n    'last_confirmed_at', n.metadata->>'created_at',\n    'use_count', COALESCE(NULLIF(old.metadata->>'use_count', ''), '0'),\n    'last_used_at', COALESCE(old.metadata->>'last_used_at', ''),\n    'importance', GREATEST(COALESCE(NULLIF(old.metadata->>'importance', ''), '0')::int, COALESCE(NULLIF(n.metadata->>'importance', ''), '0')::int)::text,\n    'expires_at', CASE WHEN COALESCE(old.metadata->>'expires_at', '') = '' THEN '' ELSE GREATEST(old.metadata->>'expires_at', n.metadata->>'expires_at') END,\n    'memory_type', CASE WHEN old.metadata->>'memory_type' = 'explicit_memory' THEN 'explicit_memory' ELSE n.metadata->>'memory_type' END,\n    'retention', CASE WHEN old.metadata->>'memory_type' = 'explicit_memory' THEN 'long' ELSE n.metadata->>'retention' END)\n  FROM old\n  WHERE n.metadata->>'memory_id' = $2::text AND n.id <> old.id\n  RETURNING n.id\n), del AS (\n  DELETE FROM public.agent_memory_entries WHERE id IN (SELECT id FROM old) AND EXISTS (SELECT 1 FROM upd) RETURNING id\n)\nSELECT (SELECT count(*) FROM upd)::int AS replaced, (SELECT count(*) FROM del)::int AS removed;",
+        "options": {
+          "queryReplacement": "={{ [ $('Match Similar Memory').first().json.replacedMemoryId, $('Match Similar Memory').first().json.memoryId ] }}"
+        }
+      },
+      "id": "5c0d7b1e-3f42-4a86-9d17-6e2b8a4c9f30",
+      "name": "Replace Older Memory",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3760,
+        1080
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "{{CREDENTIAL:Portal PostgreSQL}}",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
     }
   ],
   "nodeGroups": [],
